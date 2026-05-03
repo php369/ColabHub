@@ -39,7 +39,7 @@ const ProjectSchema = new Schema<IProject>({
     type: String,
     required: true,
     trim: true,
-    maxlength: 500
+    maxlength: 1000
   },
   description: {
     type: String,

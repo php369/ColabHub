@@ -11,7 +11,7 @@ const router: Router = Router();
 // Validation schemas
 const createProjectSchema = z.object({
   title: z.string().min(1, 'Title is required').max(200, 'Title too long'),
-  brief: z.string().min(1, 'Brief description is required').max(500, 'Brief too long'),
+  brief: z.string().min(1, 'Brief description is required').max(1000, 'Brief too long'),
   description: z.string().max(2000, 'Description too long').optional(),
   type: z.enum(['IDP', 'UROP', 'CAPSTONE'], { required_error: 'Project type is required' }),
   department: z.string().min(1, 'Department is required'),

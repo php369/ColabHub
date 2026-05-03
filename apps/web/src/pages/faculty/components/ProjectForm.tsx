@@ -104,8 +104,8 @@ export function ProjectForm({
                 <form onSubmit={handleSubmit} className="space-y-6 py-4">
 
                     {/* Project Type Selection */}
-                    <div className="space-y-3">
-                        <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">Project Type</Label>
+                    <div className="space-y-3" role="radiogroup" aria-labelledby="project-type-label">
+                        <Label id="project-type-label" className="text-sm font-medium text-gray-700 dark:text-gray-300">Project Type</Label>
                         <div className="grid grid-cols-3 gap-3">
                             {projectTypes.map((type) => {
                                 const isAvailable = availableTypes.includes(type);
@@ -193,6 +193,7 @@ export function ProjectForm({
                                     onChange={(e) => setFormData({ ...formData, prerequisites: e.target.value })}
                                     placeholder="e.g. Python, Stats"
                                     disabled={readOnly}
+                                    maxLength={1000}
                                     className="focus-visible:ring-orange-500 disabled:opacity-70 disabled:cursor-not-allowed"
                                 />
                             </div>
