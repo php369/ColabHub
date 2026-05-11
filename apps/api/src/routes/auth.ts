@@ -216,10 +216,13 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
     }
 
     // Find or create user in database
+    // Use lowercase email for consistent lookups
+    const userEmail = googleUser.email.toLowerCase();
+    
     let user = await User.findOne({
       $or: [
         { googleId: googleUser.googleId },
-        { email: googleUser.email }
+        { email: userEmail }
       ]
     }) as IUser | null;
 
@@ -227,9 +230,8 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
       // Create new user with determined role
       user = new User({
         googleId: googleUser.googleId,
-        // name: googleUser.name, // Don't set name automatically to force profile completion
-        email: googleUser.email,
-        role: authResult.role === 'coordinator' ? 'faculty' : authResult.role, // Store coordinator as faculty in User model
+        email: userEmail,
+        role: authResult.role === 'coordinator' ? 'faculty' : authResult.role,
         isCoordinator: authResult.role === 'coordinator',
         department: authResult.user?.department,
       });
@@ -239,21 +241,26 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
         logger.info(`New user created: ${user.email} with role: ${authResult.role}`);
       } catch (error: any) {
         if (error.code === 11000) {
-          // Handle duplicate key error - user might have been created by another request
-          user = await User.findOne({ email: googleUser.email }) as IUser;
-          if (!user) {
-            throw error; // Re-throw if we still can't find the user
-          }
-          logger.info(`User already exists, using existing record: ${user.email}`);
+          // Handle race condition: user created by another request
+          user = await User.findOne({ email: userEmail }) as IUser;
+          if (!user) throw error;
+          
+          // Apply updates to the recovered user record
+          user.role = authResult.role === 'coordinator' ? 'faculty' : authResult.role;
+          user.googleId = googleUser.googleId;
+          user.isCoordinator = authResult.role === 'coordinator';
+          if (authResult.user?.department) user.department = authResult.user.department;
+          
+          await user.save();
+          logger.info(`User already exists (duplicate key), updated existing record: ${user.email}`);
         } else {
           throw error;
         }
       }
     } else {
       // Update existing user info and role
-      // user.name = googleUser.name; // Don't overwrite name from Google
       user.role = authResult.role === 'coordinator' ? 'faculty' : authResult.role;
-      user.googleId = googleUser.googleId; // Update Google ID if it was missing
+      user.googleId = googleUser.googleId; // Update Google ID if it was missing or 'pending-'
       user.isCoordinator = authResult.role === 'coordinator';
 
       // Update department if available
@@ -800,28 +807,57 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
       });
     }
 
-    // Find or create user
-    let user = await User.findOne({ googleId: googleUser.googleId });
+    // Find or create user in database
+    // Use lowercase email for consistent lookups
+    const userEmail = googleUser.email.toLowerCase();
+
+    let user = await User.findOne({
+      $or: [
+        { googleId: googleUser.googleId },
+        { email: userEmail }
+      ]
+    }) as IUser | null;
 
     if (!user) {
       // Create new user
       user = new User({
         googleId: googleUser.googleId,
         name: googleUser.name,
-        email: googleUser.email,
-        role: authResult.role === 'coordinator' ? 'faculty' : authResult.role, // Store coordinator as faculty in User model
+        email: userEmail,
+        role: authResult.role === 'coordinator' ? 'faculty' : authResult.role,
         isCoordinator: authResult.role === 'coordinator',
         department: authResult.user?.department,
         lastSeen: new Date(),
       });
 
-      await user.save();
-      logger.info(`New user created: ${user.email} (${authResult.role})`);
+      try {
+        await user.save();
+        logger.info(`New user created: ${user.email} with role: ${authResult.role}`);
+      } catch (error: any) {
+        if (error.code === 11000) {
+          // Handle race condition: user created by another request
+          user = await User.findOne({ email: userEmail }) as IUser;
+          if (!user) throw error;
+          
+          // Apply updates to the recovered user record
+          user.name = googleUser.name;
+          user.role = authResult.role === 'coordinator' ? 'faculty' : authResult.role;
+          user.googleId = googleUser.googleId;
+          user.isCoordinator = authResult.role === 'coordinator';
+          if (authResult.user?.department) user.department = authResult.user.department;
+          user.lastSeen = new Date();
+          
+          await user.save();
+          logger.info(`User already exists (duplicate key), updated existing record: ${user.email}`);
+        } else {
+          throw error;
+        }
+      }
     } else {
       // Update existing user info and role
       user.name = googleUser.name;
       user.role = authResult.role === 'coordinator' ? 'faculty' : authResult.role;
-      user.googleId = googleUser.googleId; // Update Google ID if it was missing
+      user.googleId = googleUser.googleId; // Update Google ID if it was missing or 'pending-'
       user.isCoordinator = authResult.role === 'coordinator';
 
       // Update department if available
@@ -831,7 +867,7 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
 
       user.lastSeen = new Date();
       await user.save();
-      logger.info(`User updated: ${user.email} (${authResult.role})`);
+      logger.info(`Existing user updated: ${user.email} with role: ${authResult.role}`);
     }
 
     // Generate JWT tokens
