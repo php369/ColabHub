@@ -373,7 +373,8 @@ export function IndividualWindowWizardPage() {
 
             const success = await createWindow(form, null);
             if (success) {
-                setTimeout(() => navigate('../windows'), 1000);
+                navigate('../windows');
+                return; // skip the finally setLoading(false) — page is unmounting
             }
         } catch (error) {
             console.error(error);
