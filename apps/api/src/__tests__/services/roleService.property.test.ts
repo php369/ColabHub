@@ -47,7 +47,7 @@ describe('Role Service - Property-Based Tests', () => {
                                     googleId: `student_${index}_${Date.now()}_${Math.random()}`,
                                     name: data.name.trim(),
                                     email: `student_${index}_${Date.now()}_${Math.random().toString(36).substring(7)}@srmap.edu.in`,
-                                    role: 'student'
+                                    role: 'idp-student'
                                 })
                             )
                         );
@@ -61,7 +61,7 @@ describe('Role Service - Property-Based Tests', () => {
                                 googleId: `member_${index}_${Date.now()}_${Math.random()}`,
                                 name: `Member ${index}`,
                                 email: `member_${index}_${Date.now()}_${Math.random().toString(36).substring(7)}@srmap.edu.in`,
-                                role: 'student'
+                                role: 'idp-student'
                             });
 
                             const group = await Group.create({
@@ -94,7 +94,7 @@ describe('Role Service - Property-Based Tests', () => {
                             const roleInfo = await getEnhancedUserRole(student._id);
                             expect(roleInfo).not.toBeNull();
                             expect(roleInfo!.isGroupLeader).toBe(true);
-                            expect(roleInfo!.baseRole).toBe('student');
+                            expect(roleInfo!.baseRole).toBe('idp-student');
                         }
                     }
                 ),
@@ -109,7 +109,7 @@ describe('Role Service - Property-Based Tests', () => {
                         fc.record({
                             name: fc.string({ minLength: 3, maxLength: 50 }).filter(s => s.trim().length >= 3)
                         }),
-                        { minLength: 2, maxLength: 4 } // Max 4 to respect group size limit
+                        { minLength: 2, maxLength: 3 } // Max 3 to respect group size limit
                     ),
                     async (studentsData) => {
                         // Create students
@@ -119,7 +119,7 @@ describe('Role Service - Property-Based Tests', () => {
                                     googleId: `student_${index}_${Date.now()}_${Math.random()}`,
                                     name: data.name.trim(),
                                     email: `student_${index}_${Date.now()}_${Math.random().toString(36).substring(7)}@srmap.edu.in`,
-                                    role: 'student'
+                                    role: 'idp-student'
                                 })
                             )
                         );
@@ -152,7 +152,7 @@ describe('Role Service - Property-Based Tests', () => {
                             const roleInfo = await getEnhancedUserRole(member._id);
                             expect(roleInfo).not.toBeNull();
                             expect(roleInfo!.isGroupLeader).toBe(false);
-                            expect(roleInfo!.baseRole).toBe('student');
+                            expect(roleInfo!.baseRole).toBe('idp-student');
                         }
                     }
                 ),
@@ -171,7 +171,7 @@ describe('Role Service - Property-Based Tests', () => {
                             googleId: `leader_${Date.now()}_${Math.random()}`,
                             name: studentName.trim(),
                             email: `leader_${Date.now()}_${Math.random().toString(36).substring(7)}@srmap.edu.in`,
-                            role: 'student'
+                            role: 'idp-student'
                         });
 
                         // Create member
@@ -179,7 +179,7 @@ describe('Role Service - Property-Based Tests', () => {
                             googleId: `member_${Date.now()}_${Math.random()}`,
                             name: 'Member',
                             email: `member_${Date.now()}_${Math.random().toString(36).substring(7)}@srmap.edu.in`,
-                            role: 'student'
+                            role: 'idp-student'
                         });
 
                         // Create group with specific status
@@ -257,7 +257,7 @@ describe('Role Service - Property-Based Tests', () => {
         it('should not assign coordinator role to non-faculty users', async () => {
             await fc.assert(
                 fc.asyncProperty(
-                    fc.constantFrom('student', 'admin'),
+                    fc.constantFrom('idp-student', 'urop-student'),
                     fc.string({ minLength: 3, maxLength: 50 }).filter(s => s.trim().length >= 3),
                     async (role, name) => {
                         const user = await User.create({

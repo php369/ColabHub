@@ -160,16 +160,16 @@ export async function joinGroup(
       groupCode,
       year,
       projectType,
-      status: 'forming' // Can only join groups that are still forming
+      status: { $in: ['forming', 'complete'] } // Can join groups that are still forming or complete (but not yet full)
     });
 
     if (!group) {
       throw new Error('Group not found or no longer accepting members');
     }
 
-    // Check group size (max 4 members)
-    if (group.members.length >= 4) {
-      throw new Error('Group is full (maximum 4 members)');
+    // Check group size (max 3 members)
+    if (group.members.length >= 3) {
+      throw new Error('Group is full (maximum 3 members)');
     }
 
     // Add user to group
@@ -394,7 +394,7 @@ export async function validateGroupSize(
     const group = await Group.findById(groupId);
     if (!group) return false;
 
-    return group.members.length >= 2 && group.members.length <= 4;
+    return group.members.length >= 2 && group.members.length <= 3;
   } catch (error) {
     logger.error('Error validating group size:', error);
     return false;

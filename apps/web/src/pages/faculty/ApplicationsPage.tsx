@@ -451,17 +451,19 @@ export function FacultyApplicationsPage() {
                               {/* Stacked Member Icons */}
                               <div className="flex -space-x-2 overflow-hidden py-1 pl-1">
                                 {application.groupId.members && Array.isArray(application.groupId.members) ? (
-                                  application.groupId.members.slice(0, 4).map((member: any, i: number) => (
-                                    <div key={i} className={`w-6 h-6 rounded-full border-2 border-white flex items-center justify-center text-[9px] font-bold text-teal-700 shadow-sm
-                                      ${member._id === application.groupId?.leaderId?._id ? 'bg-purple-100 text-purple-700' : 'bg-teal-100'}
-                                    `}>
-                                      {member.name?.charAt(0).toUpperCase() || 'M'}
+                                  application.groupId.members.slice(0, 3).map((member: any, i: number) => (
+                                    <div 
+                                      key={member._id}
+                                      className="w-8 h-8 rounded-full border-2 border-white bg-teal-100 flex items-center justify-center text-xs font-bold text-teal-700"
+                                      title={member.name}
+                                    >
+                                      {member.name?.charAt(0) || '?'}
                                     </div>
                                   ))
                                 ) : null}
-                                {application.groupId.members && application.groupId.members.length > 4 && (
-                                  <div className="w-6 h-6 rounded-full bg-slate-100 border-2 border-white flex items-center justify-center text-[9px] font-bold text-slate-600 shadow-sm">
-                                    +{application.groupId.members.length - 4}
+                                {application.groupId.members && application.groupId.members.length > 3 && (
+                                  <div className="w-8 h-8 rounded-full border-2 border-white bg-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-600">
+                                    +{application.groupId.members.length - 3}
                                   </div>
                                 )}
                               </div>
@@ -712,7 +714,7 @@ export function FacultyApplicationsPage() {
                           {application.groupId ? (
                             <div className="flex -space-x-2 overflow-hidden py-1 pl-1">
                               {application.groupId.members && Array.isArray(application.groupId.members) ? (
-                                application.groupId.members.slice(0, 4).map((member: any, i: number) => (
+                                application.groupId.members.slice(0, 3).map((member: any, i: number) => (
                                   <div key={i} className={`w-6 h-6 rounded-full border-2 border-white flex items-center justify-center text-[9px] font-bold text-teal-700 shadow-sm
                                     ${member._id === application.groupId?.leaderId?._id ? 'bg-purple-100 text-purple-700' : 'bg-teal-100'}
                                   `}>
@@ -720,9 +722,9 @@ export function FacultyApplicationsPage() {
                                   </div>
                                 ))
                               ) : null}
-                              {application.groupId.members && application.groupId.members.length > 4 && (
+                              {application.groupId.members && application.groupId.members.length > 3 && (
                                 <div className="w-6 h-6 rounded-full bg-slate-100 border-2 border-white flex items-center justify-center text-[9px] font-bold text-slate-600 shadow-sm">
-                                  +{application.groupId.members.length - 4}
+                                  +{application.groupId.members.length - 3}
                                 </div>
                               )}
                             </div>

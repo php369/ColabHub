@@ -140,8 +140,8 @@ GroupSchema.index({ createdAt: -1 }); // Recent groups
 
 // Validation for member count (1-4 students, allowing solo students)
 GroupSchema.pre('save', function (next) {
-  if (this.members.length < 1 || this.members.length > 4) {
-    next(new Error('Group must have between 1 and 4 members'));
+  if (this.members.length < 1 || this.members.length > 3) {
+    next(new Error('Group must have between 1 and 3 members'));
   } else {
     next();
   }

@@ -869,7 +869,7 @@ export function ApplicationPage() {
                       </div>
                       {application.groupId?.members && (
                         <div className="flex -space-x-2">
-                          {application.groupId.members.slice(0, 4).map((member: any) => (
+                          {application.groupId.members.slice(0, 3).map((member: any) => (
                             <div
                               key={member._id}
                               className="w-6 h-6 rounded-full border-2 border-white dark:border-slate-900 bg-teal-100 dark:bg-teal-900 flex items-center justify-center text-[8px] font-bold text-teal-700 dark:text-teal-300"
@@ -1262,7 +1262,7 @@ export function ApplicationPage() {
                   <Users className="w-6 h-6" />
                 </div>
                 <CardTitle className="text-2xl">Group Application</CardTitle>
-                <CardDescription>Collaborate with 2-4 team members</CardDescription>
+                <CardDescription>Collaborate with 2-3 team members</CardDescription>
               </CardHeader>
               <CardContent>
                 <ul className="space-y-2 text-sm text-slate-600 dark:text-slate-400">
@@ -1458,7 +1458,7 @@ export function ApplicationPage() {
                             <p className="text-4xl font-mono font-bold text-teal-600 tracking-[0.2em]">{formatGroupCode(groupCode)}</p>
                           </div>
                           <p className="text-sm text-slate-600">
-                            Share this code with your team members (2-4 members total)
+                            Share this code with your team members (2-3 members total)
                           </p>
                           <div className="flex gap-4 justify-center pt-4">
                             <Button variant="ghost" onClick={handleDeleteGroup} className="text-red-500 hover:text-red-600 hover:bg-red-50">
@@ -1724,7 +1724,7 @@ export function ApplicationPage() {
                         ))}
                       </div>
                       <div className="flex-1">
-                        <p className="text-xs font-bold text-slate-900">{groupData?.members?.length}/4 Members</p>
+                        <p className="text-xs font-bold text-slate-900">{groupData?.members?.length}/3 Members</p>
                         <p className="text-[10px] text-slate-500">Forming complete</p>
                       </div>
                     </div>

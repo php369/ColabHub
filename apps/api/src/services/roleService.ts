@@ -36,8 +36,8 @@ export async function isCoordinator(userId: string | mongoose.Types.ObjectId): P
             return false;
         }
 
-        // Check if user has isCoordinator flag or is admin
-        return user.isCoordinator || user.role === 'admin';
+        // Check if user is faculty with isCoordinator flag or is admin
+        return (user.role === 'faculty' && user.isCoordinator) || user.role === 'admin';
     } catch (error) {
         logger.error('Error checking coordinator status:', error);
         return false;
