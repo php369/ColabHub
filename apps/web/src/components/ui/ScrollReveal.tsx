@@ -21,7 +21,7 @@ export function ScrollReveal({
     children,
     width = "fit-content",
     delay = 0,
-    duration = 0.5,
+    duration = 0.7,
     threshold,
     className = "",
     once = true,
@@ -31,13 +31,14 @@ export function ScrollReveal({
 }: ScrollRevealProps) {
     const ref = useRef(null);
     const viewAmount = threshold !== undefined ? threshold : amount;
-    // margin: "0px 0px -40px 0px" makes elements start animating slightly before
-    // they fully enter the viewport, eliminating the abrupt pop-in on scroll
-    const isInView = useInView(ref, { once, amount: viewAmount, margin: "0px 0px -40px 0px" });
+    // Slight negative margin so the animation starts when the element is
+    // just entering the viewport — giving the user time to appreciate the reveal.
+    const isInView = useInView(ref, { once, amount: viewAmount, margin: "0px 0px -20px 0px" });
 
     const getVariants = () => {
-        // Reduced y-distance (14px vs 20px) for a subtler, less jarring slide
-        const distance = 14;
+        // 20px travel distance — perceptible over the longer 0.7s duration
+        // without feeling heavy or dramatic.
+        const distance = 20;
         switch (direction) {
             case 'up':    return { hidden: { opacity: 0, y: distance  }, visible: { opacity: 1, y: 0 } };
             case 'down':  return { hidden: { opacity: 0, y: -distance }, visible: { opacity: 1, y: 0 } };
@@ -51,8 +52,7 @@ export function ScrollReveal({
     const appliedWidth = fullWidth ? "100%" : width;
 
     return (
-        // Removed overflow:hidden — it was clipping content during the y-slide,
-        // creating a visual jump/clip on the first reveal pass.
+        // No overflow:hidden — avoids the clip/jump during the y-slide reveal.
         <div ref={ref} style={{ width: appliedWidth }} className={className}>
             <motion.div
                 variants={getVariants()}
@@ -62,8 +62,9 @@ export function ScrollReveal({
                 transition={{
                     duration: duration,
                     delay: delay,
-                    // Smooth cubic-bezier instead of linear easeOut
-                    ease: [0.22, 1, 0.36, 1]
+                    // ease-out-quart: unhurried start, settles gently.
+                    // Much softer than expo-out which bursts fast then stops.
+                    ease: [0.25, 0.46, 0.45, 0.94]
                 }}
             >
                 {children}

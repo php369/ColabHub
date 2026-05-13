@@ -344,3 +344,17 @@ td[data-selection-end="true"] span,
   border-radius: 9999px !important;
 }
 
+
+/* =====================================================
+   Gradient Text Selection Fix
+   bg-clip-text forces -webkit-text-fill-color:transparent,
+   which makes the selected text invisible against the yellow
+   highlight. We force a readable dark color on selection so
+   the text is always legible when highlighted.
+   ===================================================== */
+.bg-clip-text::selection,
+.bg-clip-text *::selection {
+  /* Override the transparent text-fill so text is visible when selected */
+  -webkit-text-fill-color: #1e293b; /* slate-800 — readable on gold highlight */
+  background-color: rgba(245, 187, 62, 0.45); /* softer gold, not fully opaque */
+}

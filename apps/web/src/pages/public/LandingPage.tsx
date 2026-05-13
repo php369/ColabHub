@@ -6,6 +6,18 @@ import { ScrollReveal as Reveal } from '../../components/ui/ScrollReveal';
 import TiltedCard from '../../components/ui/TiltedCard';
 import { Button, Badge } from '../../components/ui';
 
+// Calculates the current academic year label.
+// Academic year runs from August 1 to May 31 of the following year.
+// E.g. Aug 2025 – May 2026 → "2025-26"; Jun 2026 – Jul 2026 → "2025-26" (tail of same year)
+function getAcademicYear(): string {
+  const now = new Date();
+  const month = now.getMonth(); // 0-indexed: 0=Jan, 7=Aug
+  const year = now.getFullYear();
+  // Months 0–6 (Jan–Jul) are the tail of the previous academic year
+  const startYear = month >= 7 ? year : year - 1;
+  const endYear = startYear + 1;
+  return `${startYear}-${String(endYear).slice(-2)}`;
+}
 
 export function LandingPage() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -58,10 +70,10 @@ export function LandingPage() {
         <div className="relative z-10 w-full max-w-5xl mx-auto px-6 lg:px-8 text-center pt-12 md:pt-16 pb-20">
           <Badge variant="outline" className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/80 backdrop-blur-sm shadow-sm border-slate-200/50 text-slate-600 text-xs font-semibold mb-8 animate-fade-in-up dark:bg-slate-900/80 dark:border-slate-800/50 dark:text-slate-400 hover:bg-white/80">
             <span className="h-1.5 w-1.5 rounded-full bg-srm-500 animate-pulse"></span>
-            Academic Year 2025-26
+            Academic Year {getAcademicYear()}
           </Badge>
 
-          <Reveal duration={1.0} direction="up" fullWidth>
+          <Reveal duration={1.2} direction="up" fullWidth>
             <h1 className="text-5xl sm:text-6xl md:text-7xl font-bold tracking-tight text-slate-900 mb-8 leading-[1.1] dark:text-white">
               Excellence in
               <span className="block text-transparent bg-clip-text bg-gradient-to-br from-srm-500 to-amber-700 pb-4">
@@ -70,13 +82,13 @@ export function LandingPage() {
             </h1>
           </Reveal>
 
-          <Reveal duration={1.0} delay={0.2} direction="up" fullWidth>
+          <Reveal duration={1.1} delay={0.3} direction="up" fullWidth>
             <p className="text-xl md:text-2xl text-slate-600 mb-12 max-w-3xl mx-auto leading-relaxed font-light dark:text-slate-400">
               A unified platform for IDP, UROP, and Capstone projects, fostering innovation and collaboration across SRM University-AP.
             </p>
           </Reveal>
 
-          <Reveal duration={1.0} delay={0.4} direction="up" fullWidth>
+          <Reveal duration={1.0} delay={0.6} direction="up" fullWidth>
             <div className="flex flex-col sm:flex-row gap-8 justify-center items-center mb-12 relative z-30">
               <Link
                 to={isAuthenticated ? ROUTES.DASHBOARD : ROUTES.LOGIN}
@@ -137,7 +149,7 @@ export function LandingPage() {
                 desc: 'Showcase your research to a global audience through our open access portal.'
               }
             ].map((feature, i) => (
-              <Reveal key={i} delay={i * 0.06} duration={0.6} direction="up" className="h-full">
+              <Reveal key={i} delay={i * 0.09} duration={0.8} direction="up" className="h-full">
                 <TiltedCard
                   containerHeight="100%"
                   containerWidth="100%"
