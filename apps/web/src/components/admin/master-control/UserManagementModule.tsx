@@ -136,6 +136,10 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
         let matchesRole = true;
         if (selectedRole === 'student') {
             matchesRole = ['student', 'idp-student', 'urop-student', 'capstone-student'].includes(user.role);
+        } else if (selectedRole === 'coordinator') {
+            matchesRole = user.role === 'faculty' && user.isCoordinator === true;
+        } else if (selectedRole === 'faculty') {
+            matchesRole = user.role === 'faculty' && !user.isCoordinator;
         } else if (selectedRole !== 'all') {
             matchesRole = user.role === selectedRole;
         }
