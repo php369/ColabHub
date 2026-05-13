@@ -22,6 +22,7 @@ interface ParsedRow {
     rowNumber: number;
     data: Record<string, string>;
     valid: boolean;
+    isDuplicate: boolean;
     errors: string[];
 }
 
@@ -31,6 +32,7 @@ interface ValidationResult {
     totalRows: number;
     validRows: number;
     invalidRows: number;
+    duplicateRows: number;
 }
 
 // Steps Configuration
@@ -131,12 +133,13 @@ export function EligibilityUpload() {
     const validateCSV = (csvContent: string): ValidationResult => {
         const lines = csvContent.trim().split('\n');
         if (lines.length < 1) {
-            return { valid: false, rows: [], totalRows: 0, validRows: 0, invalidRows: 0 };
+            return { valid: false, rows: [], totalRows: 0, validRows: 0, invalidRows: 0, duplicateRows: 0 };
         }
 
         const rows: ParsedRow[] = [];
         let validCount = 0;
         let invalidCount = 0;
+        let duplicateCount = 0;
 
         const startIndex = lines[0].toLowerCase().includes('email') ? 1 : 0;
 
@@ -147,12 +150,14 @@ export function EligibilityUpload() {
             const email = line.split(',')[0].trim().toLowerCase();
             const rowData: Record<string, string> = { email };
             const rowErrors: string[] = [];
+            let isDuplicate = false;
 
             if (!email || !email.includes('@')) {
                 rowErrors.push('Invalid email format');
             } else if (!email.endsWith('@srmap.edu.in')) {
                 rowErrors.push('Email must end with @srmap.edu.in');
             } else if (existingUsers.has(email)) {
+                isDuplicate = true;
                 const currentRole = existingUsers.get(email);
 
                 if (userType === 'faculty') {
@@ -166,30 +171,37 @@ export function EligibilityUpload() {
                     if (currentRole === targetRole) {
                         rowErrors.push('Already registered for this category');
                     } else {
-                        // Mismatch check
                         rowErrors.push(`Mismatch: Registered as ${currentRole?.replace('-student', '').toUpperCase()}`);
                     }
                 }
             }
 
             const isValid = rowErrors.length === 0;
-            if (isValid) validCount++;
-            else invalidCount++;
+            
+            if (isDuplicate) {
+                duplicateCount++;
+            } else if (isValid) {
+                validCount++;
+            } else {
+                invalidCount++;
+            }
 
             rows.push({
-                rowNumber: rows.length + 1, // Start from 1 sequentially
+                rowNumber: rows.length + 1,
                 data: rowData,
                 valid: isValid,
+                isDuplicate,
                 errors: rowErrors
             });
         }
 
         return {
-            valid: invalidCount === 0 && rows.length > 0,
+            valid: invalidCount === 0 && (validCount > 0 || duplicateCount > 0),
             rows,
             totalRows: rows.length,
             validRows: validCount,
-            invalidRows: invalidCount
+            invalidRows: invalidCount,
+            duplicateRows: duplicateCount
         };
     };
 
@@ -234,8 +246,12 @@ export function EligibilityUpload() {
 
     const handleUpload = async () => {
         if (!csvData) { setError('Please select a CSV file'); return; }
-        if (validationResult && !validationResult.valid) {
-            setError(`Cannot upload: ${validationResult.invalidRows} invalid rows found.`);
+        if (validationResult && validationResult.invalidRows > 0) {
+            setError(`Cannot upload: ${validationResult.invalidRows} invalid rows found. Please correct emails with format or domain errors.`);
+            return;
+        }
+        if (validationResult && validationResult.validRows === 0) {
+            setError('All emails in this list are already registered. No new users to add.');
             return;
         }
 
@@ -405,8 +421,8 @@ export function EligibilityUpload() {
                                     </Button>
                                 </div>
 
-                                <div className="grid grid-cols-3 gap-4">
-                                    {[{ l: 'Total', v: validationResult?.totalRows, c: 'slate-600', bg: 'slate-50' }, { l: 'Valid', v: validationResult?.validRows, c: 'emerald-600', bg: 'emerald-50/60' }, { l: 'Invalid', v: validationResult?.invalidRows, c: 'rose-600', bg: 'rose-50/60' }].map(s => (
+                                <div className="grid grid-cols-4 gap-4">
+                                    {[{ l: 'Total', v: validationResult?.totalRows, c: 'slate-600', bg: 'slate-50' }, { l: 'New', v: validationResult?.validRows, c: 'emerald-600', bg: 'emerald-50/60' }, { l: 'Registered', v: validationResult?.duplicateRows, c: 'amber-600', bg: 'amber-50/60' }, { l: 'Invalid', v: validationResult?.invalidRows, c: 'rose-600', bg: 'rose-50/60' }].map(s => (
                                         <div key={s.l} className={`p-5 rounded-[24px] ${s.bg} border-2 border-white text-center shadow-sm`}>
                                             <div className={`text-2xl font-black text-${s.c}`}>{s.v}</div>
                                             <div className="text-[9px] uppercase font-black tracking-[0.15em] text-slate-400 mt-0.5">{s.l}</div>
@@ -432,11 +448,19 @@ export function EligibilityUpload() {
                                                 </TableHeader>
                                                 <TableBody>
                                                     {validationResult?.rows.map((row) => (
-                                                        <TableRow key={row.rowNumber} className={!row.valid ? 'bg-rose-50/30' : ''}>
+                                                        <TableRow key={row.rowNumber} className={!row.valid && !row.isDuplicate ? 'bg-rose-50/30' : row.isDuplicate ? 'bg-amber-50/30' : ''}>
                                                             <TableCell className="px-6 text-slate-300 font-black text-center">{row.rowNumber}</TableCell>
                                                             <TableCell className="font-bold text-slate-700 text-left">{row.data.email}</TableCell>
-                                                            <TableCell className="text-center">{row.valid ? <span className="inline-block px-3 py-1 bg-emerald-100 text-emerald-700 text-[8px] font-black uppercase rounded-full">Approved</span> : <span className="inline-block px-3 py-1 bg-rose-100 text-rose-700 text-[8px] font-black uppercase rounded-full">Rejected</span>}</TableCell>
-                                                            <TableCell className="text-rose-600 text-[9px] font-bold text-center">{row.errors.join(' • ')}</TableCell>
+                                                            <TableCell className="text-center">
+                                                                {row.isDuplicate ? (
+                                                                    <span className="inline-block px-3 py-1 bg-amber-100 text-amber-700 text-[8px] font-black uppercase rounded-full">Registered</span>
+                                                                ) : row.valid ? (
+                                                                    <span className="inline-block px-3 py-1 bg-emerald-100 text-emerald-700 text-[8px] font-black uppercase rounded-full">Approved</span>
+                                                                ) : (
+                                                                    <span className="inline-block px-3 py-1 bg-rose-100 text-rose-700 text-[8px] font-black uppercase rounded-full">Rejected</span>
+                                                                )}
+                                                            </TableCell>
+                                                            <TableCell className={`${row.isDuplicate ? 'text-amber-600' : 'text-rose-600'} text-[9px] font-bold text-center`}>{row.errors.join(' • ')}</TableCell>
                                                         </TableRow>
                                                     ))}
                                                 </TableBody>
@@ -445,7 +469,7 @@ export function EligibilityUpload() {
                                     )}
                                 </div>
 
-                                <Button size="lg" className="w-full rounded-[24px] h-16 font-black text-lg shadow-xl shadow-primary/20" onClick={handleUpload} disabled={!validationResult?.valid || uploading}>
+                                <Button size="lg" className="w-full rounded-[24px] h-16 font-black text-lg shadow-xl shadow-primary/20" onClick={handleUpload} disabled={(validationResult && (validationResult.invalidRows > 0 || validationResult.validRows === 0)) || uploading}>
                                     {uploading ? <Loader2 className="w-6 h-6 animate-spin mr-3" /> : <UploadCloud className="w-6 h-6 mr-3" />}
                                     {uploading ? 'Processing Data...' : 'Confirm & Finalize Upload'}
                                 </Button>
