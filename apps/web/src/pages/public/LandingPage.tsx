@@ -76,8 +76,24 @@ export function LandingPage() {
           <Reveal duration={1.2} direction="up" fullWidth>
             <h1 className="text-5xl sm:text-6xl md:text-7xl font-bold tracking-tight text-slate-900 mb-8 leading-[1.1] dark:text-white">
               Excellence in
-              <span className="block text-transparent bg-clip-text bg-gradient-to-br from-srm-500 to-amber-700 pb-4">
-                Academic Research
+              {/*
+                Gradient text layer trick:
+                - Base span: solid amber color, fully selectable & visible on highlight
+                - Overlay span: gradient visual only — aria-hidden, pointer-events-none,
+                  select-none — so it never participates in selection.
+                This works around the browser limitation where ::selection cannot
+                override -webkit-text-fill-color:transparent set by bg-clip-text.
+              */}
+              <span className="block relative pb-4">
+                {/* Selectable base — solid amber so selected text is always readable */}
+                <span className="text-amber-700 dark:text-amber-500">Academic Research</span>
+                {/* Gradient visual overlay — purely decorative, invisible to selection */}
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 text-transparent bg-clip-text bg-gradient-to-br from-srm-500 to-amber-700 pointer-events-none select-none"
+                >
+                  Academic Research
+                </span>
               </span>
             </h1>
           </Reveal>
