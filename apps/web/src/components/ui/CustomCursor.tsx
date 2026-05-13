@@ -1,167 +1,86 @@
-import { useEffect, useRef, useState } from 'react';
-import { motion, useMotionValue, useSpring, AnimatePresence } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { motion, useMotionValue } from 'framer-motion';
 
-// Interactive elements the ring should morph over
-const INTERACTIVE_SELECTORS =
-    'a, button, [role="button"], input, select, textarea, label, [tabindex]:not([tabindex="-1"]), .cursor-pointer';
-
-// Text-rich elements where we show a softer cursor
-const TEXT_SELECTORS = 'p, h1, h2, h3, h4, h5, h6, span, li, blockquote, td, th';
-
-type CursorState = 'default' | 'hover' | 'text' | 'click';
+const INTERACTIVE = 'a, button, [role="button"], input, select, textarea, label, .cursor-pointer';
 
 export function CustomCursor() {
-    // Raw pointer coordinates — dot follows these instantly
-    const rawX = useMotionValue(-100);
-    const rawY = useMotionValue(-100);
+    const x = useMotionValue(-100);
+    const y = useMotionValue(-100);
+    const [visible, setVisible] = useState(false);
+    const [hovered, setHovered] = useState(false);
+    const [clicked, setClicked] = useState(false);
 
-    // Spring-lagged coordinates — ring trails these
-    const springConfig = { damping: 28, stiffness: 220, mass: 0.5 };
-    const ringX = useSpring(rawX, springConfig);
-    const ringY = useSpring(rawY, springConfig);
-
-    const [state, setState] = useState<CursorState>('default');
-    const [isVisible, setIsVisible] = useState(false);
-    const stateRef = useRef(state);
-    stateRef.current = state;
+    // Hotspot offset: arrow tip is at (4, 2) within the SVG viewBox
+    const HOTSPOT_X = 4;
+    const HOTSPOT_Y = 2;
 
     useEffect(() => {
+        // Touch devices — use native cursor
+        if (window.matchMedia('(pointer: coarse)').matches) return;
+
         const onMove = (e: MouseEvent) => {
-            rawX.set(e.clientX);
-            rawY.set(e.clientY);
-            if (!isVisible) setIsVisible(true);
+            x.set(e.clientX - HOTSPOT_X);
+            y.set(e.clientY - HOTSPOT_Y);
+            setVisible(true);
         };
-
-        const onEnter = () => setIsVisible(true);
-        const onLeave = () => setIsVisible(false);
-
-        const onMouseOver = (e: MouseEvent) => {
-            const target = e.target as Element;
-            if (target.closest(INTERACTIVE_SELECTORS)) {
-                setState('hover');
-            } else if (target.closest(TEXT_SELECTORS)) {
-                setState('text');
-            } else {
-                setState('default');
-            }
+        const onOver = (e: MouseEvent) => {
+            setHovered(!!(e.target as Element).closest(INTERACTIVE));
         };
-
-        const onMouseDown = () => setState('click');
-        const onMouseUp = () => {
-            // Restore to whatever state we were in based on current hovered element
-            const el = document.elementFromPoint(rawX.get(), rawY.get());
-            if (el?.closest(INTERACTIVE_SELECTORS)) setState('hover');
-            else setState('default');
-        };
+        const onDown = () => setClicked(true);
+        const onUp   = () => setClicked(false);
+        const onLeave = () => setVisible(false);
+        const onEnter = () => setVisible(true);
 
         window.addEventListener('mousemove', onMove, { passive: true });
-        window.addEventListener('mouseover', onMouseOver, { passive: true });
-        window.addEventListener('mousedown', onMouseDown);
-        window.addEventListener('mouseup', onMouseUp);
-        document.documentElement.addEventListener('mouseenter', onEnter);
+        window.addEventListener('mouseover', onOver, { passive: true });
+        window.addEventListener('mousedown', onDown);
+        window.addEventListener('mouseup',   onUp);
         document.documentElement.addEventListener('mouseleave', onLeave);
+        document.documentElement.addEventListener('mouseenter', onEnter);
 
         return () => {
             window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('mouseover', onMouseOver);
-            window.removeEventListener('mousedown', onMouseDown);
-            window.removeEventListener('mouseup', onMouseUp);
-            document.documentElement.removeEventListener('mouseenter', onEnter);
+            window.removeEventListener('mouseover', onOver);
+            window.removeEventListener('mousedown', onDown);
+            window.removeEventListener('mouseup',   onUp);
             document.documentElement.removeEventListener('mouseleave', onLeave);
+            document.documentElement.removeEventListener('mouseenter', onEnter);
         };
-    }, [isVisible, rawX, rawY]);
+    }, [x, y]);
 
-    // Don't render on touch devices
     if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) {
         return null;
     }
 
-    // Visual variants per state
-    const ringVariants = {
-        default: {
-            width: 32,
-            height: 32,
-            backgroundColor: 'rgba(245, 187, 62, 0)',
-            borderColor: 'rgba(245, 187, 62, 0.65)',
-            borderWidth: 1.5,
-            borderRadius: '50%',
-            opacity: 1,
-        },
-        hover: {
-            width: 44,
-            height: 44,
-            backgroundColor: 'rgba(245, 187, 62, 0.12)',
-            borderColor: 'rgba(245, 187, 62, 0.9)',
-            borderWidth: 1.5,
-            borderRadius: '50%',
-            opacity: 1,
-        },
-        text: {
-            width: 2,
-            height: 28,
-            backgroundColor: 'rgba(245, 187, 62, 0.7)',
-            borderColor: 'transparent',
-            borderWidth: 0,
-            borderRadius: '2px',
-            opacity: 1,
-        },
-        click: {
-            width: 22,
-            height: 22,
-            backgroundColor: 'rgba(245, 187, 62, 0.25)',
-            borderColor: 'rgba(245, 187, 62, 1)',
-            borderWidth: 1.5,
-            borderRadius: '50%',
-            opacity: 1,
-        },
-    };
-
-    const dotVariants = {
-        default: { width: 5, height: 5, opacity: 1 },
-        hover:   { width: 4, height: 4, opacity: 0.6 },
-        text:    { width: 0, height: 0, opacity: 0 },
-        click:   { width: 6, height: 6, opacity: 1 },
-    };
+    // Arrow fill: slightly darker on hover/click for subtle feedback
+    const fill = clicked ? '#0f172a' : hovered ? '#1e293b' : '#334155';
+    const scale = clicked ? 0.88 : hovered ? 1.08 : 1;
 
     return (
-        <AnimatePresence>
-            {isVisible && (
-                <>
-                    {/* Trailing ring */}
-                    <motion.div
-                        className="fixed top-0 left-0 pointer-events-none z-[99999] border-solid"
-                        style={{
-                            x: ringX,
-                            y: ringY,
-                            translateX: '-50%',
-                            translateY: '-50%',
-                            borderStyle: 'solid',
-                        }}
-                        animate={state}
-                        variants={ringVariants}
-                        transition={{ duration: 0.2, ease: [0.25, 0.46, 0.45, 0.94] }}
-                        initial={{ opacity: 0 }}
-                        exit={{ opacity: 0 }}
-                    />
-
-                    {/* Precise dot */}
-                    <motion.div
-                        className="fixed top-0 left-0 pointer-events-none z-[99999] rounded-full"
-                        style={{
-                            x: rawX,
-                            y: rawY,
-                            translateX: '-50%',
-                            translateY: '-50%',
-                            backgroundColor: 'rgb(245, 187, 62)',
-                        }}
-                        animate={state}
-                        variants={dotVariants}
-                        transition={{ duration: 0.15, ease: 'easeOut' }}
-                        initial={{ opacity: 0 }}
-                        exit={{ opacity: 0 }}
-                    />
-                </>
-            )}
-        </AnimatePresence>
+        <motion.svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="26"
+            viewBox="0 0 22 26"
+            className="fixed top-0 left-0 pointer-events-none z-[99999]"
+            style={{ x, y, opacity: visible ? 1 : 0 }}
+            animate={{ scale }}
+            transition={{ duration: 0.12, ease: 'easeOut' }}
+        >
+            {/* White outer stroke — keeps arrow visible on any background */}
+            <path
+                d="M4 2L4 21L8.5 16.5L11.2 22.5L13.8 21.4L11 15.5L17.5 15.5Z"
+                fill="white"
+                stroke="white"
+                strokeWidth="2"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+            />
+            {/* Arrow body — greyish-black, transitions on state */}
+            <path
+                d="M4 2L4 21L8.5 16.5L11.2 22.5L13.8 21.4L11 15.5L17.5 15.5Z"
+                fill={fill}
+            />
+        </motion.svg>
     );
 }
