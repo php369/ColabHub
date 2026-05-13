@@ -8,6 +8,15 @@ export interface User {
   department?: string;
   studentId?: string;
   facultyId?: string;
+  firstName?: string;
+  lastName?: string;
+  initial?: string;
+  designation?: string;
+  dateOfJoining?: string;
+  mobileNumber?: string;
+  specialisation?: string;
+  departmentOther?: string;
+  specialisationOther?: string;
   profile?: {
     department?: string;
     year?: number;

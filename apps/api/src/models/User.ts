@@ -6,8 +6,17 @@ export interface IUser extends Document {
   name?: string;
   email: string;
   role: 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'admin';
-  studentId?: string; // Unique identifier for students
-  facultyId?: string; // Unique identifier for faculty
+  firstName?: string;
+  lastName?: string;
+  initial?: string; // For faculty: Prof. Dr. Mr. Ms.
+  designation?: string; // For faculty: Prof, Associate Prof., Assistant prof, adhoc
+  dateOfJoining?: Date;
+  mobileNumber?: string;
+  specialisation?: string;
+  departmentOther?: string; // For "others" option in department
+  specialisationOther?: string; // For "others" option in specialisation
+  studentId?: string; // Unique identifier for students (Registration Number)
+  facultyId?: string; // Unique identifier for faculty (Employee ID)
   department?: string; // Department for all users
   isCoordinator?: boolean; // For faculty members (coordinator is also a faculty)
   isExternalEvaluator?: boolean; // For faculty members serving as external evaluators
@@ -47,6 +56,47 @@ const UserSchema = new Schema<IUser>({
     enum: ['idp-student', 'urop-student', 'capstone-student', 'faculty', 'admin'],
     required: true,
     default: 'idp-student'
+  },
+  firstName: {
+    type: String,
+    trim: true
+  },
+  lastName: {
+    type: String,
+    trim: true
+  },
+  initial: {
+    type: String,
+    enum: ['Prof.', 'Dr.', 'Mr.', 'Ms.'],
+    trim: true
+  },
+  designation: {
+    type: String,
+    enum: ['Prof', 'Associate Prof.', 'Assistant prof', 'adhoc'],
+    trim: true
+  },
+  dateOfJoining: {
+    type: Date
+  },
+  mobileNumber: {
+    type: String,
+    trim: true,
+    validate: {
+      validator: (v: string) => /^\d{10}$/.test(v),
+      message: 'Mobile number must be 10 digits'
+    }
+  },
+  specialisation: {
+    type: String,
+    trim: true
+  },
+  departmentOther: {
+    type: String,
+    trim: true
+  },
+  specialisationOther: {
+    type: String,
+    trim: true
   },
   studentId: {
     type: String,

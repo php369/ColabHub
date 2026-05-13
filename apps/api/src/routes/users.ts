@@ -127,61 +127,40 @@ router.get('/profile', authenticate, asyncHandler(async (req: Request, res: Resp
  */
 router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Response) => {
     const userId = req.user!.id;
-    const { name } = req.body;
+    const { 
+        name, 
+        firstName, 
+        lastName, 
+        initial, 
+        designation, 
+        dateOfJoining, 
+        mobileNumber, 
+        specialisation, 
+        departmentOther, 
+        specialisationOther,
+        studentId,
+        facultyId,
+        department
+    } = req.body;
     let updates: any = {};
 
     // Validate and add name to updates if provided
     if (name !== undefined) {
-        if (!name || typeof name !== 'string' || name.trim().length === 0) {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'VALIDATION_ERROR',
-                    message: 'Valid name is required',
-                },
-            });
-        }
-
-        // Validate name format (only letters, spaces, and common punctuation)
-        const nameRegex = /^[a-zA-Z\s.'-]+$/;
-        if (!nameRegex.test(name.trim())) {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'VALIDATION_ERROR',
-                    message: 'Name can only contain letters, spaces, and common punctuation (. \' -)',
-                },
-            });
-        }
-
-        // Validate name length
-        if (name.trim().length < 2 || name.trim().length > 100) {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'VALIDATION_ERROR',
-                    message: 'Name must be between 2 and 100 characters',
-                },
-            });
-        }
-
         updates.name = name.trim();
     }
 
-    // Validate and add department to updates if provided
-    if (req.body.department !== undefined) {
-        const { department } = req.body;
-        if (!department || typeof department !== 'string' || department.trim().length === 0) {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'VALIDATION_ERROR',
-                    message: 'Department is required',
-                },
-            });
-        }
-        updates.department = department.trim();
-    }
+    if (firstName !== undefined) updates.firstName = firstName.trim();
+    if (lastName !== undefined) updates.lastName = lastName.trim();
+    if (initial !== undefined) updates.initial = initial;
+    if (designation !== undefined) updates.designation = designation;
+    if (dateOfJoining !== undefined) updates.dateOfJoining = dateOfJoining;
+    if (mobileNumber !== undefined) updates.mobileNumber = mobileNumber.trim();
+    if (specialisation !== undefined) updates.specialisation = specialisation.trim();
+    if (departmentOther !== undefined) updates.departmentOther = departmentOther.trim();
+    if (specialisationOther !== undefined) updates.specialisationOther = specialisationOther.trim();
+    if (studentId !== undefined) updates.studentId = studentId.trim();
+    if (facultyId !== undefined) updates.facultyId = facultyId.trim();
+    if (department !== undefined) updates.department = department.trim();
 
     if (Object.keys(updates).length === 0) {
         return res.status(400).json({
@@ -219,6 +198,8 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
                 user: {
                     _id: user._id,
                     name: user.name,
+                    firstName: user.firstName,
+                    lastName: user.lastName,
                     email: user.email,
                     role: user.role,
                     department: user.department,
@@ -226,6 +207,11 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
                     facultyId: user.facultyId,
                     isCoordinator: user.isCoordinator,
                     isExternalEvaluator: user.isExternalEvaluator,
+                    initial: user.initial,
+                    designation: user.designation,
+                    dateOfJoining: user.dateOfJoining,
+                    mobileNumber: user.mobileNumber,
+                    specialisation: user.specialisation,
                 }
             },
         });

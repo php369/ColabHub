@@ -116,11 +116,30 @@ export const ROLE_NAVIGATION = {
 } as const;
 
 export const DEPARTMENTS = [
-  'Computer Science & Engineering',
-  'Electronics & Communication Engineering',
-  'Electrical & Electronics Engineering',
+  'Computer Science and Engineering',
+  'Electronics and Communications Engineering',
+  'Electricals and Electronics Engineering',
   'Mechanical Engineering',
   'Civil Engineering',
+  'Others',
+] as const;
+
+export const SPECIALISATIONS = [
+  'Artificial Intelligence and Machine Learning',
+  'Big Data Analytics',
+  'Cyber Security',
+  'Distributed and Cloud Computing',
+  'Internet of things (IoT)',
+  'Others',
+] as const;
+
+export const INITIALS = ['Prof.', 'Dr.', 'Mr.', 'Ms.'] as const;
+
+export const DESIGNATIONS = [
+  'Prof',
+  'Associate Prof.',
+  'Assistant prof',
+  'adhoc',
 ] as const;
 
 
