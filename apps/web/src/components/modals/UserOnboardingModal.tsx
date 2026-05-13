@@ -16,6 +16,7 @@ import { Button } from "../ui/Button";
 import { Label } from "../ui/label";
 import { CompactDatePicker } from '../ui/CompactDatePicker';
 import { AlertCircle } from 'lucide-react';
+import { now, getLocalTimeZone } from "@internationalized/date";
 
 interface UserOnboardingModalProps {
     isOpen: boolean;
@@ -154,7 +155,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                 <span className="text-4xl">👋</span>
                             </div>
                             <h2 className="text-3xl font-black text-slate-900 mb-2 tracking-tight">
-                                Welcome to SRM Portal
+                                Welcome to SRMAP Project Portal
                             </h2>
                             <p className="text-slate-500 font-medium text-base max-w-md mx-auto leading-relaxed">
                                 Let's get your profile set up. Please fill in your details to continue.
@@ -171,7 +172,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                             <SelectTrigger className={`h-12 rounded-2xl bg-slate-50/50 ${errors.initial ? 'border-red-500' : 'border-slate-200'}`}>
                                                 <SelectValue placeholder="Initial" />
                                             </SelectTrigger>
-                                            <SelectContent className="rounded-2xl border-slate-200 bg-white">
+                                            <SelectContent className="rounded-2xl border-slate-200 bg-white z-[9999]">
                                                 {INITIALS.map(i => <SelectItem key={i} value={i}>{i}</SelectItem>)}
                                             </SelectContent>
                                         </Select>
@@ -181,7 +182,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                     <Label className="text-sm font-bold text-slate-700 ml-1">First Name <span className="text-red-500">*</span></Label>
                                     <Input
                                         value={firstName}
-                                        onChange={(e) => setFirstName(e.target.value)}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setFirstName(val.charAt(0).toUpperCase() + val.slice(1));
+                                        }}
                                         placeholder="e.g. John"
                                         className={`h-12 rounded-2xl bg-slate-50/50 ${errors.firstName ? 'border-red-500' : 'border-slate-200'}`}
                                     />
@@ -190,7 +194,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                     <Label className="text-sm font-bold text-slate-700 ml-1">Last Name <span className="text-red-500">*</span></Label>
                                     <Input
                                         value={lastName}
-                                        onChange={(e) => setLastName(e.target.value)}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setLastName(val.charAt(0).toUpperCase() + val.slice(1));
+                                        }}
                                         placeholder="e.g. Doe"
                                         className={`h-12 rounded-2xl bg-slate-50/50 ${errors.lastName ? 'border-red-500' : 'border-slate-200'}`}
                                     />
@@ -211,7 +218,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                 className={`h-12 pl-12 rounded-2xl bg-slate-50/50 ${errors.studentId ? 'border-red-500' : 'border-slate-200'}`}
                                             />
                                         </div>
-                                        {errors.studentId && <p className="text-[10px] text-red-500 font-bold mt-1 ml-1 flex items-center gap-1"><AlertCircle className="w-3 h-3"/> {errors.studentId}</p>}
+                                        {errors.studentId && <p className="text-[10px] text-red-500 font-bold mt-1 ml-1 flex items-center gap-1"><AlertCircle className="w-3 h-3" /> {errors.studentId}</p>}
                                     </div>
                                 ) : (
                                     <>
@@ -221,7 +228,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                 <SelectTrigger className={`h-12 rounded-2xl bg-slate-50/50 ${errors.designation ? 'border-red-500' : 'border-slate-200'}`}>
                                                     <SelectValue placeholder="Select Designation" />
                                                 </SelectTrigger>
-                                                <SelectContent className="rounded-2xl border-slate-200 bg-white">
+                                                <SelectContent className="rounded-2xl border-slate-200 bg-white z-[9999]">
                                                     {DESIGNATIONS.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
                                                 </SelectContent>
                                             </Select>
@@ -257,7 +264,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                         placeholder="10 digit number"
                                         className={`h-12 rounded-2xl bg-slate-50/50 ${errors.mobileNumber ? 'border-red-500' : 'border-slate-200'}`}
                                     />
-                                    {errors.mobileNumber && <p className="text-[10px] text-red-500 font-bold mt-1 ml-1 flex items-center gap-1"><AlertCircle className="w-3 h-3"/> {errors.mobileNumber}</p>}
+                                    {errors.mobileNumber && <p className="text-[10px] text-red-500 font-bold mt-1 ml-1 flex items-center gap-1"><AlertCircle className="w-3 h-3" /> {errors.mobileNumber}</p>}
                                 </div>
 
                                 {/* Date of Joining (Faculty only) */}
@@ -269,6 +276,9 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                             value={dateOfJoining}
                                             onChange={setDateOfJoining}
                                             className={errors.dateOfJoining ? 'border-red-500' : ''}
+                                            hideTime={true}
+                                            disableMinValueDefault={true}
+                                            maxValue={now(getLocalTimeZone())}
                                         />
                                     </div>
                                 )}
@@ -282,7 +292,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                         <SelectTrigger className={`h-12 rounded-2xl bg-slate-50/50 ${errors.department ? 'border-red-500' : 'border-slate-200'}`}>
                                             <SelectValue placeholder="Select Department" />
                                         </SelectTrigger>
-                                        <SelectContent className="rounded-2xl border-slate-200 bg-white">
+                                        <SelectContent className="rounded-2xl border-slate-200 bg-white z-[9999]">
                                             {DEPARTMENTS.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
                                         </SelectContent>
                                     </Select>
@@ -304,7 +314,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                         <SelectTrigger className={`h-12 rounded-2xl bg-slate-50/50 ${errors.specialisation ? 'border-red-500' : 'border-slate-200'}`}>
                                             <SelectValue placeholder="Select Specialisation" />
                                         </SelectTrigger>
-                                        <SelectContent className="rounded-2xl border-slate-200 bg-white">
+                                        <SelectContent className="rounded-2xl border-slate-200 bg-white z-[9999]">
                                             {SPECIALISATIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                                         </SelectContent>
                                     </Select>

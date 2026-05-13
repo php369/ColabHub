@@ -9,14 +9,17 @@ interface CompactDatePickerProps {
     className?: string;
     errorMessage?: string;
     isRequired?: boolean;
-    minValue?: ZonedDateTime;
+    minValue?: any;
+    maxValue?: any;
     color?: string;
+    hideTime?: boolean;
+    disableMinValueDefault?: boolean;
 }
 
 /**
  * Format a date string to dd/mm/yyyy, hh:mm AM/PM format
  */
-const formatDateDisplay = (dateStr: string): string => {
+const formatDateDisplay = (dateStr: string, hideTime?: boolean): string => {
     try {
         const date = new Date(dateStr);
         if (isNaN(date.getTime())) return '';
@@ -30,6 +33,10 @@ const formatDateDisplay = (dateStr: string): string => {
         const ampm = hours >= 12 ? 'PM' : 'AM';
         hours = hours % 12;
         hours = hours ? hours : 12; // 0 should be 12
+
+        if (hideTime) {
+            return `${day}/${month}/${year}`;
+        }
 
         return `${day}/${month}/${year}, ${hours}:${minutes} ${ampm}`;
     } catch {
@@ -50,7 +57,10 @@ export function CompactDatePicker({
     errorMessage,
     isRequired,
     minValue,
-    color
+    maxValue,
+    color,
+    hideTime,
+    disableMinValueDefault
 }: CompactDatePickerProps) {
 
     // Convert ISO string to ZonedDateTime for the picker
@@ -66,25 +76,28 @@ export function CompactDatePicker({
         return null;
     };
 
-    // Convert ZonedDateTime back to ISO string format
-    const handleChange = (val: ZonedDateTime | null) => {
+    const handleChange = (val: any) => {
         if (!val) return;
 
         const year = val.year;
         const month = String(val.month).padStart(2, '0');
         const day = String(val.day).padStart(2, '0');
-        const hour = String(val.hour).padStart(2, '0');
-        const minute = String(val.minute).padStart(2, '0');
-        const second = String(val.second).padStart(2, '0');
-
-        onChange(`${year}-${month}-${day}T${hour}:${minute}:${second}`);
+        
+        if (hideTime) {
+            onChange(`${year}-${month}-${day}T00:00:00`);
+        } else {
+            const hour = String(val.hour || 0).padStart(2, '0');
+            const minute = String(val.minute || 0).padStart(2, '0');
+            const second = String(val.second || 0).padStart(2, '0');
+            onChange(`${year}-${month}-${day}T${hour}:${minute}:${second}`);
+        }
     };
 
     // Default min value is NOW if not provided
-    const effectiveMinValue = minValue || now(getLocalTimeZone());
+    const effectiveMinValue = disableMinValueDefault ? minValue : (minValue || now(getLocalTimeZone()));
 
     // Custom formatted display string (dd/mm/yyyy)
-    const displayValue = value ? formatDateDisplay(value) : '';
+    const displayValue = value ? formatDateDisplay(value, hideTime) : '';
 
     return (
         <div className="relative group">
@@ -101,6 +114,7 @@ export function CompactDatePicker({
                 value={getPickerValue()}
                 onChange={handleChange}
                 minValue={effectiveMinValue}
+                maxValue={maxValue}
                 isRequired={isRequired}
                 errorMessage={errorMessage}
                 isInvalid={!!errorMessage}
@@ -108,7 +122,7 @@ export function CompactDatePicker({
                 // Core Settings
                 hideTimeZone
                 hourCycle={12}
-                granularity="minute"
+                granularity={hideTime ? "day" : "minute"}
 
                 // Appearance
                 variant="bordered"
