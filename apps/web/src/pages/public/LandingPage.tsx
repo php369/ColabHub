@@ -11,7 +11,7 @@ export function LandingPage() {
   const { isAuthenticated, isLoading } = useAuth();
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 selection:bg-srm-100 dark:bg-slate-950 dark:text-slate-100 flex flex-col overflow-x-hidden relative">
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 selection:bg-srm-100 dark:bg-slate-950 dark:text-slate-100 flex flex-col overflow-x-hidden relative" style={{ willChange: 'scroll-position' }}>
 
       {/* 
         --- BACKGROUND LAYER (z-0) --- 
@@ -137,7 +137,7 @@ export function LandingPage() {
                 desc: 'Showcase your research to a global audience through our open access portal.'
               }
             ].map((feature, i) => (
-              <Reveal key={i} delay={i * 0.1} duration={0.8} direction="up" className="h-full">
+              <Reveal key={i} delay={i * 0.06} duration={0.6} direction="up" className="h-full">
                 <TiltedCard
                   containerHeight="100%"
                   containerWidth="100%"

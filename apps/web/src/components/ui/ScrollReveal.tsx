@@ -22,42 +22,48 @@ export function ScrollReveal({
     width = "fit-content",
     delay = 0,
     duration = 0.5,
-    threshold, // mapped to amount if not explicitly provided
+    threshold,
     className = "",
     once = true,
-    amount = 0.2,
+    amount = 0.1,
     direction = 'up',
     fullWidth = false
 }: ScrollRevealProps) {
     const ref = useRef(null);
-    // Use threshold as amount if provided, otherwise default amount
     const viewAmount = threshold !== undefined ? threshold : amount;
-    const isInView = useInView(ref, { once, amount: viewAmount });
+    // margin: "0px 0px -40px 0px" makes elements start animating slightly before
+    // they fully enter the viewport, eliminating the abrupt pop-in on scroll
+    const isInView = useInView(ref, { once, amount: viewAmount, margin: "0px 0px -40px 0px" });
 
     const getVariants = () => {
-        const distance = 20;
+        // Reduced y-distance (14px vs 20px) for a subtler, less jarring slide
+        const distance = 14;
         switch (direction) {
-            case 'up': return { hidden: { opacity: 0, y: distance }, visible: { opacity: 1, y: 0 } };
-            case 'down': return { hidden: { opacity: 0, y: -distance }, visible: { opacity: 1, y: 0 } };
-            case 'left': return { hidden: { opacity: 0, x: distance }, visible: { opacity: 1, x: 0 } };
+            case 'up':    return { hidden: { opacity: 0, y: distance  }, visible: { opacity: 1, y: 0 } };
+            case 'down':  return { hidden: { opacity: 0, y: -distance }, visible: { opacity: 1, y: 0 } };
+            case 'left':  return { hidden: { opacity: 0, x: distance  }, visible: { opacity: 1, x: 0 } };
             case 'right': return { hidden: { opacity: 0, x: -distance }, visible: { opacity: 1, x: 0 } };
-            case 'none': return { hidden: { opacity: 0 }, visible: { opacity: 1 } };
-            default: return { hidden: { opacity: 0, y: distance }, visible: { opacity: 1, y: 0 } };
+            case 'none':  return { hidden: { opacity: 0 },              visible: { opacity: 1 } };
+            default:      return { hidden: { opacity: 0, y: distance  }, visible: { opacity: 1, y: 0 } };
         }
     };
 
     const appliedWidth = fullWidth ? "100%" : width;
 
     return (
-        <div ref={ref} style={{ width: appliedWidth, overflow: "hidden" }} className={className}>
+        // Removed overflow:hidden — it was clipping content during the y-slide,
+        // creating a visual jump/clip on the first reveal pass.
+        <div ref={ref} style={{ width: appliedWidth }} className={className}>
             <motion.div
                 variants={getVariants()}
                 initial="hidden"
                 animate={isInView ? "visible" : "hidden"}
+                style={{ willChange: 'opacity, transform' }}
                 transition={{
                     duration: duration,
                     delay: delay,
-                    ease: "easeOut"
+                    // Smooth cubic-bezier instead of linear easeOut
+                    ease: [0.22, 1, 0.36, 1]
                 }}
             >
                 {children}
