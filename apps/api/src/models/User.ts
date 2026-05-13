@@ -72,7 +72,7 @@ const UserSchema = new Schema<IUser>({
   },
   designation: {
     type: String,
-    enum: ['Prof', 'Associate Prof.', 'Assistant prof', 'adhoc'],
+    enum: ['Professor', 'Associate Professor', 'Assistant Professor', 'Ad-Hoc'],
     trim: true
   },
   dateOfJoining: {
