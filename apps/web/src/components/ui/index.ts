@@ -1,5 +1,6 @@
 // Base UI Components
 // export { LoadingSpinner } from './LoadingSpinner'; // Removed as per standardization
+export { CustomCursor } from './CustomCursor';
 export { GlassCard } from './GlassCard';
 export { GlowButton } from './GlowButton';
 export { GradientBorderBox } from './GradientBorderBox';
