@@ -127,6 +127,15 @@ export function CompactDatePicker({
                 // Appearance
                 variant="bordered"
                 labelPlacement="outside"
+                
+                // Popover styling
+                popoverProps={{
+                    placement: "bottom",
+                    shouldFlip: false,
+                    classNames: {
+                        base: "z-[9999]"
+                    }
+                }}
 
                 // Calendar styling 
                 calendarProps={{
