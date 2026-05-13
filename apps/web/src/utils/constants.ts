@@ -136,10 +136,10 @@ export const SPECIALISATIONS = [
 export const INITIALS = ['Prof.', 'Dr.', 'Mr.', 'Ms.'] as const;
 
 export const DESIGNATIONS = [
-  'Prof',
-  'Associate Prof.',
-  'Assistant prof',
-  'adhoc',
+  'Professor',
+  'Associate Professor',
+  'Assistant Professor',
+  'Ad-Hoc',
 ] as const;
 
 
