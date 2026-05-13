@@ -69,8 +69,28 @@
   html {
     font-family: 'Inter', system-ui, sans-serif;
     scroll-behavior: smooth;
-    cursor: none; /* Custom cursor replaces the native one */
+    /*
+      Custom arrow cursor — SVG as data URL, hotspot at tip (4 2).
+      Two paths: white stroke underneath for contrast on dark backgrounds,
+      slate-600 (rgb 51,65,85) arrow on top for the greyish-black look.
+    */
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='26' viewBox='0 0 22 26'%3E%3Cpath d='M4 2L4 21L8.5 16.5L11.2 22.5L13.8 21.4L11 15.5L17.5 15.5Z' fill='white' stroke='white' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/%3E%3Cpath d='M4 2L4 21L8.5 16.5L11.2 22.5L13.8 21.4L11 15.5L17.5 15.5Z' fill='rgb(51,65,85)'/%3E%3C/svg%3E") 4 2, auto;
   }
+
+  /* Interactive elements — show pointer so users know they can click */
+  a, button, [role="button"], label, summary,
+  input[type="button"], input[type="submit"], input[type="reset"],
+  select, .cursor-pointer {
+    cursor: pointer;
+  }
+
+  /* Text inputs — show text cursor */
+  input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  textarea,
+  [contenteditable="true"] {
+    cursor: text;
+  }
+
 
   body {
     @apply antialiased bg-background text-text transition-colors duration-300;

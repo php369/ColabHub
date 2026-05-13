@@ -14,7 +14,6 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageLoader } from './components/common/PageLoader';
 import { SRMPageLoader } from './components/common/SRMPageLoader';
 import { ScrollProvider } from './components/ui/ScrollProvider';
-import { CustomCursor } from './components/ui/CustomCursor';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { SidebarProvider } from './contexts/SidebarContext';
@@ -191,8 +190,6 @@ function App() {
                   {/* Toast notifications */}
                   <Toaster />
                   <Analytics />
-                  {/* Custom cursor — rendered above everything, pointer-events-none */}
-                  <CustomCursor />
                 </div>
               </ScrollProvider>
             </Router>
