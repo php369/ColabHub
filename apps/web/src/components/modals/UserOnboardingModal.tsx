@@ -151,9 +151,6 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                 >
                     <div className="p-10">
                         <div className="text-center mb-10">
-                            <div className="w-20 h-20 bg-primary/10 rounded-3xl flex items-center justify-center mx-auto mb-6">
-                                <span className="text-4xl">👋</span>
-                            </div>
                             <h2 className="text-3xl font-black text-slate-900 mb-2 tracking-tight">
                                 Welcome to SRMAP Project Portal
                             </h2>

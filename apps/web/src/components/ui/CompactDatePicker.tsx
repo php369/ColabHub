@@ -167,7 +167,10 @@ export function CompactDatePicker({
             {/* Custom display overlay showing dd/mm/yyyy format */}
             {displayValue && (
                 <div
-                    className="absolute pointer-events-none left-0 right-12 top-[26px] h-12 flex items-center px-3 text-sm text-slate-700 font-mono"
+                    className={cn(
+                        "absolute pointer-events-none left-0 right-12 h-12 flex items-center px-3 text-sm text-slate-700",
+                        label ? "top-[26px]" : "top-0"
+                    )}
                     aria-hidden="true"
                 >
                     {displayValue}
