@@ -141,6 +141,15 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
         }
 
         return matchesSearch && matchesRole;
+    }).sort((a, b) => {
+        const nameA = a.name || '';
+        const nameB = b.name || '';
+        
+        if (!nameA && !nameB) return a.email.localeCompare(b.email);
+        if (!nameA) return 1;
+        if (!nameB) return -1;
+        
+        return nameA.localeCompare(nameB);
     });
 
     const getRoleColor = (user: UserData) => {
@@ -223,7 +232,7 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                             <TableHead className="w-[30%]">User Profile</TableHead>
                             <TableHead className="w-[20%] text-center">Role</TableHead>
                             <TableHead className="w-[20%] text-center">Email Status</TableHead>
-                            <TableHead className="w-[15%] text-center">Joined Date</TableHead>
+                            <TableHead className="w-[15%] text-center">Onboarding Date</TableHead>
                             <TableHead className="w-[15%] text-right">Actions</TableHead>
                         </TableRow>
                     </TableHeader>
@@ -261,7 +270,7 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                                     </TableCell>
                                     <TableCell className="text-center">
                                         <div className="flex justify-center">
-                                            <span className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${getRoleColor(user)} capitalize shadow-sm`}>
+                                            <span className={`w-[140px] px-3 py-1.5 rounded-lg text-xs font-bold border ${getRoleColor(user)} capitalize shadow-sm inline-block text-center`}>
                                                 {getDisplayRole(user)}
                                             </span>
                                         </div>
@@ -274,7 +283,11 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                                         </div>
                                     </TableCell>
                                     <TableCell className="text-slate-500 text-sm font-medium text-center">
-                                        {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}
+                                        {user.name ? (
+                                            user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'
+                                        ) : (
+                                            <span className="text-amber-500 italic text-xs">Yet to finish onboarding</span>
+                                        )}
                                     </TableCell>
                                     <TableCell className="text-right">
                                         <DropdownMenu>
