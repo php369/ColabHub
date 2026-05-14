@@ -444,7 +444,7 @@ export function EligibilityUpload() {
                                     <div className="p-4 border-b border-slate-50 bg-slate-50/30 flex justify-between items-center">
                                         <h4 className="text-sm font-bold text-slate-700 uppercase tracking-wider">Data Preview</h4>
                                     </div>
-                                    <div className="h-[280px] overflow-y-auto relative z-0 overscroll-contain scrollbar-thin">
+                                    <div className="h-[280px] overflow-y-auto relative z-10 overscroll-contain scrollbar-thin [&>div]:overflow-visible pointer-events-auto" onWheel={(e) => e.stopPropagation()}>
                                         <Table>
                                             <TableHeader className="bg-slate-50 sticky top-0">
                                                 <TableRow>
