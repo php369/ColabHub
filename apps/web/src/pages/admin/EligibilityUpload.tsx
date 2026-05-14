@@ -308,7 +308,7 @@ export function EligibilityUpload() {
                                     <GraduationCap className="w-10 h-10" />
                                 </div>
                                 <div className="text-center">
-                                    <h3 className="text-xl font-bold text-[#22C55E] mb-1">Students</h3>
+                                    <h3 className="text-xl font-bold text-[#154259] mb-1">Students</h3>
                                     <p className="text-sm text-slate-500 leading-relaxed font-medium">Upload eligibility list for student<br />project applications</p>
                                 </div>
                             </motion.button>
@@ -323,7 +323,7 @@ export function EligibilityUpload() {
                                     <Users className="w-10 h-10" />
                                 </div>
                                 <div className="text-center">
-                                    <h3 className="text-xl font-bold text-[#22C55E] mb-1">Faculty</h3>
+                                    <h3 className="text-xl font-bold text-[#154259] mb-1">Faculty</h3>
                                     <p className="text-sm text-slate-500 leading-relaxed font-medium">Upload faculty roster for<br />project supervision</p>
                                 </div>
                             </motion.button>
@@ -350,11 +350,11 @@ export function EligibilityUpload() {
                                     onClick={() => { setProjectType(cat.id as ProjectType); handleNext(); }}
                                     className={`relative p-6 rounded-[28px] border-2 transition-all duration-500 flex flex-col items-center text-center gap-4 h-full min-h-[180px] justify-center ${projectType === cat.id ? 'border-primary bg-primary/5 shadow-inner' : 'border-slate-50 bg-slate-50/50 hover:bg-white hover:border-primary/20'}`}
                                 >
-                                    <div className={`font-black text-2xl uppercase tracking-wider transition-all duration-500 mb-2 ${projectType === cat.id ? 'text-[#22C55E]' : 'text-slate-400'}`}>
+                                    <div className={`font-black text-2xl uppercase tracking-wider transition-all duration-500 mb-2 ${projectType === cat.id ? 'text-[#154259]' : 'text-slate-400'}`}>
                                         {cat.name}
                                     </div>
                                     <div className="flex flex-col justify-center min-h-[48px]">
-                                        <p className={`font-bold text-base leading-tight px-1 ${projectType === cat.id ? 'text-[#22C55E]' : 'text-slate-500'}`}>{cat.fullName}</p>
+                                        <p className={`font-bold text-base leading-tight px-1 ${projectType === cat.id ? 'text-[#154259]' : 'text-slate-500'}`}>{cat.fullName}</p>
                                     </div>
                                     {projectType === cat.id && (
                                         <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="absolute top-4 right-4 bg-primary text-white p-1 rounded-full">
@@ -371,7 +371,7 @@ export function EligibilityUpload() {
                 return (
                     <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-6 pb-2">
                         <div className="text-center space-y-1.5">
-                            <h2 className="text-2xl font-black text-[#22C55E] tracking-tight">Upload CSV File for {userType === 'student' ? projectType : 'Faculty'}</h2>
+                            <h2 className="text-2xl font-black text-[#154259] tracking-tight">Upload CSV File</h2>
                         </div>
 
                         <div className={`mx-6 relative border-2 border-dashed rounded-[32px] p-10 transition-all duration-700 group ${dragActive ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-slate-100 bg-slate-50/30 hover:border-primary/30 hover:bg-white'}`}
@@ -386,22 +386,22 @@ export function EligibilityUpload() {
                                     <p className="text-sm text-slate-500 mt-1 font-medium italic">Standard CSV format required</p>
                                 </div>
                                 <div className="flex flex-col sm:flex-row gap-4 w-full justify-center px-8">
-                                    <Button 
-                                        onClick={() => fileInputRef.current?.click()} 
-                                        className="flex-1 rounded-2xl h-12 text-base font-bold shadow-lg bg-[#22C55E] hover:bg-[#1eb052] text-white transition-all transform hover:scale-[1.02] active:scale-[0.98]"
+                                    <Button
+                                        onClick={() => fileInputRef.current?.click()}
+                                        className="flex-1 rounded-2xl h-12 text-base font-bold shadow-lg bg-[#154259] hover:bg-[#1c4d66] text-white transition-all transform hover:scale-[1.02] active:scale-[0.98]"
                                     >
                                         <FileUp className="w-5 h-5 mr-2" />
                                         Select CSV File
                                     </Button>
-                                    <Button 
-                                        variant="outline" 
+                                    <Button
+                                        variant="outline"
                                         onClick={() => {
                                             const template = `email\n${userType === 'student' ? 'student' : 'faculty'}@srmap.edu.in`;
                                             const blob = new Blob([template], { type: 'text/csv' });
                                             const url = URL.createObjectURL(blob);
                                             const a = document.createElement('a'); a.href = url; a.download = 'template.csv'; a.click();
-                                        }} 
-                                        className="flex-1 rounded-2xl h-12 text-base font-bold border-2 border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-[#22C55E] hover:text-[#22C55E] transition-all"
+                                        }}
+                                        className="flex-1 rounded-2xl h-12 text-base font-bold border-2 border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-[#154259] hover:text-[#154259] transition-all"
                                     >
                                         <Download className="w-5 h-5 mr-2" />
                                         Get Template
@@ -443,43 +443,40 @@ export function EligibilityUpload() {
                                 <div className="rounded-[32px] border border-slate-100 overflow-hidden bg-white shadow-sm">
                                     <div className="p-4 border-b border-slate-50 bg-slate-50/30 flex justify-between items-center">
                                         <h4 className="text-sm font-bold text-slate-700 uppercase tracking-wider">Data Preview</h4>
-                                        <button onClick={() => setShowPreview(!showPreview)} className="text-xs font-bold uppercase text-[#22C55E]">{showPreview ? 'Minimize' : 'Expand'}</button>
                                     </div>
-                                    {showPreview && (
-                                        <div className="max-h-[350px] overflow-y-auto relative z-0 overscroll-contain">
-                                            <Table>
-                                                <TableHeader className="bg-slate-50 sticky top-0">
-                                                    <TableRow>
-                                                        <TableHead className="font-bold uppercase text-xs px-6 text-center w-16">#</TableHead>
-                                                        <TableHead className="font-bold uppercase text-xs text-left">Email Address</TableHead>
-                                                        <TableHead className="font-bold uppercase text-xs w-32 text-center">Status</TableHead>
-                                                        <TableHead className="font-bold uppercase text-xs text-center">Errors</TableHead>
+                                    <div className="h-[280px] overflow-y-auto relative z-0 overscroll-contain scrollbar-thin">
+                                        <Table>
+                                            <TableHeader className="bg-slate-50 sticky top-0">
+                                                <TableRow>
+                                                    <TableHead className="font-bold uppercase text-xs px-6 text-center w-16">#</TableHead>
+                                                    <TableHead className="font-bold uppercase text-xs text-left">Email Address</TableHead>
+                                                    <TableHead className="font-bold uppercase text-xs w-32 text-center">Status</TableHead>
+                                                    <TableHead className="font-bold uppercase text-xs text-center">Errors</TableHead>
+                                                </TableRow>
+                                            </TableHeader>
+                                            <TableBody>
+                                                {validationResult?.rows.map((row) => (
+                                                    <TableRow key={row.rowNumber} className={!row.valid && !row.isDuplicate ? 'bg-rose-50/30' : row.isDuplicate ? 'bg-amber-50/30' : ''}>
+                                                        <TableCell className="px-6 text-slate-400 font-bold text-center">{row.rowNumber}</TableCell>
+                                                        <TableCell className="font-medium text-slate-700 text-left">{row.data.email}</TableCell>
+                                                        <TableCell className="text-center">
+                                                            {row.isDuplicate ? (
+                                                                <span className="inline-block px-3 py-1.5 bg-amber-100 text-amber-700 text-xs font-bold uppercase rounded-md">Registered</span>
+                                                            ) : row.valid ? (
+                                                                <span className="inline-block px-3 py-1.5 bg-emerald-100 text-emerald-700 text-xs font-bold uppercase rounded-md">Approved</span>
+                                                            ) : (
+                                                                <span className="inline-block px-3 py-1.5 bg-rose-100 text-rose-700 text-xs font-bold uppercase rounded-md">Rejected</span>
+                                                            )}
+                                                        </TableCell>
+                                                        <TableCell className={`${row.isDuplicate ? 'text-amber-600' : 'text-rose-600'} text-xs font-medium text-center`}>{row.errors.join(' • ')}</TableCell>
                                                     </TableRow>
-                                                </TableHeader>
-                                                <TableBody>
-                                                    {validationResult?.rows.map((row) => (
-                                                        <TableRow key={row.rowNumber} className={!row.valid && !row.isDuplicate ? 'bg-rose-50/30' : row.isDuplicate ? 'bg-amber-50/30' : ''}>
-                                                            <TableCell className="px-6 text-slate-400 font-bold text-center">{row.rowNumber}</TableCell>
-                                                            <TableCell className="font-medium text-slate-700 text-left">{row.data.email}</TableCell>
-                                                            <TableCell className="text-center">
-                                                                {row.isDuplicate ? (
-                                                                    <span className="inline-block px-3 py-1.5 bg-amber-100 text-amber-700 text-xs font-bold uppercase rounded-md">Registered</span>
-                                                                ) : row.valid ? (
-                                                                    <span className="inline-block px-3 py-1.5 bg-emerald-100 text-emerald-700 text-xs font-bold uppercase rounded-md">Approved</span>
-                                                                ) : (
-                                                                    <span className="inline-block px-3 py-1.5 bg-rose-100 text-rose-700 text-xs font-bold uppercase rounded-md">Rejected</span>
-                                                                )}
-                                                            </TableCell>
-                                                            <TableCell className={`${row.isDuplicate ? 'text-amber-600' : 'text-rose-600'} text-xs font-medium text-center`}>{row.errors.join(' • ')}</TableCell>
-                                                        </TableRow>
-                                                    ))}
-                                                </TableBody>
-                                            </Table>
-                                        </div>
-                                    )}
+                                                ))}
+                                            </TableBody>
+                                        </Table>
+                                    </div>
                                 </div>
 
-                                <Button size="lg" className="w-full rounded-[24px] h-16 font-black text-lg shadow-xl shadow-[#22C55E]/20 bg-[#22C55E] hover:bg-[#1eb052] transition-all transform hover:scale-[1.01]" onClick={handleUpload} disabled={(validationResult && (validationResult.invalidRows > 0 || validationResult.validRows === 0)) || uploading}>
+                                <Button size="lg" className="w-full rounded-[24px] h-16 font-black text-lg shadow-xl shadow-[#154259]/20 bg-[#154259] hover:bg-[#1c4d66] transition-all transform hover:scale-[1.01]" onClick={handleUpload} disabled={(validationResult && (validationResult.invalidRows > 0 || validationResult.validRows === 0)) || uploading}>
                                     {uploading ? <Loader2 className="w-6 h-6 animate-spin mr-3" /> : <UploadCloud className="w-6 h-6 mr-3" />}
                                     {uploading ? 'Processing Data...' : 'Confirm & Finalize Upload'}
                                 </Button>
@@ -494,7 +491,7 @@ export function EligibilityUpload() {
                                     <h2 className="text-4xl font-black text-slate-900 tracking-tight">Success!</h2>
                                     <p className="text-slate-500 font-medium">Successfully processed <span className="text-slate-900 font-black">{result.success}</span> records into the system</p>
                                 </div>
-                                <Button onClick={resetFlow} className="rounded-[22px] h-16 px-12 font-black text-lg bg-[#22C55E] hover:bg-[#1eb052] shadow-xl shadow-[#22C55E]/10 transition-all">Process Another List</Button>
+                                <Button onClick={resetFlow} className="rounded-[22px] h-16 px-12 font-black text-lg bg-[#154259] hover:bg-[#1c4d66] shadow-xl shadow-[#154259]/10 transition-all">Process Another List</Button>
                             </div>
                         )}
                     </motion.div>
@@ -507,7 +504,7 @@ export function EligibilityUpload() {
         <div className="max-w-4xl mx-auto space-y-10 pb-8 pt-4">
             <div className="text-center space-y-2">
                 <div className="inline-block px-3 py-1 bg-slate-50 rounded-full border border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Admin Dashboard</div>
-                <h1 className="text-4xl font-heading font-black text-[#22C55E] tracking-tight">Eligibility Portal</h1>
+                <h1 className="text-4xl font-heading font-black text-[#154259] tracking-tight">Eligibility Portal</h1>
                 <p className="text-slate-500 text-base font-medium">Configure academic eligibility with precision</p>
             </div>
 
@@ -518,10 +515,10 @@ export function EligibilityUpload() {
                 <div className="flex justify-between items-center">
                     {STEPS.map((s) => (
                         <div key={s.id} className="flex flex-col items-center gap-3">
-                            <div className={`w-12 h-12 rounded-[14px] flex items-center justify-center border-2 transition-all duration-700 ${s.id === currentStep || s.id < currentStep ? 'bg-[#22C55E] border-white text-white shadow-lg shadow-[#22C55E]/20 scale-110' : 'bg-white border-slate-100 text-slate-300'}`}>
+                            <div className={`w-12 h-12 rounded-[14px] flex items-center justify-center border-2 transition-all duration-700 ${s.id === currentStep || s.id < currentStep ? 'bg-[#154259] border-white text-white shadow-lg shadow-[#154259]/20 scale-110' : 'bg-white border-slate-100 text-slate-300'}`}>
                                 {s.id < currentStep ? <Check className="w-6 h-6" /> : <s.icon className={`w-6 h-6 ${s.id === currentStep ? 'text-white' : 'text-slate-300'}`} />}
                             </div>
-                            <span className={`text-xs font-bold uppercase tracking-wider ${s.id === currentStep ? 'text-[#22C55E]' : 'text-slate-400'}`}>{s.title}</span>
+                            <span className={`text-xs font-bold uppercase tracking-wider ${s.id === currentStep ? 'text-[#154259]' : 'text-slate-400'}`}>{s.title}</span>
                         </div>
                     ))}
                 </div>
