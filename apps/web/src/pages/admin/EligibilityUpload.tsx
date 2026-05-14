@@ -444,22 +444,22 @@ export function EligibilityUpload() {
                                     <div className="p-4 border-b border-slate-50 bg-slate-50/30 flex justify-between items-center">
                                         <h4 className="text-sm font-bold text-slate-700 uppercase tracking-wider">Data Preview</h4>
                                     </div>
-                                    <div className="h-[280px] overflow-y-auto relative z-10 overscroll-contain scrollbar-thin [&>div]:overflow-visible pointer-events-auto" onWheel={(e) => e.stopPropagation()}>
-                                        <Table>
-                                            <TableHeader className="bg-slate-50 sticky top-0">
-                                                <TableRow>
-                                                    <TableHead className="font-bold uppercase text-xs px-6 text-center w-16">#</TableHead>
-                                                    <TableHead className="font-bold uppercase text-xs text-left">Email Address</TableHead>
-                                                    <TableHead className="font-bold uppercase text-xs w-32 text-center">Status</TableHead>
-                                                    <TableHead className="font-bold uppercase text-xs text-center">Errors</TableHead>
-                                                </TableRow>
-                                            </TableHeader>
-                                            <TableBody>
+                                    <div className="h-[280px] overflow-y-auto relative overscroll-contain">
+                                        <table className="w-full caption-bottom text-sm">
+                                            <thead className="[&_tr]:border-b bg-slate-50 sticky top-0">
+                                                <tr className="border-b">
+                                                    <th className="h-10 px-6 text-center w-16 font-bold uppercase text-xs text-slate-500">#</th>
+                                                    <th className="h-10 px-4 text-left font-bold uppercase text-xs text-slate-500">Email Address</th>
+                                                    <th className="h-10 px-4 text-center w-32 font-bold uppercase text-xs text-slate-500">Status</th>
+                                                    <th className="h-10 px-4 text-center font-bold uppercase text-xs text-slate-500">Errors</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="[&_tr:last-child]:border-0">
                                                 {validationResult?.rows.map((row) => (
-                                                    <TableRow key={row.rowNumber} className={!row.valid && !row.isDuplicate ? 'bg-rose-50/30' : row.isDuplicate ? 'bg-amber-50/30' : ''}>
-                                                        <TableCell className="px-6 text-slate-400 font-bold text-center">{row.rowNumber}</TableCell>
-                                                        <TableCell className="font-medium text-slate-700 text-left">{row.data.email}</TableCell>
-                                                        <TableCell className="text-center">
+                                                    <tr key={row.rowNumber} className={`border-b transition-colors ${!row.valid && !row.isDuplicate ? 'bg-rose-50/30' : row.isDuplicate ? 'bg-amber-50/30' : ''}`}>
+                                                        <td className="p-4 px-6 text-slate-400 font-bold text-center">{row.rowNumber}</td>
+                                                        <td className="p-4 font-medium text-slate-700 text-left">{row.data.email}</td>
+                                                        <td className="p-4 text-center">
                                                             {row.isDuplicate ? (
                                                                 <span className="inline-block px-3 py-1.5 bg-amber-100 text-amber-700 text-xs font-bold uppercase rounded-md">Registered</span>
                                                             ) : row.valid ? (
@@ -467,16 +467,16 @@ export function EligibilityUpload() {
                                                             ) : (
                                                                 <span className="inline-block px-3 py-1.5 bg-rose-100 text-rose-700 text-xs font-bold uppercase rounded-md">Rejected</span>
                                                             )}
-                                                        </TableCell>
-                                                        <TableCell className={`${row.isDuplicate ? 'text-amber-600' : 'text-rose-600'} text-xs font-medium text-center`}>{row.errors.join(' • ')}</TableCell>
-                                                    </TableRow>
+                                                        </td>
+                                                        <td className={`p-4 ${row.isDuplicate ? 'text-amber-600' : 'text-rose-600'} text-xs font-medium text-center`}>{row.errors.join(' • ')}</td>
+                                                    </tr>
                                                 ))}
-                                            </TableBody>
-                                        </Table>
+                                            </tbody>
+                                        </table>
                                     </div>
                                 </div>
 
-                                <Button size="lg" className="w-full rounded-[24px] h-16 font-black text-lg shadow-xl shadow-[#154259]/20 bg-[#154259] hover:bg-[#1c4d66] transition-all transform hover:scale-[1.01]" onClick={handleUpload} disabled={(validationResult && (validationResult.invalidRows > 0 || validationResult.validRows === 0)) || uploading}>
+                                <Button size="lg" style={{ color: 'white' }} className="w-full rounded-[24px] h-16 font-black text-lg shadow-xl shadow-[#154259]/20 bg-[#154259] hover:bg-[#1c4d66] transition-all transform hover:scale-[1.01] !text-white" onClick={handleUpload} disabled={(validationResult && (validationResult.invalidRows > 0 || validationResult.validRows === 0)) || uploading}>
                                     {uploading ? <Loader2 className="w-6 h-6 animate-spin mr-3" /> : <UploadCloud className="w-6 h-6 mr-3" />}
                                     {uploading ? 'Processing Data...' : 'Confirm & Finalize Upload'}
                                 </Button>
