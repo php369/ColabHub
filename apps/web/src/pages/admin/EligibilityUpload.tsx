@@ -436,7 +436,7 @@ export function EligibilityUpload() {
                                         <button onClick={() => setShowPreview(!showPreview)} className="text-xs font-bold uppercase text-[#22C55E]">{showPreview ? 'Minimize' : 'Expand'}</button>
                                     </div>
                                     {showPreview && (
-                                        <div className="max-h-[240px] overflow-auto">
+                                        <div className="max-h-[350px] overflow-y-auto relative z-0 overscroll-contain">
                                             <Table>
                                                 <TableHeader className="bg-slate-50 sticky top-0">
                                                     <TableRow>
