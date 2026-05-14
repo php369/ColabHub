@@ -177,7 +177,7 @@ export function EligibilityUpload() {
             }
 
             const isValid = rowErrors.length === 0;
-            
+
             if (isDuplicate) {
                 duplicateCount++;
             } else if (isValid) {
@@ -323,7 +323,7 @@ export function EligibilityUpload() {
                                     <Users className="w-10 h-10" />
                                 </div>
                                 <div className="text-center">
-                                    <h3 className="text-xl font-bold text-[#154259] mb-1">Faculty</h3>
+                                    <h3 className="text-xl font-bold text-[#22C55E] mb-1">Faculty</h3>
                                     <p className="text-sm text-slate-500 leading-relaxed font-medium">Upload faculty roster for<br />project supervision</p>
                                 </div>
                             </motion.button>
@@ -350,11 +350,11 @@ export function EligibilityUpload() {
                                     onClick={() => { setProjectType(cat.id as ProjectType); handleNext(); }}
                                     className={`relative p-6 rounded-[28px] border-2 transition-all duration-500 flex flex-col items-center text-center gap-4 h-full min-h-[180px] justify-center ${projectType === cat.id ? 'border-primary bg-primary/5 shadow-inner' : 'border-slate-50 bg-slate-50/50 hover:bg-white hover:border-primary/20'}`}
                                 >
-                                    <div className={`font-black text-2xl uppercase tracking-wider transition-all duration-500 mb-2 ${projectType === cat.id ? 'text-[#154259]' : 'text-slate-400'}`}>
+                                    <div className={`font-black text-2xl uppercase tracking-wider transition-all duration-500 mb-2 ${projectType === cat.id ? 'text-[#22C55E]' : 'text-slate-400'}`}>
                                         {cat.name}
                                     </div>
                                     <div className="flex flex-col justify-center min-h-[48px]">
-                                        <p className={`font-bold text-base leading-tight px-1 ${projectType === cat.id ? 'text-[#154259]' : 'text-slate-500'}`}>{cat.fullName}</p>
+                                        <p className={`font-bold text-base leading-tight px-1 ${projectType === cat.id ? 'text-[#22C55E]' : 'text-slate-500'}`}>{cat.fullName}</p>
                                     </div>
                                     {projectType === cat.id && (
                                         <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="absolute top-4 right-4 bg-primary text-white p-1 rounded-full">
@@ -371,8 +371,8 @@ export function EligibilityUpload() {
                 return (
                     <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-6 pb-2">
                         <div className="text-center space-y-1.5">
-                            <h2 className="text-2xl font-black text-[#154259] tracking-tight">Upload CSV File</h2>
-                            <p className="text-slate-500 text-sm font-medium">Target Category: <span className="text-[#154259] font-bold uppercase text-sm">{userType === 'student' ? projectType : 'Faculty'}</span></p>
+                            <h2 className="text-2xl font-black text-[#22C55E] tracking-tight">Upload CSV File</h2>
+                            <p className="text-slate-500 text-sm font-medium">Target Category: <span className="text-[#22C55E] font-bold uppercase text-sm">{userType === 'student' ? projectType : 'Faculty'}</span></p>
                         </div>
 
                         <div className={`mx-6 relative border-2 border-dashed rounded-[32px] p-10 transition-all duration-700 group ${dragActive ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-slate-100 bg-slate-50/30 hover:border-primary/30 hover:bg-white'}`}
@@ -401,7 +401,7 @@ export function EligibilityUpload() {
                                 <div className="mt-4 px-6 py-4 bg-amber-50/40 rounded-[20px] border border-amber-100/50 flex items-center gap-3 max-w-[420px]">
                                     <AlertCircle className="w-5 h-5 text-amber-500/80 shrink-0" />
                                     <p className="text-sm text-amber-800/80 font-semibold leading-relaxed">
-                                        Emails must end with <span className="font-bold underline decoration-amber-200">@srmap.edu.in</span>. System detects duplicates & role mismatches automatically.
+                                        Emails must end with <span className="font-bold underline decoration-amber-200">@srmap.edu.in</span>
                                     </p>
                                 </div>
                             </div>
@@ -433,7 +433,7 @@ export function EligibilityUpload() {
                                 <div className="rounded-[32px] border border-slate-100 overflow-hidden bg-white shadow-sm">
                                     <div className="p-4 border-b border-slate-50 bg-slate-50/30 flex justify-between items-center">
                                         <h4 className="text-sm font-bold text-slate-700 uppercase tracking-wider">Data Preview</h4>
-                                        <button onClick={() => setShowPreview(!showPreview)} className="text-xs font-bold uppercase text-[#154259]">{showPreview ? 'Minimize' : 'Expand'}</button>
+                                        <button onClick={() => setShowPreview(!showPreview)} className="text-xs font-bold uppercase text-[#22C55E]">{showPreview ? 'Minimize' : 'Expand'}</button>
                                     </div>
                                     {showPreview && (
                                         <div className="max-h-[240px] overflow-auto">
@@ -497,7 +497,7 @@ export function EligibilityUpload() {
         <div className="max-w-4xl mx-auto space-y-10 pb-8 pt-4">
             <div className="text-center space-y-2">
                 <div className="inline-block px-3 py-1 bg-slate-50 rounded-full border border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Admin Dashboard</div>
-                <h1 className="text-4xl font-heading font-black text-[#154259] tracking-tight">Eligibility Portal</h1>
+                <h1 className="text-4xl font-heading font-black text-[#22C55E] tracking-tight">Eligibility Portal</h1>
                 <p className="text-slate-500 text-base font-medium">Configure academic eligibility with precision</p>
             </div>
 
@@ -508,10 +508,10 @@ export function EligibilityUpload() {
                 <div className="flex justify-between items-center">
                     {STEPS.map((s) => (
                         <div key={s.id} className="flex flex-col items-center gap-3">
-                            <div className={`w-12 h-12 rounded-[14px] flex items-center justify-center border-2 transition-all duration-700 ${s.id === currentStep || s.id < currentStep ? 'bg-[#154259] border-white text-white shadow-lg shadow-[#154259]/20 scale-110' : 'bg-white border-slate-100 text-slate-300'}`}>
+                            <div className={`w-12 h-12 rounded-[14px] flex items-center justify-center border-2 transition-all duration-700 ${s.id === currentStep || s.id < currentStep ? 'bg-[#22C55E] border-white text-white shadow-lg shadow-[#22C55E]/20 scale-110' : 'bg-white border-slate-100 text-slate-300'}`}>
                                 {s.id < currentStep ? <Check className="w-6 h-6" /> : <s.icon className={`w-6 h-6 ${s.id === currentStep ? 'text-white' : 'text-slate-300'}`} />}
                             </div>
-                            <span className={`text-xs font-bold uppercase tracking-wider ${s.id === currentStep ? 'text-[#154259]' : 'text-slate-400'}`}>{s.title}</span>
+                            <span className={`text-xs font-bold uppercase tracking-wider ${s.id === currentStep ? 'text-[#22C55E]' : 'text-slate-400'}`}>{s.title}</span>
                         </div>
                     ))}
                 </div>
