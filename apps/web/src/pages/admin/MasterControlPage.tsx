@@ -13,6 +13,7 @@ import {
     Shield
 } from 'lucide-react';
 import { useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { apiClient } from '@/utils/api';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/Input';
@@ -200,10 +201,18 @@ export function MasterControlPage() {
                                 <TabsTrigger
                                     key={tab.id}
                                     value={tab.id}
-                                    className="px-6 py-3 rounded-2xl text-sm font-bold gap-2.5 data-[state=active]:bg-[#154259] data-[state=active]:text-white data-[state=active]:shadow-lg data-[state=active]:shadow-[#154259]/30 transition-all duration-300"
+                                    className="relative px-6 py-3 rounded-2xl text-sm font-bold gap-2.5 transition-all duration-300 z-10 data-[state=active]:text-white data-[state=inactive]:text-slate-600 bg-transparent hover:bg-transparent data-[state=active]:bg-transparent"
                                 >
-                                    <tab.icon className="w-4 h-4" />
-                                    {tab.label}
+                                    {activeTab === tab.id && (
+                                        <motion.div
+                                            layoutId="master-control-active-tab"
+                                            className="absolute inset-0 z-[-1] rounded-2xl bg-[#154259] shadow-lg shadow-[#154259]/30 border border-white/20"
+                                            style={{ backdropFilter: "blur(8px)" }}
+                                            transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                                        />
+                                    )}
+                                    <tab.icon className="w-4 h-4 relative z-10" />
+                                    <span className="relative z-10">{tab.label}</span>
                                 </TabsTrigger>
                             ))}
                         </TabsList>

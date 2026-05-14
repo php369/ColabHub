@@ -71,6 +71,8 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
     const [currentUser, setCurrentUser] = useState<UserData | null>(null);
     const [newRole, setNewRole] = useState('');
     const [isDeleting, setIsDeleting] = useState(false);
+    const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+    const [userToDelete, setUserToDelete] = useState<string | null>(null);
 
     useEffect(() => {
         fetchUsers();
@@ -116,14 +118,24 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
         }
     };
 
-    const handleDeleteUser = async (userId: string) => {
-        if (!window.confirm("Are you sure? This action is irreversible.")) return;
+    const handleDeleteUserClick = (userId: string) => {
+        setUserToDelete(userId);
+        setIsDeleteDialogOpen(true);
+    };
+
+    const confirmDeleteUser = async () => {
+        if (!userToDelete) return;
+        setIsDeleting(true);
         try {
-            await apiClient.delete(`/admin/users/${userId}`);
-            setUsers(prev => prev.filter(u => u._id !== userId));
+            await apiClient.delete(`/admin/users/${userToDelete}`);
+            setUsers(prev => prev.filter(u => u._id !== userToDelete));
+            setIsDeleteDialogOpen(false);
+            setUserToDelete(null);
         } catch (error) {
             console.error("Failed to delete user:", error);
             alert("Failed to delete user.");
+        } finally {
+            setIsDeleting(false);
         }
     };
 
@@ -309,7 +321,7 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                                                     <Mail className="mr-2 h-4 w-4" /> Copy Email
                                                 </DropdownMenuItem>
                                                 <DropdownMenuSeparator />
-                                                <DropdownMenuItem className="text-rose-600 focus:bg-rose-50" onClick={() => handleDeleteUser(user._id)}>
+                                                <DropdownMenuItem className="text-rose-600 focus:bg-rose-50" onClick={() => handleDeleteUserClick(user._id)}>
                                                     <Trash2 className="mr-2 h-4 w-4" /> Delete User
                                                 </DropdownMenuItem>
                                             </DropdownMenuContent>
@@ -321,6 +333,31 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                     </TableBody>
                 </Table>
             </div>
+
+            {/* Delete Confirmation Dialog */}
+            <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Confirm Deletion</DialogTitle>
+                        <DialogDescription>
+                            Are you sure you want to delete this user? This action is irreversible.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)} disabled={isDeleting}>Cancel</Button>
+                        <Button onClick={confirmDeleteUser} className="bg-rose-600 hover:bg-rose-700 text-white" disabled={isDeleting}>
+                            {isDeleting ? (
+                                <>
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    Deleting...
+                                </>
+                            ) : (
+                                'Delete User'
+                            )}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             {/* Edit Role Dialog */}
             <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>

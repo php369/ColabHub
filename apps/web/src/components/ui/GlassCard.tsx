@@ -11,7 +11,7 @@ interface GlassCardProps {
 
 export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
   ({ children, className, variant = 'default', hoverEffect = true, onClick }, ref) => {
-    const baseClasses = 'bg-white rounded-xl transition-all duration-200 border border-slate-200';
+    const baseClasses = 'bg-white rounded-xl transition-all duration-500 ease-out border border-slate-200';
 
     // Modern solid variants suitable for clean UI
     const variantClasses = {
