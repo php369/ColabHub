@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '../../stores/authStore';
 import { userService } from '../../services/userService';
-import { DEPARTMENTS, SPECIALISATIONS, INITIALS, DESIGNATIONS, isStudentRole } from '../../utils/constants';
+import { DEPARTMENTS, SPECIALISATIONS, INITIALS, DESIGNATIONS, GENDERS, isStudentRole } from '../../utils/constants';
 import { toast } from 'sonner';
 import {
     Select,
@@ -30,6 +30,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
     const [mobileNumber, setMobileNumber] = useState('');
+    const [gender, setGender] = useState('');
     const [department, setDepartment] = useState('');
     const [departmentOther, setDepartmentOther] = useState('');
     const [specialisation, setSpecialisation] = useState('');
@@ -70,6 +71,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
         if (!mobileNumber || !/^\d{10}$/.test(mobileNumber)) {
             newErrors.mobileNumber = 'Mobile number must be 10 digits';
         }
+        if (!gender) newErrors.gender = 'Gender is required';
 
         if (!department) newErrors.department = 'Department is required';
         if (department === 'Others' && !departmentOther.trim()) {
@@ -112,6 +114,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                 lastName: lastName.trim(),
                 name: `${firstName.trim()} ${lastName.trim()}`,
                 mobileNumber: mobileNumber.trim(),
+                gender,
                 department: department === 'Others' ? departmentOther.trim() : department,
                 specialisation: specialisation === 'Others' ? specialisationOther.trim() : specialisation,
             };
@@ -279,6 +282,19 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                         />
                                     </div>
                                 )}
+
+                                {/* Gender Selection */}
+                                <div className="space-y-2">
+                                    <Label className="text-sm font-bold text-slate-700 ml-1">Gender <span className="text-red-500">*</span></Label>
+                                    <Select value={gender} onValueChange={setGender}>
+                                        <SelectTrigger className={`h-12 rounded-2xl bg-slate-50/50 ${errors.gender ? 'border-red-500' : 'border-slate-200'}`}>
+                                            <SelectValue placeholder="Select Gender" />
+                                        </SelectTrigger>
+                                        <SelectContent className="rounded-2xl border-slate-200 bg-white z-[9999]">
+                                            {GENDERS.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
                             </div>
 
                             {/* Department & Specialisation */}

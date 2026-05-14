@@ -142,6 +142,8 @@ export const DESIGNATIONS = [
   'Ad-Hoc',
 ] as const;
 
+export const GENDERS = ['Male', 'Female', 'Other'] as const;
+
 
 // Helper function to check if user is a student
 export const isStudentRole = (role: string | undefined): boolean => {

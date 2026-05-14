@@ -10,6 +10,7 @@ export interface User {
   facultyId?: string;
   firstName?: string;
   lastName?: string;
+  gender?: 'Male' | 'Female' | 'Other';
   initial?: string;
   designation?: string;
   dateOfJoining?: string;

@@ -140,7 +140,8 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
         specialisationOther,
         studentId,
         facultyId,
-        department
+        department,
+        gender
     } = req.body;
     let updates: any = {};
 
@@ -161,6 +162,7 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
     if (studentId !== undefined) updates.studentId = studentId.trim();
     if (facultyId !== undefined) updates.facultyId = facultyId.trim();
     if (department !== undefined) updates.department = department.trim();
+    if (gender !== undefined) updates.gender = gender;
 
     if (Object.keys(updates).length === 0) {
         return res.status(400).json({
@@ -212,6 +214,7 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
                     dateOfJoining: user.dateOfJoining,
                     mobileNumber: user.mobileNumber,
                     specialisation: user.specialisation,
+                    gender: user.gender,
                 }
             },
         });

@@ -8,6 +8,7 @@ export interface IUser extends Document {
   role: 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'admin';
   firstName?: string;
   lastName?: string;
+  gender?: 'Male' | 'Female' | 'Other';
   initial?: string; // For faculty: Prof. Dr. Mr. Ms.
   designation?: string; // For faculty: Prof, Associate Prof., Assistant prof, adhoc
   dateOfJoining?: Date;
@@ -63,6 +64,11 @@ const UserSchema = new Schema<IUser>({
   },
   lastName: {
     type: String,
+    trim: true
+  },
+  gender: {
+    type: String,
+    enum: ['Male', 'Female', 'Other'],
     trim: true
   },
   initial: {
