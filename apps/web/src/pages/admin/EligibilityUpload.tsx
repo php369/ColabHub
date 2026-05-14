@@ -483,15 +483,52 @@ export function EligibilityUpload() {
                                 {error && <div className="p-5 bg-rose-50 border border-rose-100 rounded-[20px] flex items-center gap-4 text-rose-600 text-sm font-bold shadow-sm"><AlertCircle className="w-5 h-5 shrink-0" />{error}</div>}
                             </div>
                         ) : (
-                            <div className="text-center py-16 space-y-10">
-                                <motion.div initial={{ scale: 0, rotate: -45 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', damping: 12, stiffness: 100 }} className="w-32 h-32 bg-emerald-500 rounded-[48px] flex items-center justify-center mx-auto text-white shadow-2xl shadow-emerald-200">
-                                    <Check className="w-16 h-16" />
+                            <div className="text-center py-12 space-y-8 px-6">
+                                <motion.div
+                                    initial={{ scale: 0, opacity: 0 }}
+                                    animate={{ scale: 1, opacity: 1 }}
+                                    transition={{ type: 'spring', damping: 14, stiffness: 120, delay: 0.1 }}
+                                    className="relative mx-auto w-28 h-28"
+                                >
+                                    {/* Outer glow ring */}
+                                    <motion.div
+                                        initial={{ scale: 0.8, opacity: 0 }}
+                                        animate={{ scale: 1.15, opacity: 0 }}
+                                        transition={{ repeat: Infinity, duration: 2, ease: 'easeOut' }}
+                                        className="absolute inset-0 rounded-[36px] bg-emerald-400/30"
+                                    />
+                                    {/* Icon container */}
+                                    <div className="w-28 h-28 rounded-[36px] bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shadow-2xl shadow-emerald-300/40">
+                                        <motion.div
+                                            initial={{ pathLength: 0, opacity: 0 }}
+                                            animate={{ pathLength: 1, opacity: 1 }}
+                                            transition={{ delay: 0.3, duration: 0.5, ease: 'easeOut' }}
+                                        >
+                                            <svg viewBox="0 0 24 24" className="w-14 h-14" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                                <motion.path
+                                                    d="M5 13l4 4L19 7"
+                                                    initial={{ pathLength: 0 }}
+                                                    animate={{ pathLength: 1 }}
+                                                    transition={{ delay: 0.4, duration: 0.6, ease: 'easeOut' }}
+                                                />
+                                            </svg>
+                                        </motion.div>
+                                    </div>
                                 </motion.div>
-                                <div className="space-y-3">
-                                    <h2 className="text-4xl font-black text-slate-900 tracking-tight">Success!</h2>
-                                    <p className="text-slate-500 font-medium">Successfully processed <span className="text-slate-900 font-black">{result.success}</span> records into the system</p>
-                                </div>
-                                <Button onClick={resetFlow} className="rounded-[22px] h-16 px-12 font-black text-lg bg-[#154259] hover:bg-[#1c4d66] shadow-xl shadow-[#154259]/10 transition-all">Process Another List</Button>
+
+                                <motion.div
+                                    initial={{ opacity: 0, y: 10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    transition={{ delay: 0.5, duration: 0.4 }}
+                                    className="space-y-2"
+                                >
+                                    <h2 className="text-4xl font-black text-slate-900 tracking-tight">Upload Complete</h2>
+                                    <p className="text-slate-400 font-medium">Successfully added <span className="text-slate-800 font-black">{result.success}</span> users to the system</p>
+                                </motion.div>
+
+                                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7, duration: 0.4 }}>
+                                    <Button onClick={resetFlow} style={{ color: 'white' }} className="rounded-[20px] h-14 px-10 font-black text-base bg-[#154259] hover:bg-[#1c4d66] shadow-lg shadow-[#154259]/20 transition-all !text-white">Upload Another List</Button>
+                                </motion.div>
                             </div>
                         )}
                     </motion.div>
@@ -525,7 +562,7 @@ export function EligibilityUpload() {
             </div>
 
             <AnimatePresence mode="wait">
-                <GlassCard key="main-container" className="border-none shadow-[0_24px_80px_-16px_rgba(0,0,0,0.06)] rounded-[48px] overflow-hidden relative bg-white" hoverEffect={false}>
+                <GlassCard key="main-container" className="border-none shadow-[0_24px_80px_-16px_rgba(0,0,0,0.06)] rounded-[48px] relative bg-white" hoverEffect={false}>
                     <div className="relative min-h-[400px]">
                         {currentStep > 1 && (
                             <motion.button initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
