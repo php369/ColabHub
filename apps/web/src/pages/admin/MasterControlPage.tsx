@@ -178,7 +178,7 @@ export function MasterControlPage() {
                                 <CountUp value={stat.value} suffix={stat.suffix} />
                             </h3>
                         </div>
-                        <div className={`p-4 rounded-2xl bg-${stat.color}-50 text-${stat.color}-600 group-hover:scale-110 transition-transform duration-300`}>
+                        <div className={`p-4 rounded-2xl bg-${stat.color}-50 text-${stat.color}-600 group-hover:scale-105 transition-transform duration-500 ease-out`}>
                             <stat.icon className="w-6 h-6" />
                         </div>
                     </GlassCard>
@@ -218,7 +218,7 @@ export function MasterControlPage() {
                         </TabsList>
                     )}
 
-                    <GlassCard className="min-h-[600px] p-6 md:p-8 bg-white/80 backdrop-blur-xl border border-white/40 shadow-xl shadow-slate-200/50">
+                    <GlassCard hoverEffect={false} className="min-h-[600px] p-6 md:p-8 bg-white/80 backdrop-blur-xl border border-white/40 shadow-xl shadow-slate-200/50">
 
                         {/* Global Search Overlay View */}
                         {globalSearch ? (
