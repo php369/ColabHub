@@ -226,16 +226,17 @@ export function IndividualWindowWizardPage() {
         return idx !== -1 ? CHRONOLOGICAL_PHASES[idx] : null;
     }, [projectWindows, selectedProjectType]);
 
-    // Effect: Auto-select Assessment Type if implied by sequence
+    // Effect: Auto-select Expected Phase based on sequence
     useEffect(() => {
-        if (currentStep === 1 && nextExpectedPhase && (selectedWindowType === 'submission' || selectedWindowType === 'assessment')) {
-            if (nextExpectedPhase.windowType === selectedWindowType && nextExpectedPhase.assessmentType) {
-                if (selectedAssessmentType !== nextExpectedPhase.assessmentType) {
-                    setSelectedAssessmentType(nextExpectedPhase.assessmentType);
-                }
+        if (currentStep === 1 && nextExpectedPhase) {
+            if (selectedWindowType !== nextExpectedPhase.windowType) {
+                setSelectedWindowType(nextExpectedPhase.windowType);
+            }
+            if (nextExpectedPhase.assessmentType && selectedAssessmentType !== nextExpectedPhase.assessmentType) {
+                setSelectedAssessmentType(nextExpectedPhase.assessmentType);
             }
         }
-    }, [currentStep, selectedWindowType, nextExpectedPhase]);
+    }, [currentStep, nextExpectedPhase, selectedWindowType, selectedAssessmentType]);
 
 
 
@@ -642,8 +643,8 @@ export function IndividualWindowWizardPage() {
                                     <div className="flex items-center gap-4 flex-1">
                                         <div>
                                             <p className="text-xs text-slate-500 font-medium mb-0.5">Start Date</p>
-                                            <p className="font-mono font-semibold text-slate-900">
-                                                {dateRange?.start ? new Date(dateRange.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '-'}
+                                            <p className="font-semibold text-slate-900">
+                                                {dateRange?.start ? new Date(dateRange.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hour12: true }) : '-'}
                                             </p>
                                         </div>
                                         <div className="flex-1 h-px bg-slate-300 mx-2 relative">
@@ -651,8 +652,8 @@ export function IndividualWindowWizardPage() {
                                         </div>
                                         <div className="text-right">
                                             <p className="text-xs text-slate-500 font-medium mb-0.5">End Date</p>
-                                            <p className="font-mono font-semibold text-slate-900">
-                                                {dateRange?.end ? new Date(dateRange.end).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '-'}
+                                            <p className="font-semibold text-slate-900">
+                                                {dateRange?.end ? new Date(dateRange.end).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hour12: true }) : '-'}
                                             </p>
                                         </div>
                                     </div>

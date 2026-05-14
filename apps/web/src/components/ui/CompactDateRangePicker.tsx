@@ -98,8 +98,7 @@ function TimeInput({ date, onChange, label, disabled }: { date: Date | null, onC
                     onChange={(e) => setText(e.target.value)}
                     onBlur={handleBlur}
                     onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                    placeholder="00:00 AM"
-                    className="h-9 w-28 font-mono text-sm bg-slate-50 border-slate-200 focus:border-cyan-500 pr-8"
+                    className="h-9 w-28 text-sm font-medium text-slate-800 bg-slate-50 border-slate-200 focus:border-cyan-500 pr-8"
                     disabled={disabled}
                 />
                 <Clock className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
@@ -299,7 +298,7 @@ export function DateRangePickerField({
                         style={color ? { borderLeft: `3px solid ${color}` } : undefined}
                     >
                         <CalendarIcon className="w-4 h-4 text-slate-400 shrink-0" />
-                        <span className="text-xs font-medium text-slate-700 truncate flex-1 font-mono">
+                        <span className="text-sm font-medium text-slate-800 truncate flex-1">
                             {displayValue}
                         </span>
                         {/* Optional: Add badge or indicator if active? */}

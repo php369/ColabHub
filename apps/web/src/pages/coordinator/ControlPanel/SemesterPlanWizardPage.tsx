@@ -504,7 +504,7 @@ export function SemesterPlanWizardPage() {
         const formatDate = (dateStr?: string) => {
             if (!dateStr) return 'Not Set';
             return new Date(dateStr).toLocaleString('en-IN', {
-                day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+                day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true
             });
         };
 
@@ -515,11 +515,11 @@ export function SemesterPlanWizardPage() {
                     <h4 className="font-medium text-slate-900 text-sm">{label}</h4>
                     {'startDate' in dateRange ? (
                         <div className="flex items-center gap-2 mt-1">
-                            <span className="text-xs font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            <span className="text-xs font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                                 {formatDate(dateRange.startDate)}
                             </span>
                             <span className="text-xs text-slate-400">to</span>
-                            <span className="text-xs font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            <span className="text-xs font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                                 {formatDate(dateRange.endDate)}
                             </span>
                         </div>
@@ -530,11 +530,11 @@ export function SemesterPlanWizardPage() {
                                 <div className="bg-blue-50/50 p-2.5 rounded-lg border border-blue-100">
                                     <span className="text-[10px] font-bold text-blue-700 uppercase tracking-wide block mb-1.5">Submission</span>
                                     <div className="flex items-center gap-2 flex-wrap">
-                                        <span className="text-xs font-mono text-slate-700 bg-white px-2 py-0.5 rounded border border-blue-200">
+                                        <span className="text-xs font-medium text-slate-700 bg-white px-2 py-0.5 rounded border border-blue-200">
                                             {formatDate(dateRange.submissionStart)}
                                         </span>
                                         <span className="text-xs text-slate-400">→</span>
-                                        <span className="text-xs font-mono text-slate-700 bg-white px-2 py-0.5 rounded border border-blue-200">
+                                        <span className="text-xs font-medium text-slate-700 bg-white px-2 py-0.5 rounded border border-blue-200">
                                             {formatDate(dateRange.submissionEnd)}
                                         </span>
                                     </div>
@@ -545,11 +545,11 @@ export function SemesterPlanWizardPage() {
                                 <div className="bg-amber-50/50 p-2.5 rounded-lg border border-amber-100">
                                     <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wide block mb-1.5">Assessment</span>
                                     <div className="flex items-center gap-2 flex-wrap">
-                                        <span className="text-xs font-mono text-slate-700 bg-white px-2 py-0.5 rounded border border-amber-200">
+                                        <span className="text-xs font-medium text-slate-700 bg-white px-2 py-0.5 rounded border border-amber-200">
                                             {formatDate(dateRange.assessmentStart)}
                                         </span>
                                         <span className="text-xs text-slate-400">→</span>
-                                        <span className="text-xs font-mono text-slate-700 bg-white px-2 py-0.5 rounded border border-amber-200">
+                                        <span className="text-xs font-medium text-slate-700 bg-white px-2 py-0.5 rounded border border-amber-200">
                                             {formatDate(dateRange.assessmentEnd)}
                                         </span>
                                     </div>
