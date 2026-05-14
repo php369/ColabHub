@@ -3,6 +3,7 @@ import { Window } from '../../types';
 import { getWindowStatus } from '../../utils/windowHelpers';
 import { formatDateForDisplay } from '../../utils/dateTimeUtils';
 import { AnimatedCheckbox } from './AnimatedCheckbox';
+import { useUserRole } from '../../../../../stores/authStore';
 
 interface WindowCardProps {
   window: Window;
@@ -14,6 +15,9 @@ interface WindowCardProps {
 
 export function WindowCard({ window, onEdit, onDelete, isSelected, onSelect }: WindowCardProps) {
   const { isActive, hasEnded, isUpcoming } = getWindowStatus(window);
+  const userRole = useUserRole();
+  const isAdmin = userRole === 'admin';
+  const canEdit = !hasEnded || isAdmin;
 
   return (
     <div
@@ -88,9 +92,9 @@ export function WindowCard({ window, onEdit, onDelete, isSelected, onSelect }: W
         <div className="flex items-center gap-2 pl-4 border-l border-slate-100 ml-4">
           <button
             onClick={() => onEdit(window)}
-            disabled={hasEnded}
+            disabled={!canEdit}
             className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-            title={hasEnded ? 'Cannot edit ended window' : 'Edit window'}
+            title={!canEdit ? 'Cannot edit ended window' : 'Edit window'}
           >
             <Edit2 className="w-4 h-4" />
           </button>
