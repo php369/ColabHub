@@ -308,8 +308,8 @@ export function EligibilityUpload() {
                                     <GraduationCap className="w-10 h-10" />
                                 </div>
                                 <div className="text-center">
-                                    <h3 className="text-xl font-black text-slate-800 mb-1">Students</h3>
-                                    <p className="text-xs text-slate-500 leading-relaxed font-medium">Upload eligibility list for student<br />project applications</p>
+                                    <h3 className="text-xl font-bold text-[#22C55E] mb-1">Students</h3>
+                                    <p className="text-sm text-slate-500 leading-relaxed font-medium">Upload eligibility list for student<br />project applications</p>
                                 </div>
                             </motion.button>
 
@@ -371,8 +371,7 @@ export function EligibilityUpload() {
                 return (
                     <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-6 pb-2">
                         <div className="text-center space-y-1.5">
-                            <h2 className="text-2xl font-black text-[#22C55E] tracking-tight">Upload CSV File</h2>
-                            <p className="text-slate-500 text-sm font-medium">Target Category: <span className="text-[#22C55E] font-bold uppercase text-sm">{userType === 'student' ? projectType : 'Faculty'}</span></p>
+                            <h2 className="text-2xl font-black text-[#22C55E] tracking-tight">Upload CSV File for {userType === 'student' ? projectType : 'Faculty'}</h2>
                         </div>
 
                         <div className={`mx-6 relative border-2 border-dashed rounded-[32px] p-10 transition-all duration-700 group ${dragActive ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-slate-100 bg-slate-50/30 hover:border-primary/30 hover:bg-white'}`}
@@ -386,15 +385,26 @@ export function EligibilityUpload() {
                                     <p className="text-lg font-bold text-slate-700">Drop file here or click to browse</p>
                                     <p className="text-sm text-slate-500 mt-1 font-medium italic">Standard CSV format required</p>
                                 </div>
-                                <div className="flex gap-3">
-                                    <Button onClick={() => fileInputRef.current?.click()} size="sm" className="rounded-[12px] h-10 px-6 font-bold shadow-md shadow-primary/10">Select File</Button>
-                                    <Button variant="ghost" size="sm" onClick={() => {
-                                        const template = `email\n${userType === 'student' ? 'student' : 'faculty'}@srmap.edu.in`;
-                                        const blob = new Blob([template], { type: 'text/csv' });
-                                        const url = URL.createObjectURL(blob);
-                                        const a = document.createElement('a'); a.href = url; a.download = 'template.csv'; a.click();
-                                    }} className="rounded-[12px] h-10 text-slate-400 font-bold hover:bg-slate-50 hover:text-slate-600">
-                                        <Download className="w-3.5 h-3.5 mr-2" /> Template
+                                <div className="flex flex-col sm:flex-row gap-4 w-full justify-center px-8">
+                                    <Button 
+                                        onClick={() => fileInputRef.current?.click()} 
+                                        className="flex-1 rounded-2xl h-12 text-base font-bold shadow-lg bg-[#22C55E] hover:bg-[#1eb052] text-white transition-all transform hover:scale-[1.02] active:scale-[0.98]"
+                                    >
+                                        <FileUp className="w-5 h-5 mr-2" />
+                                        Select CSV File
+                                    </Button>
+                                    <Button 
+                                        variant="outline" 
+                                        onClick={() => {
+                                            const template = `email\n${userType === 'student' ? 'student' : 'faculty'}@srmap.edu.in`;
+                                            const blob = new Blob([template], { type: 'text/csv' });
+                                            const url = URL.createObjectURL(blob);
+                                            const a = document.createElement('a'); a.href = url; a.download = 'template.csv'; a.click();
+                                        }} 
+                                        className="flex-1 rounded-2xl h-12 text-base font-bold border-2 border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-[#22C55E] hover:text-[#22C55E] transition-all"
+                                    >
+                                        <Download className="w-5 h-5 mr-2" />
+                                        Get Template
                                     </Button>
                                 </div>
 
@@ -469,7 +479,7 @@ export function EligibilityUpload() {
                                     )}
                                 </div>
 
-                                <Button size="lg" className="w-full rounded-[24px] h-16 font-black text-lg shadow-xl shadow-primary/20" onClick={handleUpload} disabled={(validationResult && (validationResult.invalidRows > 0 || validationResult.validRows === 0)) || uploading}>
+                                <Button size="lg" className="w-full rounded-[24px] h-16 font-black text-lg shadow-xl shadow-[#22C55E]/20 bg-[#22C55E] hover:bg-[#1eb052] transition-all transform hover:scale-[1.01]" onClick={handleUpload} disabled={(validationResult && (validationResult.invalidRows > 0 || validationResult.validRows === 0)) || uploading}>
                                     {uploading ? <Loader2 className="w-6 h-6 animate-spin mr-3" /> : <UploadCloud className="w-6 h-6 mr-3" />}
                                     {uploading ? 'Processing Data...' : 'Confirm & Finalize Upload'}
                                 </Button>
@@ -484,7 +494,7 @@ export function EligibilityUpload() {
                                     <h2 className="text-4xl font-black text-slate-900 tracking-tight">Success!</h2>
                                     <p className="text-slate-500 font-medium">Successfully processed <span className="text-slate-900 font-black">{result.success}</span> records into the system</p>
                                 </div>
-                                <Button onClick={resetFlow} className="rounded-[22px] h-16 px-12 font-black text-lg">Process Another List</Button>
+                                <Button onClick={resetFlow} className="rounded-[22px] h-16 px-12 font-black text-lg bg-[#22C55E] hover:bg-[#1eb052] shadow-xl shadow-[#22C55E]/10 transition-all">Process Another List</Button>
                             </div>
                         )}
                     </motion.div>
