@@ -3,7 +3,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { BugIcon, XIcon, MessageSquareIcon } from '../ui/Icons';
 import { useAuthStore } from '../../stores/authStore';
 import { toast } from 'sonner';
-
+import { Input } from '../ui/Input';
+import { Textarea } from '../ui/Textarea';
+import { Label } from '../ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { Button } from '../ui/Button';
 export function FeedbackWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -170,54 +174,56 @@ export function FeedbackWidget() {
                 ) : (
                   <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
-                      <label htmlFor="feedback-type" className="block text-xs font-medium text-slate-700 mb-1">
+                      <Label htmlFor="feedback-type" className="text-xs mb-1">
                         Type
-                      </label>
-                      <select
-                        id="feedback-type"
-                        value={formData.type}
-                        onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                        className="w-full text-sm rounded-xl border-slate-200 focus:border-indigo-500 focus:ring-indigo-500 bg-white"
-                        required
+                      </Label>
+                      <Select 
+                        value={formData.type} 
+                        onValueChange={(val) => setFormData({ ...formData, type: val })}
                       >
-                        {feedbackTypes.map(type => (
-                          <option key={type} value={type}>{type}</option>
-                        ))}
-                      </select>
+                        <SelectTrigger className="w-full text-sm border-slate-300 focus:border-slate-400 focus:ring-slate-400 bg-white">
+                          <SelectValue placeholder="Select type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {feedbackTypes.map(type => (
+                            <SelectItem key={type} value={type}>{type}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
 
                     <div>
-                      <label htmlFor="feedback-title" className="block text-xs font-medium text-slate-700 mb-1">
+                      <Label htmlFor="feedback-title" className="text-xs mb-1">
                         Title
-                      </label>
-                      <input
+                      </Label>
+                      <Input
                         id="feedback-title"
                         type="text"
                         value={formData.title}
                         onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                         placeholder="Brief summary..."
-                        className="w-full text-sm rounded-xl border-slate-200 focus:border-indigo-500 focus:ring-indigo-500"
+                        className="w-full text-sm border-slate-300 focus:border-slate-400 focus:ring-slate-400 bg-white"
                         required
                       />
                     </div>
 
                     <div>
-                      <label htmlFor="feedback-desc" className="block text-xs font-medium text-slate-700 mb-1">
+                      <Label htmlFor="feedback-desc" className="text-xs mb-1">
                         Description
-                      </label>
-                      <textarea
+                      </Label>
+                      <Textarea
                         id="feedback-desc"
                         value={formData.description}
                         onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                         placeholder="Please provide details..."
                         rows={4}
-                        className="w-full text-sm rounded-xl border-slate-200 focus:border-indigo-500 focus:ring-indigo-500 resize-none"
+                        className="w-full text-sm resize-none border-slate-300 focus:border-slate-400 focus:ring-slate-400 bg-white"
                         required
                       />
                     </div>
 
                     <div className="pt-2">
-                      <button
+                      <Button
                         type="submit"
                         disabled={isSubmitting}
                         className="w-full flex items-center justify-center py-2.5 px-4 bg-slate-900 text-white rounded-xl text-sm font-medium hover:bg-slate-800 transition-colors disabled:opacity-70 disabled:cursor-not-allowed"
@@ -233,7 +239,7 @@ export function FeedbackWidget() {
                         ) : (
                           'Send Feedback'
                         )}
-                      </button>
+                      </Button>
                     </div>
                   </form>
                 )}
