@@ -43,6 +43,7 @@ const FacultyMeetingsPage = lazy(() => import('./pages/faculty/MeetingsPage').th
 const EligibilityUpload = lazy(() => import('./pages/admin/EligibilityUpload').then(m => ({ default: m.EligibilityUpload })));
 
 const MasterControlPage = lazy(() => import('./pages/admin/MasterControlPage').then(m => ({ default: m.MasterControlPage })));
+const FeedbackPage = lazy(() => import('./pages/admin/FeedbackPage').then(m => ({ default: m.FeedbackPage })));
 
 // Layout
 import { AppLayout } from './components/layout/AppLayout';
@@ -163,6 +164,11 @@ function App() {
                                   <Route path="/admin/eligibility" element={
                                     <AuthGuard requiredRole="admin">
                                       <EligibilityUpload />
+                                    </AuthGuard>
+                                  } />
+                                  <Route path="/admin/feedback" element={
+                                    <AuthGuard requiredRole={['admin', 'coordinator']}>
+                                      <FeedbackPage />
                                     </AuthGuard>
                                   } />
                                   <Route path="/admin/system" element={

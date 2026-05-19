@@ -149,4 +149,88 @@ router.get('/', authenticate, async (req: Request, res: Response) => {
   }
 });
 
+/**
+ * @swagger
+ * /api/v1/feedback/{id}:
+ *   patch:
+ *     summary: Update feedback status and admin notes (Admin/Coordinator only)
+ *     description: Update status and/or adminNotes fields on a feedback entry
+ *     tags: [Feedback]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Feedback MongoDB ID
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               status:
+ *                 type: string
+ *                 enum: [New, In Review, Planned, Fixed, Closed, Duplicate]
+ *               adminNotes:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Feedback updated successfully
+ *       400:
+ *         description: Invalid input
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden
+ *       404:
+ *         description: Feedback not found
+ */
+router.patch('/:id', authenticate, async (req: Request, res: Response) => {
+  try {
+    const user = req.user;
+    const { id } = req.params;
+    const { status, adminNotes } = req.body;
+
+    // Check if user has permission to update feedback
+    if (!user || (user.role !== 'admin' && user.role !== 'coordinator')) {
+      return res.status(403).json({ error: 'Not authorized to update feedback' });
+    }
+
+    const feedback = await Feedback.findById(id);
+    if (!feedback) {
+      return res.status(404).json({ error: 'Feedback not found' });
+    }
+
+    if (status !== undefined) {
+      const validStatuses = ['New', 'In Review', 'Planned', 'Fixed', 'Closed', 'Duplicate'];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({ error: 'Invalid status' });
+      }
+      feedback.status = status;
+    }
+
+    if (adminNotes !== undefined) {
+      feedback.adminNotes = adminNotes;
+    }
+
+    await feedback.save();
+
+    // Populate user details before returning
+    await feedback.populate('user', 'name email role department');
+
+    res.status(200).json({
+      success: true,
+      data: feedback,
+      message: 'Feedback updated successfully',
+    });
+  } catch (error) {
+    logger.error('Error updating feedback:', error);
+    res.status(500).json({ error: 'Failed to update feedback' });
+  }
+});
+
 export default router;

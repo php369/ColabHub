@@ -18,7 +18,8 @@ export interface IFeedback extends Document {
   type: 'Bug Report' | 'Feature Request' | 'UI/UX Feedback' | 'Performance Issue' | 'General Feedback';
   context: IFeedbackContext;
   user?: mongoose.Types.ObjectId | IUser;
-  status: 'Open' | 'In Progress' | 'Resolved' | 'Closed';
+  status: 'New' | 'In Review' | 'Planned' | 'Fixed' | 'Closed' | 'Duplicate';
+  adminNotes?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -59,8 +60,12 @@ const feedbackSchema = new Schema<IFeedback>(
     },
     status: {
       type: String,
-      enum: ['Open', 'In Progress', 'Resolved', 'Closed'],
-      default: 'Open',
+      enum: ['New', 'In Review', 'Planned', 'Fixed', 'Closed', 'Duplicate'],
+      default: 'New',
+    },
+    adminNotes: {
+      type: String,
+      default: '',
     },
   },
   {

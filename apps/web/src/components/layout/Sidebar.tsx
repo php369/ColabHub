@@ -19,7 +19,8 @@ import {
   CheckCircleIcon,
   CalendarIcon,
   XIcon,
-  ShieldIcon
+  ShieldIcon,
+  MessageSquareIcon
 } from '../ui/Icons';
 
 // Icon components for navigation
@@ -37,6 +38,7 @@ const IconComponents = {
   CheckCircle: CheckCircleIcon,
   Calendar: CalendarIcon,
   Shield: ShieldIcon,
+  MessageSquare: MessageSquareIcon,
 };
 
 const GlassSurface = ({
