@@ -184,7 +184,7 @@ export function FeedbackWidget() {
                         <SelectTrigger className="w-full text-sm border-slate-300 focus:border-slate-400 focus:ring-slate-400 bg-white">
                           <SelectValue placeholder="Select type" />
                         </SelectTrigger>
-                        <SelectContent>
+                        <SelectContent className="z-[200]">
                           {feedbackTypes.map(type => (
                             <SelectItem key={type} value={type}>{type}</SelectItem>
                           ))}
