@@ -9,8 +9,10 @@ import {
     X,
     Loader2,
     Trash2,
-    Filter
+    Filter,
+    UserPlus
 } from 'lucide-react';
+import AddUserDrawer from './AddUserDrawer';
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiClient } from '@/utils/api';
 import {
@@ -73,6 +75,17 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
     const [isDeleting, setIsDeleting] = useState(false);
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const [userToDelete, setUserToDelete] = useState<string | null>(null);
+    const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
+
+    const handleUserAdded = (newUser: UserData) => {
+        setUsers(prev => {
+            const exists = prev.some(u => u.email.toLowerCase() === newUser.email.toLowerCase());
+            if (exists) {
+                return prev.map(u => u.email.toLowerCase() === newUser.email.toLowerCase() ? newUser : u);
+            }
+            return [newUser, ...prev];
+        });
+    };
 
     useEffect(() => {
         fetchUsers();
@@ -203,11 +216,20 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
     return (
         <div className="space-y-6">
             <div className="flex flex-col sm:flex-row justify-between gap-4">
-                <div className="flex items-center gap-2">
-                    <h2 className="text-xl font-bold text-slate-800">System Users</h2>
-                    <Badge variant="secondary" className="bg-slate-100 text-slate-600">
-                        {filteredUsers.length} Total
-                    </Badge>
+                <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2">
+                        <h2 className="text-xl font-bold text-slate-800">System Users</h2>
+                        <Badge variant="secondary" className="bg-slate-100 text-slate-600">
+                            {filteredUsers.length} Total
+                        </Badge>
+                    </div>
+                    <Button 
+                        onClick={() => setIsAddDrawerOpen(true)}
+                        className="bg-[#154259] hover:bg-[#1c4d66] text-white font-bold h-9 px-4 rounded-xl flex items-center gap-1.5 shadow-sm text-xs"
+                    >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        Add User
+                    </Button>
                 </div>
 
                 <div className="flex items-center gap-3">
@@ -397,6 +419,14 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* Add User Drawer */}
+            <AddUserDrawer
+                open={isAddDrawerOpen}
+                onClose={() => setIsAddDrawerOpen(false)}
+                onUserAdded={handleUserAdded}
+                existingUsers={users.map(u => ({ email: u.email, role: u.role, isCoordinator: u.isCoordinator }))}
+            />
         </div>
     );
 };

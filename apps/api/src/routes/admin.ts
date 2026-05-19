@@ -13,6 +13,7 @@ import {
 import { asyncHandler } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
+import { User } from '../models/User';
 
 const router: Router = Router();
 
@@ -226,6 +227,101 @@ router.delete('/users/:userId', authenticate, authorize('admin'), asyncHandler(a
       error: {
         code: 'USER_DELETE_FAILED',
         message: 'Failed to delete user',
+      },
+    });
+  }
+}));
+
+/**
+ * POST /admin/users/add
+ * Manually add a single user by email with a specified role
+ */
+router.post('/users/add', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const addUserSchema = z.object({
+    email: z
+      .string()
+      .email('Invalid email format')
+      .refine((e) => e.toLowerCase().endsWith('@srmap.edu.in'), {
+        message: 'Email must end with @srmap.edu.in',
+      }),
+    role: z.enum(['idp-student', 'urop-student', 'capstone-student', 'faculty', 'admin']),
+    isCoordinator: z.boolean().optional().default(false),
+  });
+
+  const validationResult = addUserSchema.safeParse(req.body);
+  if (!validationResult.success) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid request data',
+        details: validationResult.error.errors,
+      },
+    });
+  }
+
+  const { email, role, isCoordinator } = validationResult.data;
+  const normalizedEmail = email.trim().toLowerCase();
+  const adminId = req.user!.id;
+
+  try {
+    const existingUser = await User.findOne({ email: normalizedEmail });
+
+    if (existingUser) {
+      // Update role of existing user
+      existingUser.role = role;
+      existingUser.isCoordinator = role === 'faculty' ? (isCoordinator ?? false) : false;
+      await existingUser.save();
+
+      logger.info(`Admin ${adminId} updated existing user ${normalizedEmail} to role ${role}`);
+
+      return res.json({
+        success: true,
+        data: {
+          user: existingUser,
+          created: false,
+          message: `Existing user updated to ${role}`,
+        },
+      });
+    }
+
+    // Create new user with minimal data (completes profile on first Google login)
+    const newUser = await User.create({
+      googleId: `pending-${normalizedEmail}`,
+      email: normalizedEmail,
+      role,
+      isCoordinator: role === 'faculty' ? (isCoordinator ?? false) : false,
+      isExternalEvaluator: false,
+    });
+
+    logger.info(`Admin ${adminId} created new user ${normalizedEmail} with role ${role}`);
+
+    res.status(201).json({
+      success: true,
+      data: {
+        user: newUser,
+        created: true,
+        message: `User created with role ${role}`,
+      },
+    });
+  } catch (error: any) {
+    logger.error(`Failed to add user ${normalizedEmail}:`, error);
+
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        error: {
+          code: 'DUPLICATE_USER',
+          message: 'A user with this email already exists',
+        },
+      });
+    }
+
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'USER_CREATE_FAILED',
+        message: 'Failed to add user',
       },
     });
   }
