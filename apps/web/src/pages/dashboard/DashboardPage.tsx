@@ -2,7 +2,52 @@ import { useAuth } from '../../contexts/AuthContext';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Rocket } from 'lucide-react';
+import { Rocket, Sunrise, Sun, Moon } from 'lucide-react';
+
+// Calculates the current academic year label.
+// Academic year runs from August 1 to May 31 of the following year.
+// E.g. Aug 2025 – May 2026 → "2025-26"; Jun 2026 – Jul 2026 → "2025-26" (tail of same year)
+function getAcademicYear(): string {
+  const now = new Date();
+  const month = now.getMonth(); // 0-indexed: 0=Jan, 7=Aug
+  const year = now.getFullYear();
+  // Months 0–6 (Jan–Jul) are the tail of the previous academic year
+  const startYear = month >= 7 ? year : year - 1;
+  const endYear = startYear + 1;
+  return `${startYear}–${String(endYear).slice(-2)}`;
+}
+
+// Determines the time-based greeting, Lucide icon, and formatted date string.
+function getGreetingInfo() {
+  const now = new Date();
+  const hour = now.getHours();
+  
+  let greeting = "Good Evening";
+  let GreetingIcon = Moon;
+  let colorClass = "text-indigo-500 dark:text-indigo-400";
+  let bgClass = "bg-indigo-50/80 dark:bg-indigo-950/30";
+  
+  if (hour >= 5 && hour < 12) {
+    greeting = "Good Morning";
+    GreetingIcon = Sunrise;
+    colorClass = "text-amber-500 dark:text-amber-400";
+    bgClass = "bg-amber-50/80 dark:bg-amber-950/30";
+  } else if (hour >= 12 && hour < 17) {
+    greeting = "Good Afternoon";
+    GreetingIcon = Sun;
+    colorClass = "text-orange-500 dark:text-orange-400 animate-spin-slow";
+    bgClass = "bg-orange-50/80 dark:bg-orange-950/30";
+  }
+  
+  const weekday = now.toLocaleDateString('en-US', { weekday: 'short' });
+  const day = now.getDate();
+  const monthStr = now.toLocaleDateString('en-US', { month: 'short' });
+  const ayStr = getAcademicYear();
+  const dateStr = `${weekday}, ${day} ${monthStr} • AY ${ayStr}`;
+  
+  return { greeting, GreetingIcon, colorClass, bgClass, dateStr };
+}
+
 
 import { isStudentRole } from '../../utils/constants';
 import { api } from '../../utils/api';
@@ -132,15 +177,27 @@ export function DashboardPage() {
             </motion.div>
           </h1>
         </div>
-        <div className="text-right self-end md:self-auto flex-shrink-0 bg-white/50 backdrop-blur-sm p-3 rounded-xl shadow-sm">
-          <p className="text-xl font-mono text-slate-600 font-medium">
-            {new Date().toLocaleDateString('en-US', {
-              weekday: 'short',
-              month: 'short',
-              day: 'numeric'
-            })}
-          </p>
-        </div>
+        {(() => {
+          const { greeting, GreetingIcon, colorClass, bgClass, dateStr } = getGreetingInfo();
+          return (
+            <motion.div 
+              whileHover={{ scale: 1.02, y: -2 }}
+              className="flex items-center gap-3 bg-white/70 dark:bg-slate-900/70 border border-slate-200/50 dark:border-slate-800/50 shadow-sm rounded-xl p-3 backdrop-blur-md hover:shadow-md transition-all duration-300 self-end md:self-auto flex-shrink-0"
+            >
+              <div className={`p-2.5 rounded-lg ${bgClass} flex items-center justify-center`}>
+                <GreetingIcon className={`w-5 h-5 ${colorClass}`} />
+              </div>
+              <div className="flex flex-col text-left">
+                <span className="text-sm font-semibold text-slate-850 dark:text-slate-200 tracking-tight leading-none mb-1">
+                  {greeting}
+                </span>
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-medium tracking-wide">
+                  {dateStr}
+                </span>
+              </div>
+            </motion.div>
+          );
+        })()}
       </div>
 
       {/* Role Specific Content */}

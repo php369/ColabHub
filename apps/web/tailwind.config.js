@@ -93,7 +93,8 @@ export default {
   			'fade-in-up': 'fadeInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards',
   			'fade-in': 'fadeIn 1s cubic-bezier(0.16, 1, 0.3, 1) forwards',
   			'scale-in': 'scaleIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards',
-  			'slide-in-right': 'slideInRight 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards'
+  			'slide-in-right': 'slideInRight 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+  			'spin-slow': 'spin 8s linear infinite'
   		},
   		keyframes: {
   			fadeInUp: {
