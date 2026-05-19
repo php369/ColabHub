@@ -67,7 +67,7 @@ export function FeedbackWidget() {
         throw new Error('Failed to submit feedback');
       }
 
-      setFeedbackId(result.data?._id?.substring(0, 8) || 'Unknown');
+      setFeedbackId(result.data?.feedbackId || 'Unknown');
       setIsSuccess(true);
       setFormData({ title: '', description: '', type: 'General Feedback' });
       

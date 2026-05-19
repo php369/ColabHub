@@ -68,7 +68,26 @@ router.post('/', authenticate, async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Missing required fields' });
     }
 
+    // Generate unique feedbackId: FB-${year}-${sequence}
+    const year = new Date().getFullYear();
+    const prefix = `FB-${year}-`;
+    const latestFeedback = await Feedback.findOne({
+      feedbackId: { $regex: `^FB-${year}-` }
+    }).sort({ feedbackId: -1 });
+
+    let sequence = 1;
+    if (latestFeedback && latestFeedback.feedbackId) {
+      const parts = latestFeedback.feedbackId.split('-');
+      const lastSeq = parseInt(parts[2], 10);
+      if (!isNaN(lastSeq)) {
+        sequence = lastSeq + 1;
+      }
+    }
+    const paddedSequence = String(sequence).padStart(4, '0');
+    const feedbackId = `${prefix}${paddedSequence}`;
+
     const feedback = new Feedback({
+      feedbackId,
       title,
       description,
       type,

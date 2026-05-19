@@ -12,6 +12,7 @@ export interface IFeedbackContext {
 }
 
 export interface IFeedback extends Document {
+  feedbackId: string;
   title: string;
   description: string;
   type: 'Bug Report' | 'Feature Request' | 'UI/UX Feedback' | 'Performance Issue' | 'General Feedback';
@@ -24,6 +25,11 @@ export interface IFeedback extends Document {
 
 const feedbackSchema = new Schema<IFeedback>(
   {
+    feedbackId: {
+      type: String,
+      required: true,
+      unique: true,
+    },
     title: {
       type: String,
       required: true,
@@ -63,6 +69,7 @@ const feedbackSchema = new Schema<IFeedback>(
 );
 
 // Add an index for faster queries on user and status
+feedbackSchema.index({ feedbackId: 1 });
 feedbackSchema.index({ user: 1 });
 feedbackSchema.index({ status: 1 });
 feedbackSchema.index({ type: 1 });
