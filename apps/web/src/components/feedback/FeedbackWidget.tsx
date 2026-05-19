@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { BugIcon, XIcon, MessageSquareIcon } from '../ui/Icons';
 import { useAuthStore } from '../../stores/authStore';
 import { toast } from 'sonner';
+import { apiClient } from '../../utils/api';
 import { Input } from '../ui/Input';
 import { Textarea } from '../ui/Textarea';
 import { Label } from '../ui/label';
@@ -60,23 +61,12 @@ export function FeedbackWidget() {
         context,
       };
 
-      // Ensure your backend URL is correct or rely on a relative path if proxied
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api/v1';
-      
-      const response = await fetch(`${API_URL}/feedback`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-        body: JSON.stringify(payload),
-      });
+      const result = await apiClient.post<any>('/feedback', payload);
 
-      if (!response.ok) {
+      if (!result.success) {
         throw new Error('Failed to submit feedback');
       }
 
-      const result = await response.json();
       setFeedbackId(result.data?._id?.substring(0, 8) || 'Unknown');
       setIsSuccess(true);
       setFormData({ title: '', description: '', type: 'General Feedback' });
