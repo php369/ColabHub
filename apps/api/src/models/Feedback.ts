@@ -1,0 +1,70 @@
+import mongoose, { Schema, Document } from 'mongoose';
+import { IUser } from './User';
+
+export interface IFeedbackContext {
+  url: string;
+  browser: string;
+  os: string;
+  viewport: string;
+  timestamp: Date;
+  appVersion?: string;
+  userEmail?: string;
+}
+
+export interface IFeedback extends Document {
+  title: string;
+  description: string;
+  type: 'Bug Report' | 'Feature Request' | 'UI/UX Feedback' | 'Performance Issue' | 'General Feedback';
+  context: IFeedbackContext;
+  user?: mongoose.Types.ObjectId | IUser;
+  status: 'Open' | 'In Progress' | 'Resolved' | 'Closed';
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const feedbackSchema = new Schema<IFeedback>(
+  {
+    title: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    description: {
+      type: String,
+      required: true,
+    },
+    type: {
+      type: String,
+      enum: ['Bug Report', 'Feature Request', 'UI/UX Feedback', 'Performance Issue', 'General Feedback'],
+      required: true,
+    },
+    context: {
+      url: { type: String, required: true },
+      browser: { type: String, required: true },
+      os: { type: String, required: true },
+      viewport: { type: String, required: true },
+      timestamp: { type: Date, default: Date.now },
+      appVersion: { type: String },
+      userEmail: { type: String },
+    },
+    user: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    status: {
+      type: String,
+      enum: ['Open', 'In Progress', 'Resolved', 'Closed'],
+      default: 'Open',
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+// Add an index for faster queries on user and status
+feedbackSchema.index({ user: 1 });
+feedbackSchema.index({ status: 1 });
+feedbackSchema.index({ type: 1 });
+
+export const Feedback = mongoose.models.Feedback || mongoose.model<IFeedback>('Feedback', feedbackSchema);

@@ -9,6 +9,7 @@ import Lenis from 'lenis';
 import { useUserRefresh } from '../../hooks/useUserRefresh';
 import { MenuIcon } from '../ui/Icons';
 import { PageLoader } from '../common/PageLoader';
+import { FeedbackWidget } from '../feedback/FeedbackWidget';
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -161,6 +162,8 @@ export function AppLayout({ children }: AppLayoutProps) {
           </div>
         )
       }
+
+      <FeedbackWidget />
     </div >
   );
 }

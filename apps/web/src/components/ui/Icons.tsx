@@ -43,6 +43,8 @@ import {
     UserCheck,
     Maximize2,
     Shield,
+    MessageSquare,
+    Bug,
 } from 'lucide-react';
 
 // Helper to enforce defaults while allowing overrides
@@ -94,6 +96,8 @@ export const RefreshCwIcon = withDefaults(RefreshCw);
 export const UserCheckIcon = withDefaults(UserCheck);
 export const Maximize2Icon = withDefaults(Maximize2);
 export const ShieldIcon = withDefaults(Shield);
+export const MessageSquareIcon = withDefaults(MessageSquare);
+export const BugIcon = withDefaults(Bug);
 
 // Status Icons
 export const AlertTriangleIcon = withDefaults(AlertTriangle);

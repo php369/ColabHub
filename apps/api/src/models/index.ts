@@ -10,6 +10,7 @@ export { StudentEvaluation } from './StudentEvaluation';
 export { Assessment } from './Assessment';
 export { MeetingLog } from './MeetingLog';
 export { Submission } from './Submission';
+export { Feedback } from './Feedback';
 
 // Export types separately
 export type { IUser } from './User';
@@ -23,6 +24,7 @@ export type { IStudentEvaluation } from './StudentEvaluation';
 export type { IAssessment } from './Assessment';
 export type { IMeetingLog } from './MeetingLog';
 export type { ISubmission } from './Submission';
+export type { IFeedback } from './Feedback';
 
 // Re-export mongoose types for convenience
 export { Types as MongooseTypes } from 'mongoose';

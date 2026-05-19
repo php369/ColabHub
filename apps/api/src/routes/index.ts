@@ -24,6 +24,7 @@ import { createDebugRoutes } from '../middleware/developmentLogger';
 import userRoutes from './users';
 import controlRoutes from './control';
 import eligibilityRoutes from './eligibility';
+import feedbackRoutes from './feedback';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -126,6 +127,9 @@ export function setupRoutes(app: Express): void {
 
   // Eligibility upload routes (Admin)
   app.use(`${API_PREFIX}/eligibility`, eligibilityRoutes);
+
+  // Feedback routes
+  app.use(`${API_PREFIX}/feedback`, feedbackRoutes);
 
   /**
    * @swagger
