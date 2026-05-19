@@ -67,4 +67,5 @@ feedbackSchema.index({ user: 1 });
 feedbackSchema.index({ status: 1 });
 feedbackSchema.index({ type: 1 });
 
-export const Feedback = mongoose.models.Feedback || mongoose.model<IFeedback>('Feedback', feedbackSchema);
+export const Feedback = mongoose.model<IFeedback>('Feedback', feedbackSchema);
+export default Feedback;
