@@ -361,6 +361,155 @@ export function ApplicationPage() {
     }
   };
 
+  const renderGroupMembersPanel = () => {
+    return (
+      <Card className="border-teal-200 dark:border-teal-800 shadow-lg bg-white dark:bg-slate-900 overflow-hidden">
+        <CardHeader className="bg-slate-50/50 dark:bg-slate-900/10 border-b border-slate-100 dark:border-slate-800 pb-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Users className="w-5 h-5 text-teal-600" />
+              <CardTitle className="text-lg font-bold">Group Details</CardTitle>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={async () => {
+                setIsRefreshing(true);
+                await Promise.all([
+                  fetchExistingGroup(),
+                  groupId ? fetchMemberDetails(groupId) : Promise.resolve()
+                ]);
+                setTimeout(() => setIsRefreshing(false), 800);
+                toast.success('Group data refreshed');
+              }}
+              className="h-8 w-8 text-slate-500 hover:text-teal-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+              title="Refresh Group"
+              disabled={loading || isRefreshing}
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+            </Button>
+          </div>
+          <CardDescription>
+            {groupMembers.length}/4 Members Joined
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="pt-6 space-y-6">
+          {/* Group Code */}
+          <div className="p-4 bg-teal-50/50 dark:bg-teal-900/10 border border-teal-100 dark:border-teal-800/50 rounded-xl flex items-center justify-between">
+            <div>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-0.5">Group Code</p>
+              <p className="text-xl font-mono font-bold text-teal-600 tracking-wider">
+                {formatGroupCode(groupCode)}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                navigator.clipboard.writeText(groupCode);
+                toast.success('Code copied to clipboard!');
+              }}
+              className="h-8 text-xs font-semibold text-teal-600 border-teal-200 hover:bg-teal-50"
+            >
+              Copy Code
+            </Button>
+          </div>
+
+          {/* Members List */}
+          <div className="space-y-3">
+            <p className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Team Members</p>
+            <div className="space-y-3">
+              {groupMembers.map((member: any, index: number) => {
+                const isLeader = groupData?.leaderId?._id === member._id || groupData?.leaderId === member._id || groupData?.leaderId?._id === member.id || groupData?.leaderId === member.id;
+                const isCurrentUser = member._id === user?.id || member.id === user?.id;
+                
+                // Find matching details
+                const detail = memberDetails.find(d => {
+                  const detailUserId = d.userId?._id || d.userId;
+                  const memberUserId = member._id || member.id;
+                  const detailUserIdString = typeof detailUserId === 'string' ? detailUserId : (detailUserId as any)?.toString?.();
+                  const memberUserIdString = typeof memberUserId === 'string' ? memberUserId : (memberUserId as any)?.toString?.();
+                  return detailUserIdString === memberUserIdString;
+                });
+                
+                const hasSubmitted = !!detail && detail.cgpa !== undefined && detail.cgpa !== null;
+
+                return (
+                  <div 
+                    key={member._id || index} 
+                    className={`p-3.5 rounded-xl border transition-all flex flex-col gap-2
+                      ${isCurrentUser 
+                        ? 'border-teal-500/30 bg-teal-50/50 dark:bg-teal-900/10' 
+                        : 'border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30'}
+                    `}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-sm
+                          ${isLeader ? 'bg-purple-600' : 'bg-teal-600'}
+                        `}>
+                          {(member.name || 'U').charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate flex items-center gap-1.5">
+                            {member.name || 'Unknown'}
+                            {isCurrentUser && (
+                              <Badge variant="secondary" className="text-[9px] px-1 h-4 bg-teal-100 text-teal-700 dark:bg-teal-900/20 dark:text-teal-400 font-medium">
+                                You
+                              </Badge>
+                            )}
+                            {isLeader && (
+                              <Badge className="text-[9px] px-1 h-4 bg-purple-100 text-purple-700 dark:bg-purple-900/20 dark:text-purple-400 font-medium">
+                                Leader
+                              </Badge>
+                            )}
+                          </p>
+                          <p className="text-[10px] text-slate-400 dark:text-slate-500 truncate">{member.email}</p>
+                        </div>
+                      </div>
+
+                      {/* Remove Button for Leader */}
+                      {isGroupLeader && !isLeader && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveMember(member._id)}
+                          className="h-7 text-xs text-red-500 hover:text-red-700 hover:bg-red-50 px-2 rounded-lg"
+                        >
+                          Remove
+                        </Button>
+                      )}
+                    </div>
+
+                    {/* Show Submission details if available */}
+                    <div className="flex items-center justify-between border-t border-slate-100/50 dark:border-slate-800/50 pt-2 text-[11px]">
+                      <span className="text-slate-400 dark:text-slate-500">Details Status:</span>
+                      {hasSubmitted ? (
+                        <div className="flex items-center gap-1.5">
+                          <Badge className="bg-green-50 text-green-700 hover:bg-green-50 border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-800/30 text-[9px] h-4.5 px-1.5 py-0 flex gap-1 items-center font-medium">
+                            <CheckCircle className="w-2.5 h-2.5 text-green-600" /> Submitted
+                          </Badge>
+                          {detail.department && (
+                            <span className="text-slate-500 font-medium">{detail.department}</span>
+                          )}
+                        </div>
+                      ) : (
+                        <Badge className="bg-amber-50 text-amber-700 hover:bg-amber-50 border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800/30 text-[9px] h-4.5 px-1.5 py-0 flex gap-1 items-center font-medium">
+                          <XCircle className="w-2.5 h-2.5 text-amber-600" /> Pending
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
+
   const submitMemberDetails = async (department: string, specialization: string, cgpa: string, isLeaderSubmission = false) => {
     if (!groupId) {
       toast.error('No group found');
@@ -1569,6 +1718,50 @@ export function ApplicationPage() {
                             <p className="text-sm text-slate-500 mb-2 uppercase tracking-wide">Your Group Code</p>
                             <p className="text-4xl font-mono font-bold text-teal-600 tracking-[0.2em]">{formatGroupCode(groupCode)}</p>
                           </div>
+
+                          {/* Joined Members List */}
+                          {groupMembers.length > 0 && (
+                            <div className="text-left border border-slate-100 dark:border-slate-800 rounded-xl p-4 bg-slate-50/30 dark:bg-slate-900/30">
+                              <p className="text-xs font-bold text-slate-400 dark:text-slate-505 uppercase tracking-wider mb-3">Joined Members ({groupMembers.length}/4)</p>
+                              <div className="space-y-2">
+                                {groupMembers.map((member: any, index: number) => {
+                                  const isLeader = groupData?.leaderId?._id === member._id || groupData?.leaderId === member._id || groupData?.leaderId?._id === member.id || groupData?.leaderId === member.id;
+                                  return (
+                                    <div key={member._id || index} className="flex items-center justify-between p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
+                                      <div className="flex items-center gap-3">
+                                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white
+                                          ${isLeader ? 'bg-purple-600' : 'bg-teal-600'}
+                                        `}>
+                                          {(member.name || 'U').charAt(0).toUpperCase()}
+                                        </div>
+                                        <div>
+                                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                                            {member.name || 'Unknown'}
+                                            {isLeader && (
+                                              <Badge className="text-[8px] h-3.5 px-1 bg-purple-100 text-purple-700 dark:bg-purple-900/20 dark:text-purple-400 font-medium">Leader</Badge>
+                                            )}
+                                          </p>
+                                          <p className="text-[10px] text-slate-400 dark:text-slate-500">{member.email}</p>
+                                        </div>
+                                      </div>
+                                      {/* Allow leader to remove other members here */}
+                                      {!isLeader && (
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          onClick={() => handleRemoveMember(member._id)}
+                                          className="h-7 text-xs text-red-500 hover:text-red-700 hover:bg-red-50 px-2 rounded-lg"
+                                        >
+                                          Remove
+                                        </Button>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
                           <p className="text-sm text-slate-600">
                             Share this code with your team members (2-3 members total)
                           </p>
@@ -1655,303 +1848,274 @@ export function ApplicationPage() {
         {/* Step 3: Member Details Submission */}
         {step === 'member-details' && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="max-w-2xl mx-auto"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="grid grid-cols-1 lg:grid-cols-3 gap-8 max-w-5xl mx-auto"
           >
-            <Card className="border-teal-200 dark:border-teal-800 shadow-xl">
-              <div className="bg-teal-600 p-6 text-white flex items-center justify-between sticky top-0 z-10">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 bg-white/20 rounded-lg backdrop-blur-sm">
-                    <GraduationCap className="w-6 h-6 text-white" />
+            <div className="lg:col-span-2">
+              <Card className="border-teal-200 dark:border-teal-800 shadow-xl">
+                <div className="bg-teal-600 p-6 text-white flex items-center justify-between sticky top-0 z-10">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 bg-white/20 rounded-lg backdrop-blur-sm">
+                      <GraduationCap className="w-6 h-6 text-white" />
+                    </div>
+                    <div className="hidden sm:block">
+                      <h2 className="text-xl font-bold font-display">Additional Details</h2>
+                      <p className="text-teal-100 text-sm">We need some academic info to proceed</p>
+                    </div>
                   </div>
-                  <div className="hidden sm:block">
-                    <h2 className="text-xl font-bold font-display">Additional Details</h2>
-                    <p className="text-teal-100 text-sm">We need some academic info to proceed</p>
+
+                  <div className="flex items-center gap-3">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleLeaveGroup}
+                      className="h-9 px-3 text-white hover:bg-white/10 gap-2 font-medium"
+                    >
+                      <LogOut className="w-4 h-4" /> Leave
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={async () => {
+                        setIsRefreshing(true);
+                        await fetchExistingGroup();
+                        setTimeout(() => setIsRefreshing(false), 800);
+                        toast.success('Group data refreshed');
+                      }}
+                      className="h-10 w-10 text-white hover:bg-white/10"
+                      title="Sync Form"
+                    >
+                      <RefreshCw className={`w-5 h-5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                    </Button>
                   </div>
                 </div>
+                <CardContent className="pt-8">
+                  {groupCode && (
+                    <div className="mb-6 flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-900 rounded-lg">
+                      <span className="text-sm text-slate-500">Group Code</span>
+                      <span className="font-mono font-bold text-teal-600">{formatGroupCode(groupCode)}</span>
+                    </div>
+                  )}
 
-                <div className="flex items-center gap-3">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleLeaveGroup}
-                    className="h-9 px-3 text-white hover:bg-white/10 gap-2 font-medium"
-                  >
-                    <LogOut className="w-4 h-4" /> Leave
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={async () => {
-                      setIsRefreshing(true);
-                      await fetchExistingGroup();
-                      setTimeout(() => setIsRefreshing(false), 800);
-                      toast.success('Group data refreshed');
-                    }}
-                    className="h-10 w-10 text-white hover:bg-white/10"
-                    title="Sync Form"
-                  >
-                    <RefreshCw className={`w-5 h-5 ${isRefreshing ? 'animate-spin' : ''}`} />
-                  </Button>
-                </div>
-              </div>
-              <CardContent className="pt-8">
-                {groupCode && (
-                  <div className="mb-6 flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-900 rounded-lg">
-                    <span className="text-sm text-slate-500">Group Code</span>
-                    <span className="font-mono font-bold text-teal-600">{formatGroupCode(groupCode)}</span>
-                  </div>
-                )}
+                  <form onSubmit={async (e) => {
+                    e.preventDefault();
+                    const resolvedDept = memberDept === 'Others' ? memberDeptOther.trim() : memberDept;
+                    const resolvedSpec = memberSpec === 'Others' ? memberSpecOther.trim() : memberSpec;
 
-                <form onSubmit={async (e) => {
-                  e.preventDefault();
-                  const resolvedDept = memberDept === 'Others' ? memberDeptOther.trim() : memberDept;
-                  const resolvedSpec = memberSpec === 'Others' ? memberSpecOther.trim() : memberSpec;
+                    if (!resolvedDept) {
+                      toast.error('Department is required');
+                      return;
+                    }
+                    if (!resolvedSpec) {
+                      toast.error('Specialization is required');
+                      return;
+                    }
+                    if (!memberCgpa) {
+                      toast.error('CGPA is required');
+                      return;
+                    }
 
-                  if (!resolvedDept) {
-                    toast.error('Department is required');
-                    return;
-                  }
-                  if (!resolvedSpec) {
-                    toast.error('Specialization is required');
-                    return;
-                  }
-                  if (!memberCgpa) {
-                    toast.error('CGPA is required');
-                    return;
-                  }
+                    if (await submitMemberDetails(resolvedDept, resolvedSpec, memberCgpa)) {
+                      setStep('member-waiting');
+                    }
+                  }} className="space-y-6">
 
-                  if (await submitMemberDetails(resolvedDept, resolvedSpec, memberCgpa)) {
-                    setStep('member-waiting');
-                  }
-                }} className="space-y-6">
+                    <div className="grid md:grid-cols-2 gap-6">
+                      <div className="space-y-2">
+                        <Label>Department <span className="text-red-500">*</span></Label>
+                        <Select value={memberDept} onValueChange={setMemberDept}>
+                          <SelectTrigger className="h-11 rounded-lg bg-slate-50/50 border-slate-200">
+                            <SelectValue placeholder="Select Department" />
+                          </SelectTrigger>
+                          <SelectContent className="bg-white">
+                            {DEPARTMENTS.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                        {memberDept === 'Others' && (
+                          <Input
+                            value={memberDeptOther}
+                            onChange={(e) => setMemberDeptOther(e.target.value)}
+                            placeholder="Please specify your department"
+                            required
+                            className="h-11 mt-2"
+                          />
+                        )}
+                      </div>
 
-                  <div className="grid md:grid-cols-2 gap-6">
+                      <div className="space-y-2">
+                        <Label>CGPA <span className="text-red-500">*</span></Label>
+                        <Input
+                          value={memberCgpa}
+                          onChange={(e) => setMemberCgpa(e.target.value)}
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          max="10"
+                          required
+                          placeholder="e.g. 9.5"
+                          className="h-11"
+                        />
+                      </div>
+                    </div>
+
                     <div className="space-y-2">
-                      <Label>Department <span className="text-red-500">*</span></Label>
-                      <Select value={memberDept} onValueChange={setMemberDept}>
+                      <Label>Specialization <span className="text-red-500">*</span></Label>
+                      <Select value={memberSpec} onValueChange={setMemberSpec}>
                         <SelectTrigger className="h-11 rounded-lg bg-slate-50/50 border-slate-200">
-                          <SelectValue placeholder="Select Department" />
+                          <SelectValue placeholder="Select Specialization" />
                         </SelectTrigger>
                         <SelectContent className="bg-white">
-                          {DEPARTMENTS.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                          {SPECIALISATIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                         </SelectContent>
                       </Select>
-                      {memberDept === 'Others' && (
+                      {memberSpec === 'Others' && (
                         <Input
-                          value={memberDeptOther}
-                          onChange={(e) => setMemberDeptOther(e.target.value)}
-                          placeholder="Please specify your department"
+                          value={memberSpecOther}
+                          onChange={(e) => setMemberSpecOther(e.target.value)}
+                          placeholder="Please specify your specialization"
                           required
                           className="h-11 mt-2"
                         />
                       )}
                     </div>
 
-                    <div className="space-y-2">
-                      <Label>CGPA <span className="text-red-500">*</span></Label>
-                      <Input
-                        value={memberCgpa}
-                        onChange={(e) => setMemberCgpa(e.target.value)}
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        max="10"
-                        required
-                        placeholder="e.g. 9.5"
-                        className="h-11"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label>Specialization <span className="text-red-500">*</span></Label>
-                    <Select value={memberSpec} onValueChange={setMemberSpec}>
-                      <SelectTrigger className="h-11 rounded-lg bg-slate-50/50 border-slate-200">
-                        <SelectValue placeholder="Select Specialization" />
-                      </SelectTrigger>
-                      <SelectContent className="bg-white">
-                        {SPECIALISATIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                    {memberSpec === 'Others' && (
-                      <Input
-                        value={memberSpecOther}
-                        onChange={(e) => setMemberSpecOther(e.target.value)}
-                        placeholder="Please specify your specialization"
-                        required
-                        className="h-11 mt-2"
-                      />
-                    )}
-                  </div>
-
-                  <Button
-                    type="submit"
-                    className="w-full bg-teal-600 hover:bg-teal-700 text-white h-11 font-bold shadow-md"
-                    disabled={loading}
-                  >
-                    {loading ? <Loader2 className="animate-spin mr-2" /> : 'Submit Details'}
-                  </Button>
-                </form>
-              </CardContent>
-            </Card>
+                    <Button
+                      type="submit"
+                      className="w-full bg-teal-600 hover:bg-teal-700 text-white h-11 font-bold shadow-md"
+                      disabled={loading}
+                    >
+                      {loading ? <Loader2 className="animate-spin mr-2" /> : 'Submit Details'}
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+            </div>
+            <div className="lg:col-span-1">
+              {renderGroupMembersPanel()}
+            </div>
           </motion.div>
-        )}
-
-        {/* Step 4: Member Waiting */}
-        {step === 'member-waiting' && (
+        )}        {step === 'member-waiting' && (
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="max-w-3xl mx-auto"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="grid grid-cols-1 lg:grid-cols-3 gap-8 max-w-5xl mx-auto"
           >
-            <Card className="border-teal-200 dark:border-teal-800 shadow-xl overflow-hidden">
-              <div className="bg-teal-600 p-8 text-center text-white relative">
-                <div className="absolute top-4 right-4 flex gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-9 px-3 text-white hover:bg-white/10 gap-2 font-medium"
-                    onClick={handleLeaveGroup}
-                  >
-                    <LogOut className="w-4 h-4" /> Leave
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={async () => {
-                      setIsRefreshing(true);
-                      await Promise.all([fetchExistingGroup(), fetchExistingApplication()]);
-                      setTimeout(() => setIsRefreshing(false), 800);
-                      toast.success('Status updated');
-                    }}
-                    className="h-10 w-10 text-white hover:bg-white/10"
-                    title="Refresh Now"
-                  >
-                    <RefreshCw className={`w-5 h-5 ${isRefreshing ? 'animate-spin' : ''}`} />
-                  </Button>
+            <div className="lg:col-span-2">
+              <Card className="border-teal-200 dark:border-teal-800 shadow-xl overflow-hidden">
+                <div className="bg-teal-600 p-8 text-center text-white relative">
+                  <div className="absolute top-4 right-4 flex gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-9 px-3 text-white hover:bg-white/10 gap-2 font-medium"
+                      onClick={handleLeaveGroup}
+                    >
+                      <LogOut className="w-4 h-4" /> Leave
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={async () => {
+                        setIsRefreshing(true);
+                        await Promise.all([fetchExistingGroup(), fetchExistingApplication()]);
+                        setTimeout(() => setIsRefreshing(false), 800);
+                        toast.success('Status updated');
+                      }}
+                      className="h-10 w-10 text-white hover:bg-white/10"
+                      title="Refresh Now"
+                    >
+                      <RefreshCw className={`w-5 h-5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                    </Button>
+                  </div>
+                  <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4 backdrop-blur-sm">
+                    <CheckCircle className="w-8 h-8 text-white" />
+                  </div>
+                  <h2 className="text-2xl font-bold">You're All Set!</h2>
+                  <p className="text-teal-100 mt-2 max-w-md mx-auto">
+                    Your details have been submitted. Your group leader is now selecting projects and finalizing the application.
+                  </p>
                 </div>
-                <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4 backdrop-blur-sm">
-                  <CheckCircle className="w-8 h-8 text-white" />
-                </div>
-                <h2 className="text-2xl font-bold">You're All Set!</h2>
-                <p className="text-teal-100 mt-2 max-w-md mx-auto">
-                  Your details have been submitted. Your group leader is now selecting projects and finalizing the application.
-                </p>
-              </div>
 
-              <CardContent className="p-8">
-                {/* Team Progress Overview for Members - Always Visible */}
-                <div className="mb-8 p-4 bg-teal-50/30 border border-teal-100 rounded-2xl">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-xs font-bold text-teal-800 uppercase tracking-widest flex items-center gap-2">
-                      <Users className="w-3.5 h-3.5" /> Team Overview
+                <CardContent className="p-8">
+                  <div className="mb-8">
+                    <h3 className="font-semibold text-lg mb-4 flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-slate-900 dark:text-slate-100">
+                        <LayoutGrid className="w-5 h-5 text-teal-600" />
+                        {groupData?.draftProjects?.length > 0 ? "Leader's Draft Selection" : 'Available Projects'}
+                      </div>
+                      {groupData?.draftProjects?.length > 0 && (
+                        <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-amber-200 animate-pulse flex gap-1.5 items-center">
+                          <Loader2 className="w-3 h-3 animate-spin" /> Selection in Progress
+                        </Badge>
+                      )}
                     </h3>
-                    <Badge variant="outline" className="bg-white border-teal-200 text-teal-700 font-mono text-[10px]">
-                      {formatGroupCode(groupCode)}
-                    </Badge>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="flex items-center gap-3 bg-white/60 p-2.5 rounded-xl border border-teal-50">
-                      <div className="w-10 h-10 rounded-full bg-teal-600 text-white flex items-center justify-center font-bold shadow-sm ring-4 ring-teal-50">
-                        {groupData?.leaderId?.name?.charAt(0) || 'L'}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold text-slate-900 truncate">{groupData?.leaderId?.name || 'Loading...'}</p>
-                        <p className="text-[10px] text-teal-600 font-medium">Group Leader</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3 bg-white/60 p-2.5 rounded-xl border border-teal-50">
-                      <div className="flex -space-x-3 overflow-hidden p-1">
-                        {groupData?.members?.map((m: any, i: number) => (
-                          <div key={i} className="w-9 h-9 rounded-full bg-teal-100 border-2 border-white flex items-center justify-center text-[10px] font-bold text-teal-700 shadow-sm first:ml-0">
-                            {m.name?.charAt(0) || 'M'}
-                          </div>
-                        ))}
-                      </div>
-                      <div className="flex-1">
-                        <p className="text-xs font-bold text-slate-900">{groupData?.members?.length}/3 Members</p>
-                        <p className="text-[10px] text-slate-500">Forming complete</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
 
-                <div className="mb-8">
-                  <h3 className="font-semibold text-lg mb-4 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-slate-900">
-                      <LayoutGrid className="w-5 h-5 text-teal-600" />
-                      {groupData?.draftProjects?.length > 0 ? "Leader's Draft Selection" : 'Available Projects'}
-                    </div>
-                    {groupData?.draftProjects?.length > 0 && (
-                      <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-amber-200 animate-pulse flex gap-1.5 items-center">
-                        <Loader2 className="w-3 h-3 animate-spin" /> Selection in Progress
-                      </Badge>
-                    )}
-                  </h3>
-
-                  <div
-                    className="grid gap-4 max-h-[400px] overflow-y-auto pr-2 overscroll-contain relative z-20 pointer-events-auto custom-scrollbar"
-                    data-lenis-prevent="true"
-                    onWheel={(e) => {
-                      e.stopPropagation();
-                    }}
-                  >
-                    {groupData?.draftProjects?.length > 0 ? (
-                      groupData.draftProjects.map((project: any, idx: number) => (
-                        <div key={project._id} className="p-4 rounded-xl border border-teal-100 bg-teal-50/20 dark:bg-teal-900/10 flex gap-4 transition-all hover:bg-teal-50/40">
-                          <div className="w-8 h-8 rounded-full bg-teal-600 text-white flex items-center justify-center text-xs font-bold shadow-md flex-shrink-0">
-                            {idx + 1}
-                          </div>
-                          <div className="flex-1">
-                            <h4 className="font-bold text-slate-900 dark:text-teal-100 mb-1 leading-tight">{project.title}</h4>
-                            <p className="text-[11px] text-slate-500 mb-3 line-clamp-2 leading-relaxed">{project.brief}</p>
-                            <div className="flex flex-wrap gap-2">
-                              <Badge variant="outline" className="bg-white/50 border-teal-100 text-[9px] h-4.5 py-0">
-                                {project.facultyName}
-                              </Badge>
-                              <Badge variant="secondary" className="bg-slate-100 text-slate-600 text-[9px] h-4.5 py-0 font-medium">
-                                {project.department}
-                              </Badge>
+                    <div
+                      className="grid gap-4 max-h-[400px] overflow-y-auto pr-2 overscroll-contain relative z-20 pointer-events-auto custom-scrollbar"
+                      data-lenis-prevent="true"
+                      onWheel={(e) => {
+                        e.stopPropagation();
+                      }}
+                    >
+                      {groupData?.draftProjects?.length > 0 ? (
+                        groupData.draftProjects.map((project: any, idx: number) => (
+                          <div key={project._id} className="p-4 rounded-xl border border-teal-100 bg-teal-50/20 dark:bg-teal-900/10 flex gap-4 transition-all hover:bg-teal-50/40">
+                            <div className="w-8 h-8 rounded-full bg-teal-600 text-white flex items-center justify-center text-xs font-bold shadow-md flex-shrink-0">
+                              {idx + 1}
                             </div>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <>
-                        {projects.length === 0 ? (
-                          <div className="text-center py-12 border-2 border-dashed border-slate-200 rounded-xl">
-                            <p className="text-slate-500">No projects listed yet.</p>
-                          </div>
-                        ) : (
-                          projects.map(project => (
-                            <div key={project._id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
-                              <h4 className="font-bold text-slate-900 dark:text-slate-100 mb-1">{project.title}</h4>
-                              <p className="text-sm text-slate-500 mb-3 line-clamp-2">{project.brief}</p>
-                              <div className="flex flex-wrap gap-2 text-xs">
-                                <Badge variant="outline" className="bg-white">
+                            <div className="flex-1">
+                              <h4 className="font-bold text-slate-900 dark:text-teal-100 mb-1 leading-tight">{project.title}</h4>
+                              <p className="text-[11px] text-slate-500 mb-3 line-clamp-2 leading-relaxed">{project.brief}</p>
+                              <div className="flex flex-wrap gap-2">
+                                <Badge variant="outline" className="bg-white/50 border-teal-100 text-[9px] h-4.5 py-0">
                                   {project.facultyName}
                                 </Badge>
-                                <Badge variant="secondary">
+                                <Badge variant="secondary" className="bg-slate-100 text-slate-600 text-[9px] h-4.5 py-0 font-medium">
                                   {project.department}
                                 </Badge>
                               </div>
                             </div>
-                          ))
-                        )}
-                      </>
-                    )}
+                          </div>
+                        ))
+                      ) : (
+                        <>
+                          {projects.length === 0 ? (
+                            <div className="text-center py-12 border-2 border-dashed border-slate-200 rounded-xl">
+                              <p className="text-slate-500">No projects listed yet.</p>
+                            </div>
+                          ) : (
+                            projects.map(project => (
+                              <div key={project._id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
+                                <h4 className="font-bold text-slate-900 dark:text-slate-100 mb-1">{project.title}</h4>
+                                <p className="text-sm text-slate-500 mb-3 line-clamp-2">{project.brief}</p>
+                                <div className="flex flex-wrap gap-2 text-xs">
+                                  <Badge variant="outline" className="bg-white">
+                                    {project.facultyName}
+                                  </Badge>
+                                  <Badge variant="secondary">
+                                    {project.department}
+                                  </Badge>
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                <div className="flex justify-end items-center border-t border-slate-100 dark:border-slate-800 pt-6">
-                  <p className="text-xs text-slate-400 italic">
-                    Waiting for leader to submit...
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
+                  <div className="flex justify-end items-center border-t border-slate-100 dark:border-slate-800 pt-6">
+                    <p className="text-xs text-slate-400 italic">
+                      Waiting for leader to submit...
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+            <div className="lg:col-span-1">
+              {renderGroupMembersPanel()}
+            </div>
           </motion.div>
         )
         }
@@ -1962,9 +2126,13 @@ export function ApplicationPage() {
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="max-w-4xl mx-auto"
+              className={applicationType === 'group'
+                ? "grid grid-cols-1 lg:grid-cols-3 gap-8 max-w-6xl mx-auto"
+                : "max-w-4xl mx-auto"
+              }
             >
-              <Card className="border-teal-200 dark:border-teal-800 shadow-xl overflow-hidden">
+              <div className={applicationType === 'group' ? "lg:col-span-2" : ""}>
+                <Card className="border-teal-200 dark:border-teal-800 shadow-xl overflow-hidden">
                 <div className="bg-teal-600 p-6 text-white flex items-center justify-between sticky top-0 z-10">
                   <div className="flex items-center gap-3">
                     <div className="p-2 bg-white/20 rounded-lg backdrop-blur-sm">
@@ -2290,8 +2458,14 @@ export function ApplicationPage() {
                   )}
                 </CardContent>
               </Card>
-            </motion.div>
-          )
+            </div>
+            {applicationType === 'group' && (
+              <div className="lg:col-span-1">
+                {renderGroupMembersPanel()}
+              </div>
+            )}
+          </motion.div>
+        )
         }
 
         {/* Step 4: Verify Group Members (Group Applications Only) */}
