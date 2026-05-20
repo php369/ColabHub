@@ -47,6 +47,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
+    const [isChecked, setIsChecked] = useState(false);
 
     useEffect(() => {
         if (user?.name) {
@@ -92,6 +93,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
             if (!designation) newErrors.designation = 'Designation is required';
             if (!facultyId.trim()) newErrors.facultyId = 'Employee ID is required';
             if (!dateOfJoining) newErrors.dateOfJoining = 'Date of joining is required';
+        }
+
+        if (!isChecked) {
+            newErrors.agreement = 'You must confirm that all details are accurate to proceed';
         }
 
         setErrors(newErrors);
@@ -342,6 +347,38 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                         </motion.div>
                                     )}
                                 </div>
+                            </div>
+
+                            {/* Warning and Confirmation Block */}
+                            <div className="space-y-4 rounded-[1.5rem] border border-amber-200 bg-amber-50/40 p-5">
+                                <div className="flex gap-3">
+                                    <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                                    <div className="space-y-1">
+                                        <h4 className="text-sm font-bold text-amber-900">Critical Verification Required</h4>
+                                        <p className="text-xs text-amber-800 leading-relaxed font-medium">
+                                            Upon submission, you will not be able to modify any of your profile details. You hold full liability for any incorrect information entered and its consequences.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="flex items-start gap-3 pt-3 border-t border-amber-200/50">
+                                    <input
+                                        type="checkbox"
+                                        id="confirm-details"
+                                        checked={isChecked}
+                                        onChange={(e) => setIsChecked(e.target.checked)}
+                                        className={`w-5 h-5 rounded border-slate-300 text-amber-600 focus:ring-amber-500 mt-0.5 accent-amber-600 cursor-pointer ${
+                                            errors.agreement ? 'border-red-500 focus:ring-red-500 accent-red-600' : ''
+                                        }`}
+                                    />
+                                    <label htmlFor="confirm-details" className="text-xs font-bold text-slate-700 leading-snug cursor-pointer select-none">
+                                        I verify that the entered details are accurate, and I accept full liability for any consequences of incorrect information. <span className="text-red-500">*</span>
+                                    </label>
+                                </div>
+                                {errors.agreement && (
+                                    <p className="text-[10px] text-red-500 font-bold mt-1 ml-8 flex items-center gap-1">
+                                        <AlertCircle className="w-3 h-3" /> {errors.agreement}
+                                    </p>
+                                )}
                             </div>
 
                             <Button
