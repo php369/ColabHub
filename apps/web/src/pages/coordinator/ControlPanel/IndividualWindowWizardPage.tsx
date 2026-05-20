@@ -9,6 +9,7 @@ import { now, getLocalTimeZone, parseZonedDateTime } from '@internationalized/da
 import { ConflictWarningModal } from './components/Modals/ConflictWarningModal';
 
 import { WizardSkeleton } from './components/LoadingSkeletons';
+import { ISTClock } from '../../../components/ui/ISTClock';
 
 // --- CONSTANTS & CONFIG ---
 
@@ -672,9 +673,10 @@ export function IndividualWindowWizardPage() {
             <div className="w-full md:w-80 flex-shrink-0 flex flex-col h-full">
                 <div className="mb-8">
                     <h1 className="text-2xl font-bold text-slate-900">Create Window</h1>
-                    <p className="text-slate-500 mt-2 text-sm leading-relaxed">
+                    <p className="text-slate-500 mt-2 text-sm leading-relaxed mb-6">
                         Configure a single window for specific academic activities.
                     </p>
+                    <ISTClock />
                 </div>
                 <div className="space-y-1 relative flex-1">
                     <div className="absolute left-6 top-4 bottom-80 w-0.5 bg-slate-100" />

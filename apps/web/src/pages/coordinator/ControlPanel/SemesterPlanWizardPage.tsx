@@ -8,6 +8,7 @@ import { api } from '@/utils/api';
 import { parseZonedDateTime, getLocalTimeZone, now } from '@internationalized/date';
 import { ConflictWarningModal } from './components/Modals/ConflictWarningModal';
 import { useWindowManagement } from './hooks/useWindowManagement';
+import { ISTClock } from '../../../components/ui/ISTClock';
 
 // Color Palette defined by user
 const PHASE_COLORS = {
@@ -724,9 +725,10 @@ export function SemesterPlanWizardPage() {
             >
                 <div className="mb-8">
                     <h1 className="text-2xl font-bold text-slate-900">Semester Plan</h1>
-                    <p className="text-slate-500 mt-2 text-sm leading-relaxed">
+                    <p className="text-slate-500 mt-2 text-sm leading-relaxed mb-6">
                         Configure the entire semester schedule for a project type in sequence.
                     </p>
+                    <ISTClock />
                 </div>
 
                 <div className="space-y-1 relative flex-1">
