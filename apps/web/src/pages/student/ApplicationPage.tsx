@@ -12,6 +12,14 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
+import { DEPARTMENTS, SPECIALISATIONS } from '../../utils/constants';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../../components/ui/Card';
 import {
   Loader2,
@@ -133,11 +141,44 @@ export function ApplicationPage() {
 
   // Form data
   const [formData, setFormData] = useState({
-    department: user?.profile?.department || '',
+    department: '',
     specialization: '',
     cgpa: 0,
     semester: 1
   });
+  const [deptOther, setDeptOther] = useState('');
+  const [specOther, setSpecOther] = useState('');
+
+  // Local state for group member additional details form (non-leaders)
+  const [memberDept, setMemberDept] = useState('');
+  const [memberDeptOther, setMemberDeptOther] = useState('');
+  const [memberSpec, setMemberSpec] = useState('');
+  const [memberSpecOther, setMemberSpecOther] = useState('');
+  const [memberCgpa, setMemberCgpa] = useState('');
+
+  useEffect(() => {
+    if (user?.profile) {
+      const uDept = user.profile.department || '';
+      const isUDeptOther = uDept && !DEPARTMENTS.includes(uDept as any);
+      
+      const uSpec = user.profile.specialisation || user.profile.specialization || '';
+      const isUSpecOther = uSpec && !SPECIALISATIONS.includes(uSpec as any);
+      
+      setFormData(prev => ({
+        ...prev,
+        department: isUDeptOther ? 'Others' : uDept,
+        specialization: isUSpecOther ? 'Others' : uSpec
+      }));
+      if (isUDeptOther) setDeptOther(uDept);
+      if (isUSpecOther) setSpecOther(uSpec);
+      
+      setMemberDept(isUDeptOther ? 'Others' : uDept);
+      if (isUDeptOther) setMemberDeptOther(uDept);
+      
+      setMemberSpec(isUSpecOther ? 'Others' : uSpec);
+      if (isUSpecOther) setMemberSpecOther(uSpec);
+    }
+  }, [user?.profile]);
 
   useEffect(() => {
     const initializeEligibility = async () => {
@@ -606,6 +647,25 @@ export function ApplicationPage() {
     });
   };
 
+  const handleResetForm = () => {
+    const uDept = user?.profile?.department || '';
+    const isUDeptOther = uDept && !DEPARTMENTS.includes(uDept as any);
+    
+    const uSpec = user?.profile?.specialisation || user?.profile?.specialization || '';
+    const isUSpecOther = uSpec && !SPECIALISATIONS.includes(uSpec as any);
+
+    setFormData({
+      department: isUDeptOther ? 'Others' : uDept,
+      specialization: isUSpecOther ? 'Others' : uSpec,
+      cgpa: 0,
+      semester: 1
+    });
+    setDeptOther(isUDeptOther ? uDept : '');
+    setSpecOther(isUSpecOther ? uSpec : '');
+    setSelectedProjects([]);
+    toast.success('Form cleared successfully');
+  };
+
   const handleLeaveGroup = async () => {
     if (!groupId) return;
 
@@ -712,8 +772,19 @@ export function ApplicationPage() {
       return;
     }
 
-    if (!formData.department || !formData.cgpa) {
-      toast.error('Please fill all required fields (Department and CGPA)');
+    const resolvedDept = formData.department === 'Others' ? deptOther.trim() : formData.department;
+    const resolvedSpec = formData.specialization === 'Others' ? specOther.trim() : formData.specialization;
+
+    if (!resolvedDept) {
+      toast.error('Please select or specify your Department');
+      return;
+    }
+    if (!resolvedSpec) {
+      toast.error('Please select or specify your Specialization');
+      return;
+    }
+    if (!formData.cgpa) {
+      toast.error('CGPA is required');
       return;
     }
 
@@ -723,12 +794,12 @@ export function ApplicationPage() {
       setLoading(true);
       try {
         console.log('Saving leader details before verification:', {
-          department: formData.department,
-          specialization: formData.specialization,
+          department: resolvedDept,
+          specialization: resolvedSpec,
           cgpa: formData.cgpa
         });
 
-        const success = await submitMemberDetails(formData.department, formData.specialization, formData.cgpa.toString(), true);
+        const success = await submitMemberDetails(resolvedDept, resolvedSpec, formData.cgpa.toString(), true);
         if (success) {
           console.log('Leader details saved successfully');
           // Refresh member details to include the leader's data
@@ -761,10 +832,29 @@ export function ApplicationPage() {
         return;
       }
 
+      const resolvedDept = formData.department === 'Others' ? deptOther.trim() : formData.department;
+      const resolvedSpec = formData.specialization === 'Others' ? specOther.trim() : formData.specialization;
+
+      if (!resolvedDept) {
+        toast.error('Please select or specify your Department');
+        setLoading(false);
+        return;
+      }
+      if (!resolvedSpec) {
+        toast.error('Please select or specify your Specialization');
+        setLoading(false);
+        return;
+      }
+      if (!formData.cgpa) {
+        toast.error('CGPA is required');
+        setLoading(false);
+        return;
+      }
+
       console.log('Submitting application:', {
         projectType: eligibleProjectType,
         selectedProjects,
-        department: formData.department,
+        department: resolvedDept,
         isGroupApplication: applicationType === 'group'
       });
 
@@ -772,9 +862,9 @@ export function ApplicationPage() {
       const response = await api.post('/applications', {
         projectType: eligibleProjectType,
         selectedProjects: selectedProjects,
-        department: formData.department,
-        stream: formData.department, // Use department as stream
-        specialization: formData.specialization || '',
+        department: resolvedDept,
+        stream: resolvedDept, // Use department as stream
+        specialization: resolvedSpec,
         cgpa: formData.cgpa || 0,
         semester: formData.semester || 1,
         isGroupApplication: applicationType === 'group'
@@ -1176,6 +1266,71 @@ export function ApplicationPage() {
     return steps.findIndex(s => s.id === step);
   };
 
+  if (step === 'choice' && !groupId) {
+    return (
+      <div className="w-full min-h-[calc(100vh-12rem)] flex flex-col items-center justify-center p-4">
+        <div className="max-w-4xl w-full space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <div className="text-center space-y-3">
+            <h1 className="text-4xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-teal-900 to-teal-600 dark:from-teal-100 dark:to-teal-300">
+              Project Application
+            </h1>
+            <p className="text-slate-500 dark:text-slate-400 font-medium text-lg">
+              Choose your preferred application type for {eligibleProjectType}
+            </p>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-8 max-w-3xl mx-auto w-full pt-4">
+            <Card
+              className="cursor-pointer hover:border-teal-500 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+              onClick={() => handleChoiceSelection('solo')}
+            >
+              <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
+                <User className="w-24 h-24 text-teal-600" />
+              </div>
+              <CardHeader className="pb-4">
+                <div className="w-12 h-12 rounded-xl bg-teal-50 dark:bg-teal-900/20 text-teal-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                  <User className="w-6 h-6" />
+                </div>
+                <CardTitle className="text-2xl font-bold">Solo Application</CardTitle>
+                <CardDescription className="text-slate-500 mt-1">Work independently on your project</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-2.5 text-sm text-slate-600 dark:text-slate-400">
+                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-teal-500 shrink-0" /> Direct submission</li>
+                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-teal-500 shrink-0" /> Independent grading</li>
+                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-teal-500 shrink-0" /> Faster process</li>
+                </ul>
+              </CardContent>
+            </Card>
+
+            <Card
+              className="cursor-pointer hover:border-teal-500 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+              onClick={() => handleChoiceSelection('group')}
+            >
+              <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
+                <Users className="w-24 h-24 text-teal-600" />
+              </div>
+              <CardHeader className="pb-4">
+                <div className="w-12 h-12 rounded-xl bg-teal-50 dark:bg-teal-900/20 text-teal-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                  <Users className="w-6 h-6" />
+                </div>
+                <CardTitle className="text-2xl font-bold">Group Application</CardTitle>
+                <CardDescription className="text-slate-500 mt-1">Collaborate with 2-3 team members</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-2.5 text-sm text-slate-600 dark:text-slate-400">
+                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-teal-500 shrink-0" /> Team collaboration</li>
+                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-teal-500 shrink-0" /> Shared responsibility</li>
+                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-teal-500 shrink-0" /> Complex projects</li>
+                </ul>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full">
       <div className="max-w-5xl mx-auto space-y-8">
@@ -1221,57 +1376,6 @@ export function ApplicationPage() {
                 );
               })}
             </div>
-          </div>
-        )}
-
-        {/* Step 1: Choice */}
-        {step === 'choice' && !groupId && (
-          <div className="grid md:grid-cols-2 gap-6">
-            <Card
-              className="cursor-pointer hover:border-teal-500 hover:shadow-lg transition-all duration-300 group relative overflow-hidden"
-              onClick={() => handleChoiceSelection('solo')}
-            >
-              <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                <User className="w-24 h-24 text-teal-600" />
-              </div>
-              <CardHeader>
-                <div className="w-12 h-12 rounded-xl bg-teal-50 dark:bg-teal-900/20 text-teal-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                  <User className="w-6 h-6" />
-                </div>
-                <CardTitle className="text-2xl">Solo Application</CardTitle>
-                <CardDescription>Work independently on your project</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-2 text-sm text-slate-600 dark:text-slate-400">
-                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-teal-500" /> Direct submission</li>
-                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-teal-500" /> Independent grading</li>
-                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-teal-500" /> Faster process</li>
-                </ul>
-              </CardContent>
-            </Card>
-
-            <Card
-              className="cursor-pointer hover:border-teal-500 hover:shadow-lg transition-all duration-300 group relative overflow-hidden"
-              onClick={() => handleChoiceSelection('group')}
-            >
-              <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                <Users className="w-24 h-24 text-teal-600" />
-              </div>
-              <CardHeader>
-                <div className="w-12 h-12 rounded-xl bg-teal-50 dark:bg-teal-900/20 text-teal-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                  <Users className="w-6 h-6" />
-                </div>
-                <CardTitle className="text-2xl">Group Application</CardTitle>
-                <CardDescription>Collaborate with 2-3 team members</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-2 text-sm text-slate-600 dark:text-slate-400">
-                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-teal-500" /> Team collaboration</li>
-                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-teal-500" /> Shared responsibility</li>
-                  <li className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-teal-500" /> Complex projects</li>
-                </ul>
-              </CardContent>
-            </Card>
           </div>
         )}
 
@@ -1441,7 +1545,7 @@ export function ApplicationPage() {
                   {groupAction === 'create' && (
                     <div className="text-center space-y-6">
                       {!groupCode ? (
-                        <div className="py-8">
+                        <div className="py-8 flex flex-col items-center gap-4">
                           <Button
                             onClick={handleCreateGroup}
                             disabled={loading}
@@ -1449,6 +1553,14 @@ export function ApplicationPage() {
                             className="bg-teal-600 hover:bg-teal-700 text-white min-w-[200px]"
                           >
                             {loading ? <Loader2 className="animate-spin mr-2" /> : 'Generate Group Code'}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            onClick={() => setGroupAction(null)}
+                            disabled={loading}
+                            className="w-full max-w-[200px]"
+                          >
+                            Back
                           </Button>
                         </div>
                       ) : (
@@ -1594,12 +1706,23 @@ export function ApplicationPage() {
 
                 <form onSubmit={async (e) => {
                   e.preventDefault();
-                  const formData = new FormData(e.currentTarget);
-                  const department = formData.get('department') as string;
-                  const specialization = formData.get('specialization') as string;
-                  const cgpa = formData.get('cgpa') as string;
+                  const resolvedDept = memberDept === 'Others' ? memberDeptOther.trim() : memberDept;
+                  const resolvedSpec = memberSpec === 'Others' ? memberSpecOther.trim() : memberSpec;
 
-                  if (await submitMemberDetails(department, specialization, cgpa)) {
+                  if (!resolvedDept) {
+                    toast.error('Department is required');
+                    return;
+                  }
+                  if (!resolvedSpec) {
+                    toast.error('Specialization is required');
+                    return;
+                  }
+                  if (!memberCgpa) {
+                    toast.error('CGPA is required');
+                    return;
+                  }
+
+                  if (await submitMemberDetails(resolvedDept, resolvedSpec, memberCgpa)) {
                     setStep('member-waiting');
                   }
                 }} className="space-y-6">
@@ -1607,18 +1730,30 @@ export function ApplicationPage() {
                   <div className="grid md:grid-cols-2 gap-6">
                     <div className="space-y-2">
                       <Label>Department <span className="text-red-500">*</span></Label>
-                      <Input
-                        name="department"
-                        required
-                        placeholder="e.g. Computer Science"
-                        className="h-11"
-                      />
+                      <Select value={memberDept} onValueChange={setMemberDept}>
+                        <SelectTrigger className="h-11 rounded-lg bg-slate-50/50 border-slate-200">
+                          <SelectValue placeholder="Select Department" />
+                        </SelectTrigger>
+                        <SelectContent className="bg-white">
+                          {DEPARTMENTS.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      {memberDept === 'Others' && (
+                        <Input
+                          value={memberDeptOther}
+                          onChange={(e) => setMemberDeptOther(e.target.value)}
+                          placeholder="Please specify your department"
+                          required
+                          className="h-11 mt-2"
+                        />
+                      )}
                     </div>
 
                     <div className="space-y-2">
                       <Label>CGPA <span className="text-red-500">*</span></Label>
                       <Input
-                        name="cgpa"
+                        value={memberCgpa}
+                        onChange={(e) => setMemberCgpa(e.target.value)}
                         type="number"
                         step="0.01"
                         min="0"
@@ -1631,12 +1766,24 @@ export function ApplicationPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label>Specialization (Optional)</Label>
-                    <Input
-                      name="specialization"
-                      placeholder="e.g. AI/ML, Data Science"
-                      className="h-11"
-                    />
+                    <Label>Specialization <span className="text-red-500">*</span></Label>
+                    <Select value={memberSpec} onValueChange={setMemberSpec}>
+                      <SelectTrigger className="h-11 rounded-lg bg-slate-50/50 border-slate-200">
+                        <SelectValue placeholder="Select Specialization" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-white">
+                        {SPECIALISATIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    {memberSpec === 'Others' && (
+                      <Input
+                        value={memberSpecOther}
+                        onChange={(e) => setMemberSpecOther(e.target.value)}
+                        placeholder="Please specify your specialization"
+                        required
+                        className="h-11 mt-2"
+                      />
+                    )}
                   </div>
 
                   <Button
@@ -1873,26 +2020,28 @@ export function ApplicationPage() {
                       </Button>
                     )}
                     <div className="flex items-center gap-3">
+                      {applicationType !== 'solo' && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={async () => {
+                            setIsRefreshing(true);
+                            await fetchExistingGroup();
+                            setTimeout(() => setIsRefreshing(false), 800);
+                            toast.success('Application data refreshed');
+                          }}
+                          className="h-10 w-10 text-white hover:bg-white/10"
+                          title="Sync Form"
+                        >
+                          <RefreshCw className={`w-5 h-5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={async () => {
-                          setIsRefreshing(true);
-                          await fetchExistingGroup();
-                          setTimeout(() => setIsRefreshing(false), 800);
-                          toast.success('Application data refreshed');
-                        }}
+                        onClick={applicationType === 'solo' ? handleResetForm : handleDeleteGroup}
                         className="h-10 w-10 text-white hover:bg-white/10"
-                        title="Sync Form"
-                      >
-                        <RefreshCw className={`w-5 h-5 ${isRefreshing ? 'animate-spin' : ''}`} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={handleDeleteGroup}
-                        className="h-10 w-10 text-white hover:bg-white/10"
-                        title="Discard Application & Group"
+                        title={applicationType === 'solo' ? 'Clear Form' : 'Discard Application & Group'}
                       >
                         <Trash2 className="w-5 h-5" />
                       </Button>
@@ -1957,20 +2106,49 @@ export function ApplicationPage() {
                         <div className="grid md:grid-cols-2 gap-6">
                           <div className="space-y-2">
                             <Label>Department <span className="text-red-500">*</span></Label>
-                            <Input
+                            <Select
                               value={formData.department}
-                              onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                              placeholder="e.g. Computer Science"
-                              required
-                            />
+                              onValueChange={(val) => setFormData({ ...formData, department: val })}
+                            >
+                              <SelectTrigger className="h-11 rounded-lg bg-slate-50/50 border-slate-200">
+                                <SelectValue placeholder="Select Department" />
+                              </SelectTrigger>
+                              <SelectContent className="bg-white">
+                                {DEPARTMENTS.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                            {formData.department === 'Others' && (
+                              <Input
+                                value={deptOther}
+                                onChange={(e) => setDeptOther(e.target.value)}
+                                placeholder="Please specify your department"
+                                required
+                                className="h-11 mt-2"
+                              />
+                            )}
                           </div>
                           <div className="space-y-2">
-                            <Label>Specialization (Optional)</Label>
-                            <Input
+                            <Label>Specialization <span className="text-red-500">*</span></Label>
+                            <Select
                               value={formData.specialization}
-                              onChange={(e) => setFormData({ ...formData, specialization: e.target.value })}
-                              placeholder="e.g. AI/ML"
-                            />
+                              onValueChange={(val) => setFormData({ ...formData, specialization: val })}
+                            >
+                              <SelectTrigger className="h-11 rounded-lg bg-slate-50/50 border-slate-200">
+                                <SelectValue placeholder="Select Specialization" />
+                              </SelectTrigger>
+                              <SelectContent className="bg-white">
+                                {SPECIALISATIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                            {formData.specialization === 'Others' && (
+                              <Input
+                                value={specOther}
+                                onChange={(e) => setSpecOther(e.target.value)}
+                                placeholder="Please specify your specialization"
+                                required
+                                className="h-11 mt-2"
+                              />
+                            )}
                           </div>
 
                           {(applicationType === 'solo' || (applicationType === 'group' && isGroupLeader)) && (
