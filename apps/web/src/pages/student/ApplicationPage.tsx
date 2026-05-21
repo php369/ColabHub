@@ -1933,7 +1933,7 @@ export function ApplicationPage() {
                           {/* Joined Members List */}
                           {groupMembers.length > 0 && (
                             <div className="text-left border border-slate-100 dark:border-slate-800 rounded-xl p-4 bg-slate-50/30 dark:bg-slate-900/30">
-                              <p className="text-xs font-bold text-slate-400 dark:text-slate-505 uppercase tracking-wider mb-3">Joined Members ({groupMembers.length}/4)</p>
+                              <p className="text-xs font-bold text-slate-400 dark:text-slate-505 uppercase tracking-wider mb-3">Joined Members ({groupMembers.length}/3)</p>
                               <div className="space-y-2">
                                 {groupMembers.map((member: any, index: number) => {
                                   const isLeader = groupData?.leaderId?._id === member._id || groupData?.leaderId === member._id || groupData?.leaderId?._id === member.id || groupData?.leaderId === member.id;
@@ -2245,7 +2245,8 @@ export function ApplicationPage() {
               {renderGroupMembersPanel()}
             </div>
           </motion.div>
-        )}        {step === 'member-waiting' && (
+        )}
+        {step === 'member-waiting' && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
