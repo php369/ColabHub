@@ -23,7 +23,7 @@ export function LandingPage() {
   const { isAuthenticated, isLoading } = useAuth();
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 selection:bg-srm-100 dark:bg-slate-950 dark:text-slate-100 flex flex-col overflow-x-hidden relative" style={{ willChange: 'scroll-position' }}>
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col overflow-x-hidden relative" style={{ willChange: 'scroll-position' }}>
 
       {/* 
         --- BACKGROUND LAYER (z-0) --- 
@@ -137,7 +137,7 @@ export function LandingPage() {
               {
                 icon: BookOpen,
                 title: 'Academic Projects',
-                desc: 'Streamlined submission and approval workflow for IDP and Capstone projects.'
+                desc: 'Streamlined submission and approval workflow for UROP, IDP, and Capstone projects.'
               },
               {
                 icon: Users,
@@ -177,8 +177,8 @@ export function LandingPage() {
                   showTooltip={false}
                   displayOverlayContent={false}
                 >
-                  <div className="w-full h-full group flex flex-col items-start p-6 rounded-2xl bg-white/60 border border-slate-100 transition-colors duration-300 backdrop-blur-xl dark:bg-slate-900/60 dark:border-slate-800">
-                    <div className="w-12 h-12 rounded-xl bg-srm-100 text-srm-700 flex items-center justify-center mb-4 transition-transform group-hover:scale-110 group-hover:rotate-3 dark:bg-slate-800 dark:text-srm-300">
+                  <div className="w-full h-full group flex flex-col items-start p-6 rounded-2xl bg-white/60 border border-slate-100 transition-all duration-300 backdrop-blur-xl dark:bg-slate-900/60 dark:border-slate-800 group-hover:border-amber-500/20 group-hover:bg-white/80 dark:group-hover:border-amber-400/20 dark:group-hover:bg-slate-900/80 group-hover:shadow-[0_8px_30px_rgba(245,187,62,0.02)]">
+                    <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-4 transition-all duration-300 bg-amber-500/10 text-amber-600 border border-amber-500/10 group-hover:bg-gradient-to-br group-hover:from-amber-500 group-hover:to-amber-400 group-hover:text-white group-hover:border-transparent group-hover:scale-110 group-hover:rotate-3 group-hover:shadow-[0_4px_15px_rgba(245,187,62,0.35)] dark:bg-amber-400/10 dark:border-amber-400/10 dark:text-amber-400 dark:group-hover:from-amber-400 dark:group-hover:to-amber-300 dark:group-hover:text-slate-950 dark:group-hover:shadow-[0_4px_15px_rgba(245,187,62,0.3)]">
                       <feature.icon className="h-6 w-6" />
                     </div>
                     <h3 className="text-lg font-bold text-slate-900 mb-2 dark:text-white group-hover:text-srm-600 transition-colors">{feature.title}</h3>
