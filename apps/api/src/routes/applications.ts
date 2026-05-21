@@ -16,6 +16,7 @@ import {
 import { getUserGroup } from '../services/groupService';
 import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
+import { User } from '../models/User';
 
 const router: Router = express.Router();
 
@@ -30,12 +31,11 @@ router.post('/', authenticate, authorize('student'), async (req, res) => {
     let {
       projectType,
       selectedProjects,
-      department,
-      stream,
-      specialization,
       cgpa,
       semester,
-      isGroupApplication
+      isGroupApplication,
+      researchAreas,
+      researchAreasOther
     } = req.body;
 
     // Handle case where selectedProjects comes as an object instead of array
@@ -46,16 +46,124 @@ router.post('/', authenticate, authorize('student'), async (req, res) => {
     }
     logger.info('selectedProjects after conversion:', { selectedProjects, isArray: Array.isArray(selectedProjects) });
 
-    if (!projectType || !selectedProjects || !department || !semester) {
+    if (!projectType || !selectedProjects || !semester) {
       res.status(400).json({
         success: false,
         error: {
           code: 'MISSING_REQUIRED_FIELDS',
-          message: 'projectType, selectedProjects, department, and semester are required',
+          message: 'projectType, selectedProjects, and semester are required',
           timestamp: new Date().toISOString(),
         },
       });
       return;
+    }
+
+    // Retrieve user details from database to avoid accepting unverified request input
+    const user = await User.findById(req.user!.id);
+    if (!user) {
+      res.status(404).json({
+        success: false,
+        error: {
+          code: 'USER_NOT_FOUND',
+          message: 'Authenticated user not found in database',
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    const dbDepartment = user.department;
+    const dbSpecialization = user.specialisation;
+    const dbDepartmentOther = user.departmentOther;
+    const dbSpecialisationOther = user.specialisationOther;
+
+    const resolvedDept = dbDepartment === 'Other' && dbDepartmentOther ? dbDepartmentOther : dbDepartment;
+    const resolvedSpec = dbSpecialization === 'Other' && dbSpecialisationOther ? dbSpecialisationOther : dbSpecialization;
+
+    if (!resolvedDept) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'DEPARTMENT_REQUIRED',
+          message: 'User profile does not contain department information. Please complete onboarding.',
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // Validate researchAreas
+    const ALLOWED_RESEARCH_AREAS = [
+      'Artificial Intelligence',
+      'Machine Learning',
+      'Data Science',
+      'Generative AI / LLMs',
+      'Web Development',
+      'Mobile App Development',
+      'Cloud Computing',
+      'Cybersecurity',
+      'Blockchain & Web3',
+      'IoT',
+      'Robotics',
+      'Computer Vision',
+      'NLP',
+      'Software Engineering',
+      'DevOps',
+      'Database Systems',
+      'Computer Networks',
+      'UI/UX & HCI',
+      'HealthTech',
+      'Other'
+    ];
+
+    if (!researchAreas || !Array.isArray(researchAreas) || researchAreas.length < 1 || researchAreas.length > 5) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'INVALID_RESEARCH_AREAS',
+          message: 'Research areas must be between 1 and 5 selections',
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    const invalidAreas = researchAreas.filter(area => !ALLOWED_RESEARCH_AREAS.includes(area));
+    if (invalidAreas.length > 0) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'INVALID_RESEARCH_AREAS',
+          message: `Invalid research areas: ${invalidAreas.join(', ')}`,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    if (researchAreas.includes('Other')) {
+      if (!researchAreasOther || typeof researchAreasOther !== 'string' || researchAreasOther.trim().length === 0) {
+        res.status(400).json({
+          success: false,
+          error: {
+            code: 'MISSING_RESEARCH_AREAS_OTHER',
+            message: 'Please specify the other research area',
+            timestamp: new Date().toISOString(),
+          },
+        });
+        return;
+      }
+      if (researchAreasOther.length > 80) {
+        res.status(400).json({
+          success: false,
+          error: {
+            code: 'RESEARCH_AREAS_OTHER_TOO_LONG',
+            message: 'Other research area must be at most 80 characters',
+            timestamp: new Date().toISOString(),
+          },
+        });
+        return;
+      }
     }
 
     const userId = new mongoose.Types.ObjectId(req.user!.id);
@@ -108,11 +216,13 @@ router.post('/', authenticate, authorize('student'), async (req, res) => {
       groupId,
       projectType,
       selectedProjects: selectedProjects.map((id: string) => new mongoose.Types.ObjectId(id)),
-      department,
-      stream,
-      specialization,
+      department: resolvedDept,
+      stream: resolvedDept,
+      specialization: resolvedSpec,
       cgpa,
-      semester
+      semester,
+      researchAreas,
+      researchAreasOther: researchAreas.includes('Other') ? researchAreasOther?.trim() : undefined
     });
 
     res.status(201).json({

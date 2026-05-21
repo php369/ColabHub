@@ -6,6 +6,8 @@ export interface IGroupMemberDetails extends Document {
   userId: mongoose.Types.ObjectId;
   department: string;
   specialization?: string;
+  researchAreas?: string[];
+  researchAreasOther?: string;
   cgpa?: number;
   submittedAt: Date;
   createdAt: Date;
@@ -33,6 +35,14 @@ const GroupMemberDetailsSchema = new Schema<IGroupMemberDetails>({
     type: String,
     trim: true,
     maxlength: 100
+  },
+  researchAreas: {
+    type: [String],
+    default: []
+  },
+  researchAreasOther: {
+    type: String,
+    trim: true
   },
   cgpa: {
     type: Number,

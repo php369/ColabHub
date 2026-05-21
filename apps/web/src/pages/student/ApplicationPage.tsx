@@ -12,6 +12,8 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
+import { Checkbox } from '../../components/ui/checkbox';
+import { cn } from '../../lib/utils';
 import { DEPARTMENTS, SPECIALISATIONS } from '../../utils/constants';
 import {
   Select,
@@ -62,6 +64,29 @@ interface Project {
   prerequisites?: string;
   department: string;
 }
+
+const RESEARCH_AREAS_OPTIONS = [
+  'Artificial Intelligence',
+  'Machine Learning',
+  'Data Science',
+  'Generative AI / LLMs',
+  'Web Development',
+  'Mobile App Development',
+  'Cloud Computing',
+  'Cybersecurity',
+  'Blockchain & Web3',
+  'IoT',
+  'Robotics',
+  'Computer Vision',
+  'NLP',
+  'Software Engineering',
+  'DevOps',
+  'Database Systems',
+  'Computer Networks',
+  'UI/UX & HCI',
+  'HealthTech',
+  'Other'
+];
 
 export function ApplicationPage() {
   const { user } = useAuth();
@@ -156,12 +181,20 @@ export function ApplicationPage() {
   const [memberSpecOther, setMemberSpecOther] = useState('');
   const [memberCgpa, setMemberCgpa] = useState('');
 
+  // Research areas state for Solo / Leader application form
+  const [researchAreas, setResearchAreas] = useState<string[]>([]);
+  const [researchAreasOther, setResearchAreasOther] = useState('');
+
+  // Research areas state for Group member details form
+  const [memberResearchAreas, setMemberResearchAreas] = useState<string[]>([]);
+  const [memberResearchAreasOther, setMemberResearchAreasOther] = useState('');
+
   useEffect(() => {
-    if (user?.profile) {
-      const uDept = user.profile.department || '';
+    if (user) {
+      const uDept = user.profile?.department || user.department || '';
       const isUDeptOther = uDept && !DEPARTMENTS.includes(uDept as any);
       
-      const uSpec = user.profile.specialisation || user.profile.specialization || '';
+      const uSpec = (user.profile as any)?.specialisation || (user.profile as any)?.specialization || user.specialisation || '';
       const isUSpecOther = uSpec && !SPECIALISATIONS.includes(uSpec as any);
       
       setFormData(prev => ({
@@ -178,7 +211,7 @@ export function ApplicationPage() {
       setMemberSpec(isUSpecOther ? 'Others' : uSpec);
       if (isUSpecOther) setMemberSpecOther(uSpec);
     }
-  }, [user?.profile]);
+  }, [user, user?.profile]);
 
   useEffect(() => {
     const initializeEligibility = async () => {
@@ -510,7 +543,14 @@ export function ApplicationPage() {
   };
 
 
-  const submitMemberDetails = async (department: string, specialization: string, cgpa: string, isLeaderSubmission = false) => {
+  const submitMemberDetails = async (
+    department: string,
+    specialization: string,
+    cgpa: string,
+    researchAreas: string[],
+    researchAreasOther: string,
+    isLeaderSubmission = false
+  ) => {
     if (!groupId) {
       toast.error('No group found');
       return false;
@@ -525,6 +565,8 @@ export function ApplicationPage() {
         department,
         specialization,
         cgpa,
+        researchAreas,
+        researchAreasOther,
         isLeaderSubmission,
         userId: user?.id
       });
@@ -532,7 +574,9 @@ export function ApplicationPage() {
       const response = await api.post(`/groups/${groupId}/member-details`, {
         department: department.trim(),
         specialization: specialization?.trim() || '',
-        cgpa: cgpa
+        cgpa: cgpa,
+        researchAreas,
+        researchAreasOther: researchAreas.includes('Other') ? researchAreasOther.trim() : undefined
       });
 
       console.log('Member details response:', response);
@@ -797,10 +841,10 @@ export function ApplicationPage() {
   };
 
   const handleResetForm = () => {
-    const uDept = user?.profile?.department || '';
+    const uDept = user?.profile?.department || user?.department || '';
     const isUDeptOther = uDept && !DEPARTMENTS.includes(uDept as any);
     
-    const uSpec = user?.profile?.specialisation || user?.profile?.specialization || '';
+    const uSpec = (user?.profile as any)?.specialisation || (user?.profile as any)?.specialization || user?.specialisation || '';
     const isUSpecOther = uSpec && !SPECIALISATIONS.includes(uSpec as any);
 
     setFormData({
@@ -936,6 +980,18 @@ export function ApplicationPage() {
       toast.error('CGPA is required');
       return;
     }
+    if (researchAreas.length < 1) {
+      toast.error('Please select at least 1 research area');
+      return;
+    }
+    if (researchAreas.length > 5) {
+      toast.error('You can select a maximum of 5 research areas');
+      return;
+    }
+    if (researchAreas.includes('Other') && !researchAreasOther.trim()) {
+      toast.error('Please specify the "Other" research area');
+      return;
+    }
 
     // For group applications, go to verification step
     if (applicationType === 'group' && isGroupLeader) {
@@ -945,10 +1001,18 @@ export function ApplicationPage() {
         console.log('Saving leader details before verification:', {
           department: resolvedDept,
           specialization: resolvedSpec,
-          cgpa: formData.cgpa
+          cgpa: formData.cgpa,
+          researchAreas
         });
 
-        const success = await submitMemberDetails(resolvedDept, resolvedSpec, formData.cgpa.toString(), true);
+        const success = await submitMemberDetails(
+          resolvedDept,
+          resolvedSpec,
+          formData.cgpa.toString(),
+          researchAreas,
+          researchAreasOther,
+          true
+        );
         if (success) {
           console.log('Leader details saved successfully');
           // Refresh member details to include the leader's data
@@ -999,12 +1063,28 @@ export function ApplicationPage() {
         setLoading(false);
         return;
       }
+      if (researchAreas.length < 1) {
+        toast.error('Please select at least 1 research area');
+        setLoading(false);
+        return;
+      }
+      if (researchAreas.length > 5) {
+        toast.error('You can select a maximum of 5 research areas');
+        setLoading(false);
+        return;
+      }
+      if (researchAreas.includes('Other') && !researchAreasOther.trim()) {
+        toast.error('Please specify the "Other" research area');
+        setLoading(false);
+        return;
+      }
 
       console.log('Submitting application:', {
         projectType: eligibleProjectType,
         selectedProjects,
         department: resolvedDept,
-        isGroupApplication: applicationType === 'group'
+        isGroupApplication: applicationType === 'group',
+        researchAreas
       });
 
       // Use the api utility which handles base URL correctly
@@ -1016,7 +1096,9 @@ export function ApplicationPage() {
         specialization: resolvedSpec,
         cgpa: formData.cgpa || 0,
         semester: formData.semester || 1,
-        isGroupApplication: applicationType === 'group'
+        isGroupApplication: applicationType === 'group',
+        researchAreas: researchAreas,
+        researchAreasOther: researchAreas.includes('Other') ? researchAreasOther.trim() : undefined
       });
 
       if (response.success) {
@@ -1915,32 +1997,39 @@ export function ApplicationPage() {
                       toast.error('CGPA is required');
                       return;
                     }
+                    if (memberResearchAreas.length < 1) {
+                      toast.error('Please select at least 1 research area');
+                      return;
+                    }
+                    if (memberResearchAreas.length > 5) {
+                      toast.error('You can select a maximum of 5 research areas');
+                      return;
+                    }
+                    if (memberResearchAreas.includes('Other') && !memberResearchAreasOther.trim()) {
+                      toast.error('Please specify the "Other" research area');
+                      return;
+                    }
 
-                    if (await submitMemberDetails(resolvedDept, resolvedSpec, memberCgpa)) {
+                    if (await submitMemberDetails(
+                      resolvedDept,
+                      resolvedSpec,
+                      memberCgpa,
+                      memberResearchAreas,
+                      memberResearchAreasOther
+                    )) {
                       setStep('member-waiting');
                     }
                   }} className="space-y-6">
 
                     <div className="grid md:grid-cols-2 gap-6">
                       <div className="space-y-2">
-                        <Label>Department <span className="text-red-500">*</span></Label>
-                        <Select value={memberDept} onValueChange={setMemberDept}>
-                          <SelectTrigger className="h-11 rounded-lg bg-slate-50/50 border-slate-200">
-                            <SelectValue placeholder="Select Department" />
-                          </SelectTrigger>
-                          <SelectContent className="bg-white">
-                            {DEPARTMENTS.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                        {memberDept === 'Others' && (
-                          <Input
-                            value={memberDeptOther}
-                            onChange={(e) => setMemberDeptOther(e.target.value)}
-                            placeholder="Please specify your department"
-                            required
-                            className="h-11 mt-2"
-                          />
-                        )}
+                        <Label>Department</Label>
+                        <Input
+                          value={memberDept === 'Others' ? (memberDeptOther || 'Others') : (memberDept || 'Not Onboarded')}
+                          readOnly
+                          disabled
+                          className="h-11 rounded-lg bg-slate-100/80 border-slate-200 cursor-not-allowed"
+                        />
                       </div>
 
                       <div className="space-y-2">
@@ -1960,23 +2049,87 @@ export function ApplicationPage() {
                     </div>
 
                     <div className="space-y-2">
-                      <Label>Specialization <span className="text-red-500">*</span></Label>
-                      <Select value={memberSpec} onValueChange={setMemberSpec}>
-                        <SelectTrigger className="h-11 rounded-lg bg-slate-50/50 border-slate-200">
-                          <SelectValue placeholder="Select Specialization" />
-                        </SelectTrigger>
-                        <SelectContent className="bg-white">
-                          {SPECIALISATIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                      {memberSpec === 'Others' && (
-                        <Input
-                          value={memberSpecOther}
-                          onChange={(e) => setMemberSpecOther(e.target.value)}
-                          placeholder="Please specify your specialization"
-                          required
-                          className="h-11 mt-2"
-                        />
+                      <Label>Specialization</Label>
+                      <Input
+                        value={memberSpec === 'Others' ? (memberSpecOther || 'Others') : (memberSpec || 'Not Onboarded')}
+                        readOnly
+                        disabled
+                        className="h-11 rounded-lg bg-slate-100/80 border-slate-200 cursor-not-allowed"
+                      />
+                    </div>
+
+                    {/* Member Research Areas Section */}
+                    <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                      <div>
+                        <Label className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                          Research Areas <span className="text-red-500">*</span>
+                          <span className="text-xs font-normal text-slate-500">
+                            (Select between 1 and 5 areas)
+                          </span>
+                        </Label>
+                        <p className="text-xs text-slate-500 mt-1">
+                          Identify the technical domains you are interested in.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                        {RESEARCH_AREAS_OPTIONS.map((area) => {
+                          const isChecked = memberResearchAreas.includes(area);
+                          const isDisabled = !isChecked && memberResearchAreas.length >= 5;
+                          return (
+                            <div
+                              key={`member-${area}`}
+                              className={cn(
+                                "flex items-center space-x-3 p-3 rounded-lg border border-slate-200 dark:border-slate-800 transition-all",
+                                isChecked 
+                                  ? "bg-teal-50/50 border-teal-500/30 text-teal-900 dark:bg-teal-950/20 dark:border-teal-500/20 dark:text-teal-100" 
+                                  : "hover:bg-slate-50 dark:hover:bg-slate-900/50",
+                                isDisabled && "opacity-50 cursor-not-allowed"
+                              )}
+                            >
+                              <Checkbox
+                                id={`member-area-${area}`}
+                                checked={isChecked}
+                                disabled={isDisabled}
+                                onCheckedChange={(checked) => {
+                                  if (checked) {
+                                    if (memberResearchAreas.length < 5) {
+                                      setMemberResearchAreas([...memberResearchAreas, area]);
+                                    }
+                                  } else {
+                                    setMemberResearchAreas(memberResearchAreas.filter(a => a !== area));
+                                  }
+                                }}
+                              />
+                              <label
+                                htmlFor={`member-area-${area}`}
+                                className="text-sm font-medium leading-none cursor-pointer flex-1 select-none"
+                              >
+                                {area}
+                              </label>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {memberResearchAreas.includes('Other') && (
+                        <div className="space-y-2 mt-4 animate-in fade-in slide-in-from-top-1 duration-200">
+                          <Label htmlFor="memberResearchAreasOther" className="text-sm font-semibold">
+                            Please specify "Other" Research Area <span className="text-red-500">*</span>
+                          </Label>
+                          <Input
+                            id="memberResearchAreasOther"
+                            value={memberResearchAreasOther}
+                            onChange={(e) => setMemberResearchAreasOther(e.target.value.slice(0, 80))}
+                            placeholder="Specify custom research area (max 80 characters)"
+                            maxLength={80}
+                            className="h-11"
+                            required
+                          />
+                          <div className="text-right text-xs text-slate-400">
+                            {memberResearchAreasOther.length}/80 characters
+                          </div>
+                        </div>
                       )}
                     </div>
 
@@ -2273,54 +2426,26 @@ export function ApplicationPage() {
                       <div className="space-y-6">
                         <div className="grid md:grid-cols-2 gap-6">
                           <div className="space-y-2">
-                            <Label>Department <span className="text-red-500">*</span></Label>
-                            <Select
-                              value={formData.department}
-                              onValueChange={(val) => setFormData({ ...formData, department: val })}
-                            >
-                              <SelectTrigger className="h-11 rounded-lg bg-slate-50/50 border-slate-200">
-                                <SelectValue placeholder="Select Department" />
-                              </SelectTrigger>
-                              <SelectContent className="bg-white">
-                                {DEPARTMENTS.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-                              </SelectContent>
-                            </Select>
-                            {formData.department === 'Others' && (
-                              <Input
-                                value={deptOther}
-                                onChange={(e) => setDeptOther(e.target.value)}
-                                placeholder="Please specify your department"
-                                required
-                                className="h-11 mt-2"
-                              />
-                            )}
+                            <Label>Department</Label>
+                            <Input
+                              value={formData.department === 'Others' ? (deptOther || 'Others') : (formData.department || 'Not Onboarded')}
+                              readOnly
+                              disabled
+                              className="h-11 rounded-lg bg-slate-100/80 border-slate-200 cursor-not-allowed"
+                            />
                           </div>
                           <div className="space-y-2">
-                            <Label>Specialization <span className="text-red-500">*</span></Label>
-                            <Select
-                              value={formData.specialization}
-                              onValueChange={(val) => setFormData({ ...formData, specialization: val })}
-                            >
-                              <SelectTrigger className="h-11 rounded-lg bg-slate-50/50 border-slate-200">
-                                <SelectValue placeholder="Select Specialization" />
-                              </SelectTrigger>
-                              <SelectContent className="bg-white">
-                                {SPECIALISATIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                              </SelectContent>
-                            </Select>
-                            {formData.specialization === 'Others' && (
-                              <Input
-                                value={specOther}
-                                onChange={(e) => setSpecOther(e.target.value)}
-                                placeholder="Please specify your specialization"
-                                required
-                                className="h-11 mt-2"
-                              />
-                            )}
+                            <Label>Specialization</Label>
+                            <Input
+                              value={formData.specialization === 'Others' ? (specOther || 'Others') : (formData.specialization || 'Not Onboarded')}
+                              readOnly
+                              disabled
+                              className="h-11 rounded-lg bg-slate-100/80 border-slate-200 cursor-not-allowed"
+                            />
                           </div>
 
                           {(applicationType === 'solo' || (applicationType === 'group' && isGroupLeader)) && (
-                            <div className="space-y-2">
+                            <div className="space-y-2 col-span-2">
                               <Label>CGPA <span className="text-red-500">*</span></Label>
                               <Input
                                 type="number"
@@ -2330,8 +2455,84 @@ export function ApplicationPage() {
                                 value={formData.cgpa || ''}
                                 onChange={(e) => setFormData({ ...formData, cgpa: parseFloat(e.target.value) })}
                                 placeholder="e.g. 9.5"
+                                className="h-11"
                                 required
                               />
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Research Areas Section */}
+                        <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                          <div>
+                            <Label className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                              Research Areas <span className="text-red-500">*</span>
+                              <span className="text-xs font-normal text-slate-500">
+                                (Select between 1 and 5 areas)
+                              </span>
+                            </Label>
+                            <p className="text-xs text-slate-500 mt-1">
+                              Identify the technical domains your project covers.
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                            {RESEARCH_AREAS_OPTIONS.map((area) => {
+                              const isChecked = researchAreas.includes(area);
+                              const isDisabled = !isChecked && researchAreas.length >= 5;
+                              return (
+                                <div
+                                  key={area}
+                                  className={cn(
+                                    "flex items-center space-x-3 p-3 rounded-lg border border-slate-200 dark:border-slate-800 transition-all",
+                                    isChecked 
+                                      ? "bg-teal-50/50 border-teal-500/30 text-teal-900 dark:bg-teal-950/20 dark:border-teal-500/20 dark:text-teal-100" 
+                                      : "hover:bg-slate-50 dark:hover:bg-slate-900/50",
+                                    isDisabled && "opacity-50 cursor-not-allowed"
+                                  )}
+                                >
+                                  <Checkbox
+                                    id={`area-${area}`}
+                                    checked={isChecked}
+                                    disabled={isDisabled}
+                                    onCheckedChange={(checked) => {
+                                      if (checked) {
+                                        if (researchAreas.length < 5) {
+                                          setResearchAreas([...researchAreas, area]);
+                                        }
+                                      } else {
+                                        setResearchAreas(researchAreas.filter(a => a !== area));
+                                      }
+                                    }}
+                                  />
+                                  <label
+                                    htmlFor={`area-${area}`}
+                                    className="text-sm font-medium leading-none cursor-pointer flex-1 select-none"
+                                  >
+                                    {area}
+                                  </label>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {researchAreas.includes('Other') && (
+                            <div className="space-y-2 mt-4 animate-in fade-in slide-in-from-top-1 duration-200">
+                              <Label htmlFor="researchAreasOther" className="text-sm font-semibold">
+                                Please specify "Other" Research Area <span className="text-red-500">*</span>
+                              </Label>
+                              <Input
+                                id="researchAreasOther"
+                                value={researchAreasOther}
+                                onChange={(e) => setResearchAreasOther(e.target.value.slice(0, 80))}
+                                placeholder="Specify custom research area (max 80 characters)"
+                                maxLength={80}
+                                className="h-11"
+                                required
+                              />
+                              <div className="text-right text-xs text-slate-400">
+                                {researchAreasOther.length}/80 characters
+                              </div>
                             </div>
                           )}
                         </div>

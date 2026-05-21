@@ -19,6 +19,8 @@ export interface IApplication extends Document {
   isFrozen: boolean;
   submittedAt?: Date;
   notes?: string;
+  researchAreas?: string[];
+  researchAreasOther?: string;
   metadata?: any;
   createdAt: Date;
   updatedAt: Date;
@@ -54,6 +56,14 @@ const ApplicationSchema = new Schema<IApplication>({
     trim: true
   },
   specialization: {
+    type: String,
+    trim: true
+  },
+  researchAreas: {
+    type: [String],
+    default: []
+  },
+  researchAreasOther: {
     type: String,
     trim: true
   },

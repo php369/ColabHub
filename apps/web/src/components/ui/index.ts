@@ -31,6 +31,7 @@ export * from './dialog';
 export * from './label';
 export * from './tooltip';
 export * from './popover';
+export * from './checkbox';
 
 // Design System Utilities
 export { designSystem } from '../../utils/design-system';

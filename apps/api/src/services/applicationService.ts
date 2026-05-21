@@ -21,9 +21,11 @@ export async function createApplications(data: {
   specialization?: string;
   cgpa?: number;
   semester: number;
+  researchAreas?: string[];
+  researchAreasOther?: string;
 }): Promise<IApplication[]> {
   try {
-    const { studentId, groupId, projectType, selectedProjects, department, stream, specialization, cgpa, semester } = data;
+    const { studentId, groupId, projectType, selectedProjects, department, stream, specialization, cgpa, semester, researchAreas, researchAreasOther } = data;
 
     // Validate that either studentId or groupId is provided
     if (!studentId && !groupId) {
@@ -100,6 +102,8 @@ export async function createApplications(data: {
         specialization,
         cgpa,
         semester,
+        researchAreas,
+        researchAreasOther,
         status: 'pending',
         isFrozen: true,
         submittedAt: new Date()

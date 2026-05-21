@@ -14,6 +14,7 @@ import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import Group from '../models/Group';
 import GroupMemberDetails from '../models/GroupMemberDetails';
+import { User } from '../models/User';
 
 const router: Router = express.Router();
 
@@ -825,18 +826,114 @@ router.get('/', authenticate, authorize('faculty', 'coordinator', 'admin'), asyn
 router.post('/:id/member-details', authenticate, authorize('student'), async (req, res) => {
   try {
     const { id } = req.params;
-    const { department, specialization, cgpa } = req.body;
+    const { cgpa, researchAreas, researchAreasOther } = req.body;
 
-    if (!department) {
-      res.status(400).json({
+    // Retrieve user details from database to avoid accepting unverified request input
+    const user = await User.findById(req.user!.id);
+    if (!user) {
+      res.status(404).json({
         success: false,
         error: {
-          code: 'MISSING_DEPARTMENT',
-          message: 'Department is required',
+          code: 'USER_NOT_FOUND',
+          message: 'Authenticated user not found in database',
           timestamp: new Date().toISOString(),
         },
       });
       return;
+    }
+
+    const dbDepartment = user.department;
+    const dbSpecialization = user.specialisation;
+    const dbDepartmentOther = user.departmentOther;
+    const dbSpecialisationOther = user.specialisationOther;
+
+    const resolvedDept = dbDepartment === 'Other' && dbDepartmentOther ? dbDepartmentOther : dbDepartment;
+    const resolvedSpec = dbSpecialization === 'Other' && dbSpecialisationOther ? dbSpecialisationOther : dbSpecialization;
+
+    if (!resolvedDept) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'DEPARTMENT_REQUIRED',
+          message: 'User profile does not contain department information. Please complete onboarding.',
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // Validate researchAreas
+    const ALLOWED_RESEARCH_AREAS = [
+      'Artificial Intelligence',
+      'Machine Learning',
+      'Data Science',
+      'Generative AI / LLMs',
+      'Web Development',
+      'Mobile App Development',
+      'Cloud Computing',
+      'Cybersecurity',
+      'Blockchain & Web3',
+      'IoT',
+      'Robotics',
+      'Computer Vision',
+      'NLP',
+      'Software Engineering',
+      'DevOps',
+      'Database Systems',
+      'Computer Networks',
+      'UI/UX & HCI',
+      'HealthTech',
+      'Other'
+    ];
+
+    if (!researchAreas || !Array.isArray(researchAreas) || researchAreas.length < 1 || researchAreas.length > 5) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'INVALID_RESEARCH_AREAS',
+          message: 'Research areas must be between 1 and 5 selections',
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    const invalidAreas = researchAreas.filter(area => !ALLOWED_RESEARCH_AREAS.includes(area));
+    if (invalidAreas.length > 0) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'INVALID_RESEARCH_AREAS',
+          message: `Invalid research areas: ${invalidAreas.join(', ')}`,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    if (researchAreas.includes('Other')) {
+      if (!researchAreasOther || typeof researchAreasOther !== 'string' || researchAreasOther.trim().length === 0) {
+        res.status(400).json({
+          success: false,
+          error: {
+            code: 'MISSING_RESEARCH_AREAS_OTHER',
+            message: 'Please specify the other research area',
+            timestamp: new Date().toISOString(),
+          },
+        });
+        return;
+      }
+      if (researchAreasOther.length > 80) {
+        res.status(400).json({
+          success: false,
+          error: {
+            code: 'RESEARCH_AREAS_OTHER_TOO_LONG',
+            message: 'Other research area must be at most 80 characters',
+            timestamp: new Date().toISOString(),
+          },
+        });
+        return;
+      }
     }
 
     // Check if user is a member of this group
@@ -870,9 +967,11 @@ router.post('/:id/member-details', authenticate, authorize('student'), async (re
     const memberDetails = await GroupMemberDetails.findOneAndUpdate(
       { groupId: id, userId: req.user!.id },
       {
-        department: department.trim(),
-        specialization: specialization?.trim() || '',
+        department: resolvedDept,
+        specialization: resolvedSpec || '',
         cgpa: cgpa ? Number(cgpa) : undefined,
+        researchAreas,
+        researchAreasOther: researchAreas.includes('Other') ? researchAreasOther?.trim() : undefined,
         submittedAt: new Date()
       },
       { upsert: true, new: true }
