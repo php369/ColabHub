@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from '../../components/ui/select';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../../components/ui/Card';
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import {
   Loader2,
   FileText,
@@ -40,7 +41,10 @@ import {
   ExternalLink,
   Info,
   RefreshCw,
-  LogOut
+  LogOut,
+  ChevronDown,
+  X,
+  Check
 } from 'lucide-react';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import {
@@ -87,6 +91,131 @@ const RESEARCH_AREAS_OPTIONS = [
   'HealthTech',
   'Other'
 ];
+
+interface MultiSelectProps {
+  selected: string[];
+  onChange: (selected: string[]) => void;
+  options: string[];
+  placeholder?: string;
+  maxSelections?: number;
+}
+
+function MultiSelect({
+  selected,
+  onChange,
+  options,
+  placeholder = "Select options...",
+  maxSelections = 5
+}: MultiSelectProps) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+
+  const filteredOptions = options.filter(option =>
+    option.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const handleSelect = (option: string) => {
+    if (selected.includes(option)) {
+      onChange(selected.filter(item => item !== option));
+    } else {
+      if (selected.length < maxSelections) {
+        onChange([...selected, option]);
+      }
+    }
+  };
+
+  const handleRemove = (e: React.MouseEvent, option: string) => {
+    e.stopPropagation();
+    onChange(selected.filter(item => item !== option));
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="flex min-h-11 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm hover:bg-slate-50/50 focus:outline-none focus:ring-1 focus:ring-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900/50 transition-all text-left"
+        >
+          <div className="flex flex-wrap gap-1.5 max-w-[90%] overflow-hidden py-0.5">
+            {selected.length === 0 ? (
+              <span className="text-slate-500">{placeholder}</span>
+            ) : (
+              selected.map(item => (
+                <Badge
+                  key={item}
+                  variant="secondary"
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200 flex items-center gap-1 py-0.5 px-2 text-xs font-semibold rounded-md border-0"
+                >
+                  {item}
+                  <span
+                    onClick={(e) => handleRemove(e, item)}
+                    className="hover:bg-slate-300 dark:hover:bg-slate-700 rounded-full p-0.5 transition-colors cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </span>
+                </Badge>
+              ))
+            )}
+          </div>
+          <ChevronDown className="h-4 w-4 shrink-0 opacity-50 ml-2" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[300px] p-0 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 shadow-lg rounded-lg" align="start">
+        <div className="p-2 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+          <input
+            type="text"
+            placeholder="Search areas..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="flex h-9 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-transparent px-3 py-1 text-sm shadow-sm outline-none placeholder:text-slate-500 focus:border-slate-300 focus:ring-0 dark:bg-slate-950"
+          />
+        </div>
+        <div className="max-h-[250px] overflow-y-auto p-1 space-y-0.5">
+          {filteredOptions.length === 0 ? (
+            <div className="py-6 text-center text-sm text-slate-500">No results found.</div>
+          ) : (
+            filteredOptions.map(option => {
+              const isChecked = selected.includes(option);
+              const isDisabled = !isChecked && selected.length >= maxSelections;
+              return (
+                <div
+                  key={option}
+                  onClick={() => !isDisabled && handleSelect(option)}
+                  className={cn(
+                    "relative flex w-full cursor-pointer select-none items-center rounded-md py-2 px-2.5 text-sm outline-none transition-colors hover:bg-slate-50 dark:hover:bg-slate-900/50",
+                    isDisabled && "opacity-40 cursor-not-allowed",
+                    isChecked && "bg-teal-50/50 text-teal-900 dark:bg-teal-950/20 dark:text-teal-100 font-medium"
+                  )}
+                >
+                  <Checkbox
+                    id={`popover-option-${option}`}
+                    checked={isChecked}
+                    disabled={isDisabled}
+                    className="mr-2.5 pointer-events-none"
+                  />
+                  <span className="flex-1 select-none">{option}</span>
+                  {isChecked && <Check className="h-4 w-4 text-teal-600 dark:text-teal-400 ml-auto" />}
+                </div>
+              );
+            })
+          )}
+        </div>
+        <div className="p-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/10 text-xs text-slate-500 flex justify-between items-center rounded-b-lg">
+          <span>{selected.length} of {maxSelections} selected</span>
+          {selected.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onChange([])}
+              className="text-teal-600 hover:text-teal-700 dark:text-teal-400 dark:hover:text-teal-300 font-medium transition-colors"
+            >
+              Clear all
+            </button>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 export function ApplicationPage() {
   const { user } = useAuth();
@@ -2072,45 +2201,13 @@ export function ApplicationPage() {
                         </p>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                        {RESEARCH_AREAS_OPTIONS.map((area) => {
-                          const isChecked = memberResearchAreas.includes(area);
-                          const isDisabled = !isChecked && memberResearchAreas.length >= 5;
-                          return (
-                            <div
-                              key={`member-${area}`}
-                              className={cn(
-                                "flex items-center space-x-3 p-3 rounded-lg border border-slate-200 dark:border-slate-800 transition-all",
-                                isChecked 
-                                  ? "bg-teal-50/50 border-teal-500/30 text-teal-900 dark:bg-teal-950/20 dark:border-teal-500/20 dark:text-teal-100" 
-                                  : "hover:bg-slate-50 dark:hover:bg-slate-900/50",
-                                isDisabled && "opacity-50 cursor-not-allowed"
-                              )}
-                            >
-                              <Checkbox
-                                id={`member-area-${area}`}
-                                checked={isChecked}
-                                disabled={isDisabled}
-                                onCheckedChange={(checked) => {
-                                  if (checked) {
-                                    if (memberResearchAreas.length < 5) {
-                                      setMemberResearchAreas([...memberResearchAreas, area]);
-                                    }
-                                  } else {
-                                    setMemberResearchAreas(memberResearchAreas.filter(a => a !== area));
-                                  }
-                                }}
-                              />
-                              <label
-                                htmlFor={`member-area-${area}`}
-                                className="text-sm font-medium leading-none cursor-pointer flex-1 select-none"
-                              >
-                                {area}
-                              </label>
-                            </div>
-                          );
-                        })}
-                      </div>
+                      <MultiSelect
+                        selected={memberResearchAreas}
+                        onChange={setMemberResearchAreas}
+                        options={RESEARCH_AREAS_OPTIONS}
+                        placeholder="Select research areas (1-5)..."
+                        maxSelections={5}
+                      />
 
                       {memberResearchAreas.includes('Other') && (
                         <div className="space-y-2 mt-4 animate-in fade-in slide-in-from-top-1 duration-200">
@@ -2476,45 +2573,13 @@ export function ApplicationPage() {
                             </p>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                            {RESEARCH_AREAS_OPTIONS.map((area) => {
-                              const isChecked = researchAreas.includes(area);
-                              const isDisabled = !isChecked && researchAreas.length >= 5;
-                              return (
-                                <div
-                                  key={area}
-                                  className={cn(
-                                    "flex items-center space-x-3 p-3 rounded-lg border border-slate-200 dark:border-slate-800 transition-all",
-                                    isChecked 
-                                      ? "bg-teal-50/50 border-teal-500/30 text-teal-900 dark:bg-teal-950/20 dark:border-teal-500/20 dark:text-teal-100" 
-                                      : "hover:bg-slate-50 dark:hover:bg-slate-900/50",
-                                    isDisabled && "opacity-50 cursor-not-allowed"
-                                  )}
-                                >
-                                  <Checkbox
-                                    id={`area-${area}`}
-                                    checked={isChecked}
-                                    disabled={isDisabled}
-                                    onCheckedChange={(checked) => {
-                                      if (checked) {
-                                        if (researchAreas.length < 5) {
-                                          setResearchAreas([...researchAreas, area]);
-                                        }
-                                      } else {
-                                        setResearchAreas(researchAreas.filter(a => a !== area));
-                                      }
-                                    }}
-                                  />
-                                  <label
-                                    htmlFor={`area-${area}`}
-                                    className="text-sm font-medium leading-none cursor-pointer flex-1 select-none"
-                                  >
-                                    {area}
-                                  </label>
-                                </div>
-                              );
-                            })}
-                          </div>
+                          <MultiSelect
+                            selected={researchAreas}
+                            onChange={setResearchAreas}
+                            options={RESEARCH_AREAS_OPTIONS}
+                            placeholder="Select research areas (1-5)..."
+                            maxSelections={5}
+                          />
 
                           {researchAreas.includes('Other') && (
                             <div className="space-y-2 mt-4 animate-in fade-in slide-in-from-top-1 duration-200">
