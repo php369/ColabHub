@@ -94,6 +94,7 @@ temp/
 
 *.md
 !docs/**/*.md
+!CLAUDE.md
 
 # OS generated files
 Thumbs.db
