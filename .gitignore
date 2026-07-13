@@ -99,4 +99,5 @@ Thumbs.db
 .kiro
 .github
 
-//
+# Quarantined legacy files (kept locally as a restore point)
+_legacy-backup/
