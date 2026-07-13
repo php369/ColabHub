@@ -6,8 +6,12 @@ export interface ISubmission extends Document {
   groupId?: mongoose.Types.ObjectId; // For group submissions
   studentId?: mongoose.Types.ObjectId; // For solo submissions
   projectId: mongoose.Types.ObjectId;
-  projectType: 'IDP' | 'UROP' | 'CAPSTONE';
-  assessmentType: 'CLA-1' | 'CLA-2' | 'CLA-3' | 'External';
+  termId: mongoose.Types.ObjectId;
+  trackId: mongoose.Types.ObjectId;
+  /** DOM component key from the track (e.g. "cla-1" at SRM — pure data) */
+  componentKey: string;
+  /** Denormalized from the DOM component at creation time */
+  componentKind: 'internal' | 'external';
   githubLink: string;
   reportUrl: string; // Cloudinary URL for PDF
   pptUrl?: string; // Cloudinary URL or external link (required for External only)
@@ -55,15 +59,28 @@ const SubmissionSchema = new Schema<ISubmission>({
     ref: 'Project',
     required: true
   },
-  projectType: {
-    type: String,
-    enum: ['IDP', 'UROP', 'CAPSTONE'],
+  termId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Term',
     required: true
   },
-  assessmentType: {
-    type: String,
-    enum: ['CLA-1', 'CLA-2', 'CLA-3', 'External'],
+  trackId: {
+    type: Schema.Types.ObjectId,
+    ref: 'TermTrack',
     required: true
+  },
+  componentKey: {
+    type: String,
+    required: true,
+    trim: true,
+    lowercase: true,
+    maxlength: 50
+  },
+  componentKind: {
+    type: String,
+    enum: ['internal', 'external'],
+    required: true,
+    default: 'internal'
   },
   githubLink: {
     type: String,
@@ -167,8 +184,9 @@ const SubmissionSchema = new Schema<ISubmission>({
 });
 
 // Indexes for performance optimization
-SubmissionSchema.index({ groupId: 1, assessmentType: 1 }); // Group submissions by type
-SubmissionSchema.index({ studentId: 1, assessmentType: 1 }); // Student submissions by type
+SubmissionSchema.index({ groupId: 1, componentKey: 1 }); // Group submissions by component
+SubmissionSchema.index({ studentId: 1, componentKey: 1 }); // Student submissions by component
+SubmissionSchema.index({ termId: 1, trackId: 1 }); // Submissions by term/track
 SubmissionSchema.index({ facultyId: 1, isGraded: 1 }); // Faculty grading queue
 SubmissionSchema.index({ externalEvaluatorId: 1 }); // External evaluator queue
 SubmissionSchema.index({ projectId: 1 }); // Project submissions
@@ -188,21 +206,11 @@ SubmissionSchema.pre('save', function (next) {
   next();
 });
 
-// Validation: PPT is required for External assessment
+// Final-grade bookkeeping. Internal components take the faculty grade directly;
+// external components are graded by the P6 panel engine (weights come from the
+// track's DOM, never from hardcoded splits).
 SubmissionSchema.pre('save', function (next) {
-  if (this.assessmentType === 'External' && !this.pptUrl) {
-    return next(new Error('PPT is required for External assessment'));
-  }
-  next();
-});
-
-// Calculate final grade when both grades are available
-SubmissionSchema.pre('save', function (next) {
-  if (this.assessmentType === 'External' && this.facultyGrade !== undefined && this.externalGrade !== undefined) {
-    // Weighted average: 60% faculty, 40% external
-    this.finalGrade = Math.round(this.facultyGrade * 0.6 + this.externalGrade * 0.4);
-    this.isGraded = true;
-  } else if (this.assessmentType !== 'External' && this.facultyGrade !== undefined) {
+  if (this.componentKind === 'internal' && this.facultyGrade !== undefined) {
     this.finalGrade = this.facultyGrade;
     this.isGraded = true;
   }

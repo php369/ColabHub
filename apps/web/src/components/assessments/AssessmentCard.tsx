@@ -22,7 +22,7 @@ interface Assessment {
 
 interface AssessmentCardProps {
   assessment: Assessment;
-  userRole: 'student' | 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'admin' | 'coordinator';
+  userRole: 'student' | 'faculty' | 'admin' | 'coordinator' | 'view-only';
   onClick?: () => void;
   onJoinMeeting?: () => void;
   onEdit?: () => void;

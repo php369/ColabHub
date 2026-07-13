@@ -11,7 +11,7 @@ const options: swaggerJsdoc.Options = {
       description: 'A comprehensive project management portal for SRM University-AP with Google integration, assessment management, and real-time collaboration features.',
       contact: {
         name: 'SRM Project Portal Team',
-        email: 'support@srmap.edu.in',
+        email: 'support@example.edu',
       },
       license: {
         name: 'MIT',
@@ -104,8 +104,8 @@ const options: swaggerJsdoc.Options = {
             email: {
               type: 'string',
               format: 'email',
-              description: 'User email (must be @srmap.edu.in)',
-              example: 'john.doe@srmap.edu.in',
+              description: 'User email (domain must be allowed by SystemConfig)',
+              example: 'john.doe@example.edu',
             },
             role: {
               type: 'string',

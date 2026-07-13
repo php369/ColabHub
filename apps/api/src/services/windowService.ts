@@ -110,24 +110,24 @@ export class WindowService {
   }
 
   /**
-   * Check if a specific window is active
+   * Check if a specific window is active for a track (and optionally one DOM component)
    */
   static async isWindowActive(
     windowType: string,
-    projectType: string,
-    assessmentType?: string
+    trackId: string | mongoose.Types.ObjectId,
+    componentKey?: string
   ): Promise<boolean> {
     try {
       await this.updateWindowStatuses();
 
       const query: any = {
         windowType,
-        projectType,
+        trackId,
         isActive: true
       };
 
-      if (assessmentType) {
-        query.assessmentType = assessmentType;
+      if (componentKey) {
+        query.componentKey = componentKey;
       }
 
       const window = await Window.findOne(query);
@@ -143,8 +143,9 @@ export class WindowService {
    */
   static async createWindow(windowData: {
     windowType: string;
-    projectType: string;
-    assessmentType?: string;
+    termId: string | mongoose.Types.ObjectId;
+    trackId: string | mongoose.Types.ObjectId;
+    componentKey?: string;
     startDate: Date;
     endDate: Date;
     createdBy: mongoose.Types.ObjectId;
@@ -179,7 +180,7 @@ export class WindowService {
     try {
       const window = await Window.findByIdAndDelete(windowId);
       if (window) {
-        logger.info(`Deleted window: ${window.windowType} - ${window.projectType} (${windowId})`);
+        logger.info(`Deleted window: ${window.windowType} - track ${window.trackId} (${windowId})`);
       }
       return window;
     } catch (error) {
@@ -204,33 +205,37 @@ export class WindowService {
 
 
   /**
-   * Get windows by project type
+   * Get windows by track
    */
-  static async getWindowsByProjectType(projectType: string) {
+  static async getWindowsByTrack(trackId: string | mongoose.Types.ObjectId) {
     try {
       await this.updateWindowStatuses();
-      return await Window.find({ projectType }).sort({ startDate: -1 });
+      return await Window.find({ trackId }).sort({ startDate: -1 });
     } catch (error) {
-      logger.error('Error getting windows by project type:', error);
+      logger.error('Error getting windows by track:', error);
       throw error;
     }
   }
 
   /**
-   * Get active window for a specific type and project
+   * Get active window for a specific type and track
    */
-  static async getActiveWindow(windowType: string, projectType: string, assessmentType?: string) {
+  static async getActiveWindow(
+    windowType: string,
+    trackId: string | mongoose.Types.ObjectId,
+    componentKey?: string
+  ) {
     try {
       await this.updateWindowStatuses();
 
       const query: any = {
         windowType,
-        projectType,
+        trackId,
         isActive: true
       };
 
-      if (assessmentType) {
-        query.assessmentType = assessmentType;
+      if (componentKey) {
+        query.componentKey = componentKey;
       }
 
       return await Window.findOne(query);
@@ -243,15 +248,15 @@ export class WindowService {
   /**
    * Get upcoming windows
    */
-  static async getUpcomingWindows(projectType?: string, limit?: number) {
+  static async getUpcomingWindows(trackId?: string, limit?: number) {
     try {
       const now = new Date();
       const query: any = {
         startDate: { $gt: now }
       };
 
-      if (projectType) {
-        query.projectType = projectType;
+      if (trackId) {
+        query.trackId = trackId;
       }
 
       let windowsQuery = Window.find(query).sort({ startDate: 1 });
@@ -277,6 +282,6 @@ export const createWindow = WindowService.createWindow;
 export const updateWindow = WindowService.updateWindow;
 export const deleteWindow = WindowService.deleteWindow;
 export const deleteWindows = WindowService.deleteWindows;
-export const getWindowsByProjectType = WindowService.getWindowsByProjectType;
+export const getWindowsByTrack = WindowService.getWindowsByTrack;
 export const getActiveWindow = WindowService.getActiveWindow;
 export const getUpcomingWindows = WindowService.getUpcomingWindows;

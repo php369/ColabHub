@@ -56,7 +56,7 @@ router.post('/', authenticate, authorize('student', 'faculty', 'coordinator'), a
         let projectIdToUse: mongoose.Types.ObjectId;
         let facultyId: mongoose.Types.ObjectId;
 
-        if (userRole.endsWith('-student')) {
+        if (userRole === 'student') {
             // For students, we need to find their project and faculty
             const { Application } = await import('../models/Application');
 
@@ -226,10 +226,26 @@ router.post('/', authenticate, authorize('student', 'faculty', 'coordinator'), a
             }
         }
 
+        // The project carries the term/track keys (P1)
+        const { Project: ProjectModel } = await import('../models/Project');
+        const meetingProject = await ProjectModel.findById(projectIdToUse).select('termId trackId');
+        if (!meetingProject) {
+            return res.status(404).json({
+                success: false,
+                error: {
+                    code: 'PROJECT_NOT_FOUND',
+                    message: 'Project not found',
+                    timestamp: new Date().toISOString(),
+                },
+            });
+        }
+
         const meetingLog = new MeetingLog({
             groupId,
             studentId,
             projectId: projectIdToUse,
+            termId: meetingProject.termId,
+            trackId: meetingProject.trackId,
             facultyId: facultyId,
             meetingDate: new Date(meetingDate),
             startedAt: new Date(meetingDate),

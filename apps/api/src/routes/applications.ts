@@ -29,7 +29,7 @@ const router: Router = express.Router();
 router.post('/', authenticate, authorize('student'), async (req, res) => {
   try {
     let {
-      projectType,
+      trackId,
       selectedProjects,
       cgpa,
       semester,
@@ -46,12 +46,12 @@ router.post('/', authenticate, authorize('student'), async (req, res) => {
     }
     logger.info('selectedProjects after conversion:', { selectedProjects, isArray: Array.isArray(selectedProjects) });
 
-    if (!projectType || !selectedProjects || !semester) {
+    if (!trackId || !mongoose.Types.ObjectId.isValid(trackId) || !selectedProjects || !semester) {
       res.status(400).json({
         success: false,
         error: {
           code: 'MISSING_REQUIRED_FIELDS',
-          message: 'projectType, selectedProjects, and semester are required',
+          message: 'trackId, selectedProjects, and semester are required',
           timestamp: new Date().toISOString(),
         },
       });
@@ -214,7 +214,7 @@ router.post('/', authenticate, authorize('student'), async (req, res) => {
     const applications = await createApplications({
       studentId: isGroupApplication ? undefined : userId,
       groupId,
-      projectType,
+      trackId,
       selectedProjects: selectedProjects.map((id: string) => new mongoose.Types.ObjectId(id)),
       department: resolvedDept,
       stream: resolvedDept,
@@ -638,10 +638,10 @@ router.delete('/:id', authenticate, authorize('student'), async (req, res) => {
  */
 router.get('/', authenticate, authorize('coordinator', 'admin'), async (req, res) => {
   try {
-    const { projectType, status, semester } = req.query;
+    const { trackId, status, semester } = req.query;
 
     const applications = await getAllApplications({
-      projectType: projectType as any,
+      trackId: trackId as string | undefined,
       status: status as any,
       semester: semester ? parseInt(semester as string) : undefined
     });

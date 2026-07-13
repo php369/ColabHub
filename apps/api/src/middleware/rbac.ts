@@ -1,12 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
-import { checkUserAuthorization } from '../services/authService';
+import { checkUserAuthorization, EffectiveRole } from '../services/authService';
 import { logger } from '../utils/logger';
 
 /**
  * Enhanced RBAC middleware that checks current authorization status
  * This middleware re-validates user authorization on each request
  */
-export const rbacGuard = (...allowedRoles: Array<'student' | 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'coordinator' | 'admin'>) => {
+export const rbacGuard = (...allowedRoles: EffectiveRole[]) => {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     if (!req.user) {
       res.status(401).json({
@@ -39,13 +39,8 @@ export const rbacGuard = (...allowedRoles: Array<'student' | 'idp-student' | 'ur
       }
 
       // Check if user's current role is in allowed roles
-      let hasAccess = allowedRoles.includes(authResult.role as any);
-      
-      // Special handling for generic 'student' role - matches any student type
-      if (!hasAccess && allowedRoles.includes('student' as any) && authResult.role.endsWith('-student')) {
-        hasAccess = true;
-      }
-      
+      const hasAccess = allowedRoles.includes(authResult.role);
+
       if (!hasAccess) {
         logger.warn(`RBAC: Insufficient permissions for ${req.user.email} (${authResult.role}) to access ${req.path}`);
         
@@ -92,9 +87,11 @@ export const rbacGuard = (...allowedRoles: Array<'student' | 'idp-student' | 'ur
 };
 
 /**
- * Student-specific RBAC guard that also validates project type eligibility
+ * Student-specific RBAC guard. Track/project-type eligibility is NOT a role
+ * concern anymore — it resolves through Enrollment (use enrollmentService in
+ * routes that need a track check).
  */
-export const studentGuard = (requiredProjectType?: 'IDP' | 'UROP' | 'CAPSTONE') => {
+export const studentGuard = () => {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     if (!req.user) {
       res.status(401).json({
@@ -110,8 +107,8 @@ export const studentGuard = (requiredProjectType?: 'IDP' | 'UROP' | 'CAPSTONE') 
 
     try {
       const authResult = await checkUserAuthorization(req.user.email);
-      
-      if (!authResult.isAuthorized || !authResult.role.endsWith('-student')) {
+
+      if (!authResult.isAuthorized || authResult.role !== 'student') {
         res.status(403).json({
           success: false,
           error: {
@@ -124,12 +121,9 @@ export const studentGuard = (requiredProjectType?: 'IDP' | 'UROP' | 'CAPSTONE') 
         return;
       }
 
-      // Note: Project type eligibility check removed - all students can access all project types now
-
       req.user.role = authResult.role;
       (req as any).authContext = {
         user: authResult.user,
-        projectType: requiredProjectType,
       };
 
       next();

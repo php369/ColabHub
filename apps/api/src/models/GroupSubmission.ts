@@ -3,7 +3,10 @@ import mongoose, { Document, Schema } from 'mongoose';
 export interface IGroupSubmission extends Document {
   _id: mongoose.Types.ObjectId;
   groupId: mongoose.Types.ObjectId;
-  assessmentType: 'CLA-1' | 'CLA-2' | 'CLA-3' | 'External';
+  termId: mongoose.Types.ObjectId;
+  trackId: mongoose.Types.ObjectId;
+  /** DOM component key from the group's track */
+  componentKey: string;
   githubUrl: string; // Required GitHub repository URL
   reportFile?: {
     url: string;
@@ -65,10 +68,22 @@ const GroupSubmissionSchema = new Schema({
     ref: 'Group',
     required: true
   },
-  assessmentType: {
-    type: String,
-    enum: ['CLA-1', 'CLA-2', 'CLA-3', 'External'],
+  termId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Term',
     required: true
+  },
+  trackId: {
+    type: Schema.Types.ObjectId,
+    ref: 'TermTrack',
+    required: true
+  },
+  componentKey: {
+    type: String,
+    required: true,
+    trim: true,
+    lowercase: true,
+    maxlength: 50
   },
   githubUrl: {
     type: String,
@@ -201,7 +216,7 @@ GroupSubmissionSchema.pre('save', function (next) {
 // Indexes for performance
 GroupSubmissionSchema.index({ submittedAt: -1 });
 GroupSubmissionSchema.index({ submittedBy: 1 });
-GroupSubmissionSchema.index({ groupId: 1, assessmentType: 1 }, { unique: true }); // One submission per group per assessment type
+GroupSubmissionSchema.index({ groupId: 1, componentKey: 1 }, { unique: true }); // One submission per group per DOM component
 
 export const GroupSubmission = mongoose.model<IGroupSubmission>('GroupSubmission', GroupSubmissionSchema);
 export default GroupSubmission;

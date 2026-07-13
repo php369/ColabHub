@@ -1,5 +1,9 @@
 // Export all models for easy importing
 export { User } from './User';
+export { ProjectType } from './ProjectType';
+export { Term } from './Term';
+export { TermTrack } from './TermTrack';
+export { Enrollment } from './Enrollment';
 export { Project } from './Project';
 export { Group } from './Group';
 export { GroupSubmission } from './GroupSubmission';
@@ -16,7 +20,11 @@ export { AuditLog } from './AuditLog';
 export { Notification } from './Notification';
 
 // Export types separately
-export type { IUser } from './User';
+export type { IUser, UserRole } from './User';
+export type { IProjectType } from './ProjectType';
+export type { ITerm } from './Term';
+export type { ITermTrack, IDomComponent, IFieldLimit } from './TermTrack';
+export type { IEnrollment } from './Enrollment';
 export type { IProject } from './Project';
 export type { IGroup } from './Group';
 export type { IGroupSubmission } from './GroupSubmission';

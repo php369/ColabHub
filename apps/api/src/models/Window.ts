@@ -3,8 +3,10 @@ import mongoose, { Document, Schema } from 'mongoose';
 export interface IWindow extends Document {
   _id: mongoose.Types.ObjectId;
   windowType: 'proposal' | 'application' | 'submission' | 'assessment' | 'grade_release';
-  projectType: 'IDP' | 'UROP' | 'CAPSTONE';
-  assessmentType?: 'CLA-1' | 'CLA-2' | 'CLA-3' | 'External'; // For submission/assessment windows
+  termId: mongoose.Types.ObjectId;
+  trackId: mongoose.Types.ObjectId; // TermTrack the window belongs to
+  /** DOM component key from the track (for submission/assessment/grade_release windows) */
+  componentKey?: string;
   startDate: Date;
   endDate: Date;
   isActive: boolean; // Computed based on current time
@@ -19,14 +21,21 @@ const WindowSchema = new Schema<IWindow>({
     enum: ['proposal', 'application', 'submission', 'assessment', 'grade_release'],
     required: true
   },
-  projectType: {
-    type: String,
-    enum: ['IDP', 'UROP', 'CAPSTONE'],
+  termId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Term',
     required: true
   },
-  assessmentType: {
+  trackId: {
+    type: Schema.Types.ObjectId,
+    ref: 'TermTrack',
+    required: true
+  },
+  componentKey: {
     type: String,
-    enum: ['CLA-1', 'CLA-2', 'CLA-3', 'External']
+    trim: true,
+    lowercase: true,
+    maxlength: 50
   },
   startDate: {
     type: Date,
@@ -72,7 +81,7 @@ WindowSchema.pre('save', function (next) {
 });
 
 // Compound index for efficient window lookups
-WindowSchema.index({ windowType: 1, projectType: 1, isActive: 1 });
+WindowSchema.index({ windowType: 1, trackId: 1, isActive: 1 });
 // Additional indexes for performance
 WindowSchema.index({ startDate: 1, endDate: 1 });
 WindowSchema.index({ createdBy: 1 });

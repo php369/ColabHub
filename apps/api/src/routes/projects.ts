@@ -13,7 +13,7 @@ const createProjectSchema = z.object({
   title: z.string().min(1, 'Title is required').max(200, 'Title too long'),
   brief: z.string().min(1, 'Brief description is required').max(1000, 'Brief too long'),
   description: z.string().max(2000, 'Description too long').optional(),
-  type: z.enum(['IDP', 'UROP', 'CAPSTONE'], { required_error: 'Project type is required' }),
+  trackId: z.string().regex(/^[a-f\d]{24}$/i, 'A valid trackId is required'),
   department: z.string().min(1, 'Department is required'),
   prerequisites: z.string().max(1000, 'Prerequisites too long').optional(),
   capacity: z.number().min(1, 'Capacity must be at least 1').max(10, 'Capacity cannot exceed 10').optional()
@@ -38,11 +38,10 @@ const updateProjectSchema = createProjectSchema.partial();
  *           enum: [draft, published, frozen, assigned]
  *         description: Filter by project status
  *       - in: query
- *         name: type
+ *         name: trackId
  *         schema:
  *           type: string
- *           enum: [IDP, UROP, CAPSTONE]
- *         description: Filter by project type
+ *         description: Filter by term-track id (project types are config rows since P1)
  *     responses:
  *       200:
  *         description: Projects retrieved successfully
@@ -53,7 +52,7 @@ const updateProjectSchema = createProjectSchema.partial();
  */
 router.get('/', authenticate, async (req: Request, res: Response) => {
   try {
-    const { status, type } = req.query;
+    const { status, trackId } = req.query;
     const userRole = req.user!.role;
     const userId = req.user!.id;
 
@@ -63,7 +62,7 @@ router.get('/', authenticate, async (req: Request, res: Response) => {
     if (userRole === 'faculty' || userRole === 'coordinator') {
       // Faculty can see their own projects
       query.facultyId = new mongoose.Types.ObjectId(userId);
-    } else if (userRole.endsWith('-student')) {
+    } else if (userRole === 'student') {
       // Students can see published projects
       query.status = 'published';
     } else if (userRole === 'admin') {
@@ -76,8 +75,8 @@ router.get('/', authenticate, async (req: Request, res: Response) => {
       query.status = status;
     }
 
-    if (type && typeof type === 'string') {
-      query.type = type;
+    if (trackId && typeof trackId === 'string') {
+      query.trackId = trackId;
     }
 
     const projects = await Project.find(query)
@@ -122,11 +121,10 @@ router.get('/', authenticate, async (req: Request, res: Response) => {
  *           type: string
  *         description: Filter by department
  *       - in: query
- *         name: type
+ *         name: trackId
  *         schema:
  *           type: string
- *           enum: [IDP, UROP, CAPSTONE]
- *         description: Filter by project type
+ *         description: Filter by term-track id (project types are config rows since P1)
  *       - in: query
  *         name: search
  *         schema:
@@ -152,7 +150,7 @@ router.get('/', authenticate, async (req: Request, res: Response) => {
  */
 router.get('/public', async (req: Request, res: Response) => {
   try {
-    const { department, type, search } = req.query;
+    const { department, trackId, search } = req.query;
 
     // Build query for published projects only
     const query: any = { status: 'published' };
@@ -162,9 +160,9 @@ router.get('/public', async (req: Request, res: Response) => {
       query.department = department;
     }
 
-    // Add type filter
-    if (type && typeof type === 'string') {
-      query.type = type;
+    // Add track filter
+    if (trackId && typeof trackId === 'string') {
+      query.trackId = trackId;
     }
 
     // Add search filter
@@ -177,11 +175,12 @@ router.get('/public', async (req: Request, res: Response) => {
     }
 
     const projects = await Project.find(query)
-      .select('title brief description type department facultyName capacity status createdAt updatedAt prerequisites')
+      .select('title brief description trackId projectTypeId department facultyName capacity status createdAt updatedAt prerequisites')
+      .populate('projectTypeId', 'code label')
       .sort({ createdAt: -1 });
 
     logger.info(`Retrieved ${projects.length} published projects`, {
-      filters: { department, type, search },
+      filters: { department, trackId, search },
       count: projects.length
     });
 
@@ -281,9 +280,9 @@ router.get('/departments', async (_req: Request, res: Response) => {
  *               description:
  *                 type: string
  *                 maxLength: 2000
- *               type:
+ *               trackId:
  *                 type: string
- *                 enum: [IDP, UROP, CAPSTONE]
+ *                 description: TermTrack id (carries the project type)
  *               department:
  *                 type: string
  *               prerequisites:
@@ -324,25 +323,37 @@ router.post('/', authenticate, facultyGuard(), async (req: Request, res: Respons
       });
     }
 
-    // Generate unique project ID
-    const currentYear = new Date().getFullYear();
-    const currentMonth = new Date().getMonth();
-    const academicYear = currentMonth >= 6 ? currentYear : currentYear - 1; // July onwards is new academic year
-    const semester = currentMonth >= 6 && currentMonth <= 11 ? 'Fall' : 'Spring';
+    // Resolve the track — it carries the term and project type (P1)
+    const { TermTrack } = await import('../models/TermTrack');
+    const track = await TermTrack.findById(validatedData.trackId).populate('projectTypeId');
+    if (!track || track.status === 'archived') {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'TRACK_INVALID',
+          message: 'Track not found or archived'
+        }
+      });
+    }
 
-    // Count existing projects for this faculty to generate unique ID
+    // Interim listing ID; the official project ID (D14 pattern) is generated at
+    // group acceptance (P3) via projectIdService.
+    const projectTypeCode = (track.projectTypeId as any)?.code ?? 'PRJ';
     const projectCount = await Project.countDocuments({ facultyId: req.user!.id });
-    const projectId = `${validatedData.type}-${academicYear}-${facultyInfo.email.split('@')[0]}-${projectCount + 1}`;
+    const projectId = `${projectTypeCode}-${facultyInfo.email.split('@')[0]}-${Date.now()}-${projectCount + 1}`;
+
+    const { trackId: _trackIdInput, ...projectFields } = validatedData;
 
     // Create project
     const project = new Project({
-      ...validatedData,
+      ...projectFields,
       projectId,
+      termId: track.termId,
+      trackId: track._id,
+      projectTypeId: (track.projectTypeId as any)?._id ?? track.projectTypeId,
       facultyId: new mongoose.Types.ObjectId(req.user!.id),
       facultyName: facultyInfo.name,
-      facultyIdNumber: facultyInfo.email.split('@')[0], // Use email prefix as faculty ID
-      semester: `${semester} ${academicYear}`,
-      year: academicYear,
+      facultyIdNumber: facultyInfo.facultyId || facultyInfo.email.split('@')[0],
       status: 'published' // Automatically publish projects so students can see them
     });
 
@@ -351,7 +362,7 @@ router.post('/', authenticate, facultyGuard(), async (req: Request, res: Respons
     logger.info(`Project created by faculty ${req.user!.email}:`, {
       projectId: project._id,
       title: project.title,
-      type: project.type
+      trackId: project.trackId
     });
 
     res.status(201).json({
@@ -560,9 +571,9 @@ router.get('/:id', authenticate, facultyGuard(), async (req: Request, res: Respo
  *               description:
  *                 type: string
  *                 maxLength: 2000
- *               type:
+ *               trackId:
  *                 type: string
- *                 enum: [IDP, UROP, CAPSTONE]
+ *                 description: TermTrack id (carries the project type)
  *               department:
  *                 type: string
  *               prerequisites:
@@ -760,12 +771,12 @@ router.post('/:id/submit', authenticate, facultyGuard(), async (req: Request, re
     }
 
     // Validate required fields before submission
-    if (!project.title || !project.brief || !project.type || !project.department) {
+    if (!project.title || !project.brief || !project.trackId || !project.department) {
       return res.status(400).json({
         success: false,
         error: {
           code: 'INCOMPLETE_PROJECT',
-          message: 'Project must have title, brief, type, and department before submission'
+          message: 'Project must have title, brief, track, and department before submission'
         }
       });
     }
@@ -777,7 +788,7 @@ router.post('/:id/submit', authenticate, facultyGuard(), async (req: Request, re
     logger.info(`Project submitted for approval by ${req.user!.email}:`, {
       projectId: project._id,
       title: project.title,
-      type: project.type
+      trackId: project.trackId
     });
 
     // TODO: Notify coordinators of pending project approval
@@ -812,11 +823,10 @@ router.post('/:id/submit', authenticate, facultyGuard(), async (req: Request, re
  *       - bearerAuth: []
  *     parameters:
  *       - in: query
- *         name: type
+ *         name: trackId
  *         schema:
  *           type: string
- *           enum: [IDP, UROP, CAPSTONE]
- *         description: Filter by project type
+ *         description: Filter by term-track id (project types are config rows since P1)
  *       - in: query
  *         name: department
  *         schema:

@@ -155,7 +155,7 @@ describe('P0 foundation', () => {
       const user = await User.create({
         googleId: 'g-notify',
         email: 'student@srmap.edu.in',
-        role: 'idp-student',
+        role: 'student',
       });
 
       const result = await sendNotification({

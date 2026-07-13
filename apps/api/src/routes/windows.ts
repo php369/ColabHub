@@ -5,7 +5,7 @@ import {
     updateWindow,
     deleteWindow,
     deleteWindows,
-    getWindowsByProjectType,
+    getWindowsByTrack,
     getActiveWindow,
     getUpcomingWindows,
     updateWindowStatuses
@@ -21,11 +21,11 @@ const router: Router = Router();
  */
 router.get('/', authenticate, async (req, res) => {
     try {
-        const { projectType } = req.query;
+        const { trackId } = req.query;
 
         let windows;
-        if (projectType) {
-            windows = await getWindowsByProjectType(projectType as any);
+        if (trackId) {
+            windows = await getWindowsByTrack(trackId as string);
         } else {
             const { Window } = await import('../models/Window');
             windows = await Window.find().sort({ startDate: 1 });
@@ -55,14 +55,14 @@ router.get('/', authenticate, async (req, res) => {
  */
 router.get('/active', authenticate, async (req, res) => {
     try {
-        const { windowType, projectType, assessmentType } = req.query;
+        const { windowType, trackId, componentKey } = req.query;
 
-        if (!windowType || !projectType) {
+        if (!windowType || !trackId) {
             res.status(400).json({
                 success: false,
                 error: {
                     code: 'MISSING_PARAMETERS',
-                    message: 'windowType and projectType are required',
+                    message: 'windowType and trackId are required',
                     timestamp: new Date().toISOString(),
                 },
             });
@@ -70,9 +70,9 @@ router.get('/active', authenticate, async (req, res) => {
         }
 
         const window = await getActiveWindow(
-            windowType as any,
-            projectType as any,
-            assessmentType as any
+            windowType as string,
+            trackId as string,
+            componentKey as string | undefined
         );
 
         res.json({
@@ -100,10 +100,10 @@ router.get('/active', authenticate, async (req, res) => {
  */
 router.get('/upcoming', authenticate, async (req, res) => {
     try {
-        const { projectType, limit } = req.query;
+        const { trackId, limit } = req.query;
 
         const windows = await getUpcomingWindows(
-            projectType as any,
+            trackId as string | undefined,
             limit ? parseInt(limit as string) : 5
         );
 
@@ -131,14 +131,40 @@ router.get('/upcoming', authenticate, async (req, res) => {
  */
 router.post('/', authenticate, authorize('coordinator'), async (req, res) => {
     try {
-        const { windowType, projectType, assessmentType, startDate, endDate } = req.body;
+        const { windowType, trackId, componentKey, startDate, endDate } = req.body;
 
-        if (!windowType || !projectType || !startDate || !endDate) {
+        if (!windowType || !trackId || !startDate || !endDate) {
             res.status(400).json({
                 success: false,
                 error: {
                     code: 'MISSING_REQUIRED_FIELDS',
-                    message: 'windowType, projectType, startDate, and endDate are required',
+                    message: 'windowType, trackId, startDate, and endDate are required',
+                    timestamp: new Date().toISOString(),
+                },
+            });
+            return;
+        }
+
+        // Resolve the term from the track and validate the component key (P1)
+        const { TermTrack } = await import('../models/TermTrack');
+        const track = await TermTrack.findById(trackId);
+        if (!track) {
+            res.status(404).json({
+                success: false,
+                error: {
+                    code: 'TRACK_NOT_FOUND',
+                    message: 'Track not found',
+                    timestamp: new Date().toISOString(),
+                },
+            });
+            return;
+        }
+        if (componentKey && !track.dom.components.some(c => c.key === componentKey)) {
+            res.status(400).json({
+                success: false,
+                error: {
+                    code: 'INVALID_COMPONENT_KEY',
+                    message: `Component "${componentKey}" is not in this track's DOM`,
                     timestamp: new Date().toISOString(),
                 },
             });
@@ -147,8 +173,9 @@ router.post('/', authenticate, authorize('coordinator'), async (req, res) => {
 
         const window = await createWindow({
             windowType,
-            projectType,
-            assessmentType,
+            termId: track.termId,
+            trackId: track._id,
+            componentKey,
             startDate: new Date(startDate),
             endDate: new Date(endDate),
             createdBy: req.user!.id as any,

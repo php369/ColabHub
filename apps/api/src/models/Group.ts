@@ -9,9 +9,9 @@ export interface IGroup extends Document {
   description?: string; // Group description
   avatarUrl?: string; // Group avatar/image URL
   leaderId: mongoose.Types.ObjectId; // Student who created the group
-  members: mongoose.Types.ObjectId[]; // 2-4 students
-  projectType: 'IDP' | 'UROP' | 'CAPSTONE';
-  year: number;
+  members: mongoose.Types.ObjectId[]; // size rules come from the track's groupRules
+  termId: mongoose.Types.ObjectId;
+  trackId: mongoose.Types.ObjectId; // TermTrack — owns project type, DOM and group rules
   status: 'forming' | 'complete' | 'applied' | 'approved' | 'frozen';
   assignedProjectId?: mongoose.Types.ObjectId;
   assignedFacultyId?: mongoose.Types.ObjectId;
@@ -79,13 +79,14 @@ const GroupSchema = new Schema<IGroup>({
     ref: 'User',
     required: true
   }],
-  projectType: {
-    type: String,
-    enum: ['IDP', 'UROP', 'CAPSTONE'],
+  termId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Term',
     required: true
   },
-  year: {
-    type: Number,
+  trackId: {
+    type: Schema.Types.ObjectId,
+    ref: 'TermTrack',
     required: true
   },
   status: {
@@ -135,13 +136,14 @@ const GroupSchema = new Schema<IGroup>({
 // Indexes for performance optimization
 GroupSchema.index({ leaderId: 1 }); // Find groups by leader
 GroupSchema.index({ members: 1 }); // Find groups by member
-GroupSchema.index({ projectType: 1, year: 1 }); // Groups by type and year
+GroupSchema.index({ termId: 1, trackId: 1 }); // Groups by term/track
 GroupSchema.index({ createdAt: -1 }); // Recent groups
 
-// Validation for member count (1-4 students, allowing solo students)
+// Structural check only — min/max size rules live in the track's groupRules and are
+// enforced by the service layer against the group's TermTrack.
 GroupSchema.pre('save', function (next) {
-  if (this.members.length < 1 || this.members.length > 3) {
-    next(new Error('Group must have between 1 and 3 members'));
+  if (this.members.length < 1) {
+    next(new Error('Group must have at least one member'));
   } else {
     next();
   }
@@ -165,7 +167,7 @@ GroupSchema.virtual('memberIds').get(function () {
 });
 
 // Additional indexes for performance
-GroupSchema.index({ status: 1, projectType: 1 });
+GroupSchema.index({ status: 1, trackId: 1 });
 
 export const Group = mongoose.model<IGroup>('Group', GroupSchema);
 export default Group;

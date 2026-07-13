@@ -1,23 +1,30 @@
 import mongoose from 'mongoose';
 import { Assessment, IAssessment } from '../models/Assessment';
+import { TermTrack } from '../models/TermTrack';
 import { logger } from '../utils/logger';
 
 export class AssessmentService {
   /**
-   * Create a new assessment
+   * Create a new assessment within a track (P1: assessments are track-scoped)
    */
   static async createAssessment(
     title: string,
     description: string,
-    type: 'IDP' | 'UROP' | 'CAPSTONE',
+    trackId: string | mongoose.Types.ObjectId,
     dueDate: Date,
     facultyId: mongoose.Types.ObjectId
   ): Promise<IAssessment> {
     try {
+      const track = await TermTrack.findById(trackId);
+      if (!track) {
+        throw new Error('Track not found');
+      }
+
       const assessment = new Assessment({
         title,
         description,
-        type,
+        termId: track.termId,
+        trackId: track._id,
         dueDate,
         facultyId,
         status: 'draft'
@@ -96,10 +103,14 @@ export async function createAssessmentWithMeetLink(
   try {
     // For now, just create the assessment without Meet link
     // Meet link functionality will be implemented in future tasks
+    if (!assessmentData.trackId) {
+      throw new Error('trackId is required to create an assessment');
+    }
+
     const assessment = await AssessmentService.createAssessment(
       assessmentData.title,
       assessmentData.description,
-      assessmentData.type || 'IDP',
+      assessmentData.trackId,
       new Date(assessmentData.dueDate),
       new mongoose.Types.ObjectId(facultyId)
     );

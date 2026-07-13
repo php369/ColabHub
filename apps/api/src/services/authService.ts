@@ -1,10 +1,18 @@
 import { User } from '../models/User';
 import { config } from '../config/environment';
+import { getEffectiveSystemConfig } from './systemConfigService';
 import { logger } from '../utils/logger';
+
+/**
+ * Effective roles (P1): base User.role plus 'coordinator', which is a faculty
+ * flag (isCoordinator) surfaced as an effective role for RBAC convenience.
+ * Project-type membership is NOT a role — it resolves through Enrollment.
+ */
+export type EffectiveRole = 'student' | 'faculty' | 'coordinator' | 'admin' | 'view-only';
 
 export interface AuthResult {
   isAuthorized: boolean;
-  role: 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'coordinator' | 'admin';
+  role: EffectiveRole;
   error?: {
     code: string;
     message: string;
@@ -33,14 +41,12 @@ export async function checkUserAuthorization(email: string): Promise<AuthResult>
     const user = await User.findOne({ email: email.toLowerCase() });
 
     if (user) {
-      // Determine role based on User model fields
-      let role: 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'coordinator' | 'admin' = user.role;
-      
-      // Override role to coordinator if isCoordinator flag is set (but not for admins)
-      if (user.isCoordinator && user.role !== 'admin') {
+      // Coordinator is an effective role derived from the faculty flag (D10)
+      let role: EffectiveRole = user.role;
+      if (user.isCoordinator && user.role === 'faculty') {
         role = 'coordinator';
       }
-      
+
       logger.info(`Access granted for: ${email} (${role})`);
       return {
         isAuthorized: true,
@@ -49,13 +55,13 @@ export async function checkUserAuthorization(email: string): Promise<AuthResult>
       };
     }
 
-    // User not found - provide guidance based on email pattern
-    const guidance = generateGuidanceMessage(email);
-    
+    // User not found - provide guidance sourced from SystemConfig (no hardcoded institution specifics)
+    const guidance = await generateGuidanceMessage(email);
+
     logger.warn(`Access denied for: ${email} - user not found in database`);
     return {
       isAuthorized: false,
-      role: 'idp-student', // Default role for error response
+      role: 'student', // Default role for error response
       error: {
         code: 'NOT_ELIGIBLE',
         message: 'You are currently not eligible to access the portal',
@@ -67,7 +73,7 @@ export async function checkUserAuthorization(email: string): Promise<AuthResult>
     logger.error('Authorization check failed:', error);
     return {
       isAuthorized: false,
-      role: 'idp-student',
+      role: 'student',
       error: {
         code: 'AUTHORIZATION_ERROR',
         message: 'Failed to check user authorization'
@@ -77,44 +83,22 @@ export async function checkUserAuthorization(email: string): Promise<AuthResult>
 }
 
 /**
- * Generate guidance message based on user email or year
- * @param email - User email address
- * @returns Guidance message for unauthorized users
+ * Guidance for unauthorized users. Institution specifics (name, email domains)
+ * come from SystemConfig — never hardcoded (D1).
  */
-function generateGuidanceMessage(email: string): string {
-  // Check if it's a non-SRMAP email (like Gmail, Yahoo, etc.)
-  if (!email.endsWith('@srmap.edu.in')) {
-    return 'Please use your official SRM University-AP email address (@srmap.edu.in) to access the portal.';
-  }
+async function generateGuidanceMessage(email: string): Promise<string> {
+  try {
+    const systemConfig = await getEffectiveSystemConfig();
+    const domains = systemConfig.allowedEmailDomains ?? [];
+    const emailDomain = email.split('@')[1]?.toLowerCase();
 
-  // Check if it's a faculty email pattern (usually firstname.lastname@srmap.edu.in)
-  const facultyPattern = /^[a-z]+\.[a-z]+@srmap\.edu\.in$/i;
-  if (facultyPattern.test(email)) {
-    return 'If you are a faculty member, please contact the academic office to be added to the faculty roster for the current term.';
-  }
-
-  // Try to extract year from student email pattern (common patterns like ap21110xxx@srmap.edu.in)
-  const yearMatch = email.match(/ap(\d{2})/i);
-  
-  if (yearMatch) {
-    const yearSuffix = parseInt(yearMatch[1]);
-    const currentYear = new Date().getFullYear();
-    const admissionYear = 2000 + yearSuffix;
-    const academicYear = currentYear - admissionYear + 1;
-
-    if (academicYear <= 1) {
-      return 'Project enrollment is available from the 2nd year onwards. Please contact the academic office if you believe this is an error.';
-    } else if (academicYear === 2) {
-      return 'You may be eligible for IDP projects. Please contact the academic office to verify your enrollment status for the current term.';
-    } else if (academicYear === 3) {
-      return 'You may be eligible for UROP projects (semester 7). Please contact the academic office to verify your enrollment status.';
-    } else if (academicYear >= 4) {
-      return 'You may be eligible for CAPSTONE projects (semester 8). Please contact the academic office to verify your enrollment status.';
+    if (domains.length > 0 && emailDomain && !domains.includes(emailDomain)) {
+      const domainList = domains.map(d => `@${d}`).join(' or ');
+      return `Please use your official ${systemConfig.instituteName} email address (${domainList}) to access the portal.`;
     }
+
+    return 'Your email is not on the eligibility list for the current term. Please contact the academic office to verify your enrollment or faculty status.';
+  } catch {
+    return 'Please contact the academic office to verify your eligibility for the current term.';
   }
-
-  // Generic guidance for SRMAP emails that don't match known patterns
-  return 'Please contact the academic office to verify your eligibility. Project types: IDP (2nd year), UROP (7th semester), CAPSTONE (8th semester).';
 }
-
-// Eligibility-related functions removed - authorization now based on User model fields

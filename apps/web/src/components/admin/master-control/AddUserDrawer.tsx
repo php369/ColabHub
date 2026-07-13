@@ -32,7 +32,7 @@ interface AddUserDrawerProps {
 }
 
 type UserType = 'student' | 'staff';
-type RoleType = 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'coordinator' | 'admin';
+type RoleType = 'student' | 'faculty' | 'coordinator' | 'admin' | 'view-only';
 
 export default function AddUserDrawer({ open, onClose, onUserAdded, existingUsers }: AddUserDrawerProps) {
     const [step, setStep] = useState(1);
@@ -125,12 +125,11 @@ export default function AddUserDrawer({ open, onClose, onUserAdded, existingUser
     };
 
     const formatRoleDisplayName = (r: string) => {
-        if (r === 'idp-student') return 'IDP Student';
-        if (r === 'urop-student') return 'UROP Student';
-        if (r === 'capstone-student') return 'Capstone Student';
+        if (r === 'student') return 'Student';
         if (r === 'faculty') return 'Faculty';
         if (r === 'coordinator') return 'Coordinator';
         if (r === 'admin') return 'Admin';
+        if (r === 'view-only') return 'View-only (Dean/HOD)';
         return r;
     };
 
@@ -358,9 +357,7 @@ export default function AddUserDrawer({ open, onClose, onUserAdded, existingUser
                                             {userType === 'student' ? (
                                                 <>
                                                     {[
-                                                        { id: 'idp-student', name: 'IDP Student', desc: 'Enrolled in Interdisciplinary Projects' },
-                                                        { id: 'urop-student', name: 'UROP Student', desc: 'Enrolled in Undergraduate Research Opportunities' },
-                                                        { id: 'capstone-student', name: 'Capstone Student', desc: 'Enrolled in Capstone senior design' }
+                                                        { id: 'student', name: 'Student', desc: 'Track membership is assigned via the eligibility upload' }
                                                     ].map((r) => (
                                                         <button
                                                             key={r.id}
@@ -389,7 +386,8 @@ export default function AddUserDrawer({ open, onClose, onUserAdded, existingUser
                                                     {[
                                                         { id: 'faculty', name: 'Faculty Supervisor', desc: 'Regular academic advisor / supervisor access' },
                                                         { id: 'coordinator', name: 'Program Coordinator', desc: 'Program manager with panel controls' },
-                                                        { id: 'admin', name: 'Super Admin', desc: 'Full database, logs, and system controls' }
+                                                        { id: 'admin', name: 'Super Admin', desc: 'Full database, logs, and system controls' },
+                                                        { id: 'view-only', name: 'View-only (Dean/HOD)', desc: 'Institute-wide read-only visibility' }
                                                     ].map((r) => (
                                                         <button
                                                             key={r.id}

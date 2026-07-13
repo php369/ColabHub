@@ -4,7 +4,8 @@ export interface IApplication extends Document {
   _id: mongoose.Types.ObjectId;
   studentId?: mongoose.Types.ObjectId; // For solo applications
   groupId?: mongoose.Types.ObjectId; // For group applications
-  projectType: 'IDP' | 'UROP' | 'CAPSTONE';
+  termId: mongoose.Types.ObjectId;
+  trackId: mongoose.Types.ObjectId; // TermTrack — owns type, quota and group rules
   projectId: mongoose.Types.ObjectId; // Single project per application
   selectedProjectId?: mongoose.Types.ObjectId; // Selected project (for compatibility)
   assignedProject?: mongoose.Types.ObjectId; // Assigned project
@@ -35,9 +36,14 @@ const ApplicationSchema = new Schema<IApplication>({
     type: Schema.Types.ObjectId,
     ref: 'Group'
   },
-  projectType: {
-    type: String,
-    enum: ['IDP', 'UROP', 'CAPSTONE'],
+  termId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Term',
+    required: true
+  },
+  trackId: {
+    type: Schema.Types.ObjectId,
+    ref: 'TermTrack',
     required: true
   },
   projectId: {

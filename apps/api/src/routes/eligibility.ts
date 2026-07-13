@@ -2,28 +2,32 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { authenticate, authorize } from '../middleware/auth';
 import {
-  uploadStudentEmails,
+  uploadStudentEligibility,
   uploadFacultyEmails,
+  uploadViewOnlyEmails,
   parseEmailCSV
 } from '../services/eligibilityUploadService';
 import { asyncHandler } from '../middleware/errorHandler';
+import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
 
 const router: Router = Router();
 
-// Validation schemas
+// Validation schemas (P1: student rows map to a term + track, D2;
+// 'view-only' is the new provisioning category, D11)
 const studentUploadSchema = z.object({
   csvData: z.string().min(1, 'CSV data is required'),
-  projectType: z.enum(['IDP', 'UROP', 'CAPSTONE'])
+  termId: z.string().regex(/^[a-f\d]{24}$/i, 'A valid termId is required'),
+  trackId: z.string().regex(/^[a-f\d]{24}$/i, 'A valid trackId is required'),
 });
 
-const facultyUploadSchema = z.object({
+const rosterUploadSchema = z.object({
   csvData: z.string().min(1, 'CSV data is required')
 });
 
 /**
  * POST /eligibility/upload
- * Upload student emails for a specific project type
+ * Upload student emails for a specific (term, track) — creates Enrollments
  */
 router.post('/upload', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
   const adminId = req.user!.id;
@@ -41,7 +45,7 @@ router.post('/upload', authenticate, authorize('admin'), asyncHandler(async (req
     });
   }
 
-  const { csvData, projectType } = validationResult.data;
+  const { csvData, termId, trackId } = validationResult.data;
 
   try {
     // Parse CSV to extract emails
@@ -57,8 +61,16 @@ router.post('/upload', authenticate, authorize('admin'), asyncHandler(async (req
       });
     }
 
-    // Upload emails
-    const result = await uploadStudentEmails(emails, projectType, adminId);
+    // Upload emails → users + enrollments
+    const result = await uploadStudentEligibility(emails, termId, trackId, adminId);
+
+    await audit({
+      req,
+      action: 'eligibility.upload-students',
+      entity: 'Enrollment',
+      termId,
+      after: { trackId, totalProcessed: emails.length, ...result, errors: result.errors.slice(0, 20) },
+    });
 
     logger.info(`Student eligibility upload completed: ${result.success} success, ${result.failed} failed`);
 
@@ -66,18 +78,21 @@ router.post('/upload', authenticate, authorize('admin'), asyncHandler(async (req
       success: true,
       data: {
         ...result,
-        projectType,
+        termId,
+        trackId,
         totalProcessed: emails.length
       }
     });
 
-  } catch (error) {
+  } catch (error: any) {
     logger.error('Failed to upload student eligibility:', error);
-    res.status(500).json({
+    const known = ['Term not found', 'Track not found in this term'].some(m => error?.message?.includes(m))
+      || error?.message?.includes('archived');
+    res.status(known ? 400 : 500).json({
       success: false,
       error: {
         code: 'UPLOAD_FAILED',
-        message: 'Failed to upload student eligibility'
+        message: known ? error.message : 'Failed to upload student eligibility'
       }
     });
   }
@@ -91,7 +106,7 @@ router.post('/faculty/upload', authenticate, authorize('admin'), asyncHandler(as
   const adminId = req.user!.id;
 
   // Validate request body
-  const validationResult = facultyUploadSchema.safeParse(req.body);
+  const validationResult = rosterUploadSchema.safeParse(req.body);
   if (!validationResult.success) {
     return res.status(400).json({
       success: false,
@@ -122,6 +137,13 @@ router.post('/faculty/upload', authenticate, authorize('admin'), asyncHandler(as
     // Upload emails
     const result = await uploadFacultyEmails(emails, adminId);
 
+    await audit({
+      req,
+      action: 'eligibility.upload-faculty',
+      entity: 'User',
+      after: { totalProcessed: emails.length, ...result, errors: result.errors.slice(0, 20) },
+    });
+
     logger.info(`Faculty eligibility upload completed: ${result.success} success, ${result.failed} failed`);
 
     res.json({
@@ -139,6 +161,71 @@ router.post('/faculty/upload', authenticate, authorize('admin'), asyncHandler(as
       error: {
         code: 'UPLOAD_FAILED',
         message: 'Failed to upload faculty eligibility'
+      }
+    });
+  }
+}));
+
+/**
+ * POST /eligibility/view-only/upload
+ * Upload view-only (deans/HODs) emails — new provisioning category (D11)
+ */
+router.post('/view-only/upload', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const adminId = req.user!.id;
+
+  const validationResult = rosterUploadSchema.safeParse(req.body);
+  if (!validationResult.success) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid request data',
+        details: validationResult.error.errors
+      }
+    });
+  }
+
+  const { csvData } = validationResult.data;
+
+  try {
+    const emails = parseEmailCSV(csvData);
+
+    if (emails.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'NO_EMAILS_FOUND',
+          message: 'No valid emails found in CSV'
+        }
+      });
+    }
+
+    const result = await uploadViewOnlyEmails(emails, adminId);
+
+    await audit({
+      req,
+      action: 'eligibility.upload-view-only',
+      entity: 'User',
+      after: { totalProcessed: emails.length, ...result, errors: result.errors.slice(0, 20) },
+    });
+
+    logger.info(`View-only eligibility upload completed: ${result.success} success, ${result.failed} failed`);
+
+    res.json({
+      success: true,
+      data: {
+        ...result,
+        totalProcessed: emails.length
+      }
+    });
+
+  } catch (error) {
+    logger.error('Failed to upload view-only eligibility:', error);
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'UPLOAD_FAILED',
+        message: 'Failed to upload view-only eligibility'
       }
     });
   }

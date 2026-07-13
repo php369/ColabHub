@@ -50,19 +50,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const hasRole = (role: string | string[]): boolean => {
     if (!user) return false;
 
-    // Helper to check if a role matches (including student role variants)
-    const roleMatches = (requiredRole: string, userRole: string): boolean => {
-      if (requiredRole === userRole) return true;
-
-      // If checking for 'student', also match specific student roles
-      if (requiredRole === 'student') {
-        return userRole === 'idp-student' ||
-          userRole === 'urop-student' ||
-          userRole === 'capstone-student';
-      }
-
-      return false;
-    };
+    // P1: roles are exactly student/faculty/coordinator/admin/view-only —
+    // project-type membership resolves via Enrollment on the API, not the role.
+    const roleMatches = (requiredRole: string, userRole: string): boolean =>
+      requiredRole === userRole;
 
     if (Array.isArray(role)) {
       return role.some(r => roleMatches(r, user.role));

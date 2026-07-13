@@ -153,7 +153,12 @@ export function AssessmentDetailPage() {
       <AssessmentDetail
         assessment={assessment}
         submissions={submissions}
-        userRole={user?.role === 'coordinator' ? 'faculty' : (user?.role || 'student')}
+        userRole={
+          user?.role === 'coordinator' ? 'faculty'
+            // view-only (deans/HODs) gets the read-only student rendering; P8 builds its real dashboard
+            : user?.role === 'view-only' ? 'student'
+            : (user?.role || 'student')
+        }
         onJoinMeeting={handleJoinMeeting}
         onEdit={handleEdit}
         onDelete={handleDelete}

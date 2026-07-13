@@ -2,11 +2,13 @@ import * as jwt from 'jsonwebtoken';
 import { config } from '../config/environment';
 import { logger } from '../utils/logger';
 
+import type { EffectiveRole } from './authService';
+
 export interface JwtPayload {
   userId: string;
   email: string;
   name: string;
-  role: 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'coordinator' | 'admin';
+  role: EffectiveRole;
   iat?: number;
   exp?: number;
 }

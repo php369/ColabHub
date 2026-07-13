@@ -89,9 +89,6 @@ const studentNavigation = [
 
 export const ROLE_NAVIGATION = {
   student: studentNavigation,
-  'idp-student': studentNavigation,
-  'urop-student': studentNavigation,
-  'capstone-student': studentNavigation,
   faculty: [
     { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: '#2563EB' },
     { label: 'Projects', path: ROUTES.FACULTY_PROJECTS, icon: 'FolderOpen', color: '#EA580C' },
@@ -147,11 +144,9 @@ export const DESIGNATIONS = [
 export const GENDERS = ['Male', 'Female', 'Other'] as const;
 
 
-// Helper function to check if user is a student
-export const isStudentRole = (role: string | undefined): boolean => {
-  if (!role) return false;
-  return role === 'student' || role === 'idp-student' || role === 'urop-student' || role === 'capstone-student';
-};
+// Helper function to check if user is a student (P1: single 'student' role;
+// project-type membership resolves via Enrollment on the API)
+export const isStudentRole = (role: string | undefined): boolean => role === 'student';
 
 // Local Storage Keys
 export const STORAGE_KEYS = {

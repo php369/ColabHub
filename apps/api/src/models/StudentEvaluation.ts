@@ -1,20 +1,34 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
+/**
+ * StudentEvaluation — per-student marks, keyed by the track's DOM components (P1).
+ * The old hardcoded cla1/cla2/cla3/reportPresentation structure is gone: components
+ * are rows referencing the DOM by componentKey. Conversions (conduct → convert) and
+ * totals are computed by the service layer against the track's DOM, since the model
+ * cannot know component weights on its own.
+ */
+
+export interface IEvaluationComponentScore {
+  /** DOM component key from the track (e.g. "cla-1" at SRM — pure data) */
+  componentKey: string;
+  /** Denormalized from the DOM component for aggregation */
+  kind: 'internal' | 'external';
+  /** Raw score out of the component's conductedMarks */
+  conduct: number;
+  /** Converted score out of the component's convertedWeight (service-computed) */
+  convert: number;
+  comments?: string;
+}
+
 export interface IStudentEvaluation extends Document {
   _id: mongoose.Types.ObjectId;
   studentId: mongoose.Types.ObjectId;
-  groupId: mongoose.Types.ObjectId;
+  groupId?: mongoose.Types.ObjectId;
   projectId: mongoose.Types.ObjectId;
   facultyId: mongoose.Types.ObjectId;
-  externalFacultyId?: mongoose.Types.ObjectId;
-  internal: {
-    cla1: { conduct: number; convert: number; comments?: string }; // 0-20 → 0-10
-    cla2: { conduct: number; convert: number; comments?: string }; // 0-30 → 0-15
-    cla3: { conduct: number; convert: number; comments?: string }; // 0-50 → 0-25
-  };
-  external: {
-    reportPresentation: { conduct: number; convert: number; comments?: string }; // 0-100 → 0-50
-  };
+  termId: mongoose.Types.ObjectId;
+  trackId: mongoose.Types.ObjectId;
+  components: IEvaluationComponentScore[];
   totalInternal: number;
   totalExternal: number;
   total: number;
@@ -25,7 +39,19 @@ export interface IStudentEvaluation extends Document {
   updatedAt: Date;
 }
 
-const EvaluationComponentSchema = new Schema({
+const EvaluationComponentScoreSchema = new Schema<IEvaluationComponentScore>({
+  componentKey: {
+    type: String,
+    required: true,
+    trim: true,
+    lowercase: true,
+    maxlength: 50
+  },
+  kind: {
+    type: String,
+    enum: ['internal', 'external'],
+    required: true
+  },
   conduct: {
     type: Number,
     required: true,
@@ -66,29 +92,19 @@ const StudentEvaluationSchema = new Schema<IStudentEvaluation>({
     ref: 'User',
     required: true
   },
-  externalFacultyId: {
+  termId: {
     type: Schema.Types.ObjectId,
-    ref: 'User'
+    ref: 'Term',
+    required: true
   },
-  internal: {
-    cla1: {
-      type: EvaluationComponentSchema,
-      default: { conduct: 0, convert: 0 }
-    },
-    cla2: {
-      type: EvaluationComponentSchema,
-      default: { conduct: 0, convert: 0 }
-    },
-    cla3: {
-      type: EvaluationComponentSchema,
-      default: { conduct: 0, convert: 0 }
-    }
+  trackId: {
+    type: Schema.Types.ObjectId,
+    ref: 'TermTrack',
+    required: true
   },
-  external: {
-    reportPresentation: {
-      type: EvaluationComponentSchema,
-      default: { conduct: 0, convert: 0 }
-    }
+  components: {
+    type: [EvaluationComponentScoreSchema],
+    default: []
   },
   totalInternal: {
     type: Number,
@@ -130,25 +146,27 @@ const StudentEvaluationSchema = new Schema<IStudentEvaluation>({
   }
 });
 
-// Automatic score conversion and totals calculation (with one decimal place precision)
-StudentEvaluationSchema.pre('save', function (next) {
-  try {
-    // Calculate conversions with one decimal place precision
-    // Formula: Math.round(value * 10) / 10 preserves one decimal place
-    this.internal.cla1.convert = Math.min(10, Math.round(this.internal.cla1.conduct * 10 / 20 * 10) / 10);
-    this.internal.cla2.convert = Math.min(15, Math.round(this.internal.cla2.conduct * 15 / 30 * 10) / 10);
-    this.internal.cla3.convert = Math.min(25, Math.round(this.internal.cla3.conduct * 25 / 50 * 10) / 10);
-    this.external.reportPresentation.convert = Math.min(50, Math.round(this.external.reportPresentation.conduct * 50 / 100 * 10) / 10);
-
-    // Calculate totals (these will also have one decimal place precision)
-    this.totalInternal = Math.round((this.internal.cla1.convert + this.internal.cla2.convert + this.internal.cla3.convert) * 10) / 10;
-    this.totalExternal = this.external.reportPresentation.convert;
-    this.total = Math.round((this.totalInternal + this.totalExternal) * 10) / 10;
-
-    next();
-  } catch (error) {
-    next(error as Error);
+// Component keys must be unique within one evaluation document
+StudentEvaluationSchema.pre('validate', function (next) {
+  const keys = this.components.map(c => c.componentKey);
+  if (new Set(keys).size !== keys.length) {
+    return next(new Error('Evaluation component keys must be unique'));
   }
+  next();
+});
+
+// Totals are re-derived from component rows on every save (weights already applied
+// by the service into `convert`; the model only sums, so no DOM lookup is needed).
+StudentEvaluationSchema.pre('save', function (next) {
+  const round1 = (n: number) => Math.round(n * 10) / 10;
+  this.totalInternal = round1(this.components
+    .filter(c => c.kind === 'internal')
+    .reduce((sum, c) => sum + c.convert, 0));
+  this.totalExternal = round1(this.components
+    .filter(c => c.kind === 'external')
+    .reduce((sum, c) => sum + c.convert, 0));
+  this.total = round1(this.totalInternal + this.totalExternal);
+  next();
 });
 
 // Set publishedAt when isPublished changes to true
@@ -162,8 +180,8 @@ StudentEvaluationSchema.pre('save', function (next) {
 // Compound indexes for performance optimization (unique per student-project)
 StudentEvaluationSchema.index({ studentId: 1, groupId: 1, projectId: 1 }, { unique: true });
 StudentEvaluationSchema.index({ facultyId: 1 });
-StudentEvaluationSchema.index({ externalFacultyId: 1 });
 StudentEvaluationSchema.index({ groupId: 1 });
+StudentEvaluationSchema.index({ termId: 1, trackId: 1 });
 StudentEvaluationSchema.index({ isPublished: 1 });
 
 export const StudentEvaluation = mongoose.model<IStudentEvaluation>('StudentEvaluation', StudentEvaluationSchema);

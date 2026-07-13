@@ -43,22 +43,24 @@ router.post('/', authenticate, rbacGuard('student'), upload.fields([
   { name: 'presentationFile', maxCount: 1 }
 ]), async (req, res) => {
   try {
-    const { groupId, studentId, githubUrl, presentationUrl, comments, assessmentType } = req.body;
+    const { groupId, studentId, trackId, githubUrl, presentationUrl, comments, componentKey } = req.body;
     const files = req.files as { [fieldname: string]: Express.Multer.File[] };
 
     // Debug logging
     logger.info('Submission request received:', {
       groupId,
       studentId,
+      trackId,
       githubUrl,
       presentationUrl,
-      assessmentType,
+      componentKey,
       hasReportFile: !!(files.reportFile && files.reportFile[0]),
       hasPresentationFile: !!(files.presentationFile && files.presentationFile[0]),
       userId: req.user!.id
     });
 
-    // Validate required fields
+    // Validate required fields — the componentKey itself is validated against the
+    // track's DOM inside SubmissionService.createSubmission (P1: no enums)
     if (!githubUrl) {
       logger.warn('Submission failed: Missing GitHub URL');
       return res.status(400).json({
@@ -66,17 +68,9 @@ router.post('/', authenticate, rbacGuard('student'), upload.fields([
       });
     }
 
-    if (!assessmentType) {
+    if (!componentKey) {
       return res.status(400).json({
-        error: 'Assessment type is required'
-      });
-    }
-
-    // Validate assessment type
-    const validAssessmentTypes = ['CLA-1', 'CLA-2', 'CLA-3', 'External'];
-    if (!validAssessmentTypes.includes(assessmentType)) {
-      return res.status(400).json({
-        error: 'Invalid assessment type'
+        error: 'componentKey is required'
       });
     }
 
@@ -119,7 +113,7 @@ router.post('/', authenticate, rbacGuard('student'), upload.fields([
 
     // Prepare submission data
     const submissionData: any = {
-      assessmentType,
+      componentKey,
       githubUrl,
       presentationUrl,
       comments,
@@ -130,11 +124,12 @@ router.post('/', authenticate, rbacGuard('student'), upload.fields([
       }
     };
 
-    // Add either groupId or studentId
+    // Add either groupId or studentId (solo submissions also carry their trackId)
     if (groupId) {
       submissionData.groupId = groupId;
     } else {
       submissionData.studentId = studentId;
+      submissionData.trackId = trackId;
     }
 
     // Handle file uploads
@@ -248,21 +243,21 @@ router.get('/group/:groupId', authenticate, rbacGuard('student', 'faculty', 'coo
 router.get('/student/:studentId', authenticate, rbacGuard('student', 'faculty', 'coordinator'), async (req, res) => {
   try {
     const { studentId } = req.params;
-    const { assessmentType } = req.query;
+    const { componentKey } = req.query;
 
     // For students, they can only access their own submissions
-    if (req.user!.role.includes('student') && studentId !== req.user!.id) {
+    if (req.user!.role === 'student' && studentId !== req.user!.id) {
       return res.status(403).json({
         error: 'You can only access your own submissions'
       });
     }
 
-    // Get both solo and group submissions for the student, optionally filtered by assessment type
-    const allSubmissions = await SubmissionService.getAllStudentSubmissions(studentId, assessmentType as string);
+    // Get both solo and group submissions for the student, optionally filtered by DOM component
+    const allSubmissions = await SubmissionService.getAllStudentSubmissions(studentId, componentKey as string);
 
     if (!allSubmissions || allSubmissions.length === 0) {
-      const errorMessage = assessmentType
-        ? `No submissions found for this student for ${assessmentType}`
+      const errorMessage = componentKey
+        ? `No submissions found for this student for ${componentKey}`
         : 'No submissions found for this student';
       return res.status(404).json({
         success: false,

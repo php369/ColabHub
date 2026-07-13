@@ -51,14 +51,12 @@ function parseArgs(): {
 
   if (!name || !email) {
     console.error('\n❌  Missing required arguments.');
-    console.error('    Usage: tsx src/scripts/create-admin.ts --name "Full Name" --email "x@srmap.edu.in"\n');
+    console.error('    Usage: tsx src/scripts/create-admin.ts --name "Full Name" --email "admin@university.edu"\n');
     process.exit(1);
   }
 
-  if (!email.endsWith('@srmap.edu.in')) {
-    console.error(`\n❌  Email must be an @srmap.edu.in address. Got: "${email}"\n`);
-    process.exit(1);
-  }
+  // Domain/allowlist rules are enforced by the User model validator,
+  // which reads SystemConfig (D1/D2) — no hardcoded institution domains here.
 
   return { name: name.trim(), email: email.trim().toLowerCase(), department: department.trim(), force };
 }

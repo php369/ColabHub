@@ -84,10 +84,12 @@ export class MeetingLogService {
         throw new Error('Duplicate attendees are not allowed');
       }
 
-      // Create the meeting log
+      // Create the meeting log (termId/trackId come from the group, P1)
       const meetingLog = new MeetingLog({
         groupId,
         projectId: group.projectId,
+        termId: group.termId,
+        trackId: group.trackId,
         facultyId: group.facultyId,
         createdBy,
         attendees: data.attendees.map(a => ({
@@ -398,7 +400,7 @@ export class MeetingLogService {
       }
 
       // Students can access meeting logs for their groups
-      if (userRole.endsWith('-student') && group.memberIds && group.memberIds.some(id => id.equals(userId))) {
+      if (userRole === 'student' && group.memberIds && group.memberIds.some(id => id.equals(userId))) {
         return { canAccess: true, meetingLog };
       }
 

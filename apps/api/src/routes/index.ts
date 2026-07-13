@@ -25,6 +25,7 @@ import userRoutes from './users';
 import controlRoutes from './control';
 import eligibilityRoutes from './eligibility';
 import feedbackRoutes from './feedback';
+import termRoutes from './terms';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -130,6 +131,9 @@ export function setupRoutes(app: Express): void {
 
   // Feedback routes
   app.use(`${API_PREFIX}/feedback`, feedbackRoutes);
+
+  // Term plan routes (Admin — terms, tracks, project types)
+  app.use(`${API_PREFIX}/terms`, termRoutes);
 
   /**
    * @swagger

@@ -4,7 +4,8 @@ export interface IAssessment extends Document {
   _id: mongoose.Types.ObjectId;
   title: string;
   description: string;
-  type: 'IDP' | 'UROP' | 'CAPSTONE';
+  termId: mongoose.Types.ObjectId;
+  trackId: mongoose.Types.ObjectId;
   dueDate: Date;
   facultyId: mongoose.Types.ObjectId;
   status: 'draft' | 'published' | 'archived';
@@ -23,9 +24,14 @@ const AssessmentSchema = new Schema<IAssessment>({
     required: true,
     maxlength: 2000
   },
-  type: {
-    type: String,
-    enum: ['IDP', 'UROP', 'CAPSTONE'],
+  termId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Term',
+    required: true
+  },
+  trackId: {
+    type: Schema.Types.ObjectId,
+    ref: 'TermTrack',
     required: true
   },
   dueDate: {
@@ -49,7 +55,7 @@ const AssessmentSchema = new Schema<IAssessment>({
 
 // Indexes
 AssessmentSchema.index({ facultyId: 1, status: 1 });
-AssessmentSchema.index({ type: 1, status: 1 });
+AssessmentSchema.index({ trackId: 1, status: 1 });
 AssessmentSchema.index({ dueDate: 1 });
 
 export const Assessment = mongoose.model<IAssessment>('Assessment', AssessmentSchema);

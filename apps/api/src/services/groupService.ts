@@ -1,44 +1,39 @@
 import { Group, IGroup } from '../models/Group';
-import { User } from '../models/User';
+import { TermTrack, ITermTrack } from '../models/TermTrack';
+import { Enrollment } from '../models/Enrollment';
 import mongoose from 'mongoose';
 import { logger } from '../utils/logger';
 import { assignGroupLeaderRole } from './roleService';
 
 /**
- * Generate a unique 6-character alphanumeric group code
- * @param year - Current year
- * @param projectType - Project type
- * @returns Unique group code
+ * Group service (P1): groups are keyed by (termId, trackId); size limits and solo
+ * rules come from the track's groupRules — never hardcoded. Membership state lives
+ * on Enrollment (userId, termId, trackId), replacing User.currentGroupId.
  */
-export async function generateGroupCode(
-  year: number,
-  projectType: IGroup['projectType']
-): Promise<string> {
+
+async function requireTrack(trackId: string | mongoose.Types.ObjectId): Promise<ITermTrack> {
+  const track = await TermTrack.findById(trackId);
+  if (!track) throw new Error('Track not found');
+  if (track.status === 'archived') throw new Error('This track has been archived');
+  return track;
+}
+
+/**
+ * Generate a unique 6-character alphanumeric group code (globally unique).
+ */
+export async function generateGroupCode(): Promise<string> {
   const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  let code: string;
-  let isUnique = false;
   let attempts = 0;
   const maxAttempts = 10;
 
-  while (!isUnique && attempts < maxAttempts) {
-    // Generate 6-character code
-    code = '';
+  while (attempts < maxAttempts) {
+    let code = '';
     for (let i = 0; i < 6; i++) {
       code += characters.charAt(Math.floor(Math.random() * characters.length));
     }
 
-    // Check if code is unique for this year and project type
-    const existing = await Group.findOne({
-      groupCode: code,
-      year,
-      projectType
-    });
-
-    if (!existing) {
-      isUnique = true;
-      return code!;
-    }
-
+    const existing = await Group.findOne({ groupCode: code });
+    if (!existing) return code;
     attempts++;
   }
 
@@ -46,71 +41,58 @@ export async function generateGroupCode(
 }
 
 /**
- * Create a new group
- * @param leaderId - Student ID who creates the group
- * @param projectType - Project type
- * @param year - Current year
- * @param groupName - Optional group name
- * @returns Created group
+ * Create a new group within a track. The leader must hold an active Enrollment
+ * on the track; group-size rules come from the track's groupRules.
  */
 export async function createGroup(data: {
   leaderId: mongoose.Types.ObjectId;
-  projectType: IGroup['projectType'];
-  year: number;
+  trackId: string | mongoose.Types.ObjectId;
   groupName?: string;
 }): Promise<IGroup> {
   try {
-    const { leaderId, projectType, year, groupName } = data;
+    const { leaderId, trackId, groupName } = data;
+    const track = await requireTrack(trackId);
 
-    // Check if user is already a group leader for this project type and year
-    const existingAsLeader = await Group.findOne({
-      leaderId,
-      projectType,
-      year,
-      status: { $in: ['forming', 'complete', 'applied', 'approved', 'frozen'] }
-    });
-
-    if (existingAsLeader) {
-      throw new Error(`You are already leading a group for ${projectType} in ${year}`);
+    const enrollment = await Enrollment.findOne({ userId: leaderId, trackId, status: 'active' });
+    if (!enrollment) {
+      throw new Error('You are not enrolled in this track');
     }
 
-    // Check if user is already a member of another group
-    const existingAsMember = await Group.findOne({
+    // Check if user is already leading or in a group on this track
+    const existingGroup = await Group.findOne({
       members: leaderId,
+      trackId,
       status: { $in: ['forming', 'complete', 'applied', 'approved', 'frozen'] }
     });
 
-    if (existingAsMember) {
-      throw new Error('User is already a member of another group');
+    if (existingGroup) {
+      throw new Error('You are already in a group for this track');
     }
 
-    // Generate unique group code
-    const groupCode = await generateGroupCode(year, projectType);
+    const groupCode = await generateGroupCode();
+    const groupId = `GRP-${groupCode}`;
 
-    // Generate unique group ID
-    const groupId = `GRP-${projectType}-${year}-${groupCode}`;
-
-    // Create group
     const group = new Group({
       groupId,
       groupCode,
       groupName,
       leaderId,
       members: [leaderId], // Leader is automatically a member
-      projectType,
-      year,
+      termId: track.termId,
+      trackId: track._id,
       status: 'forming'
     });
 
     await group.save();
 
-    // Update user's currentGroupId
-    await User.findByIdAndUpdate(leaderId, { currentGroupId: group._id });
+    // Record membership on the leader's enrollment
+    enrollment.groupId = group._id;
+    await enrollment.save();
 
     // Assign Group_Leader role
     await assignGroupLeaderRole(leaderId, group._id);
 
-    logger.info(`Group created: ${groupId} by user ${leaderId}`);
+    logger.info(`Group created: ${groupId} by user ${leaderId} on track ${trackId}`);
     return group;
   } catch (error) {
     logger.error('Error creating group:', error);
@@ -119,23 +101,25 @@ export async function createGroup(data: {
 }
 
 /**
- * Join a group using group code
- * @param userId - Student ID joining the group
- * @param groupCode - Group code to join
- * @param year - Current year
- * @param projectType - Project type
- * @returns Updated group
+ * Join a group using group code. Enforces the track's maxSize rule.
  */
 export async function joinGroup(
   userId: mongoose.Types.ObjectId,
   groupCode: string,
-  year: number,
-  projectType: IGroup['projectType']
+  trackId: string | mongoose.Types.ObjectId
 ): Promise<IGroup> {
   try {
-    // Check if user is a group leader
+    const track = await requireTrack(trackId);
+
+    const enrollment = await Enrollment.findOne({ userId, trackId, status: 'active' });
+    if (!enrollment) {
+      throw new Error('You are not enrolled in this track');
+    }
+
+    // Check if user is a group leader on this track
     const isLeader = await Group.findOne({
       leaderId: userId,
+      trackId,
       status: { $in: ['forming', 'complete', 'applied', 'approved', 'frozen'] }
     });
 
@@ -143,23 +127,21 @@ export async function joinGroup(
       throw new Error('Group leaders cannot join other groups');
     }
 
-    // Check if user is already in a group for this project type and year
+    // Check if user is already in a group for this track
     const existingMembership = await Group.findOne({
       members: userId,
-      projectType,
-      year,
+      trackId,
       status: { $in: ['forming', 'complete', 'applied', 'approved', 'frozen'] }
     });
 
     if (existingMembership) {
-      throw new Error(`You are already in a group for ${projectType} in ${year}`);
+      throw new Error('You are already in a group for this track');
     }
 
     // Find the group
     const group = await Group.findOne({
       groupCode,
-      year,
-      projectType,
+      trackId,
       status: { $in: ['forming', 'complete'] } // Can join groups that are still forming or complete (but not yet full)
     });
 
@@ -167,31 +149,33 @@ export async function joinGroup(
       throw new Error('Group not found or no longer accepting members');
     }
 
-    // Check group size (max 3 members)
-    if (group.members.length >= 3) {
-      throw new Error('Group is full (maximum 3 members)');
+    // Group size cap comes from the track's rules (D3)
+    const maxSize = track.groupRules.maxSize;
+    if (group.members.length >= maxSize) {
+      throw new Error(`Group is full (maximum ${maxSize} members)`);
     }
 
     // Add user to group
     group.members.push(userId);
 
-    // Update status to 'complete' if group now has 2+ members
-    if (group.members.length >= 2) {
+    // Update status to 'complete' once the track's minimum size is reached
+    if (group.members.length >= track.groupRules.minSize && group.members.length >= 2) {
       group.status = 'complete';
     }
 
     await group.save();
 
-    // Update user's currentGroupId
-    await User.findByIdAndUpdate(userId, { currentGroupId: group._id });
+    // Record membership on the enrollment
+    enrollment.groupId = group._id;
+    await enrollment.save();
 
-    // Delete any solo application the user might have for this project type
+    // Delete any solo application the user might have on this track
     // They will now be linked to the group's application instead
     try {
       const { Application } = await import('../models/Application');
       const deletedApp = await Application.findOneAndDelete({
         studentId: userId,
-        projectType: group.projectType
+        trackId: group.trackId
       });
 
       if (deletedApp) {
@@ -246,10 +230,10 @@ export async function leaveGroup(
         logger.error('Error cleaning up all member details:', error);
       }
 
-      // Update all members' currentGroupId to null
-      await User.updateMany(
-        { _id: { $in: group.members } },
-        { $unset: { currentGroupId: 1 } }
+      // Detach the group from all members' enrollments
+      await Enrollment.updateMany(
+        { groupId: group._id },
+        { $unset: { groupId: 1 } }
       );
 
       await Group.findByIdAndDelete(groupId);
@@ -262,15 +246,20 @@ export async function leaveGroup(
       memberId => memberId.toString() !== userId.toString()
     );
 
-    // Update status if group now has less than 2 members
-    if (group.members.length < 2) {
+    // Update status against the track's minimum size
+    const track = await TermTrack.findById(group.trackId);
+    const minSize = Math.max(track?.groupRules.minSize ?? 2, 2);
+    if (group.members.length < minSize) {
       group.status = 'forming';
     }
 
     await group.save();
 
-    // Update user's currentGroupId to null
-    await User.findByIdAndUpdate(userId, { $unset: { currentGroupId: 1 } });
+    // Detach the group from the leaver's enrollment
+    await Enrollment.updateOne(
+      { userId, groupId: group._id },
+      { $unset: { groupId: 1 } }
+    );
 
     logger.info(`User ${userId} left group ${group.groupId}`);
     return group;
@@ -301,22 +290,16 @@ export async function getGroupById(
 }
 
 /**
- * Get group by code
- * @param groupCode - Group code
- * @param year - Year
- * @param projectType - Project type
- * @returns Group
+ * Get group by code within a track
  */
 export async function getGroupByCode(
   groupCode: string,
-  year: number,
-  projectType: IGroup['projectType']
+  trackId: string | mongoose.Types.ObjectId
 ): Promise<IGroup | null> {
   try {
     return await Group.findOne({
       groupCode,
-      year,
-      projectType
+      trackId
     })
       .populate('leaderId', 'name email studentId')
       .populate('members', 'name email studentId');
@@ -327,33 +310,25 @@ export async function getGroupByCode(
 }
 
 /**
- * Get user's group
- * @param userId - User ID
- * @returns User's group or null
+ * Get user's group (optionally scoped to a track)
  */
 export async function getUserGroup(
-  userId: mongoose.Types.ObjectId
+  userId: mongoose.Types.ObjectId,
+  trackId?: string | mongoose.Types.ObjectId
 ): Promise<IGroup | null> {
   try {
-    logger.info('Looking for group for user:', { userId: userId.toString() });
-
-    const group = await Group.findOne({
+    const query: any = {
       members: userId,
       status: { $in: ['forming', 'complete', 'applied', 'approved', 'frozen'] }
-    })
+    };
+    if (trackId) query.trackId = trackId;
+
+    const group = await Group.findOne(query)
       .populate('leaderId', 'name email studentId')
       .populate('members', 'name email studentId')
       .populate('assignedFacultyId', 'name email facultyId')
       .populate('externalEvaluatorId', 'name email facultyId')
       .populate('draftProjects', 'title brief facultyName department');
-
-    logger.info('Group query result:', {
-      found: !!group,
-      groupId: group?._id?.toString(),
-      status: group?.status,
-      memberCount: group?.members?.length,
-      hasDrafts: group?.draftProjects?.length
-    });
 
     return group;
   } catch (error) {
@@ -383,9 +358,7 @@ export async function isUserInGroup(
 }
 
 /**
- * Validate group size
- * @param groupId - Group ID
- * @returns true if group has 2-4 members
+ * Validate group size against the group's track rules
  */
 export async function validateGroupSize(
   groupId: string | mongoose.Types.ObjectId
@@ -394,7 +367,12 @@ export async function validateGroupSize(
     const group = await Group.findById(groupId);
     if (!group) return false;
 
-    return group.members.length >= 2 && group.members.length <= 3;
+    const track = await TermTrack.findById(group.trackId);
+    if (!track) return false;
+
+    const { minSize, maxSize, allowSolo } = track.groupRules;
+    const effectiveMin = allowSolo ? 1 : Math.max(minSize, 2);
+    return group.members.length >= effectiveMin && group.members.length <= maxSize;
   } catch (error) {
     logger.error('Error validating group size:', error);
     return false;
@@ -402,25 +380,18 @@ export async function validateGroupSize(
 }
 
 /**
- * Get all groups for a project type
- * @param projectType - Project type
- * @param year - Optional year filter
- * @returns Array of groups
+ * Get all groups for a track
  */
-export async function getGroupsByProjectType(
-  projectType: IGroup['projectType'],
-  year?: number
+export async function getGroupsByTrack(
+  trackId: string | mongoose.Types.ObjectId
 ): Promise<IGroup[]> {
   try {
-    const query: any = { projectType };
-    if (year) query.year = year;
-
-    return await Group.find(query)
+    return await Group.find({ trackId })
       .populate('leaderId', 'name email studentId')
       .populate('members', 'name email studentId')
       .sort({ createdAt: -1 });
   } catch (error) {
-    logger.error('Error getting groups by project type:', error);
+    logger.error('Error getting groups by track:', error);
     return [];
   }
 }

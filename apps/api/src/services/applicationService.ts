@@ -1,7 +1,8 @@
 import { Application, IApplication } from '../models/Application';
 import { Group } from '../models/Group';
 import { Project } from '../models/Project';
-import { User } from '../models/User';
+import { TermTrack } from '../models/TermTrack';
+import { Enrollment } from '../models/Enrollment';
 import { GroupMemberDetails } from '../models/GroupMemberDetails';
 import mongoose from 'mongoose';
 import { logger } from '../utils/logger';
@@ -14,7 +15,7 @@ import { logger } from '../utils/logger';
 export async function createApplications(data: {
   studentId?: mongoose.Types.ObjectId;
   groupId?: mongoose.Types.ObjectId;
-  projectType: IApplication['projectType'];
+  trackId: mongoose.Types.ObjectId | string;
   selectedProjects: mongoose.Types.ObjectId[];
   department: string;
   stream?: string;
@@ -25,7 +26,7 @@ export async function createApplications(data: {
   researchAreasOther?: string;
 }): Promise<IApplication[]> {
   try {
-    const { studentId, groupId, projectType, selectedProjects, department, stream, specialization, cgpa, semester, researchAreas, researchAreasOther } = data;
+    const { studentId, groupId, trackId, selectedProjects, department, stream, specialization, cgpa, semester, researchAreas, researchAreasOther } = data;
 
     // Validate that either studentId or groupId is provided
     if (!studentId && !groupId) {
@@ -36,9 +37,14 @@ export async function createApplications(data: {
       throw new Error('Cannot provide both studentId and groupId');
     }
 
-    // Validate project selection (max 3)
-    if (selectedProjects.length === 0 || selectedProjects.length > 3) {
-      throw new Error('Must select between 1 and 3 projects');
+    // Application quota comes from the track's rules (D3), not a hardcoded limit
+    const track = await TermTrack.findById(trackId);
+    if (!track) {
+      throw new Error('Track not found');
+    }
+    const maxApplications = track.groupRules.maxApplicationsPerStudent;
+    if (selectedProjects.length === 0 || selectedProjects.length > maxApplications) {
+      throw new Error(`Must select between 1 and ${maxApplications} projects`);
     }
 
     // Validate specialization requirement for semester >= 6
@@ -58,10 +64,10 @@ export async function createApplications(data: {
       await group.save();
     }
 
-    // Verify all selected projects exist and are published
+    // Verify all selected projects exist on this track and are published
     const projects = await Project.find({
       _id: { $in: selectedProjects },
-      type: projectType,
+      trackId: track._id,
       status: 'published'
     });
 
@@ -95,7 +101,8 @@ export async function createApplications(data: {
       const application = new Application({
         studentId,
         groupId,
-        projectType,
+        termId: track.termId,
+        trackId: track._id,
         projectId,
         department,
         stream,
@@ -150,28 +157,14 @@ export async function getApplicationsForUser(
   userId: mongoose.Types.ObjectId
 ): Promise<IApplication[]> {
   try {
-    // Get user to check if they're in a group
-    const user = await User.findById(userId);
-    if (!user) {
-      logger.warn(`User not found: ${userId}`);
-      return [];
-    }
+    // Applications belong either to the user directly (solo) or to any group
+    // they are a member of (membership resolves via Group, not User fields — P1)
+    const userGroups = await Group.find({ members: userId }).select('_id');
+    const groupIds = userGroups.map(g => g._id);
 
-    const query: any = {};
-
-    // If user is in a group, get group applications
-    if (user.currentGroupId) {
-      query.groupId = user.currentGroupId;
-    } else {
-      // Otherwise get individual applications
-      query.studentId = userId;
-    }
-
-    logger.info('Querying applications for user:', {
-      userId: userId.toString(),
-      query,
-      hasGroup: !!user.currentGroupId
-    });
+    const query: any = groupIds.length > 0
+      ? { $or: [{ studentId: userId }, { groupId: { $in: groupIds } }] }
+      : { studentId: userId };
 
     const applications = await Application.find(query)
       .populate('projectId', 'title brief facultyName department')
@@ -300,12 +293,12 @@ export async function getApprovedApplication(
  */
 export async function getFacultyApplications(
   facultyId: mongoose.Types.ObjectId,
-  projectType?: IApplication['projectType']
+  trackId?: mongoose.Types.ObjectId | string
 ): Promise<IApplication[]> {
   try {
     // Get faculty's projects
     const query: any = { facultyId };
-    if (projectType) query.projectType = projectType;
+    if (trackId) query.trackId = trackId;
     const projects = await Project.find(query).select('_id');
     const projectIds = projects.map(p => p._id);
 
@@ -392,12 +385,11 @@ export async function acceptApplication(
     project.assignedTo = application.groupId || application.studentId;
     await project.save();
 
-    // Update group status and user assignments if group application
+    // Update group status and enrollment assignments if group application
     if (application.groupId) {
-      // Get the next group number for this project type and year
+      // Get the next group number within this track
       const maxGroupNumber = await Group.findOne({
-        projectType: application.projectType,
-        year: new Date().getFullYear(),
+        trackId: application.trackId,
         groupNumber: { $exists: true }
       })
         .sort({ groupNumber: -1 })
@@ -413,29 +405,32 @@ export async function acceptApplication(
         groupNumber: nextGroupNumber
       });
 
-      // Update all group members with project and faculty assignment
-      const group = await Group.findById(application.groupId).populate('members');
+      // Record project/faculty assignment on each member's enrollment (P1)
+      const group = await Group.findById(application.groupId);
       if (group && group.members) {
-        await User.updateMany(
-          { _id: { $in: group.members } },
+        await Enrollment.updateMany(
+          { userId: { $in: group.members }, trackId: application.trackId },
           {
-            assignedProjectId: projectId,
-            assignedFacultyId: facultyId,
-            currentGroupId: application.groupId
+            projectId,
+            facultyId,
+            groupId: application.groupId
           }
         );
-        logger.info(`Updated ${group.members.length} group members with project assignment`);
+        logger.info(`Updated ${group.members.length} member enrollments with project assignment`);
       }
 
       logger.info(`Assigned group number ${nextGroupNumber} to group ${application.groupId}`);
     } else if (application.studentId) {
-      // Update solo student with project and faculty assignment
-      await User.findByIdAndUpdate(application.studentId, {
-        assignedProjectId: projectId,
-        assignedFacultyId: facultyId,
-        currentGroupId: null // Clear group ID for solo students
-      });
-      logger.info(`Updated solo student ${application.studentId} with project assignment`);
+      // Record project/faculty assignment on the solo student's enrollment
+      await Enrollment.updateOne(
+        { userId: application.studentId, trackId: application.trackId },
+        {
+          projectId,
+          facultyId,
+          $unset: { groupId: 1 }
+        }
+      );
+      logger.info(`Updated solo student ${application.studentId} enrollment with project assignment`);
     }
 
     // Reject ALL other applications from the same student/group
@@ -592,13 +587,13 @@ export async function unfreezeApplication(
  * @returns Array of applications
  */
 export async function getAllApplications(filters?: {
-  projectType?: IApplication['projectType'];
+  trackId?: mongoose.Types.ObjectId | string;
   status?: IApplication['status'];
   semester?: number;
 }): Promise<IApplication[]> {
   try {
     const query: any = {};
-    if (filters?.projectType) query.projectType = filters.projectType;
+    if (filters?.trackId) query.trackId = filters.trackId;
     if (filters?.status) query.status = filters.status;
     if (filters?.semester) query.semester = filters.semester;
 

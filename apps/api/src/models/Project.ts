@@ -6,7 +6,9 @@ export interface IProject extends Document {
   title: string;
   brief: string;
   description?: string;
-  type: 'IDP' | 'UROP' | 'CAPSTONE';
+  termId: mongoose.Types.ObjectId;
+  trackId: mongoose.Types.ObjectId; // TermTrack — resolves the project type via config
+  projectTypeId: mongoose.Types.ObjectId; // Denormalized from the track for query convenience
   department: string;
   prerequisites?: string;
   facultyId: mongoose.Types.ObjectId;
@@ -16,8 +18,6 @@ export interface IProject extends Document {
   status: 'draft' | 'published' | 'frozen' | 'assigned' | 'pending' | 'archived';
   assignedTo?: mongoose.Types.ObjectId; // Group or Student ID
   isFrozen: boolean;
-  semester: string; // e.g., "Fall 2025"
-  year: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -46,9 +46,19 @@ const ProjectSchema = new Schema<IProject>({
     trim: true,
     maxlength: 2000
   },
-  type: {
-    type: String,
-    enum: ['IDP', 'UROP', 'CAPSTONE'],
+  termId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Term',
+    required: true
+  },
+  trackId: {
+    type: Schema.Types.ObjectId,
+    ref: 'TermTrack',
+    required: true
+  },
+  projectTypeId: {
+    type: Schema.Types.ObjectId,
+    ref: 'ProjectType',
     required: true
   },
   department: {
@@ -82,15 +92,6 @@ const ProjectSchema = new Schema<IProject>({
     max: 10,
     default: 1
   },
-  semester: {
-    type: String,
-    required: true,
-    trim: true
-  },
-  year: {
-    type: Number,
-    required: true
-  },
   status: {
     type: String,
     enum: ['draft', 'published', 'frozen', 'assigned', 'pending', 'archived'],
@@ -117,10 +118,10 @@ const ProjectSchema = new Schema<IProject>({
 });
 
 // Compound indexes for performance optimization
-ProjectSchema.index({ status: 1, type: 1, department: 1 });
-ProjectSchema.index({ facultyId: 1, type: 1 }); // Faculty's projects by type
+ProjectSchema.index({ status: 1, trackId: 1, department: 1 });
+ProjectSchema.index({ facultyId: 1, trackId: 1 }); // Faculty's projects by track
 ProjectSchema.index({ status: 1, createdAt: -1 }); // Recent projects by status
-ProjectSchema.index({ type: 1, semester: 1, year: 1 }); // Projects by semester
+ProjectSchema.index({ termId: 1, trackId: 1 }); // Projects by term/track
 ProjectSchema.index({ assignedTo: 1 }); // Find project by assigned group/student
 
 export const Project = mongoose.model<IProject>('Project', ProjectSchema);

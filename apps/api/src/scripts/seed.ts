@@ -1,10 +1,14 @@
 /**
- * Seed script v1 (Phase 0, D2)
+ * Seed script v2 (Phase 1, D2/D3)
  * ─────────────────────────────────────────────────────────────────────────────
  * WIPES THE ENTIRE DATABASE, then seeds:
  *   - SystemConfig singleton (SRM University-AP, srmap.edu.in domain,
  *     patelpoojan308@gmail.com on the sign-in allowlist)
  *   - Admin users: krish_nariya@srmap.edu.in and patelpoojan308@gmail.com
+ *   - ProjectType rows: IDP / UROP / CAPSTONE (data, not enums)
+ *   - A sample active Term (2026-27 Odd Semester) with three finalized tracks
+ *     carrying SRM's classic DOM — CLA-1 (20→10), CLA-2 (30→15), CLA-3 (50→25),
+ *     External (100→50) — proving the old hardcoded world is pure config now.
  *   - An AuditLog entry documenting the seed run
  *
  * USAGE:
@@ -33,6 +37,42 @@ const SEED_ADMINS = [
   { name: 'Krish Nariya', email: 'krish_nariya@srmap.edu.in', department: 'Computer Science' },
   { name: 'Poojan Patel', email: 'patelpoojan308@gmail.com', department: 'Administration' },
 ];
+
+const SEED_PROJECT_TYPES = [
+  { code: 'IDP', label: 'Interdisciplinary Design Project' },
+  { code: 'UROP', label: 'Undergraduate Research Opportunities Programme' },
+  { code: 'CAPSTONE', label: 'Capstone Project' },
+];
+
+const SEED_TERM = {
+  academicYear: '2026-27',
+  name: 'Odd Semester',
+  sequence: 1,
+  startDate: new Date('2026-07-01'),
+  endDate: new Date('2026-12-15'),
+  status: 'active' as const,
+};
+
+/** SRM's classic DOM, expressed as track config data (D5). */
+const CLASSIC_DOM = {
+  components: [
+    { key: 'cla-1', name: 'CLA-1', kind: 'internal', conductedMarks: 20, convertedWeight: 10, order: 1 },
+    { key: 'cla-2', name: 'CLA-2', kind: 'internal', conductedMarks: 30, convertedWeight: 15, order: 2 },
+    { key: 'cla-3', name: 'CLA-3', kind: 'internal', conductedMarks: 50, convertedWeight: 25, order: 3 },
+    { key: 'external', name: 'External', kind: 'external', conductedMarks: 100, convertedWeight: 50, order: 4 },
+  ],
+  gradingMode: 'internal-external',
+  internalSplit: 50,
+  externalSplit: 50,
+};
+
+const CLASSIC_GROUP_RULES = {
+  allowSolo: true,
+  minSize: 1,
+  maxSize: 3,
+  maxGroupsPerFaculty: 10,
+  maxApplicationsPerStudent: 3,
+};
 
 async function main() {
   const args = process.argv.slice(2);
@@ -63,7 +103,7 @@ async function main() {
   // Import models after connection (registers all schemas).
   // Everything is pulled from the index module — importing a model file both
   // via the index and directly makes tsx double-register the schema.
-  const { SystemConfig, User } = await import('../models');
+  const { SystemConfig, User, ProjectType, Term, TermTrack } = await import('../models');
   const { audit } = await import('../services/auditService');
 
   console.log('🧹  Dropping database (D2: wipe test data, no migration)...');
@@ -89,15 +129,61 @@ async function main() {
     console.log(`✅  Admin created: ${admin.email} (${admin._id})`);
   }
 
+  console.log('🏷️   Creating project types (rows, not enums)...');
+  const projectTypes = [];
+  for (const spec of SEED_PROJECT_TYPES) {
+    const projectType = await ProjectType.create({ ...spec, active: true });
+    projectTypes.push(projectType);
+    console.log(`✅  ProjectType created: ${projectType.code}`);
+  }
+
+  console.log('📅  Creating sample term...');
+  const term = await Term.create(SEED_TERM);
+  console.log(`✅  Term created: ${term.academicYear} ${term.name} (${term.status}).`);
+
+  console.log('🛤️   Creating tracks with the classic SRM DOM (as config data)...');
+  const tracks = [];
+  for (const projectType of projectTypes) {
+    const track = await TermTrack.create({
+      termId: term._id,
+      projectTypeId: projectType._id,
+      validityFrom: term.startDate,
+      validityTo: term.endDate,
+      dom: CLASSIC_DOM,
+      groupRules: CLASSIC_GROUP_RULES,
+      visibility: { internalMarksVisibleToStudents: true },
+      fieldLimits: [
+        { field: 'proposal.description', minChars: 100, maxChars: 2000 },
+        { field: 'mom.notes', minChars: 50, maxChars: 5000 },
+      ],
+      panelConfig: { mode: 'same-as-project', eligibleDepartments: [] },
+      projectIdPattern: SEED_CONFIG.projectIdPatternDefault,
+      domLocked: false,
+      status: 'draft',
+    });
+
+    // Finalize: locks the DOM forever (D4)
+    track.domLocked = true;
+    track.status = 'finalized';
+    await track.save();
+
+    tracks.push(track);
+    console.log(`✅  Track created + finalized: ${projectType.code} (DOM locked).`);
+  }
+
   await audit({
     actor: null, // system action
     action: 'seed.run',
     entity: 'Database',
+    termId: term._id,
     after: {
       database: dbName,
       systemConfigId: systemConfig._id.toString(),
       admins: admins.map(a => ({ id: a._id.toString(), email: a.email })),
-      seedVersion: 'v1 (P0)',
+      projectTypes: projectTypes.map(p => p.code),
+      termId: term._id.toString(),
+      trackIds: tracks.map(t => t._id.toString()),
+      seedVersion: 'v2 (P1)',
     },
   });
   console.log('📝  Audit entry written for the seed run.');
@@ -109,7 +195,10 @@ async function main() {
   for (const admin of admins) {
     console.log(`    Admin            : ${admin.email}`);
   }
-  console.log('\n  ℹ️  Admin googleIds are "pending" until first Google sign-in.\n');
+  console.log(`    Term             : ${term.academicYear} ${term.name} (${term.status})`);
+  console.log(`    Tracks           : ${projectTypes.map(p => p.code).join(', ')} — classic DOM, finalized`);
+  console.log('\n  ℹ️  Admin googleIds are "pending" until first Google sign-in.');
+  console.log('  ℹ️  Students/faculty are provisioned via the eligibility upload (P1).\n');
 
   await mongoose.disconnect();
 }

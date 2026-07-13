@@ -321,12 +321,7 @@ router.get('/dashboard-data', authenticate, asyncHandler(async (req: Request, re
     const userRole = req.user!.role;
 
     try {
-        // Get user with populated project and faculty info
-        const user = await User.findById(userId)
-            .populate('assignedProjectId', 'title brief description projectType department')
-            .populate('assignedFacultyId', 'name email facultyId department')
-            .populate('currentGroupId')
-            .select('-googleId -__v');
+        const user = await User.findById(userId).select('-googleId -__v');
 
         if (!user) {
             return res.status(404).json({
@@ -349,20 +344,23 @@ router.get('/dashboard-data', authenticate, asyncHandler(async (req: Request, re
                 studentId: user.studentId,
                 facultyId: user.facultyId,
                 isCoordinator: user.isCoordinator,
-                assignedProject: user.assignedProjectId,
-                assignedFaculty: user.assignedFacultyId,
+                cabinLocation: user.cabinLocation,
             }
         };
 
-        // For students, get additional group and application info
-        if (userRole.includes('student')) {
-            // Get group info if user is in a group
-            if (user.currentGroupId) {
-                const group = await Group.findById(user.currentGroupId)
+        // For students, group/project/faculty resolve per-term via Enrollment (P1)
+        if (userRole === 'student') {
+            const { getActiveEnrollments } = await import('../services/enrollmentService');
+            const enrollments = await getActiveEnrollments(new mongoose.Types.ObjectId(userId));
+            dashboardData.enrollments = enrollments;
+
+            const withGroup = enrollments.find(e => e.groupId);
+            if (withGroup?.groupId) {
+                const group = await Group.findById(withGroup.groupId)
                     .populate('leaderId', 'name email studentId')
                     .populate('members', 'name email studentId')
                     .populate('assignedProjectId', 'title brief description')
-                    .populate('assignedFacultyId', 'name email facultyId');
+                    .populate('assignedFacultyId', 'name email facultyId cabinLocation');
 
                 dashboardData.group = group;
             }
@@ -372,21 +370,15 @@ router.get('/dashboard-data', authenticate, asyncHandler(async (req: Request, re
             const applications = await getApplicationsForUser(new mongoose.Types.ObjectId(userId));
             dashboardData.applications = applications;
 
-            // Determine student status
+            // Determine student status from enrollments
             dashboardData.studentStatus = {
-                hasGroup: !!user.currentGroupId,
-                hasProject: !!user.assignedProjectId,
-                hasFaculty: !!user.assignedFacultyId,
+                hasGroup: enrollments.some(e => !!e.groupId),
+                hasProject: enrollments.some(e => !!e.projectId),
+                hasFaculty: enrollments.some(e => !!e.facultyId),
                 applicationsCount: applications.length,
                 approvedApplications: applications.filter((app: any) => app.status === 'approved').length
             };
         }
-
-        logger.info(`Dashboard data fetched for user ${userId}`, {
-            hasGroup: !!dashboardData.group,
-            hasProject: !!user.assignedProjectId,
-            applicationsCount: dashboardData.applications?.length || 0
-        });
 
         res.json({
             success: true,

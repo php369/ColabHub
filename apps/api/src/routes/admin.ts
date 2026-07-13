@@ -25,7 +25,7 @@ const router: Router = Router();
 
 // Validation schemas
 const userSearchSchema = z.object({
-  role: z.enum(['idp-student', 'urop-student', 'capstone-student', 'faculty', 'admin']).optional(),
+  role: z.enum(['student', 'faculty', 'admin', 'view-only']).optional(),
   department: z.string().optional(),
   year: z.string().transform(Number).optional(),
   search: z.string().optional(),
@@ -34,7 +34,7 @@ const userSearchSchema = z.object({
 });
 
 const updateRoleSchema = z.object({
-  role: z.enum(['idp-student', 'urop-student', 'capstone-student', 'faculty', 'coordinator', 'admin']),
+  role: z.enum(['student', 'faculty', 'coordinator', 'admin', 'view-only']),
 });
 
 // Cohort schemas removed - functionality disabled
@@ -314,14 +314,10 @@ router.delete('/users/:userId', authenticate, authorize('admin'), asyncHandler(a
  * Manually add a single user by email with a specified role
  */
 router.post('/users/add', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  // Email domain rules come from SystemConfig via the User model validator (D1/D2)
   const addUserSchema = z.object({
-    email: z
-      .string()
-      .email('Invalid email format')
-      .refine((e) => e.toLowerCase().endsWith('@srmap.edu.in'), {
-        message: 'Email must end with @srmap.edu.in',
-      }),
-    role: z.enum(['idp-student', 'urop-student', 'capstone-student', 'faculty', 'admin']),
+    email: z.string().email('Invalid email format'),
+    role: z.enum(['student', 'faculty', 'admin', 'view-only']),
     isCoordinator: z.boolean().optional().default(false),
   });
 

@@ -32,13 +32,14 @@ const isCoordinatorOrAdmin = (req: Request, res: Response, next: Function) => {
  */
 router.get('/windows', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
   try {
-    const { projectType, windowType, isActive } = req.query;
+    const { trackId, termId, windowType, isActive } = req.query;
 
     // Update window statuses before fetching
     await WindowService.updateWindowStatuses();
 
     const query: any = {};
-    if (projectType) query.projectType = projectType;
+    if (trackId) query.trackId = trackId;
+    if (termId) query.termId = termId;
     if (windowType) query.windowType = windowType;
     if (isActive !== undefined) query.isActive = isActive === 'true';
 
@@ -69,20 +70,15 @@ router.get('/windows', authenticate, isCoordinatorOrAdmin, async (req: Request, 
  */
 router.post('/windows', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
   try {
-    console.log('=== CREATE WINDOW REQUEST ===');
-    console.log('User:', req.user);
-    console.log('Body:', req.body);
+    const { windowType, trackId, componentKey, startDate, endDate } = req.body;
 
-    const { windowType, projectType, assessmentType, startDate, endDate } = req.body;
-
-    // Validate required fields
-    if (!windowType || !projectType || !startDate || !endDate) {
-      console.log('Missing required fields');
+    // Validate required fields — windows are keyed by track + optional DOM component (P1)
+    if (!windowType || !trackId || !startDate || !endDate) {
       return res.status(400).json({
         success: false,
         error: {
           code: 'MISSING_REQUIRED_FIELDS',
-          message: 'Missing required fields'
+          message: 'windowType, trackId, startDate and endDate are required'
         }
       });
     }
@@ -98,27 +94,44 @@ router.post('/windows', authenticate, isCoordinatorOrAdmin, async (req: Request,
       });
     }
 
+    // The track must exist and the componentKey (if any) must be in its DOM
+    const { TermTrack } = await import('../models/TermTrack');
+    const track = await TermTrack.findById(trackId);
+    if (!track) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'TRACK_NOT_FOUND', message: 'Track not found' }
+      });
+    }
+    if (componentKey && !track.dom.components.some(c => c.key === componentKey)) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'INVALID_COMPONENT_KEY',
+          message: `Component "${componentKey}" is not in this track's DOM`
+        }
+      });
+    }
+
     // Check for overlapping windows
     const query: any = {
       windowType,
-      projectType,
+      trackId,
       $or: [
         { startDate: { $lte: new Date(endDate) }, endDate: { $gte: new Date(startDate) } }
       ]
     };
 
-    // Only add assessmentType to query if it's provided
-    if (assessmentType) {
-      query.assessmentType = assessmentType;
+    // Only add componentKey to query if it's provided
+    if (componentKey) {
+      query.componentKey = componentKey;
     } else {
-      // For windows without assessmentType, check for documents where assessmentType is null or undefined
-      query.assessmentType = { $in: [null, undefined] };
+      query.componentKey = { $in: [null, undefined] };
     }
 
     const overlapping = await Window.findOne(query);
 
     if (overlapping) {
-      console.log('Overlapping window found:', overlapping);
       return res.status(400).json({
         success: false,
         error: {
@@ -128,19 +141,11 @@ router.post('/windows', authenticate, isCoordinatorOrAdmin, async (req: Request,
       });
     }
 
-    console.log('Creating window with data:', {
-      windowType,
-      projectType,
-      assessmentType,
-      startDate: new Date(startDate),
-      endDate: new Date(endDate),
-      userId: req.user!.id
-    });
-
     const window = new Window({
       windowType,
-      projectType,
-      assessmentType,
+      termId: track.termId,
+      trackId: track._id,
+      componentKey,
       startDate: new Date(startDate),
       endDate: new Date(endDate),
       createdBy: new mongoose.Types.ObjectId(req.user!.id)
@@ -232,20 +237,20 @@ router.put('/windows/:id', authenticate, isCoordinatorOrAdmin, async (req: Reque
  */
 router.post('/grades/release', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
   try {
-    const { projectType, assessmentType } = req.body;
+    const { trackId, componentKey } = req.body;
 
-    if (!projectType) {
-      return res.status(400).json({ message: 'Project type is required' });
+    if (!trackId) {
+      return res.status(400).json({ message: 'trackId is required' });
     }
 
     const query: any = {
-      projectType,
+      trackId,
       isGraded: true,
       isGradeReleased: false
     };
 
-    if (assessmentType) {
-      query.assessmentType = assessmentType;
+    if (componentKey) {
+      query.componentKey = componentKey;
     }
 
     const result = await Submission.updateMany(query, { isGradeReleased: true });
@@ -274,53 +279,22 @@ router.post('/grades/release', authenticate, isCoordinatorOrAdmin, async (req: R
  */
 router.post('/grades/release-final', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
   try {
-    const { projectType } = req.body;
+    const { trackId } = req.body;
 
-    if (!projectType) {
+    if (!trackId || !mongoose.Types.ObjectId.isValid(trackId)) {
       return res.status(400).json({
         success: false,
         error: {
-          code: 'MISSING_PROJECT_TYPE',
-          message: 'Project type is required'
+          code: 'MISSING_TRACK_ID',
+          message: 'A valid trackId is required'
         }
       });
     }
 
-    // Validate project type
-    if (!['IDP', 'UROP', 'CAPSTONE'].includes(projectType)) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'INVALID_PROJECT_TYPE',
-          message: 'Invalid project type. Must be IDP, UROP, or CAPSTONE'
-        }
-      });
-    }
-
-    // Import StudentEvaluation model
-    // StudentEvaluation is imported at top level
-
-    // Find all groups of the specified project type
-    const groups = await Group.find({
-      type: projectType,
-      status: 'approved',
-      assignedProjectId: { $exists: true }
-    }).select('_id');
-
-    if (groups.length === 0) {
-      return res.json({
-        success: true,
-        message: `No approved groups found for ${projectType}`,
-        data: { count: 0 }
-      });
-    }
-
-    const groupIds = groups.map(g => g._id);
-
-    // Release final grades for all student evaluations in these groups
+    // Release final grades for all student evaluations on this track
     const result = await StudentEvaluation.updateMany(
       {
-        groupId: { $in: groupIds },
+        trackId,
         isPublished: false
       },
       {
@@ -330,10 +304,10 @@ router.post('/grades/release-final', authenticate, isCoordinatorOrAdmin, async (
       }
     );
 
-    // Also release grades for legacy submissions if any exist
+    // Also release grades for graded submissions on this track
     const submissionResult = await Submission.updateMany(
       {
-        projectType,
+        trackId,
         isGraded: true,
         isGradeReleased: false
       },
@@ -346,7 +320,7 @@ router.post('/grades/release-final', authenticate, isCoordinatorOrAdmin, async (
 
     res.json({
       success: true,
-      message: `Released final grades for ${totalReleased} evaluations in ${projectType}`,
+      message: `Released final grades for ${totalReleased} evaluations on this track`,
       data: {
         count: totalReleased,
         studentEvaluations: result.modifiedCount,
@@ -427,8 +401,8 @@ router.get('/scheduler/status', authenticate, isCoordinatorOrAdmin, async (_req:
  */
 router.get('/stats', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
   try {
-    const { projectType } = req.query;
-    const query = projectType ? { projectType } : {};
+    const { trackId } = req.query;
+    const query: any = trackId ? { trackId } : {};
 
     // Get counts
     const [
@@ -456,8 +430,8 @@ router.get('/stats', authenticate, isCoordinatorOrAdmin, async (req: Request, re
       StudentEvaluation.countDocuments(query),
       StudentEvaluation.countDocuments({ ...query, isPublished: true }),
       // Meeting stats
-      query.projectType ? MeetingLog.countDocuments({ projectId: { $in: await Project.find({ type: query.projectType }).distinct('_id') } }) : MeetingLog.countDocuments({}),
-      query.projectType ? MeetingLog.countDocuments({ projectId: { $in: await Project.find({ type: query.projectType }).distinct('_id') }, status: { $in: ['completed', 'approved'] } }) : MeetingLog.countDocuments({ status: { $in: ['completed', 'approved'] } }),
+      query.trackId ? MeetingLog.countDocuments({ trackId: query.trackId }) : MeetingLog.countDocuments({}),
+      query.trackId ? MeetingLog.countDocuments({ trackId: query.trackId, status: { $in: ['completed', 'approved'] } }) : MeetingLog.countDocuments({ status: { $in: ['completed', 'approved'] } }),
       // Upcoming deadlines (next 14 days)
       Window.find({
         ...query,
@@ -466,7 +440,7 @@ router.get('/stats', authenticate, isCoordinatorOrAdmin, async (req: Request, re
           { startDate: { $lte: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) } }
         ],
         endDate: { $gte: new Date() }
-      }).sort({ endDate: 1 }).select('windowType projectType endDate startDate')
+      }).sort({ endDate: 1 }).select('windowType trackId componentKey endDate startDate')
     ]);
 
     // Calculate Average Group Size
@@ -498,7 +472,7 @@ router.get('/stats', authenticate, isCoordinatorOrAdmin, async (req: Request, re
 
       return {
         _id: window._id,
-        title: `${window.projectType} ${window.windowType.replace(/([A-Z])/g, ' $1').trim()}`,
+        title: `${window.componentKey ? `${window.componentKey} ` : ''}${window.windowType.replace(/([A-Z])/g, ' $1').trim()}`,
         date: targetDate, // Uses start date if upcoming, end date if active
         startDate: window.startDate,
         status: isUpcoming ? 'upcoming' as const : 'active' as const,
@@ -506,9 +480,9 @@ router.get('/stats', authenticate, isCoordinatorOrAdmin, async (req: Request, re
       };
     });
 
-    // Get project breakdown
+    // Get project breakdown (by project type reference — types are config rows)
     const projectsByType = await Project.aggregate([
-      { $group: { _id: '$type', count: { $sum: 1 } } }
+      { $group: { _id: '$projectTypeId', count: { $sum: 1 } } }
     ]);
 
     // Get application breakdown
@@ -516,9 +490,9 @@ router.get('/stats', authenticate, isCoordinatorOrAdmin, async (req: Request, re
       { $group: { _id: '$status', count: { $sum: 1 } } }
     ]);
 
-    // Get submission breakdown
+    // Get submission breakdown (by DOM component)
     const submissionsByAssessment = await Submission.aggregate([
-      { $group: { _id: '$assessmentType', count: { $sum: 1 } } }
+      { $group: { _id: '$componentKey', count: { $sum: 1 } } }
     ]);
 
     res.json({
@@ -570,7 +544,7 @@ router.get('/users/stats', authenticate, isCoordinatorOrAdmin, async (_req: Requ
       totalAdmins
     ] = await Promise.all([
       User.countDocuments(),
-      User.countDocuments({ role: { $in: ['idp-student', 'urop-student', 'capstone-student'] } }),
+      User.countDocuments({ role: 'student' }),
       User.countDocuments({ role: 'faculty' }),
       User.countDocuments({ isCoordinator: true }),
       User.countDocuments({ isExternalEvaluator: true }),
@@ -591,344 +565,7 @@ router.get('/users/stats', authenticate, isCoordinatorOrAdmin, async (_req: Requ
   }
 });
 
-// ===== EXTERNAL EVALUATOR MANAGEMENT ENDPOINTS =====
-
-/**
- * @route   GET /api/v1/control/external-evaluators/assignments
- * @desc    Get all external evaluator assignments (groups and solo students)
- * @access  Private (Coordinator, Admin)
- */
-router.get('/external-evaluators/assignments', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
-  try {
-    const { projectType } = req.query;
-    const assignments = await StudentEvaluationService.getExternalEvaluatorAssignments(projectType as string);
-
-    res.json({
-      success: true,
-      data: assignments,
-      message: `Found ${assignments.length} assignments`
-    });
-  } catch (error: any) {
-    console.error('Get external evaluator assignments error:', error);
-    res.status(500).json({
-      success: false,
-      error: {
-        code: 'GET_ASSIGNMENTS_FAILED',
-        message: error.message || 'Failed to get external evaluator assignments'
-      }
-    });
-  }
-});
-
-/**
- * @route   GET /api/v1/control/external-evaluators/validate
- * @desc    Validate assignment constraints and distribution
- * @access  Private (Coordinator, Admin)
- */
-router.get('/external-evaluators/validate', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
-  try {
-    const { projectType } = req.query;
-    const validation = await StudentEvaluationService.validateAssignmentConstraints(projectType as string);
-
-    res.json({
-      success: true,
-      data: validation,
-      message: validation.isValid ? 'Assignment constraints are valid' : 'Assignment validation issues found'
-    });
-  } catch (error: any) {
-    console.error('Validate assignment constraints error:', error);
-    res.status(500).json({
-      success: false,
-      error: {
-        code: 'VALIDATION_FAILED',
-        message: error.message || 'Failed to validate assignment constraints'
-      }
-    });
-  }
-});
-
-/**
- * @route   GET /api/v1/control/external-evaluators/available
- * @desc    Get available external evaluators with assignment counts
- * @access  Private (Coordinator, Admin)
- */
-router.get('/external-evaluators/available', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
-  try {
-    const { projectType } = req.query;
-    const evaluators = await StudentEvaluationService.getAvailableExternalEvaluators(projectType as string);
-
-    res.json({
-      success: true,
-      data: evaluators,
-      message: `Found ${evaluators.length} available external evaluators`
-    });
-  } catch (error: any) {
-    console.error('Get available external evaluators error:', error);
-    res.status(500).json({
-      success: false,
-      error: {
-        code: 'GET_EVALUATORS_FAILED',
-        message: error.message || 'Failed to get available external evaluators'
-      }
-    });
-  }
-});
-
-/**
- * @route   POST /api/v1/control/external-evaluators/auto-assign
- * @desc    Auto-assign external evaluators to all unassigned groups and solo students
- * @access  Private (Coordinator, Admin)
- */
-router.post('/external-evaluators/auto-assign', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
-  try {
-    const { projectType } = req.body;
-    const result = await StudentEvaluationService.autoAssignExternalEvaluators(projectType);
-
-    res.json({
-      success: true,
-      data: result,
-      message: `Successfully assigned external evaluators to ${result.groupsAssigned + result.soloStudentsAssigned} projects`
-    });
-  } catch (error: any) {
-    console.error('Auto-assign external evaluators error:', error);
-    res.status(500).json({
-      success: false,
-      error: {
-        code: 'AUTO_ASSIGN_FAILED',
-        message: error.message || 'Failed to auto-assign external evaluators'
-      }
-    });
-  }
-});
-
-/**
- * @route   POST /api/v1/control/external-evaluators/assign
- * @desc    Assign external evaluator to a specific group
- * @access  Private (Coordinator, Admin)
- */
-router.post('/external-evaluators/assign', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
-  try {
-    const { groupId, evaluatorId } = req.body;
-
-    if (!groupId || !evaluatorId) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_REQUIRED_FIELDS',
-          message: 'Group ID and evaluator ID are required'
-        }
-      });
-    }
-
-    // Validate ObjectIds
-    if (!mongoose.Types.ObjectId.isValid(groupId) || !mongoose.Types.ObjectId.isValid(evaluatorId)) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'INVALID_OBJECT_ID',
-          message: 'Invalid group ID or evaluator ID'
-        }
-      });
-    }
-
-    // Update group with external evaluator
-    const group = await Group.findByIdAndUpdate(
-      groupId,
-      { externalEvaluatorId: new mongoose.Types.ObjectId(evaluatorId) },
-      { new: true }
-    );
-
-    if (!group) {
-      return res.status(404).json({
-        success: false,
-        error: {
-          code: 'GROUP_NOT_FOUND',
-          message: 'Group not found'
-        }
-      });
-    }
-
-    // Assign external evaluator to all students in the group
-    const result = await StudentEvaluationService.assignExternalEvaluatorToStudents(
-      new mongoose.Types.ObjectId(groupId),
-      new mongoose.Types.ObjectId(evaluatorId),
-      new mongoose.Types.ObjectId(req.user!.id)
-    );
-
-    res.json({
-      success: true,
-      data: result,
-      message: `External evaluator assigned to group ${group.groupCode}`
-    });
-  } catch (error: any) {
-    console.error('Assign external evaluator to group error:', error);
-    res.status(500).json({
-      success: false,
-      error: {
-        code: 'ASSIGN_EVALUATOR_FAILED',
-        message: error.message || 'Failed to assign external evaluator to group'
-      }
-    });
-  }
-});
-
-/**
- * @route   POST /api/v1/control/external-evaluators/assign-solo
- * @desc    Assign external evaluator to a solo student
- * @access  Private (Coordinator, Admin)
- */
-router.post('/external-evaluators/assign-solo', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
-  try {
-    const { studentId, evaluatorId } = req.body;
-
-    if (!studentId || !evaluatorId) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_REQUIRED_FIELDS',
-          message: 'Student ID and evaluator ID are required'
-        }
-      });
-    }
-
-    // Validate ObjectIds
-    if (!mongoose.Types.ObjectId.isValid(studentId) || !mongoose.Types.ObjectId.isValid(evaluatorId)) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'INVALID_OBJECT_ID',
-          message: 'Invalid student ID or evaluator ID'
-        }
-      });
-    }
-
-    const result = await StudentEvaluationService.assignExternalEvaluatorToSoloStudent(
-      new mongoose.Types.ObjectId(studentId),
-      new mongoose.Types.ObjectId(evaluatorId),
-      new mongoose.Types.ObjectId(req.user!.id)
-    );
-
-    res.json({
-      success: true,
-      data: result,
-      message: 'External evaluator assigned to solo student successfully'
-    });
-  } catch (error: any) {
-    console.error('Assign external evaluator to solo student error:', error);
-    res.status(500).json({
-      success: false,
-      error: {
-        code: 'ASSIGN_EVALUATOR_SOLO_FAILED',
-        message: error.message || 'Failed to assign external evaluator to solo student'
-      }
-    });
-  }
-});
-
-/**
- * @route   DELETE /api/v1/control/external-evaluators/assign/:groupId
- * @desc    Remove external evaluator assignment from a group
- * @access  Private (Coordinator, Admin)
- */
-router.delete('/external-evaluators/assign/:groupId', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
-  try {
-    const { groupId } = req.params;
-
-    if (!mongoose.Types.ObjectId.isValid(groupId)) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'INVALID_OBJECT_ID',
-          message: 'Invalid group ID'
-        }
-      });
-    }
-
-    const result = await StudentEvaluationService.removeExternalEvaluatorAssignment(
-      new mongoose.Types.ObjectId(groupId)
-    );
-
-    res.json({
-      success: true,
-      data: result,
-      message: 'External evaluator assignment removed from group'
-    });
-  } catch (error: any) {
-    console.error('Remove external evaluator from group error:', error);
-    res.status(500).json({
-      success: false,
-      error: {
-        code: 'REMOVE_EVALUATOR_FAILED',
-        message: error.message || 'Failed to remove external evaluator assignment'
-      }
-    });
-  }
-});
-
-/**
- * @route   DELETE /api/v1/control/external-evaluators/assign-solo/:studentId
- * @desc    Remove external evaluator assignment from a solo student
- * @access  Private (Coordinator, Admin)
- */
-router.delete('/external-evaluators/assign-solo/:studentId', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
-  try {
-    const { studentId } = req.params;
-
-    if (!mongoose.Types.ObjectId.isValid(studentId)) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'INVALID_OBJECT_ID',
-          message: 'Invalid student ID'
-        }
-      });
-    }
-
-    const result = await StudentEvaluationService.removeExternalEvaluatorFromSoloStudent(
-      new mongoose.Types.ObjectId(studentId)
-    );
-
-    res.json({
-      success: true,
-      data: result,
-      message: 'External evaluator assignment removed from solo student'
-    });
-  } catch (error: any) {
-    console.error('Remove external evaluator from solo student error:', error);
-    res.status(500).json({
-      success: false,
-      error: {
-        code: 'REMOVE_EVALUATOR_SOLO_FAILED',
-        message: error.message || 'Failed to remove external evaluator assignment from solo student'
-      }
-    });
-  }
-});
-
-/**
- * @route   POST /api/v1/control/external-evaluators/rebalance
- * @desc    Rebalance assignments for fair distribution
- * @access  Private (Coordinator, Admin)
- */
-router.post('/external-evaluators/rebalance', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
-  try {
-    const result = await StudentEvaluationService.rebalanceAssignments();
-
-    res.json({
-      success: true,
-      data: result,
-      message: result.message
-    });
-  } catch (error: any) {
-    console.error('Rebalance assignments error:', error);
-    res.status(500).json({
-      success: false,
-      error: {
-        code: 'REBALANCE_FAILED',
-        message: error.message || 'Failed to rebalance assignments'
-      }
-    });
-  }
-});
+// Legacy external-evaluator management endpoints removed in P1.
+// The external evaluation engine is rebuilt as tier-based panels in Phase 6 (D8/D9).
 
 export default router;

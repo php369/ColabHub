@@ -160,7 +160,7 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
 
         let matchesRole = true;
         if (selectedRole === 'student') {
-            matchesRole = ['student', 'idp-student', 'urop-student', 'capstone-student'].includes(user.role);
+            matchesRole = user.role === 'student';
         } else if (selectedRole === 'coordinator') {
             matchesRole = user.role === 'faculty' && user.isCoordinator === true;
         } else if (selectedRole === 'faculty') {
@@ -190,11 +190,9 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
         switch (user.role) {
             case 'admin': return 'bg-rose-100 text-rose-700 border-rose-200';
             case 'faculty': return 'bg-emerald-100 text-emerald-700 border-emerald-200';
-            // Student roles
-            case 'student': return 'bg-blue-100 text-blue-700 border-blue-200'; // Fallback
-            case 'idp-student': return 'bg-blue-50 text-blue-600 border-blue-200';
-            case 'urop-student': return 'bg-sky-100 text-sky-700 border-sky-200';
-            case 'capstone-student': return 'bg-indigo-50 text-indigo-600 border-indigo-200';
+            // Student role (single role since P1; tracks come from enrollments)
+            case 'student': return 'bg-blue-100 text-blue-700 border-blue-200';
+            case 'view-only': return 'bg-amber-50 text-amber-700 border-amber-200';
             default: return 'bg-slate-100 text-slate-700 border-slate-200';
         }
     };
@@ -202,9 +200,7 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
     // Helper for proper casing
     const formatRole = (role: string) => {
         if (!role) return '';
-        if (role === 'idp-student') return 'IDP Student';
-        if (role === 'urop-student') return 'UROP Student';
-        if (role === 'capstone-student') return 'Capstone Student';
+        if (role === 'view-only') return 'View-only';
         return role.charAt(0).toUpperCase() + role.slice(1);
     }
 
@@ -251,13 +247,11 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                         </SelectTrigger>
                         <SelectContent>
                             <SelectItem value="all">All Roles</SelectItem>
-                            <SelectItem value="student">Any Student</SelectItem>
-                            <SelectItem value="idp-student">IDP Student</SelectItem>
-                            <SelectItem value="urop-student">UROP Student</SelectItem>
-                            <SelectItem value="capstone-student">Capstone Student</SelectItem>
+                            <SelectItem value="student">Student</SelectItem>
                             <SelectItem value="faculty">Faculty</SelectItem>
                             <SelectItem value="coordinator">Coordinator</SelectItem>
                             <SelectItem value="admin">Admin</SelectItem>
+                            <SelectItem value="view-only">View-only</SelectItem>
                         </SelectContent>
                     </Select>
                 </div>
@@ -398,12 +392,11 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="idp-student">IDP Student</SelectItem>
-                                    <SelectItem value="urop-student">UROP Student</SelectItem>
-                                    <SelectItem value="capstone-student">Capstone Student</SelectItem>
+                                    <SelectItem value="student">Student</SelectItem>
                                     <SelectItem value="faculty">Faculty</SelectItem>
                                     <SelectItem value="coordinator">Coordinator</SelectItem>
                                     <SelectItem value="admin">Admin</SelectItem>
+                                    <SelectItem value="view-only">View-only</SelectItem>
                                 </SelectContent>
                             </Select>
                             <p className="text-xs text-slate-500">

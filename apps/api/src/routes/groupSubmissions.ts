@@ -42,14 +42,14 @@ router.post('/', authenticate, rbacGuard('student'), upload.fields([
   { name: 'presentationFile', maxCount: 1 }
 ]), async (req, res) => {
   try {
-    const { groupId, githubUrl, presentationUrl, comments, assessmentType } = req.body;
+    const { groupId, githubUrl, presentationUrl, comments, componentKey } = req.body;
     const files = req.files as { [fieldname: string]: Express.Multer.File[] };
 
     logger.info('Group submission request received:', {
       groupId,
       githubUrl,
       presentationUrl,
-      assessmentType,
+      componentKey,
       hasReportFile: !!(files.reportFile && files.reportFile[0]),
       hasPresentationFile: !!(files.presentationFile && files.presentationFile[0]),
       userId: req.user!.id
@@ -70,19 +70,28 @@ router.post('/', authenticate, rbacGuard('student'), upload.fields([
       });
     }
 
-    if (!assessmentType) {
+    if (!componentKey) {
       return res.status(400).json({
         success: false,
-        error: 'Assessment type is required'
+        error: 'componentKey is required'
       });
     }
 
-    // Validate assessment type
-    const validAssessmentTypes = ['CLA-1', 'CLA-2', 'CLA-3', 'External'];
-    if (!validAssessmentTypes.includes(assessmentType)) {
+    // Validate the component against the group's track DOM (P1: no enums)
+    const group = await Group.findById(groupId);
+    if (!group) {
+      return res.status(404).json({
+        success: false,
+        error: 'Group not found'
+      });
+    }
+
+    const { TermTrack } = await import('../models/TermTrack');
+    const track = await TermTrack.findById(group.trackId);
+    if (!track || !track.dom.components.some(c => c.key === componentKey)) {
       return res.status(400).json({
         success: false,
-        error: 'Invalid assessment type'
+        error: `Component "${componentKey}" is not in this track's DOM`
       });
     }
 
@@ -99,22 +108,24 @@ router.post('/', authenticate, rbacGuard('student'), upload.fields([
       });
     }
 
-    // Check if group already has a submission for this assessment type
+    // Check if group already has a submission for this DOM component
     const existingSubmission = await GroupSubmission.findOne({
       groupId,
-      assessmentType
+      componentKey
     });
     if (existingSubmission) {
       return res.status(409).json({
         success: false,
-        error: `Group has already submitted for ${assessmentType}`
+        error: `Group has already submitted for ${componentKey}`
       });
     }
 
     // Prepare submission data
     const submissionData: any = {
       groupId,
-      assessmentType,
+      termId: group.termId,
+      trackId: group.trackId,
+      componentKey,
       githubUrl,
       presentationUrl,
       comments,
@@ -212,12 +223,12 @@ router.post('/', authenticate, rbacGuard('student'), upload.fields([
 router.get('/:groupId', authenticate, rbacGuard('student', 'faculty', 'coordinator'), async (req, res) => {
   try {
     const { groupId } = req.params;
-    const { assessmentType } = req.query;
+    const { componentKey } = req.query;
 
-    logger.info('Direct group submission request:', { groupId, assessmentType, userId: req.user!.id });
+    logger.info('Direct group submission request:', { groupId, componentKey, userId: req.user!.id });
 
     // For students, verify they are a member of this group
-    if (req.user!.role.includes('student')) {
+    if (req.user!.role === 'student') {
       const group = await Group.findById(groupId);
       if (!group) {
         return res.status(404).json({
@@ -237,23 +248,23 @@ router.get('/:groupId', authenticate, rbacGuard('student', 'faculty', 'coordinat
       }
     }
 
-    // Build query - include assessment type if provided
+    // Build query - include DOM component if provided
     const query: any = { groupId };
-    if (assessmentType) {
-      query.assessmentType = assessmentType;
+    if (componentKey) {
+      query.componentKey = componentKey;
     }
 
     const submission = await GroupSubmission.findOne(query)
       .populate('submittedBy', 'name email')
       .sort({ submittedAt: -1 }); // Get most recent if multiple
 
-    logger.info('Direct group submission result:', submission ? { found: true, id: submission._id, assessmentType: submission.assessmentType } : { found: false });
+    logger.info('Direct group submission result:', submission ? { found: true, id: submission._id, componentKey: submission.componentKey } : { found: false });
 
     if (!submission) {
       return res.status(404).json({
         success: false,
-        error: assessmentType
-          ? `No submission found for this group for ${assessmentType}`
+        error: componentKey
+          ? `No submission found for this group for ${componentKey}`
           : 'No submission found for this group'
       });
     }
@@ -277,9 +288,9 @@ router.get('/:groupId', authenticate, rbacGuard('student', 'faculty', 'coordinat
  */
 router.get('/my/submissions', authenticate, rbacGuard('student'), async (req, res) => {
   try {
-    const { assessmentType } = req.query;
+    const { componentKey } = req.query;
 
-    logger.info('Group submission request from user:', req.user!.id, 'assessmentType:', assessmentType);
+    logger.info('Group submission request from user:', req.user!.id, 'componentKey:', componentKey);
 
     // Find user's approved applications - check both solo and group applications
     // For group applications, we need to find the group first, then check if user is a member
@@ -323,8 +334,8 @@ router.get('/my/submissions', authenticate, rbacGuard('student'), async (req, re
 
     // Build query for submission
     const submissionQuery: any = { groupId: application.groupId };
-    if (assessmentType) {
-      submissionQuery.assessmentType = assessmentType;
+    if (componentKey) {
+      submissionQuery.componentKey = componentKey;
     }
 
     // Find submission for this group (optionally filtered by assessment type)
@@ -334,11 +345,11 @@ router.get('/my/submissions', authenticate, rbacGuard('student'), async (req, re
       .populate('submittedBy', 'name email')
       .sort({ submittedAt: -1 }); // Get most recent if multiple
 
-    logger.info('Found submission:', submission ? { id: submission._id, assessmentType: submission.assessmentType, submittedBy: submission.submittedBy, githubUrl: submission.githubUrl } : 'none');
+    logger.info('Found submission:', submission ? { id: submission._id, componentKey: submission.componentKey, submittedBy: submission.submittedBy, githubUrl: submission.githubUrl } : 'none');
 
     if (!submission) {
-      const infoMessage = assessmentType
-        ? `No submission found for your group for ${assessmentType}`
+      const infoMessage = componentKey
+        ? `No submission found for your group for ${componentKey}`
         : 'No submission found for your group';
       logger.info(infoMessage, 'Group ID:', application.groupId);
       return res.json({

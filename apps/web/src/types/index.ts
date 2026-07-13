@@ -3,11 +3,12 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  role: 'student' | 'faculty' | 'coordinator' | 'admin';
+  role: 'student' | 'faculty' | 'coordinator' | 'admin' | 'view-only';
   avatarUrl?: string;
   department?: string;
   studentId?: string;
   facultyId?: string;
+  cabinLocation?: string;
   firstName?: string;
   lastName?: string;
   gender?: 'Male' | 'Female' | 'Other';

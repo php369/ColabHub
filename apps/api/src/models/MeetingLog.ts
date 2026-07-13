@@ -5,6 +5,8 @@ export interface IMeetingLog extends Document {
   groupId?: mongoose.Types.ObjectId; // Optional for solo students
   studentId?: mongoose.Types.ObjectId; // For solo students
   projectId: mongoose.Types.ObjectId;
+  termId: mongoose.Types.ObjectId;
+  trackId: mongoose.Types.ObjectId;
   facultyId: mongoose.Types.ObjectId;
   createdBy: mongoose.Types.ObjectId; // Group leader or solo student user ID
   attendees: Array<{
@@ -39,6 +41,16 @@ const MeetingLogSchema = new Schema<IMeetingLog>({
   projectId: {
     type: Schema.Types.ObjectId,
     ref: 'Project',
+    required: true
+  },
+  termId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Term',
+    required: true
+  },
+  trackId: {
+    type: Schema.Types.ObjectId,
+    ref: 'TermTrack',
     required: true
   },
   facultyId: {

@@ -4,52 +4,51 @@ import { IWindow } from '../models/Window';
 import { logger } from '../utils/logger';
 
 /**
- * Middleware factory to enforce window-based access control
+ * Window-based access control (P1: keyed by track + DOM component, not enums).
  * @param windowType - Type of window to check
- * @param getProjectType - Function to extract project type from request
- * @param getAssessmentType - Optional function to extract assessment type from request
- * @returns Express middleware
+ * @param getTrackId - Function to extract the TermTrack id from the request
+ * @param getComponentKey - Optional function to extract the DOM component key
  */
 export function requireActiveWindow(
   windowType: IWindow['windowType'],
-  getProjectType: (req: Request) => IWindow['projectType'],
-  getAssessmentType?: (req: Request) => IWindow['assessmentType'] | undefined
+  getTrackId: (req: Request) => string | undefined,
+  getComponentKey?: (req: Request) => string | undefined
 ) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const projectType = getProjectType(req);
-      const assessmentType = getAssessmentType ? getAssessmentType(req) : undefined;
+      const trackId = getTrackId(req);
+      const componentKey = getComponentKey ? getComponentKey(req) : undefined;
 
-      if (!projectType) {
+      if (!trackId) {
         res.status(400).json({
           success: false,
           error: {
-            code: 'MISSING_PROJECT_TYPE',
-            message: 'Project type is required',
+            code: 'MISSING_TRACK_ID',
+            message: 'Track ID is required',
             timestamp: new Date().toISOString(),
           },
         });
         return;
       }
 
-      const active = await isWindowActive(windowType, projectType, assessmentType);
+      const active = await isWindowActive(windowType, trackId, componentKey);
 
       if (!active) {
-        const windowName = assessmentType
-          ? `${windowType} (${assessmentType})`
+        const windowName = componentKey
+          ? `${windowType} (${componentKey})`
           : windowType;
 
-        logger.warn(`Window enforcement failed: ${windowName} for ${projectType} is not active`);
+        logger.warn(`Window enforcement failed: ${windowName} for track ${trackId} is not active`);
 
         res.status(423).json({
           success: false,
           error: {
             code: 'WINDOW_CLOSED',
-            message: `The ${windowName} window is currently closed for ${projectType} projects`,
+            message: `The ${windowName} window is currently closed for this track`,
             details: {
               windowType,
-              projectType,
-              assessmentType,
+              trackId,
+              componentKey,
             },
             timestamp: new Date().toISOString(),
           },
@@ -72,58 +71,37 @@ export function requireActiveWindow(
   };
 }
 
-/**
- * Middleware to check if proposal window is active
- * Expects projectType in request body or params
- */
-export const requireProposalWindow = requireActiveWindow(
-  'proposal',
-  (req) => req.body.projectType || req.params.projectType || req.query.projectType
-);
+const trackIdFromRequest = (req: Request): string | undefined =>
+  req.body.trackId || req.params.trackId || (req.query.trackId as string | undefined);
 
-/**
- * Middleware to check if application window is active
- * Expects projectType in request body or params
- */
-export const requireApplicationWindow = requireActiveWindow(
-  'application',
-  (req) => req.body.projectType || req.params.projectType || req.query.projectType
-);
+const componentKeyFromRequest = (req: Request): string | undefined =>
+  req.body.componentKey || req.params.componentKey || (req.query.componentKey as string | undefined);
 
-/**
- * Middleware to check if submission window is active
- * Expects projectType and assessmentType in request body or params
- */
+/** Proposal window guard — expects trackId in body/params/query */
+export const requireProposalWindow = requireActiveWindow('proposal', trackIdFromRequest);
+
+/** Application window guard — expects trackId in body/params/query */
+export const requireApplicationWindow = requireActiveWindow('application', trackIdFromRequest);
+
+/** Submission window guard — expects trackId + componentKey */
 export const requireSubmissionWindow = requireActiveWindow(
   'submission',
-  (req) => req.body.projectType || req.params.projectType || req.query.projectType,
-  (req) => req.body.assessmentType || req.params.assessmentType || req.query.assessmentType
+  trackIdFromRequest,
+  componentKeyFromRequest
 );
 
-/**
- * Middleware to check if assessment window is active
- * Expects projectType and assessmentType in request body or params
- */
+/** Assessment window guard — expects trackId + componentKey */
 export const requireAssessmentWindow = requireActiveWindow(
   'assessment',
-  (req) => req.body.projectType || req.params.projectType || req.query.projectType,
-  (req) => req.body.assessmentType || req.params.assessmentType || req.query.assessmentType
+  trackIdFromRequest,
+  componentKeyFromRequest
 );
 
-/**
- * Middleware to check if grade release window is active
- * Expects projectType in request body or params
- */
-export const requireGradeReleaseWindow = requireActiveWindow(
-  'grade_release',
-  (req) => req.body.projectType || req.params.projectType || req.query.projectType
-);
+/** Grade release window guard — expects trackId */
+export const requireGradeReleaseWindow = requireActiveWindow('grade_release', trackIdFromRequest);
 
 /**
  * Enforce window access for any window type
- * @param windowType - Type of window to enforce
- * @param projectType - Project type to check
- * @param assessmentType - Optional assessment type
  */
 export const enforceWindow = requireActiveWindow;
 
@@ -133,19 +111,15 @@ export const enforceWindow = requireActiveWindow;
 export const enforceAnyWindow = requireActiveWindow;
 
 /**
- * Get window status for a specific window type and project type
- * @param windowType - Type of window to check
- * @param projectType - Project type to check
- * @param assessmentType - Optional assessment type
- * @returns Promise<boolean> - Whether the window is active
+ * Get window status for a specific window type and track
  */
 export async function getWindowStatus(
   windowType: IWindow['windowType'],
-  projectType: IWindow['projectType'],
-  assessmentType?: IWindow['assessmentType']
+  trackId: string,
+  componentKey?: string
 ): Promise<boolean> {
   try {
-    return await isWindowActive(windowType, projectType, assessmentType);
+    return await isWindowActive(windowType, trackId, componentKey);
   } catch (error) {
     logger.error('Failed to get window status:', error);
     return false;

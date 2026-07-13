@@ -2,7 +2,7 @@ import { User, IUser } from '../models/User';
 import { logger } from '../utils/logger';
 
 export interface UserSearchFilters {
-  role?: 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'admin' | 'coordinator';
+  role?: 'student' | 'faculty' | 'admin' | 'view-only' | 'coordinator';
   department?: string;
   year?: number;
   search?: string; // Search by name or email
@@ -54,7 +54,7 @@ export async function getUsers(filters: UserSearchFilters = {}): Promise<IUser[]
  */
 export async function updateUserRole(
   userId: string,
-  newRole: 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'admin' | 'coordinator',
+  newRole: 'student' | 'faculty' | 'admin' | 'view-only' | 'coordinator',
   adminId: string
 ): Promise<IUser> {
   try {
@@ -66,18 +66,19 @@ export async function updateUserRole(
     const oldRole = user.role;
     const oldIsCoordinator = user.isCoordinator;
 
-    // Determine final role and flags
+    // 'coordinator' is a faculty flag, not a base role (D10)
     const isCoordinator = newRole === 'coordinator';
-    const finalRole: any = isCoordinator ? 'faculty' : newRole;
+    const finalRole: IUser['role'] = isCoordinator ? 'faculty' : newRole;
 
     // Apply changes
     user.role = finalRole;
     user.isCoordinator = isCoordinator;
 
-    // Reset faculty-specific flags if moving to a student role
-    if (['idp-student', 'urop-student', 'capstone-student'].includes(finalRole)) {
+    // Reset faculty-specific flags if moving to a non-faculty role
+    if (finalRole === 'student' || finalRole === 'view-only') {
       user.isExternalEvaluator = false;
-      // We keep facultyId if it exists as it might be useful for historical tracking, 
+      user.coordinatorProjectTypeId = undefined;
+      // We keep facultyId if it exists as it might be useful for historical tracking,
       // but role-based access will now block faculty features.
     }
 
@@ -150,7 +151,7 @@ export async function getSystemStats(): Promise<{
     const projectStats = {
       total: 0,
       published: 0,
-      byType: { IDP: 0, UROP: 0, CAPSTONE: 0 }
+      byType: {} as Record<string, number>
     };
 
     // Get application statistics (placeholder)

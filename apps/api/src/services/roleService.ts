@@ -77,7 +77,7 @@ export async function getEnhancedUserRole(userId: string | mongoose.Types.Object
         }
 
         const [groupLeader, coordinator, externalEvaluator] = await Promise.all([
-            user.role.endsWith('-student') ? isGroupLeader(userId) : Promise.resolve(false),
+            user.role === 'student' ? isGroupLeader(userId) : Promise.resolve(false),
             user.role === 'faculty' ? isCoordinator(userId) : Promise.resolve(false),
             user.role === 'faculty' ? isExternalEvaluator(userId) : Promise.resolve(false)
         ]);
@@ -86,8 +86,8 @@ export async function getEnhancedUserRole(userId: string | mongoose.Types.Object
         const isCoordinatorRole = user.role === 'admin' || coordinator;
 
         // Determine effective role: admin stays admin, otherwise use coordinator if applicable
-        let effectiveRole: 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'coordinator' | 'admin' = user.role;
-        if (user.role !== 'admin' && isCoordinatorRole) {
+        let effectiveRole: import('./authService').EffectiveRole = user.role;
+        if (user.role === 'faculty' && isCoordinatorRole) {
             effectiveRole = 'coordinator';
         }
 

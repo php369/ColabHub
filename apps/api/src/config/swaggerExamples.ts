@@ -24,7 +24,7 @@ export const swaggerExamples = {
           user: {
             id: '65789abcdef1234567890abc',
             name: 'John Doe',
-            email: 'john.doe@srmap.edu.in',
+            email: 'john.doe@example.edu',
             role: 'student',
             avatarUrl: 'https://lh3.googleusercontent.com/a/default-user',
             profile: {
@@ -357,7 +357,7 @@ export const errorCodes = {
   },
   INVALID_DOMAIN: {
     status: 403,
-    description: 'Email domain not allowed (must be @srmap.edu.in)',
+    description: 'Email domain not allowed (not in the configured domain list)',
     resolution: 'Use your SRM University email address',
   },
 

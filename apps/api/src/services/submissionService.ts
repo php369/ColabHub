@@ -1,7 +1,8 @@
 import { Submission, ISubmission } from '../models/Submission';
 import { GroupSubmission } from '../models/GroupSubmission';
 import { Group } from '../models/Group';
-import { User } from '../models/User';
+import { TermTrack } from '../models/TermTrack';
+import { Enrollment } from '../models/Enrollment';
 import { Window } from '../models/Window';
 import { Project } from '../models/Project';
 import mongoose from 'mongoose';
@@ -9,7 +10,10 @@ import mongoose from 'mongoose';
 export interface CreateSubmissionData {
   groupId?: string; // For group submissions
   studentId?: string; // For solo submissions
-  assessmentType: 'CLA-1' | 'CLA-2' | 'CLA-3' | 'External';
+  /** Track the submission belongs to; required for solo submissions (groups carry their own) */
+  trackId?: string;
+  /** DOM component key from the track (replaces the old hardcoded assessment types) */
+  componentKey: string;
   githubUrl: string;
   presentationUrl?: string;
   comments?: string;
@@ -232,12 +236,12 @@ export class SubmissionService {
    */
   static async createSubmission(data: CreateSubmissionData): Promise<ISubmission> {
     let group: any = null;
-    let projectType: string = 'UROP'; // Default
+    let trackId: mongoose.Types.ObjectId;
     let projectId: mongoose.Types.ObjectId | undefined;
     let facultyId: mongoose.Types.ObjectId | undefined;
 
     if (data.groupId) {
-      // Group submission
+      // Group submission — the group carries its term/track
       group = await Group.findById(data.groupId).populate('assignedProjectId').populate('assignedFacultyId');
       if (!group) {
         throw new Error('Group not found');
@@ -248,19 +252,19 @@ export class SubmissionService {
         throw new Error('Only group leader can submit');
       }
 
-      // Check if submission already exists for this assessment type
+      // Check if submission already exists for this DOM component
       const groupObjectId = new mongoose.Types.ObjectId(data.groupId);
       const existingSubmission = await Submission.findOne({
         groupId: groupObjectId,
-        assessmentType: data.assessmentType
+        componentKey: data.componentKey
       });
       if (existingSubmission) {
-        throw new Error(`Group has already submitted for ${data.assessmentType}`);
+        throw new Error(`Group has already submitted for ${data.componentKey}`);
       }
 
-      projectType = group.projectType;
+      trackId = group.trackId;
     } else if (data.studentId) {
-      // Solo submission
+      // Solo submission — the track comes from the student's enrollment
       const studentObjectId = new mongoose.Types.ObjectId(data.studentId);
 
       // Validate submitter is the student
@@ -268,30 +272,42 @@ export class SubmissionService {
         throw new Error('You can only submit for yourself');
       }
 
-      // Check if submission already exists for this assessment type
+      if (!data.trackId) {
+        throw new Error('trackId is required for solo submissions');
+      }
+
+      const enrollment = await Enrollment.findOne({
+        userId: studentObjectId,
+        trackId: data.trackId,
+        status: 'active'
+      });
+      if (!enrollment) {
+        throw new Error('You are not enrolled in this track');
+      }
+
+      // Check if submission already exists for this DOM component
       const existingSubmission = await Submission.findOne({
         studentId: studentObjectId,
-        assessmentType: data.assessmentType
+        trackId: data.trackId,
+        componentKey: data.componentKey
       });
       if (existingSubmission) {
-        throw new Error(`You have already submitted for ${data.assessmentType}`);
+        throw new Error(`You have already submitted for ${data.componentKey}`);
       }
 
-      // Get user to determine project type
-      const user = await User.findById(data.studentId);
-      if (!user) {
-        throw new Error('User not found');
-      }
-
-      // Map role to project type
-      const roleToProjectType: Record<string, string> = {
-        'idp-student': 'IDP',
-        'urop-student': 'UROP',
-        'capstone-student': 'CAPSTONE'
-      };
-      projectType = roleToProjectType[user.role] || 'UROP';
+      trackId = new mongoose.Types.ObjectId(data.trackId);
     } else {
       throw new Error('Either groupId or studentId is required');
+    }
+
+    // Resolve the DOM component from the track (validates the key and gives us the kind)
+    const track = await TermTrack.findById(trackId);
+    if (!track) {
+      throw new Error('Track not found');
+    }
+    const component = track.dom.components.find(c => c.key === data.componentKey);
+    if (!component) {
+      throw new Error(`Unknown assessment component "${data.componentKey}" for this track`);
     }
 
     // Get project and faculty details
@@ -324,14 +340,16 @@ export class SubmissionService {
     }
 
     // Generate unique submission ID
-    const submissionId = await this.generateSubmissionId(projectType, data.assessmentType);
+    const submissionId = await this.generateSubmissionId(trackId, data.componentKey);
 
     // Create submission
     const submissionData: any = {
       submissionId,
       projectId,
-      projectType,
-      assessmentType: data.assessmentType,
+      termId: track.termId,
+      trackId: track._id,
+      componentKey: component.key,
+      componentKind: component.kind,
       githubLink: data.githubUrl,
       reportUrl: data.reportFile?.url || '',
       pptUrl: data.presentationUrl || data.presentationFile?.url || '',
@@ -420,7 +438,7 @@ export class SubmissionService {
   static async getExternalEvaluatorSubmissions(evaluatorId: string): Promise<ISubmission[]> {
     return await Submission.find({
       externalEvaluatorId: evaluatorId,
-      assessmentType: 'External'
+      componentKind: 'external'
     })
       .populate('groupId')
       .populate('studentId')
@@ -472,8 +490,8 @@ export class SubmissionService {
       throw new Error('Submission not found');
     }
 
-    if (submission.assessmentType !== 'External') {
-      throw new Error('External grading only allowed for External assessments');
+    if (submission.componentKind !== 'external') {
+      throw new Error('External grading only allowed for external assessment components');
     }
 
     if (submission.externalEvaluatorId?.toString() !== evaluatorId) {
@@ -491,20 +509,20 @@ export class SubmissionService {
   }
 
   /**
-   * Release grades (coordinator only)
+   * Release grades for a track (coordinator only)
    */
   static async releaseGrades(
-    projectType: 'IDP' | 'UROP' | 'CAPSTONE',
-    assessmentType?: 'CLA-1' | 'CLA-2' | 'CLA-3' | 'External'
+    trackId: string | mongoose.Types.ObjectId,
+    componentKey?: string
   ): Promise<number> {
     const query: any = {
-      projectType,
+      trackId,
       isGraded: true,
       isGradeReleased: false
     };
 
-    if (assessmentType) {
-      query.assessmentType = assessmentType;
+    if (componentKey) {
+      query.componentKey = componentKey;
     }
 
     const result = await Submission.updateMany(
@@ -519,15 +537,15 @@ export class SubmissionService {
    * Check if submission window is open
    */
   static async checkSubmissionWindow(
-    projectType: 'IDP' | 'UROP' | 'CAPSTONE',
-    assessmentType: 'CLA-1' | 'CLA-2' | 'CLA-3' | 'External'
+    trackId: string | mongoose.Types.ObjectId,
+    componentKey: string
   ): Promise<boolean> {
     const now = new Date();
 
     const window = await Window.findOne({
       windowType: 'submission',
-      projectType,
-      assessmentType,
+      trackId,
+      componentKey,
       startDate: { $lte: now },
       endDate: { $gte: now }
     });
@@ -539,13 +557,13 @@ export class SubmissionService {
    * Generate unique submission ID
    */
   private static async generateSubmissionId(
-    projectType: string,
-    assessmentType: string
+    trackId: string | mongoose.Types.ObjectId,
+    componentKey: string
   ): Promise<string> {
-    const prefix = `${projectType}-${assessmentType}`;
+    const prefix = `SUB-${componentKey.toUpperCase()}`;
     const count = await Submission.countDocuments({
-      projectType,
-      assessmentType
+      trackId,
+      componentKey
     });
 
     return `${prefix}-${String(count + 1).padStart(5, '0')}`;
@@ -554,12 +572,12 @@ export class SubmissionService {
   /**
    * Get all submissions for a student (both solo and group submissions), optionally filtered by assessment type
    */
-  static async getAllStudentSubmissions(studentId: string, assessmentType?: string): Promise<any[]> {
+  static async getAllStudentSubmissions(studentId: string, componentKey?: string): Promise<any[]> {
     try {
       const allSubmissions: any[] = [];
 
-      // Build query for assessment type filtering
-      const assessmentQuery = assessmentType ? { assessmentType } : {};
+      // Build query for DOM-component filtering
+      const assessmentQuery = componentKey ? { componentKey } : {};
 
       // 1. Get solo submissions from Submission model
       const soloSubmissions = await Submission.find({
@@ -576,7 +594,8 @@ export class SubmissionService {
         allSubmissions.push({
           _id: submission._id,
           submissionType: 'solo',
-          assessmentType: submission.assessmentType,
+          componentKey: submission.componentKey,
+          componentKind: submission.componentKind,
           githubLink: submission.githubLink,
           reportUrl: submission.reportUrl,
           pptUrl: submission.pptUrl || submission.presentationUrl,
@@ -598,16 +617,16 @@ export class SubmissionService {
       // 2. Get group submissions from GroupSubmission model
       // First find groups where the student is a member
       const userGroups = await Group.find({
-        members: { $elemMatch: { user: studentId } }
+        members: studentId
       });
 
       if (userGroups.length > 0) {
         const groupIds = userGroups.map(group => group._id);
 
-        // Build query for group submissions with assessment type filtering
+        // Build query for group submissions with DOM-component filtering
         const groupQuery: any = { groupId: { $in: groupIds } };
-        if (assessmentType) {
-          groupQuery.assessmentType = assessmentType;
+        if (componentKey) {
+          groupQuery.componentKey = componentKey;
         }
 
         const groupSubmissions = await GroupSubmission.find(groupQuery)
@@ -620,7 +639,7 @@ export class SubmissionService {
           allSubmissions.push({
             _id: submission._id,
             submissionType: 'group',
-            assessmentType: submission.assessmentType || 'CLA-1', // Default for legacy records
+            componentKey: submission.componentKey,
             githubLink: submission.githubUrl,
             reportUrl: submission.reportFile?.url,
             pptUrl: submission.presentationFile?.url || submission.presentationUrl,
@@ -659,7 +678,8 @@ export class SubmissionService {
         allSubmissions.push({
           _id: submission._id,
           submissionType: 'solo',
-          assessmentType: submission.assessmentType,
+          componentKey: submission.componentKey,
+          componentKind: submission.componentKind,
           githubLink: submission.githubLink,
           reportUrl: submission.reportUrl,
           pptUrl: submission.pptUrl || submission.presentationUrl,
@@ -709,7 +729,7 @@ export class SubmissionService {
           allSubmissions.push({
             _id: submission._id,
             submissionType: 'group',
-            assessmentType: 'CLA-1', // GroupSubmissions are typically CLA-1 assessments
+            componentKey: submission.componentKey,
             githubLink: submission.githubUrl,
             reportUrl: submission.reportFile?.url,
             presentationUrl: submission.presentationFile?.url || submission.presentationUrl,
@@ -742,8 +762,8 @@ export class SubmissionService {
   /**
    * Get submission statistics
    */
-  static async getSubmissionStats(projectType?: 'IDP' | 'UROP' | 'CAPSTONE') {
-    const query = projectType ? { projectType } : {};
+  static async getSubmissionStats(trackId?: string | mongoose.Types.ObjectId) {
+    const query = trackId ? { trackId: new mongoose.Types.ObjectId(trackId.toString()) } : {};
 
     const total = await Submission.countDocuments(query);
     const graded = await Submission.countDocuments({ ...query, isGraded: true });
@@ -751,7 +771,7 @@ export class SubmissionService {
 
     const byAssessment = await Submission.aggregate([
       { $match: query },
-      { $group: { _id: '$assessmentType', count: { $sum: 1 } } }
+      { $group: { _id: '$componentKey', count: { $sum: 1 } } }
     ]);
 
     return {

@@ -101,7 +101,7 @@ router.get('/google/url', (req: Request, res: Response) => {
  * /api/v1/auth/google:
  *   post:
  *     summary: Exchange Google authorization code for JWT tokens
- *     description: Authenticates user with Google OAuth and returns JWT tokens. Only @srmap.edu.in email addresses are allowed.
+ *     description: Authenticates user with Google OAuth and returns JWT tokens. Allowed email domains/allowlist come from SystemConfig.
  *     tags: [Authentication]
  *     requestBody:
  *       required: true
@@ -129,7 +129,7 @@ router.get('/google/url', (req: Request, res: Response) => {
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       403:
- *         description: Domain restriction failed - only @srmap.edu.in emails allowed
+ *         description: Domain restriction failed - email domain not in the configured allowlist
  *         content:
  *           application/json:
  *             schema:

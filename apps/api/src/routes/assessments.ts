@@ -294,7 +294,7 @@ router.get('/', authenticate, asyncHandler(async (req: Request, res: Response) =
         limit,
         skip,
       });
-    } else if (user.role.endsWith('-student')) {
+    } else if (user.role === 'student') {
       // Students can see published assessments
       assessments = await getStudentAssessments(user.id, {
         courseId,
@@ -383,7 +383,7 @@ router.get('/:id', authenticate, asyncHandler(async (req: Request, res: Response
     }
 
     // Check permissions
-    if (user.role.endsWith('-student')) {
+    if (user.role === 'student') {
       // Students can only see published assessments
       // Access control is handled by the service layer
       if (assessment.status !== 'published') {

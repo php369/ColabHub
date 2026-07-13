@@ -1,65 +1,87 @@
 import { User } from '../models/User';
+import { Term } from '../models/Term';
+import { TermTrack } from '../models/TermTrack';
+import { ensureEnrollment } from './enrollmentService';
+import { isEmailAllowed } from './systemConfigService';
 import { logger } from '../utils/logger';
+
+/**
+ * Eligibility upload (P1 rework, D2/D11):
+ *  - 'student' rows map users → (term, track) Enrollments. Roles no longer encode
+ *    project types; a student is a student, their track membership is an Enrollment.
+ *  - 'faculty' rows provision faculty users.
+ *  - 'view-only' rows provision the deans/HODs read-only role (D11).
+ * Email domain rules come from SystemConfig — nothing institution-specific here.
+ */
+
+export type EligibilityCategory = 'student' | 'faculty' | 'view-only';
 
 interface UploadResult {
   success: number;
   failed: number;
+  enrolled?: number;
   errors: string[];
 }
 
+async function upsertUser(
+  email: string,
+  role: 'student' | 'faculty' | 'view-only'
+): Promise<{ user: any; created: boolean }> {
+  const existingUser = await User.findOne({ email });
+  if (existingUser) {
+    // Never demote admins via a bulk upload
+    if (existingUser.role !== 'admin' && existingUser.role !== role) {
+      existingUser.role = role;
+      await existingUser.save();
+      logger.info(`Updated user ${email} to role ${role}`);
+    }
+    return { user: existingUser, created: false };
+  }
+
+  const user = await User.create({
+    googleId: `pending-${email}`, // replaced on first Google login
+    email,
+    role,
+  });
+  logger.info(`Created new user ${email} with role ${role}`);
+  return { user, created: true };
+}
+
 /**
- * Upload student emails for a specific project type
- * Creates or updates users with project-specific roles
+ * Upload student emails for a specific (term, track): each row becomes an
+ * active Enrollment. Re-uploads are idempotent.
  */
-export async function uploadStudentEmails(
+export async function uploadStudentEligibility(
   emails: string[],
-  projectType: 'IDP' | 'UROP' | 'CAPSTONE',
+  termId: string,
+  trackId: string,
   adminId: string
 ): Promise<UploadResult> {
-  const result: UploadResult = {
-    success: 0,
-    failed: 0,
-    errors: []
-  };
+  const result: UploadResult = { success: 0, failed: 0, enrolled: 0, errors: [] };
 
-  // Map project type to role
-  const roleMap: Record<string, 'idp-student' | 'urop-student' | 'capstone-student'> = {
-    'IDP': 'idp-student',
-    'UROP': 'urop-student',
-    'CAPSTONE': 'capstone-student'
-  };
+  const term = await Term.findById(termId);
+  if (!term) throw new Error('Term not found');
+  if (term.status === 'archived') throw new Error('Cannot enroll students into an archived term');
 
-  const role = roleMap[projectType];
+  const track = await TermTrack.findById(trackId);
+  if (!track || track.termId.toString() !== termId) {
+    throw new Error('Track not found in this term');
+  }
+  if (track.status === 'archived') throw new Error('Cannot enroll students into an archived track');
 
   for (const email of emails) {
     try {
       const trimmedEmail = email.trim().toLowerCase();
 
-      // Validate email
-      if (!trimmedEmail.endsWith('@srmap.edu.in')) {
+      if (!(await isEmailAllowed(trimmedEmail))) {
         result.failed++;
-        result.errors.push(`Invalid email: ${email} (must end with @srmap.edu.in)`);
+        result.errors.push(`Email domain not allowed: ${email}`);
         continue;
       }
 
-      // Check if user exists
-      const existingUser = await User.findOne({ email: trimmedEmail });
-
-      if (existingUser) {
-        // Update existing user's role
-        existingUser.role = role;
-        await existingUser.save();
-        logger.info(`Updated user ${trimmedEmail} to role ${role}`);
-      } else {
-        // Create new user with minimal data
-        // They will complete their profile on first login
-        await User.create({
-          googleId: `pending-${trimmedEmail}`, // Temporary, will be updated on first login
-          email: trimmedEmail,
-          role: role,
-        });
-        logger.info(`Created new user ${trimmedEmail} with role ${role}`);
-      }
+      const { user } = await upsertUser(trimmedEmail, 'student');
+      const { created } = await ensureEnrollment(user._id, term._id, track._id);
+      if (created) result.enrolled!++;
 
       result.success++;
     } catch (error: any) {
@@ -69,57 +91,30 @@ export async function uploadStudentEmails(
     }
   }
 
-  logger.info(`Student upload completed by admin ${adminId}: ${result.success} success, ${result.failed} failed`);
+  logger.info(`Student eligibility upload by admin ${adminId}: ${result.success} success, ${result.enrolled} new enrollments, ${result.failed} failed`);
   return result;
 }
 
 /**
- * Upload faculty emails
- * Creates or updates users with faculty role
+ * Upload faculty emails.
  */
 export async function uploadFacultyEmails(
   emails: string[],
   adminId: string
 ): Promise<UploadResult> {
-  const result: UploadResult = {
-    success: 0,
-    failed: 0,
-    errors: []
-  };
+  const result: UploadResult = { success: 0, failed: 0, errors: [] };
 
   for (const email of emails) {
     try {
       const trimmedEmail = email.trim().toLowerCase();
 
-      // Validate email
-      if (!trimmedEmail.endsWith('@srmap.edu.in')) {
+      if (!(await isEmailAllowed(trimmedEmail))) {
         result.failed++;
-        result.errors.push(`Invalid email: ${email} (must end with @srmap.edu.in)`);
+        result.errors.push(`Email domain not allowed: ${email}`);
         continue;
       }
 
-      // Check if user exists
-      const existingUser = await User.findOne({ email: trimmedEmail });
-
-      if (existingUser) {
-        // Update existing user's role to faculty if not already
-        if (existingUser.role !== 'faculty' && existingUser.role !== 'admin') {
-          existingUser.role = 'faculty';
-          await existingUser.save();
-          logger.info(`Updated user ${trimmedEmail} to faculty role`);
-        }
-      } else {
-        // Create new faculty user
-        await User.create({
-          googleId: `pending-${trimmedEmail}`, // Temporary, will be updated on first login
-          email: trimmedEmail,
-          role: 'faculty',
-          isCoordinator: false,
-          isExternalEvaluator: false,
-        });
-        logger.info(`Created new faculty user ${trimmedEmail}`);
-      }
-
+      await upsertUser(trimmedEmail, 'faculty');
       result.success++;
     } catch (error: any) {
       result.failed++;
@@ -129,6 +124,38 @@ export async function uploadFacultyEmails(
   }
 
   logger.info(`Faculty upload completed by admin ${adminId}: ${result.success} success, ${result.failed} failed`);
+  return result;
+}
+
+/**
+ * Upload view-only emails (deans/HODs — institute-wide read-only, D11).
+ */
+export async function uploadViewOnlyEmails(
+  emails: string[],
+  adminId: string
+): Promise<UploadResult> {
+  const result: UploadResult = { success: 0, failed: 0, errors: [] };
+
+  for (const email of emails) {
+    try {
+      const trimmedEmail = email.trim().toLowerCase();
+
+      if (!(await isEmailAllowed(trimmedEmail))) {
+        result.failed++;
+        result.errors.push(`Email domain not allowed: ${email}`);
+        continue;
+      }
+
+      await upsertUser(trimmedEmail, 'view-only');
+      result.success++;
+    } catch (error: any) {
+      result.failed++;
+      result.errors.push(`Failed to process ${email}: ${error.message}`);
+      logger.error(`Failed to process email ${email}:`, error);
+    }
+  }
+
+  logger.info(`View-only upload completed by admin ${adminId}: ${result.success} success, ${result.failed} failed`);
   return result;
 }
 

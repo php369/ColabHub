@@ -4,187 +4,107 @@ import { StudentEvaluationService } from '../services/studentEvaluationService';
 import { authenticate } from '../middleware/auth';
 import { rbacGuard } from '../middleware/rbac';
 import { validateRequest } from '../middleware/validation';
+import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
 import Joi from 'joi';
 
 const router: express.Router = express.Router();
 
-// Validation schemas
-const updateInternalScoreSchema = Joi.object({
-  studentId: Joi.string().required().custom((value: any, helpers: any) => {
-    if (!mongoose.Types.ObjectId.isValid(value)) {
-      return helpers.error('any.invalid');
-    }
-    return value;
-  }),
+const objectIdValidator = (value: any, helpers: any) => {
+  if (!mongoose.Types.ObjectId.isValid(value)) {
+    return helpers.error('any.invalid');
+  }
+  return value;
+};
+
+// Component scores are DOM-driven (P1): the componentKey references the track's
+// DOM and the valid score range comes from that component's conductedMarks.
+const updateScoreSchema = Joi.object({
+  studentId: Joi.string().required().custom(objectIdValidator),
   groupId: Joi.string().allow(null, '').optional().custom((value: any, helpers: any) => {
     if (value && !mongoose.Types.ObjectId.isValid(value)) {
       return helpers.error('any.invalid');
     }
     return value;
   }),
-  component: Joi.string().valid('cla1', 'cla2', 'cla3').required(),
+  componentKey: Joi.string().pattern(/^[a-z0-9][a-z0-9-]*$/).max(50).required(),
   conductScore: Joi.number().min(0).required(),
   comments: Joi.string().max(1000).allow('').optional()
 });
 
-const updateExternalScoreSchema = Joi.object({
-  studentId: Joi.string().required().custom((value: any, helpers: any) => {
-    if (!mongoose.Types.ObjectId.isValid(value)) {
-      return helpers.error('any.invalid');
-    }
-    return value;
-  }),
-  groupId: Joi.string().allow(null, '').optional().custom((value: any, helpers: any) => {
-    if (value && !mongoose.Types.ObjectId.isValid(value)) {
-      return helpers.error('any.invalid');
-    }
-    return value;
-  }),
-  conductScore: Joi.number().min(0).max(100).required(),
-  comments: Joi.string().max(1000).allow('').optional()
-});
-
 /**
- * PUT /api/student-evaluations/internal/score
- * Update internal assessment score for a student (CLA-1/CLA-2/CLA-3)
+ * PUT /api/student-evaluations/score
+ * Update one DOM-component score for a student (replaces the old
+ * /internal/score + /external/score pair, which hardcoded CLA components).
  */
 router.put(
-  '/internal/score',
+  '/score',
   authenticate,
   rbacGuard('faculty', 'coordinator', 'admin'),
-  validateRequest(updateInternalScoreSchema),
+  validateRequest(updateScoreSchema),
   async (req, res) => {
     try {
-      const { studentId, groupId, component, conductScore, comments } = req.body;
+      const { studentId, groupId, componentKey, conductScore, comments } = req.body;
       const facultyId = req.user!.id;
 
-      const result = await StudentEvaluationService.updateStudentInternalScore(
+      const result = await StudentEvaluationService.updateComponentScore(
         new mongoose.Types.ObjectId(studentId),
         groupId ? new mongoose.Types.ObjectId(groupId) : null,
-        component as 'cla1' | 'cla2' | 'cla3',
+        componentKey,
         conductScore,
         new mongoose.Types.ObjectId(facultyId),
         req.user!.role,
         comments
       );
 
+      await audit({
+        req,
+        action: 'student-evaluation.score-update',
+        entity: 'StudentEvaluation',
+        entityId: result._id,
+        termId: result.termId,
+        after: { studentId, componentKey, conductScore },
+      });
+
       res.json({
         success: true,
-        message: `${component.toUpperCase()} score updated successfully`,
+        message: `Score for ${componentKey} updated successfully`,
         data: result
       });
 
     } catch (error) {
-      logger.error('Error updating student internal score:', error);
+      logger.error('Error updating student component score:', error);
 
       if (error instanceof Error) {
         if (error.message.includes('not found')) {
-          return res.status(404).json({
-            success: false,
-            message: error.message
-          });
+          return res.status(404).json({ success: false, message: error.message });
         }
 
         if (error.message.includes('not authorized') ||
           error.message.includes('must be between') ||
           error.message.includes('must be assigned') ||
           error.message.includes('not a member')) {
-          return res.status(400).json({
-            success: false,
-            message: error.message
-          });
+          return res.status(400).json({ success: false, message: error.message });
         }
 
         if (error.message.includes('published')) {
-          return res.status(403).json({
-            success: false,
-            message: error.message
-          });
+          return res.status(403).json({ success: false, message: error.message });
         }
 
-        // Return actual error message for debugging
         return res.status(500).json({
           success: false,
-          message: error.message || 'Failed to update student internal score'
+          message: error.message || 'Failed to update student score'
         });
       }
 
-      res.status(500).json({
-        success: false,
-        message: 'Failed to update student internal score'
-      });
-    }
-  }
-);
-
-/**
- * PUT /api/student-evaluations/external/score
- * Update external assessment score for a student
- */
-router.put(
-  '/external/score',
-  authenticate,
-  rbacGuard('faculty', 'coordinator', 'admin'),
-  validateRequest(updateExternalScoreSchema),
-  async (req, res) => {
-    try {
-      const { studentId, groupId, conductScore, comments } = req.body;
-      const facultyId = req.user!.id;
-
-      const result = await StudentEvaluationService.updateStudentExternalScore(
-        new mongoose.Types.ObjectId(studentId),
-        groupId ? new mongoose.Types.ObjectId(groupId) : null,
-        conductScore,
-        new mongoose.Types.ObjectId(facultyId),
-        req.user!.role,
-        comments
-      );
-
-      res.json({
-        success: true,
-        message: 'External score updated successfully',
-        data: result
-      });
-
-    } catch (error) {
-      logger.error('Error updating student external score:', error);
-
-      if (error instanceof Error) {
-        if (error.message.includes('not found')) {
-          return res.status(404).json({
-            success: false,
-            message: error.message
-          });
-        }
-
-        if (error.message.includes('not assigned') ||
-          error.message.includes('must be between')) {
-          return res.status(400).json({
-            success: false,
-            message: error.message
-          });
-        }
-
-        if (error.message.includes('not authorized')) {
-          return res.status(403).json({
-            success: false,
-            message: error.message
-          });
-        }
-      }
-
-      res.status(500).json({
-        success: false,
-        message: 'Failed to update student external score'
-      });
+      res.status(500).json({ success: false, message: 'Failed to update student score' });
     }
   }
 );
 
 /**
  * GET /api/student-evaluations/faculty
- * Get student evaluations for faculty grading
+ * Get student evaluations for faculty grading (with DOM components attached)
  */
 router.get(
   '/faculty',
@@ -193,11 +113,11 @@ router.get(
   async (req, res) => {
     try {
       const facultyId = req.user!.id;
-      const { type } = req.query;
+      const { trackId } = req.query;
 
       const evaluations = await StudentEvaluationService.getFacultyStudentEvaluations(
         new mongoose.Types.ObjectId(facultyId),
-        type as 'IDP' | 'UROP' | 'CAPSTONE' | undefined
+        trackId as string | undefined
       );
 
       res.json({
@@ -208,11 +128,7 @@ router.get(
 
     } catch (error) {
       logger.error('Error getting faculty student evaluations:', error);
-
-      res.status(500).json({
-        success: false,
-        message: 'Failed to get student evaluations'
-      });
+      res.status(500).json({ success: false, message: 'Failed to get student evaluations' });
     }
   }
 );
@@ -245,11 +161,7 @@ router.get(
 
     } catch (error) {
       logger.error('Error getting submissions with evaluations:', error);
-
-      res.status(500).json({
-        success: false,
-        message: 'Failed to get submissions'
-      });
+      res.status(500).json({ success: false, message: 'Failed to get submissions' });
     }
   }
 );
@@ -277,48 +189,7 @@ router.get(
 
     } catch (error) {
       logger.error('Error getting student own evaluation:', error);
-
-      res.status(500).json({
-        success: false,
-        message: 'Failed to get evaluations'
-      });
-    }
-  }
-);
-
-/**
- * GET /api/student-evaluations/group/:groupId
- * Get evaluation for a specific group (student view)
- */
-router.get(
-  '/group/:groupId',
-  authenticate,
-  rbacGuard('student', 'faculty', 'coordinator', 'admin'),
-  async (req, res) => {
-    try {
-      const { groupId } = req.params;
-
-      if (!mongoose.Types.ObjectId.isValid(groupId)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid group ID'
-        });
-      }
-
-      // For now, return null as this endpoint needs to be implemented in the service
-      // This is a placeholder to prevent 404 errors
-      res.json({
-        success: true,
-        evaluation: null
-      });
-
-    } catch (error) {
-      logger.error('Error getting group evaluation:', error);
-
-      res.status(500).json({
-        success: false,
-        message: 'Failed to get group evaluation'
-      });
+      res.status(500).json({ success: false, message: 'Failed to get evaluations' });
     }
   }
 );
@@ -334,26 +205,20 @@ router.get(
   async (req, res) => {
     try {
       const { facultyId } = req.params;
-      const { type } = req.query;
+      const { trackId } = req.query;
 
       if (!mongoose.Types.ObjectId.isValid(facultyId)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid faculty ID'
-        });
+        return res.status(400).json({ success: false, message: 'Invalid faculty ID' });
       }
 
       // Faculty can only view their own evaluations, coordinators/admins can view any
       if (req.user!.role === 'faculty' && req.user!.id !== facultyId) {
-        return res.status(403).json({
-          success: false,
-          message: 'Can only view your own evaluations'
-        });
+        return res.status(403).json({ success: false, message: 'Can only view your own evaluations' });
       }
 
       const evaluations = await StudentEvaluationService.getFacultyStudentEvaluations(
         new mongoose.Types.ObjectId(facultyId),
-        type as 'IDP' | 'UROP' | 'CAPSTONE' | undefined
+        trackId as string | undefined
       );
 
       res.json({
@@ -364,18 +229,14 @@ router.get(
 
     } catch (error) {
       logger.error('Error getting faculty student evaluations:', error);
-
-      res.status(500).json({
-        success: false,
-        message: 'Failed to get student evaluations'
-      });
+      res.status(500).json({ success: false, message: 'Failed to get student evaluations' });
     }
   }
 );
 
 /**
  * GET /api/student-evaluations/external-assignments/:facultyId
- * Get evaluations assigned to external faculty
+ * Get evaluations assigned to external faculty (legacy — replaced by P6 panels)
  */
 router.get(
   '/external-assignments/:facultyId',
@@ -386,10 +247,7 @@ router.get(
       const { facultyId } = req.params;
 
       if (!mongoose.Types.ObjectId.isValid(facultyId)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid faculty ID'
-        });
+        return res.status(400).json({ success: false, message: 'Invalid faculty ID' });
       }
 
       // Faculty can only view their own assignments, coordinators/admins can view any
@@ -400,7 +258,6 @@ router.get(
         });
       }
 
-      // Get external evaluator assignments for this faculty
       const assignments = await StudentEvaluationService.getExternalEvaluatorAssignmentsForFaculty(
         new mongoose.Types.ObjectId(facultyId)
       );
@@ -415,11 +272,7 @@ router.get(
 
     } catch (error) {
       logger.error('Error getting external evaluator assignments:', error);
-
-      res.status(500).json({
-        success: false,
-        message: 'Failed to get external evaluator assignments'
-      });
+      res.status(500).json({ success: false, message: 'Failed to get external evaluator assignments' });
     }
   }
 );
@@ -461,27 +314,35 @@ router.put(
         }
       }
 
-      // For now, return success with 0 updated as this functionality needs to be implemented
+      const result = await StudentEvaluationService.setPublishStatus(
+        evaluationIds,
+        isPublished,
+        new mongoose.Types.ObjectId(req.user!.id)
+      );
+
+      await audit({
+        req,
+        action: isPublished ? 'student-evaluation.publish' : 'student-evaluation.unpublish',
+        entity: 'StudentEvaluation',
+        after: { evaluationIds, updated: result.updated },
+      });
+
       res.json({
         success: true,
-        message: `0 evaluation(s) ${isPublished ? 'published' : 'unpublished'} successfully`,
-        data: { updated: 0, evaluations: [] }
+        message: `${result.updated} evaluation(s) ${isPublished ? 'published' : 'unpublished'} successfully`,
+        data: { updated: result.updated }
       });
 
     } catch (error) {
       logger.error('Error updating evaluation publication status:', error);
-
-      res.status(500).json({
-        success: false,
-        message: 'Failed to update evaluation publication status'
-      });
+      res.status(500).json({ success: false, message: 'Failed to update evaluation publication status' });
     }
   }
 );
 
 /**
  * GET /api/student-evaluations/released-count
- * Get count of released evaluations by project type
+ * Get count of released evaluations for a track
  */
 router.get(
   '/released-count',
@@ -489,47 +350,16 @@ router.get(
   rbacGuard('coordinator', 'admin'),
   async (req, res) => {
     try {
-      const { projectType } = req.query;
+      const { trackId } = req.query;
 
-      if (!projectType) {
+      if (!trackId || !mongoose.Types.ObjectId.isValid(trackId as string)) {
         return res.status(400).json({
           success: false,
-          message: 'Project type is required'
+          message: 'A valid trackId is required'
         });
       }
 
-      // Validate project type
-      if (!['IDP', 'UROP', 'CAPSTONE'].includes(projectType as string)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid project type. Must be IDP, UROP, or CAPSTONE'
-        });
-      }
-
-      const { StudentEvaluation } = await import('../models/StudentEvaluation');
-      const { Group } = await import('../models/Group');
-
-      // Find all groups of the specified project type
-      const groups = await Group.find({
-        type: projectType,
-        status: 'approved',
-        assignedProjectId: { $exists: true }
-      }).select('_id');
-
-      if (groups.length === 0) {
-        return res.json({
-          success: true,
-          data: { count: 0 }
-        });
-      }
-
-      const groupIds = groups.map(g => g._id);
-
-      // Count published student evaluations for these groups
-      const count = await StudentEvaluation.countDocuments({
-        groupId: { $in: groupIds },
-        isPublished: true
-      });
+      const count = await StudentEvaluationService.getReleasedCount(trackId as string);
 
       res.json({
         success: true,
@@ -538,11 +368,7 @@ router.get(
 
     } catch (error) {
       logger.error('Error getting released evaluations count:', error);
-
-      res.status(500).json({
-        success: false,
-        message: 'Failed to get released evaluations count'
-      });
+      res.status(500).json({ success: false, message: 'Failed to get released evaluations count' });
     }
   }
 );
@@ -555,19 +381,12 @@ router.get(
   '/coordinator/overview',
   authenticate,
   rbacGuard('coordinator', 'admin'),
-  async (_req, res) => {
+  async (req, res) => {
     try {
-      // For now, return empty data as this functionality needs to be implemented
-      const result = {
-        evaluations: [],
-        stats: {
-          total: 0,
-          published: 0,
-          unpublished: 0,
-          complete: 0,
-          incomplete: 0
-        }
-      };
+      const { trackId } = req.query;
+      const result = await StudentEvaluationService.getCoordinatorOverview(
+        trackId as string | undefined
+      );
 
       res.json({
         success: true,
@@ -576,11 +395,7 @@ router.get(
 
     } catch (error) {
       logger.error('Error getting coordinator evaluation overview:', error);
-
-      res.status(500).json({
-        success: false,
-        message: 'Failed to get evaluation overview'
-      });
+      res.status(500).json({ success: false, message: 'Failed to get evaluation overview' });
     }
   }
 );

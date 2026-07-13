@@ -1,11 +1,18 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
+/**
+ * Base user roles (P1). Project-type membership is NOT a role: it resolves per-term
+ * through Enrollment → TermTrack. Coordinator is a faculty flag (isCoordinator),
+ * optionally tied to one project type (D10). 'view-only' is the deans/HODs role (D11).
+ */
+export type UserRole = 'student' | 'faculty' | 'admin' | 'view-only';
+
 export interface IUser extends Document {
   _id: mongoose.Types.ObjectId;
   googleId: string;
   name?: string;
   email: string;
-  role: 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'admin';
+  role: UserRole;
   firstName?: string;
   lastName?: string;
   gender?: 'Male' | 'Female' | 'Other';
@@ -20,10 +27,11 @@ export interface IUser extends Document {
   facultyId?: string; // Unique identifier for faculty (Employee ID)
   department?: string; // Department for all users
   isCoordinator?: boolean; // For faculty members (coordinator is also a faculty)
-  isExternalEvaluator?: boolean; // For faculty members serving as external evaluators
-  currentGroupId?: mongoose.Types.ObjectId; // Direct link to user's current group
-  assignedProjectId?: mongoose.Types.ObjectId; // Direct link to assigned project (for both group and solo students)
-  assignedFacultyId?: mongoose.Types.ObjectId; // Direct link to assigned faculty mentor
+  /** D10: when set, coordinator powers are scoped to this project type; unset = global */
+  coordinatorProjectTypeId?: mongoose.Types.ObjectId;
+  isExternalEvaluator?: boolean; // Legacy external-evaluator flag; retired by the P6 panel engine
+  /** Faculty cabin/office location, shown to students (P4 wires the UI) */
+  cabinLocation?: string;
 
   lastSeen: Date;
   createdAt: Date;
@@ -58,9 +66,9 @@ const UserSchema = new Schema<IUser>({
   },
   role: {
     type: String,
-    enum: ['idp-student', 'urop-student', 'capstone-student', 'faculty', 'admin'],
+    enum: ['student', 'faculty', 'admin', 'view-only'],
     required: true,
-    default: 'idp-student'
+    default: 'student'
   },
   firstName: {
     type: String,
@@ -128,21 +136,18 @@ const UserSchema = new Schema<IUser>({
     type: Boolean,
     default: false
   },
+  coordinatorProjectTypeId: {
+    type: Schema.Types.ObjectId,
+    ref: 'ProjectType'
+  },
   isExternalEvaluator: {
     type: Boolean,
     default: false
   },
-  currentGroupId: {
-    type: Schema.Types.ObjectId,
-    ref: 'Group'
-  },
-  assignedProjectId: {
-    type: Schema.Types.ObjectId,
-    ref: 'Project'
-  },
-  assignedFacultyId: {
-    type: Schema.Types.ObjectId,
-    ref: 'User'
+  cabinLocation: {
+    type: String,
+    trim: true,
+    maxlength: 200
   },
 
   lastSeen: {

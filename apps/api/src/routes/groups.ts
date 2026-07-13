@@ -7,7 +7,7 @@ import {
   getGroupById,
   getGroupByCode,
   getUserGroup,
-  getGroupsByProjectType,
+  getGroupsByTrack,
   updateDraftProjects
 } from '../services/groupService';
 import { logger } from '../utils/logger';
@@ -25,14 +25,14 @@ const router: Router = express.Router();
  */
 router.post('/', authenticate, authorize('student'), async (req, res) => {
   try {
-    const { projectType, year, groupName } = req.body;
+    const { trackId, groupName } = req.body;
 
-    if (!projectType || !year) {
+    if (!trackId || !mongoose.Types.ObjectId.isValid(trackId)) {
       res.status(400).json({
         success: false,
         error: {
           code: 'MISSING_REQUIRED_FIELDS',
-          message: 'projectType and year are required',
+          message: 'A valid trackId is required',
           timestamp: new Date().toISOString(),
         },
       });
@@ -41,8 +41,7 @@ router.post('/', authenticate, authorize('student'), async (req, res) => {
 
     const group = await createGroup({
       leaderId: new mongoose.Types.ObjectId(req.user!.id),
-      projectType,
-      year,
+      trackId,
       groupName
     });
 
@@ -96,14 +95,14 @@ router.post('/', authenticate, authorize('student'), async (req, res) => {
  */
 router.post('/join', authenticate, authorize('student'), async (req, res) => {
   try {
-    const { groupCode, year, projectType } = req.body;
+    const { groupCode, trackId } = req.body;
 
-    if (!groupCode || !year || !projectType) {
+    if (!groupCode || !trackId || !mongoose.Types.ObjectId.isValid(trackId)) {
       res.status(400).json({
         success: false,
         error: {
           code: 'MISSING_REQUIRED_FIELDS',
-          message: 'groupCode, year, and projectType are required',
+          message: 'groupCode and a valid trackId are required',
           timestamp: new Date().toISOString(),
         },
       });
@@ -113,8 +112,7 @@ router.post('/join', authenticate, authorize('student'), async (req, res) => {
     const group = await joinGroup(
       new mongoose.Types.ObjectId(req.user!.id),
       groupCode.toUpperCase(),
-      year,
-      projectType
+      trackId
     );
 
     res.json({
@@ -547,7 +545,7 @@ router.get('/:id/analytics', authenticate, async (req, res) => {
       submissions: {
         total: submissions.length,
         byType: submissions.reduce((acc: any, sub: any) => {
-          acc[sub.assessmentType] = (acc[sub.assessmentType] || 0) + 1;
+          acc[sub.componentKey] = (acc[sub.componentKey] || 0) + 1;
           return acc;
         }, {}),
         latest: submissions.length > 0 ? submissions[submissions.length - 1] : null
@@ -725,14 +723,14 @@ router.get('/:id', authenticate, async (req, res) => {
 router.get('/code/:code', authenticate, authorize('student'), async (req, res) => {
   try {
     const { code } = req.params;
-    const { year, projectType } = req.query;
+    const { trackId } = req.query;
 
-    if (!year || !projectType) {
+    if (!trackId || !mongoose.Types.ObjectId.isValid(trackId as string)) {
       res.status(400).json({
         success: false,
         error: {
           code: 'MISSING_PARAMETERS',
-          message: 'year and projectType are required',
+          message: 'A valid trackId is required',
           timestamp: new Date().toISOString(),
         },
       });
@@ -741,8 +739,7 @@ router.get('/code/:code', authenticate, authorize('student'), async (req, res) =
 
     const group = await getGroupByCode(
       code.toUpperCase(),
-      parseInt(year as string),
-      projectType as any
+      trackId as string
     );
 
     if (!group) {
@@ -781,24 +778,21 @@ router.get('/code/:code', authenticate, authorize('student'), async (req, res) =
  */
 router.get('/', authenticate, authorize('faculty', 'coordinator', 'admin'), async (req, res) => {
   try {
-    const { projectType, year } = req.query;
+    const { trackId } = req.query;
 
-    if (!projectType) {
+    if (!trackId || !mongoose.Types.ObjectId.isValid(trackId as string)) {
       res.status(400).json({
         success: false,
         error: {
-          code: 'MISSING_PROJECT_TYPE',
-          message: 'projectType is required',
+          code: 'MISSING_TRACK_ID',
+          message: 'A valid trackId is required',
           timestamp: new Date().toISOString(),
         },
       });
       return;
     }
 
-    const groups = await getGroupsByProjectType(
-      projectType as any,
-      year ? parseInt(year as string) : undefined
-    );
+    const groups = await getGroupsByTrack(trackId as string);
 
     res.json({
       success: true,

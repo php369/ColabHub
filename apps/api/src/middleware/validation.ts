@@ -141,9 +141,14 @@ export const commonSchemas = {
     order: Joi.string().valid('asc', 'desc').default('desc')
   }),
 
-  projectType: Joi.string().valid('IDP', 'UROP', 'CAPSTONE'),
+  // Track/type references are ObjectIds now — project types are config rows, not enums (P1)
+  trackId: Joi.string().custom((value: any, helpers: any) => {
+    const mongoose = require('mongoose');
+    if (!mongoose.Types.ObjectId.isValid(value)) {
+      return helpers.error('any.invalid');
+    }
+    return value;
+  }, 'ObjectId validation'),
 
-  email: Joi.string().email().lowercase(),
-
-  srmEmail: Joi.string().email().pattern(/@srmap\.edu\.in$/).message('Email must be from @srmap.edu.in domain')
+  email: Joi.string().email().lowercase()
 };

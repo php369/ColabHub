@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { User, IUser } from '../models/User';
 import { verifyAccessToken, extractTokenFromHeader } from '../services/jwtService';
+import type { EffectiveRole } from '../services/authService';
 import { logger } from '../utils/logger';
 
 // Extend Request interface to include user
@@ -11,7 +12,7 @@ declare global {
         id: string;
         email: string;
         name: string;
-        role: 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'coordinator' | 'admin';
+        role: EffectiveRole;
         isGroupLeader?: boolean;
         isCoordinator?: boolean;
         isExternalEvaluator?: boolean;
@@ -66,7 +67,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
       id: user._id.toString(),
       email: user.email,
       name: user.name,
-      role: (roleInfo?.effectiveRole || user.role) as 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'admin' | 'coordinator',
+      role: (roleInfo?.effectiveRole || user.role) as EffectiveRole,
       isGroupLeader: roleInfo?.isGroupLeader || false,
       isCoordinator: roleInfo?.isCoordinator || false,
       isExternalEvaluator: roleInfo?.isExternalEvaluator || false,
@@ -118,7 +119,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
  * Authorization middleware factory
  * Creates middleware that checks if user has required role(s)
  */
-export const authorize = (...allowedRoles: Array<'student' | 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'coordinator' | 'admin'>) => {
+export const authorize = (...allowedRoles: EffectiveRole[]) => {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user) {
       res.status(401).json({
@@ -133,12 +134,7 @@ export const authorize = (...allowedRoles: Array<'student' | 'idp-student' | 'ur
     }
 
     // Check if user's role is in allowed roles
-    let hasAccess = allowedRoles.includes(req.user.role as any);
-
-    // Special handling for generic 'student' role - matches any student type
-    if (!hasAccess && allowedRoles.includes('student' as any) && req.user.role.endsWith('-student')) {
-      hasAccess = true;
-    }
+    let hasAccess = allowedRoles.includes(req.user.role);
 
     // If coordinator is in allowed roles and user has isCoordinator flag, grant access
     if (!hasAccess && allowedRoles.includes('coordinator') && req.user.isCoordinator) {
@@ -236,7 +232,7 @@ export const optionalAuth = async (req: Request, _res: Response, next: NextFunct
         id: user._id.toString(),
         email: user.email,
         name: user.name,
-        role: (roleInfo?.effectiveRole || user.role) as 'idp-student' | 'urop-student' | 'capstone-student' | 'faculty' | 'admin' | 'coordinator',
+        role: (roleInfo?.effectiveRole || user.role) as EffectiveRole,
         isGroupLeader: roleInfo?.isGroupLeader || false,
         isCoordinator: roleInfo?.isCoordinator || false,
         isExternalEvaluator: roleInfo?.isExternalEvaluator || false,
