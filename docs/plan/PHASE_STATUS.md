@@ -11,7 +11,7 @@ behaviors demonstrated).
 | Phase | Title | Status | Completed | Commit |
 |-------|-------|--------|-----------|--------|
 | P0 | Foundation & safety net | DONE | 2026-07-13 | e6e9d53 |
-| P1 | Core domain remodel | NOT STARTED | — | — |
+| P1 | Core domain remodel | DONE | 2026-07-13 | 2af79b4 |
 | P2 | Config-driven windows, wizards & term lifecycle | NOT STARTED | — | — |
 | P3 | Application phase overhaul | NOT STARTED | — | — |
 | P4 | Meetings & MoM system | NOT STARTED | — | — |
@@ -55,3 +55,47 @@ Details in [P0_NOTES.md](P0_NOTES.md). Evidence:
   red; now API `tsc` green, web `build:check` green, tests **46/46 passed** — 12 pre-refactor
   suites quarantined in `jest.config.js` (rewrite in P1), new `__tests__/p0/foundation.test.ts`
   covers the P0 machinery.
+
+### P1 — Core domain remodel (2026-07-13)
+
+Evidence:
+
+- **New models** exist and are exported from `apps/api/src/models/index.ts`: `ProjectType.ts`,
+  `Term.ts`, `TermTrack.ts` (full DOM: components with key/name/kind/conductedMarks/
+  convertedWeight/order/rubrics, gradingMode + splits, group rules, visibility, field limits,
+  MoM/report template stubs, panel config, `projectIdPattern`, `domLocked`), `Enrollment.ts`
+  (unique `(userId, termId, trackId)` with per-track groupId/projectId/facultyId slots).
+- **Role migration:** `User.role` enum is `student|faculty|admin|view-only`;
+  `coordinatorProjectTypeId` (D10) and `cabinLocation` added; `currentGroupId`/
+  `assignedProjectId`/`assignedFacultyId` removed — `users/dashboard-data` and grading flows
+  resolve through Enrollment. Auth/JWT/RBAC role unions rebuilt (`EffectiveRole` in
+  `services/authService.ts`); all `.endsWith('-student')` checks gone.
+- **Enum sweep:** `grep "CLA-1|CAPSTONE" apps/api/src` returns only seed data
+  (`scripts/seed.ts`), test fixtures and explanatory comments — zero schema enums or logic
+  branches. Windows/submissions/evaluations key on `trackId` + DOM `componentKey`;
+  `studentEvaluationService.ts` rewritten DOM-driven (conversion =
+  `conduct × convertedWeight / conductedMarks`, verified: 15/20 CLA-1 → 7.5). Legacy
+  external-evaluator management endpoints deleted from `routes/control.ts` (P6 rebuilds panels).
+- **Term Plan API (D3/D4):** `/api/v1/terms` (+ `/tracks`, `/project-types`) — live check:
+  seeded UROP track has `status=finalized domLocked=true`; a direct `save()` on its DOM was
+  rejected with "Track DOM is locked (D4)" and the DB value stayed unchanged; jest also covers
+  service + model-level rejection, empty-DOM finalize refusal, and the archive escape hatch.
+- **Eligibility rework (D2/D11):** `uploadStudentEligibility(emails, termId, trackId)` creates
+  `student` users + Enrollments idempotently (live run: 1 success/1 enrolled; re-upload creates
+  0 duplicates in jest); new `/eligibility/view-only/upload` provisions the D11 role; domain
+  checks read SystemConfig (`isEmailAllowed`), no hardcoded `@srmap.edu.in` outside seed data.
+- **Enrollment resolution:** live check — seeded student's track resolved via
+  `getActiveEnrollments()` → `UROP (term 2026-27)`, with `User.role === 'student'`.
+- **Project ID generator (D14):** `services/projectIdService.ts` — live run produced
+  `UROP_2022_20125_1`, `UROP_2022_20125_2` from the track pattern; atomic per-(track, faculty)
+  SEQ via counter upsert; unknown tokens rejected (jest).
+- **Seed v2:** `pnpm --filter @srm-portal/api seed --yes` wiped the DB and created SystemConfig,
+  2 admins, IDP/UROP/CAPSTONE ProjectType rows, active term "2026-27 Odd Semester", and three
+  finalized tracks carrying the classic DOM (CLA-1 20→10, CLA-2 30→15, CLA-3 50→25,
+  External 100→50, 50/50 split) as pure config data.
+- **Tests/builds:** 12 stale pre-refactor suites deleted (quarantine list removed from
+  `jest.config.js`); new `__tests__/p1/domainRemodel.test.ts` (17 tests) covers the term-plan
+  flow, D4 lock, enrollment mapping, D14 generator, DOM scoring and track-rule groups.
+  API `tsc` green, web `build:check` green, tests **46/46 passed**.
+- ⚠️ Web UI note: coordinator wizards and student pages still speak the old projectType
+  dialect at runtime — they compile but are rewritten against tracks in P2/P3/P5 per plan.
