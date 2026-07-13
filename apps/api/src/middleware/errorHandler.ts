@@ -74,6 +74,12 @@ export const errorHandler = (
     const field = Object.keys((error as any).keyValue)[0];
     details = { field, message: `${field} already exists` };
   }
+  // Handle body-parser payload-size rejections
+  else if ((error as any).type === 'entity.too.large') {
+    statusCode = 413;
+    code = 'PAYLOAD_TOO_LARGE';
+    message = 'Request body exceeds the allowed size limit';
+  }
   // Handle JWT errors
   else if (error.name === 'JsonWebTokenError') {
     statusCode = 401;

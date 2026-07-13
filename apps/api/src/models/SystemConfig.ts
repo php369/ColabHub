@@ -1,0 +1,93 @@
+import mongoose, { Document, Schema } from 'mongoose';
+
+/**
+ * SystemConfig — singleton document holding all institution-specific settings (D1).
+ * Nothing institution-specific may be hardcoded elsewhere; new code reads this config.
+ * The singleton is enforced via the fixed `key: 'system'` unique field.
+ */
+export interface ISystemConfig extends Document {
+  key: 'system';
+  instituteName: string;
+  instituteShortName?: string;
+  logoUrl?: string;
+  /** Email domains allowed to sign in (e.g. ['srmap.edu.in']) */
+  allowedEmailDomains: string[];
+  /** Exact emails allowed to sign in even if their domain is not allowed (D2) */
+  allowlistEmails: string[];
+  /** Default minimum character limits for free-text fields, keyed by field name */
+  defaultMinCharLimits: Map<string, number>;
+  /** Default project-ID token pattern (D14); tracks may override */
+  projectIdPatternDefault: string;
+  featureToggles: Map<string, boolean>;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const SystemConfigSchema = new Schema<ISystemConfig>({
+  key: {
+    type: String,
+    enum: ['system'],
+    default: 'system',
+    unique: true,
+    required: true,
+  },
+  instituteName: {
+    type: String,
+    required: true,
+    trim: true,
+    maxlength: 200,
+  },
+  instituteShortName: {
+    type: String,
+    trim: true,
+    maxlength: 50,
+  },
+  logoUrl: {
+    type: String,
+    trim: true,
+    maxlength: 2000,
+  },
+  allowedEmailDomains: {
+    type: [String],
+    default: [],
+    validate: {
+      validator: (domains: string[]) =>
+        domains.every(d => /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(d)),
+      message: 'allowedEmailDomains must contain valid domain names',
+    },
+  },
+  allowlistEmails: {
+    type: [String],
+    default: [],
+    validate: {
+      validator: (emails: string[]) => emails.every(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)),
+      message: 'allowlistEmails must contain valid email addresses',
+    },
+  },
+  defaultMinCharLimits: {
+    type: Map,
+    of: Number,
+    default: {},
+  },
+  projectIdPatternDefault: {
+    type: String,
+    default: '{TYPE}_{BATCHYEAR}_{FACULTYID}_{SEQ}',
+    maxlength: 100,
+  },
+  featureToggles: {
+    type: Map,
+    of: Boolean,
+    default: {},
+  },
+}, {
+  timestamps: true,
+  toJSON: {
+    transform: (_doc: any, ret: any) => {
+      delete ret.__v;
+      return ret;
+    },
+  },
+});
+
+export const SystemConfig = mongoose.model<ISystemConfig>('SystemConfig', SystemConfigSchema);
+export default SystemConfig;

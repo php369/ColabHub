@@ -193,8 +193,10 @@ export function FeedbackWidget() {
                         onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                         placeholder="Brief summary..."
                         className="w-full text-sm border-slate-300 focus:border-slate-400 focus:ring-slate-400 bg-white"
+                        maxLength={200}
                         required
                       />
+                      <p className="text-xs text-gray-400 text-right">{formData.title.length}/200</p>
                     </div>
 
                     <div>
@@ -208,8 +210,10 @@ export function FeedbackWidget() {
                         placeholder="Please provide details..."
                         rows={4}
                         className="w-full text-sm resize-none border-slate-300 focus:border-slate-400 focus:ring-slate-400 bg-white"
+                        maxLength={5000}
                         required
                       />
+                      <p className="text-xs text-gray-400 text-right">{formData.description.length}/5000</p>
                     </div>
 
                     <div className="pt-2">

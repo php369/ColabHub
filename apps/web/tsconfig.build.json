@@ -12,6 +12,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "moduleResolution": "bundler",
+    "types": ["vite/client"],
 
     "resolveJsonModule": true,
     "isolatedModules": true,

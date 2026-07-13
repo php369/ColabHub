@@ -46,6 +46,13 @@ const envSchema = z.object({
   // Rate Limiting
   RATE_LIMIT_WINDOW_MS: z.string().transform(Number).default('900000'), // 15 minutes
   RATE_LIMIT_MAX_REQUESTS: z.string().transform(Number).default('100'),
+
+  // Email (Resend, D17) — absent key means the notification service runs log-only
+  RESEND_API_KEY: z.string().optional().transform(v => v || undefined),
+  EMAIL_FROM: z.string().default('Project Portal <onboarding@resend.dev>'),
+
+  // Input hardening (P0): global JSON body limit; large uploads go through multer
+  JSON_BODY_LIMIT: z.string().default('1mb'),
 });
 
 // Validate environment variables
@@ -108,4 +115,7 @@ export const {
   BCRYPT_ROUNDS,
   RATE_LIMIT_WINDOW_MS,
   RATE_LIMIT_MAX_REQUESTS,
+  RESEND_API_KEY,
+  EMAIL_FROM,
+  JSON_BODY_LIMIT,
 } = config;

@@ -92,21 +92,15 @@ export async function verifyGoogleIdToken(idToken: string): Promise<VerifiedGoog
 }
 
 /**
- * Verify that user email belongs to SRM domain
- * @param email - User email address
- * @param hostedDomain - Google hosted domain (if available)
- * @returns true if domain is valid
+ * Verify that the user's email may access this deployment.
+ * Reads SystemConfig: allowed when the email's domain is in allowedEmailDomains
+ * or the exact address is in allowlistEmails (D2). The Google hosted-domain
+ * claim is intentionally not trusted over the allowlist — allowlisted personal
+ * accounts have no hosted domain.
  */
-export function verifyDomainRestriction(email: string, hostedDomain?: string): boolean {
-  const requiredDomain = 'srmap.edu.in';
-
-  // Check hosted domain first (more reliable for G Suite accounts)
-  if (hostedDomain) {
-    return hostedDomain === requiredDomain;
-  }
-
-  // Fallback to email domain check
-  return email.endsWith(`@${requiredDomain}`);
+export async function verifyDomainRestriction(email: string, _hostedDomain?: string): Promise<boolean> {
+  const { isEmailAllowed } = await import('./systemConfigService');
+  return isEmailAllowed(email);
 }
 
 /**

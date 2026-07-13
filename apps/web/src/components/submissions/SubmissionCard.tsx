@@ -20,6 +20,33 @@ import {
   X
 } from 'lucide-react';
 
+// Legacy shapes still consumed by SubmissionDetail / SubmissionDetailPage
+// (mock-data views pending the Phase 5 submissions redesign)
+export interface SubmissionFile {
+  id: string;
+  name: string;
+  size: number;
+  type: string;
+  url: string;
+}
+
+export interface Submission {
+  id: string;
+  assessmentId: string;
+  assessmentTitle: string;
+  course: string;
+  submittedAt: string;
+  status: string;
+  score?: number;
+  maxScore?: number;
+  feedback?: string;
+  files: SubmissionFile[];
+  notes?: string;
+  attempt?: number;
+  maxAttempts?: number;
+  dueDate?: string;
+}
+
 interface SubmissionCardProps {
   submission: GroupSubmission;
   onUpdate?: (updatedSubmission: GroupSubmission) => void;

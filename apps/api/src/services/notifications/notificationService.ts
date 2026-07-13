@@ -1,0 +1,117 @@
+import mongoose from 'mongoose';
+import { Notification, INotification } from '../../models/Notification';
+import { logger } from '../../utils/logger';
+import { getEmailAdapter } from './emailAdapter';
+import { renderTemplate, TemplateData } from './templates';
+
+/**
+ * Notification service (D17). The only entry point features use to notify
+ * users — creates in-app rows and dispatches email through the adapter
+ * (Resend when configured, log-only otherwise). Never throws: a failed
+ * notification must not fail the business mutation that triggered it.
+ */
+
+export interface SendNotificationParams {
+  userId?: string | mongoose.Types.ObjectId;
+  /** Required for the email channel when userId is absent */
+  email?: string;
+  templateKey: string;
+  data?: TemplateData;
+  /** Defaults to both channels */
+  channels?: Array<'in-app' | 'email'>;
+}
+
+export interface SendNotificationResult {
+  notifications: INotification[];
+  errors: string[];
+}
+
+export async function sendNotification(params: SendNotificationParams): Promise<SendNotificationResult> {
+  const channels = params.channels ?? ['in-app', 'email'];
+  const result: SendNotificationResult = { notifications: [], errors: [] };
+
+  let rendered;
+  try {
+    rendered = renderTemplate(params.templateKey, params.data ?? {});
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error(`Notification render failed (${params.templateKey}): ${message}`);
+    result.errors.push(message);
+    return result;
+  }
+
+  if (channels.includes('in-app')) {
+    try {
+      if (!params.userId) {
+        throw new Error('in-app notification requires userId');
+      }
+      const doc = await Notification.create({
+        userId: params.userId,
+        channel: 'in-app',
+        templateKey: params.templateKey,
+        subject: rendered.subject,
+        body: rendered.text,
+        data: params.data,
+        status: 'sent',
+        sentAt: new Date(),
+      });
+      result.notifications.push(doc);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.error(`In-app notification failed (${params.templateKey}): ${message}`);
+      result.errors.push(message);
+    }
+  }
+
+  if (channels.includes('email')) {
+    let doc: INotification | null = null;
+    try {
+      const to = params.email ?? await resolveUserEmail(params.userId);
+      if (!to) {
+        throw new Error('email notification requires email or a userId with an email');
+      }
+
+      doc = await Notification.create({
+        userId: params.userId,
+        email: to,
+        channel: 'email',
+        templateKey: params.templateKey,
+        subject: rendered.subject,
+        body: rendered.text,
+        data: params.data,
+        status: 'pending',
+      });
+
+      const adapter = getEmailAdapter();
+      const sendResult = await adapter.send({
+        to,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+      });
+
+      doc.status = sendResult.loggedOnly ? 'logged' : 'sent';
+      doc.sentAt = new Date();
+      await doc.save();
+      result.notifications.push(doc);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.error(`Email notification failed (${params.templateKey}): ${message}`);
+      result.errors.push(message);
+      if (doc) {
+        doc.status = 'failed';
+        doc.error = message.slice(0, 2000);
+        await doc.save().catch(() => undefined);
+      }
+    }
+  }
+
+  return result;
+}
+
+async function resolveUserEmail(userId?: string | mongoose.Types.ObjectId): Promise<string | null> {
+  if (!userId) return null;
+  const { User } = await import('../../models/User');
+  const user = await User.findById(userId).select('email');
+  return user?.email ?? null;
+}

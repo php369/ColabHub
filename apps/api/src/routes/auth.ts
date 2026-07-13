@@ -15,6 +15,7 @@ import {
   verifyAccessToken
 } from '../services/jwtService';
 import { checkUserAuthorization } from '../services/authService';
+import { getEffectiveSystemConfig } from '../services/systemConfigService';
 import { asyncHandler } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
 
@@ -180,18 +181,19 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
     // Verify ID token and extract user info
     const googleUser = await verifyGoogleIdToken(tokens.idToken);
 
-    // Verify domain restriction
-    if (!verifyDomainRestriction(googleUser.email, googleUser.hostedDomain)) {
+    // Verify domain restriction (SystemConfig-driven: allowed domains + allowlist)
+    if (!(await verifyDomainRestriction(googleUser.email, googleUser.hostedDomain))) {
+      const sysConfig = await getEffectiveSystemConfig();
       logger.warn(`Domain restriction failed for email: ${googleUser.email}`);
       return res.status(403).json({
         success: false,
         error: {
           code: 'DOMAIN_RESTRICTION_FAILED',
-          message: 'Only SRM University-AP students and faculty are allowed to access the portal',
-          guidance: 'Please use your official @srmap.edu.in email address to sign in',
+          message: `Only ${sysConfig.instituteName} students and faculty are allowed to access the portal`,
+          guidance: `Please use your official institutional email address (${sysConfig.allowedEmailDomains.map(d => '@' + d).join(', ')}) to sign in`,
           details: {
             email: googleUser.email,
-            requiredDomain: 'srmap.edu.in',
+            allowedDomains: sysConfig.allowedEmailDomains,
           },
         },
       });
@@ -218,7 +220,7 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
     // Find or create user in database
     // Use lowercase email for consistent lookups
     const userEmail = googleUser.email.toLowerCase();
-    
+
     let user = await User.findOne({
       $or: [
         { googleId: googleUser.googleId },
@@ -780,18 +782,19 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
     // Verify ID token and extract user info
     const googleUser = await verifyGoogleIdToken(tokens.idToken);
 
-    // Verify domain restriction
-    if (!verifyDomainRestriction(googleUser.email, googleUser.hostedDomain)) {
+    // Verify domain restriction (SystemConfig-driven: allowed domains + allowlist)
+    if (!(await verifyDomainRestriction(googleUser.email, googleUser.hostedDomain))) {
+      const sysConfig = await getEffectiveSystemConfig();
       logger.warn(`Domain restriction failed for email: ${googleUser.email}`);
       return res.status(403).json({
         success: false,
         error: {
           code: 'DOMAIN_RESTRICTION_FAILED',
-          message: 'Only SRM University-AP students and faculty are allowed to access the portal',
-          guidance: 'Please use your official @srmap.edu.in email address to sign in',
+          message: `Only ${sysConfig.instituteName} students and faculty are allowed to access the portal`,
+          guidance: `Please use your official institutional email address (${sysConfig.allowedEmailDomains.map(d => '@' + d).join(', ')}) to sign in`,
           details: {
             email: googleUser.email,
-            requiredDomain: 'srmap.edu.in',
+            allowedDomains: sysConfig.allowedEmailDomains,
           },
         },
       });

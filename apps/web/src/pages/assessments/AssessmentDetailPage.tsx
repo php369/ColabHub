@@ -153,7 +153,7 @@ export function AssessmentDetailPage() {
       <AssessmentDetail
         assessment={assessment}
         submissions={submissions}
-        userRole={user?.role || 'student'}
+        userRole={user?.role === 'coordinator' ? 'faculty' : (user?.role || 'student')}
         onJoinMeeting={handleJoinMeeting}
         onEdit={handleEdit}
         onDelete={handleDelete}

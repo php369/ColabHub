@@ -14,6 +14,12 @@ import { asyncHandler } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import { User } from '../models/User';
+import { SystemConfig } from '../models/SystemConfig';
+import {
+  getEffectiveSystemConfig,
+  invalidateSystemConfigCache,
+} from '../services/systemConfigService';
+import { audit } from '../services/auditService';
 
 const router: Router = Router();
 
@@ -40,6 +46,77 @@ const reportDateRangeSchema = z.object({
 
 // Eligibility and Faculty Roster endpoints removed - collections dropped from database
 // Authorization now based on User model fields: role, isCoordinator, isExternalEvaluator, department
+
+const systemConfigUpdateSchema = z.object({
+  instituteName: z.string().min(1).max(200).optional(),
+  instituteShortName: z.string().max(50).optional(),
+  logoUrl: z.union([z.string().url().max(2000), z.literal('')]).optional(),
+  allowedEmailDomains: z.array(
+    z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/i, 'Invalid domain name')
+  ).min(1).max(20).optional(),
+  allowlistEmails: z.array(z.string().email()).max(200).optional(),
+  defaultMinCharLimits: z.record(z.number().int().min(0).max(100000)).optional(),
+  projectIdPatternDefault: z.string().min(1).max(100).optional(),
+  featureToggles: z.record(z.boolean()).optional(),
+}).strict();
+
+/**
+ * GET /admin/system-config
+ * Current system configuration (bootstrap defaults if not yet seeded)
+ */
+router.get('/system-config', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
+  const config = await getEffectiveSystemConfig();
+  res.json({ success: true, data: config });
+}));
+
+/**
+ * PUT /admin/system-config
+ * Partial update of the SystemConfig singleton (creates it on first write)
+ */
+router.put('/system-config', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const parsed = systemConfigUpdateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid system configuration data',
+        details: parsed.error.errors.map(e => ({ field: e.path.join('.'), message: e.message })),
+      },
+    });
+  }
+
+  let doc = await SystemConfig.findOne({ key: 'system' });
+  const before = doc ? doc.toJSON() : null;
+
+  if (!doc) {
+    // First write: start from effective (bootstrap) values so required fields exist
+    const effective = await getEffectiveSystemConfig();
+    doc = new SystemConfig({
+      instituteName: effective.instituteName,
+      instituteShortName: effective.instituteShortName,
+      allowedEmailDomains: effective.allowedEmailDomains,
+      allowlistEmails: effective.allowlistEmails,
+      projectIdPatternDefault: effective.projectIdPatternDefault,
+    });
+  }
+
+  doc.set(parsed.data);
+  await doc.save();
+  invalidateSystemConfigCache();
+
+  await audit({
+    req,
+    action: 'system-config.update',
+    entity: 'SystemConfig',
+    entityId: doc._id as any,
+    before,
+    after: doc.toJSON(),
+  });
+
+  logger.info(`SystemConfig updated by ${req.user!.email}`);
+  res.json({ success: true, data: doc.toJSON() });
+}));
 
 /**
  * GET /admin/users

@@ -249,52 +249,6 @@ export const useAuthStore = create<AuthStore>()(
         checkAuth: async () => {
           set({ isLoading: true });
 
-          /* ----------------------------------------------------- */
-          /*  MOCK AUTH START - DELETE THIS BLOCK BEFORE PRODUCTION */
-          /* ----------------------------------------------------- */
-          if (import.meta.env.DEV) {
-            try {
-              const urlParams = new URLSearchParams(window.location.search);
-              const mockRole = urlParams.get('mock_role');
-              const mockToken = urlParams.get('mock_token');
-
-              if (mockRole) {
-                // FORCE SESSION STORAGE ISOLATION
-                sessionManager.enableSessionStorage();
-
-                // Dynamic import to avoid bundling mock data in production
-                const { getMockUser } = await import('../utils/mockAuth');
-                const mockUser = getMockUser(mockRole);
-
-                if (mockUser) {
-                  console.log(`🕵️‍♂️ MOCK AUTH (Localhost): Logging in as ${mockRole}`, mockUser);
-
-                  // MOCK TOKEN handling
-                  if (mockToken) {
-                    console.log('🔑 MOCK AUTH: Injecting backend token from URL');
-                    sessionManager.setTokens(mockToken, 'mock-refresh-token');
-                    // Save to session storage (rememberMe = false forces session storage in persistentAuth)
-                    persistentAuth.saveSession(mockToken, 'mock-refresh-token', mockUser, false);
-
-                    set({
-                      user: mockUser,
-                      token: mockToken,
-                      refreshToken: 'mock-refresh-token',
-                      isAuthenticated: true,
-                      isLoading: false,
-                    });
-                    return;
-                  }
-                }
-              }
-            } catch (e) {
-              console.error('Mock auth failed', e);
-            }
-          }
-          /* ----------------------------------------------------- */
-          /*  MOCK AUTH END                                       */
-          /* ----------------------------------------------------- */
-
           try {
             // First, try to restore from persistent session
             const persistentSession = persistentAuth.restoreSession();
@@ -531,17 +485,7 @@ export const useAuthStore = create<AuthStore>()(
     {
       name: 'auth-store',
       // @ts-ignore
-      storage: createJSONStorage(() => {
-        // Use sessionStorage if in DEV mode AND using mock auth parameters
-        // This ensures tab isolation for testing different roles
-        if (typeof window !== 'undefined' && import.meta.env.DEV) {
-          const params = new URLSearchParams(window.location.search);
-          if (params.has('mock_role')) {
-            return sessionStorage;
-          }
-        }
-        return localStorage;
-      }),
+      storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         user: state.user,
         token: state.token,

@@ -1,9 +1,31 @@
 import { Router, Request, Response } from 'express';
+import { z } from 'zod';
 import { Feedback } from '../models';
 import { authenticate } from '../middleware/auth';
 import { logger } from '../utils/logger';
 
 const router: Router = Router();
+
+// Validation schemas (P0 hardening: every free-text field is length-capped)
+const createFeedbackSchema = z.object({
+  title: z.string().min(1).max(200),
+  description: z.string().min(1).max(5000),
+  type: z.enum(['Bug Report', 'Feature Request', 'UI/UX Feedback', 'Performance Issue', 'General Feedback']),
+  context: z.object({
+    url: z.string().max(2000).optional(),
+    browser: z.string().max(500).optional(),
+    os: z.string().max(200).optional(),
+    viewport: z.string().max(100).optional(),
+    timestamp: z.string().max(100).optional(),
+    appVersion: z.string().max(100).optional(),
+    userEmail: z.string().max(320).optional(),
+  }),
+});
+
+const updateFeedbackSchema = z.object({
+  status: z.enum(['New', 'In Review', 'Planned', 'Fixed', 'Closed', 'Duplicate']).optional(),
+  adminNotes: z.string().max(5000).optional(),
+});
 
 /**
  * @swagger
@@ -61,12 +83,16 @@ const router: Router = Router();
  */
 router.post('/', authenticate, async (req: Request, res: Response) => {
   try {
-    const { title, description, type, context } = req.body;
     const user = req.user;
 
-    if (!title || !description || !type || !context) {
-      return res.status(400).json({ error: 'Missing required fields' });
+    const parsed = createFeedbackSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Invalid feedback data',
+        details: parsed.error.errors.map(e => ({ field: e.path.join('.'), message: e.message })),
+      });
     }
+    const { title, description, type, context } = parsed.data;
 
     // Generate unique feedbackId: FB-${year}-${sequence}
     const year = new Date().getFullYear();
@@ -193,12 +219,20 @@ router.patch('/:id', authenticate, async (req: Request, res: Response) => {
   try {
     const user = req.user;
     const { id } = req.params;
-    const { status, adminNotes } = req.body;
 
     // Check if user has permission to update feedback
     if (!user || (user.role !== 'admin' && user.role !== 'coordinator')) {
       return res.status(403).json({ error: 'Not authorized to update feedback' });
     }
+
+    const parsed = updateFeedbackSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Invalid feedback update',
+        details: parsed.error.errors.map(e => ({ field: e.path.join('.'), message: e.message })),
+      });
+    }
+    const { status, adminNotes } = parsed.data;
 
     const feedback = await Feedback.findById(id);
     if (!feedback) {
@@ -206,10 +240,6 @@ router.patch('/:id', authenticate, async (req: Request, res: Response) => {
     }
 
     if (status !== undefined) {
-      const validStatuses = ['New', 'In Review', 'Planned', 'Fixed', 'Closed', 'Duplicate'];
-      if (!validStatuses.includes(status)) {
-        return res.status(400).json({ error: 'Invalid status' });
-      }
       feedback.status = status;
     }
 

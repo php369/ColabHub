@@ -22,6 +22,7 @@ import { requestIdMiddleware } from './middleware/requestId';
 import { userRateLimiter } from './middleware/userRateLimit';
 import { monitoring } from './utils/monitoring';
 import { compressionMiddleware } from './middleware/compression';
+import { payloadGuard } from './middleware/payloadGuard';
 
 // Import models to register them with Mongoose
 import './models';
@@ -105,9 +106,17 @@ async function startServer() {
     // Rate limiting (per-user instead of per-IP)
     app.use(userRateLimiter);
 
-    // Body parsing middleware
-    app.use(express.json({ limit: '10mb' }));
-    app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+    // Body parsing middleware (P0 hardening)
+    // Eligibility uploads carry CSV data in JSON and get a higher ceiling;
+    // binary uploads go through multer (multipart), not these parsers.
+    app.use('/api/v1/eligibility', express.json({ limit: '8mb' }));
+    app.use(express.json({ limit: config.JSON_BODY_LIMIT }));
+    app.use(express.urlencoded({ extended: true, limit: config.JSON_BODY_LIMIT }));
+
+    // Reject oversized string fields / absurd structures a schema might miss
+    app.use(payloadGuard({
+      overrides: [{ pathPrefix: '/api/v1/eligibility', maxStringLength: 8_000_000 }],
+    }));
 
     // Request ID middleware (must be early in the chain)
     app.use(requestIdMiddleware);

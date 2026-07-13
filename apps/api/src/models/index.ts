@@ -11,6 +11,9 @@ export { Assessment } from './Assessment';
 export { MeetingLog } from './MeetingLog';
 export { Submission } from './Submission';
 export { Feedback } from './Feedback';
+export { SystemConfig } from './SystemConfig';
+export { AuditLog } from './AuditLog';
+export { Notification } from './Notification';
 
 // Export types separately
 export type { IUser } from './User';
@@ -25,6 +28,9 @@ export type { IAssessment } from './Assessment';
 export type { IMeetingLog } from './MeetingLog';
 export type { ISubmission } from './Submission';
 export type { IFeedback } from './Feedback';
+export type { ISystemConfig } from './SystemConfig';
+export type { IAuditLog } from './AuditLog';
+export type { INotification } from './Notification';
 
 // Re-export mongoose types for convenience
 export { Types as MongooseTypes } from 'mongoose';

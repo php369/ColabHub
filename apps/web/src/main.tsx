@@ -2,7 +2,7 @@ import { HeroUIProvider } from "@heroui/react";
 import { I18nProvider } from "@react-aria/i18n";
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import App from './App.tsx'
+import App from './App'
 import './index.css'
 import "sonner/dist/styles.css"
 

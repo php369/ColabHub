@@ -48,8 +48,12 @@ const UserSchema = new Schema<IUser>({
     unique: true,
     lowercase: true,
     validate: {
-      validator: (email: string) => email.endsWith('@srmap.edu.in'),
-      message: 'Email must be from @srmap.edu.in domain'
+      // SystemConfig-driven (D1/D2): allowed domains + explicit allowlist
+      validator: async (email: string): Promise<boolean> => {
+        const { isEmailAllowed } = await import('../services/systemConfigService');
+        return isEmailAllowed(email);
+      },
+      message: 'Email domain is not allowed for this portal'
     }
   },
   role: {
