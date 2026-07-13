@@ -93,6 +93,7 @@ temp/
 *.sw?
 
 *.md
+!docs/**/*.md
 
 # OS generated files
 Thumbs.db
