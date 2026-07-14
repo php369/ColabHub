@@ -328,3 +328,7 @@ monitoring dashboards live; production deployment serving on paid tier.
 - **UX defaults:** optimistic UI, skeletons not spinners, prefetch likely-next data, local/query
   cache for instant reopen (fully systematized in P9, applied opportunistically from P3).
 - Update [PHASE_STATUS.md](PHASE_STATUS.md) at phase end — it is the inter-session trace.
+
+## Known issues
+
+- **HeroUI/Tailwind peer-dependency warning:** HeroUI currently declares a peer requirement of `tailwindcss >=4.0.0`, while this repository intentionally remains on Tailwind CSS `3.4.19`. pnpm reports this as an unmet peer-dependency warning during install. It is not a hard install or build failure: the clean frozen install completed successfully, and the API, web, and shared UI workspace builds all completed successfully with Tailwind 3.4.19. Tailwind 4 migration is intentionally deferred to a separate review.
