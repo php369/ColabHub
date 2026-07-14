@@ -1,45 +1,26 @@
-
-import React from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle, Circle, Clock, ArrowRight } from 'lucide-react';
+import { CheckCircle, Circle } from 'lucide-react';
 import { cn } from '../../../utils/cn';
 
-interface TimelineStatusProps {
-    evaluation: any;
+export interface TimelineStep {
+    key: string;
+    label: string;
+    completed: boolean;
 }
 
-export const TimelineStatus = ({ evaluation }: TimelineStatusProps) => {
-    if (!evaluation) return null;
+interface TimelineStatusProps {
+    steps: TimelineStep[];
+}
 
-    const steps = [
-        {
-            id: 'cla1',
-            label: 'CLA-1',
-            data: evaluation.internal?.cla1,
-            date: evaluation.internal?.cla1?.conductedAt
-        },
-        {
-            id: 'cla2',
-            label: 'CLA-2',
-            data: evaluation.internal?.cla2,
-            date: evaluation.internal?.cla2?.conductedAt
-        },
-        {
-            id: 'cla3',
-            label: 'CLA-3',
-            data: evaluation.internal?.cla3,
-            date: evaluation.internal?.cla3?.conductedAt
-        },
-        {
-            id: 'external',
-            label: 'External',
-            data: evaluation.external?.reportPresentation,
-            date: evaluation.external?.reportPresentation?.conductedAt
-        }
-    ];
+/**
+ * DOM-driven assessment journey timeline (P5, item 17). Steps come from the
+ * active track's dom.components (already sorted by order + labeled by name),
+ * not a hardcoded CLA-1/2/3/External list.
+ */
+export const TimelineStatus = ({ steps }: TimelineStatusProps) => {
+    if (!steps || steps.length === 0) return null;
 
-    const completedCount = steps.filter(step => step.data?.conduct > 0).length;
-    // Calculate progress percentage: 0% at first step, 100% at last step
+    const completedCount = steps.filter(step => step.completed).length;
     const progressWidth = steps.length > 1 && completedCount > 0
         ? ((completedCount - 1) / (steps.length - 1)) * 100
         : 0;
@@ -60,39 +41,35 @@ export const TimelineStatus = ({ evaluation }: TimelineStatusProps) => {
                     />
                 )}
 
-                {steps.map((step, index) => {
-                    const isCompleted = step.data?.conduct > 0;
-
-                    return (
-                        <div key={step.id} className="relative flex flex-col items-center">
-                            {/* Step Circle */}
-                            <div
-                                className={cn(
-                                    "w-10 h-10 rounded-full flex items-center justify-center border-4 transition-all duration-500 z-30 bg-white dark:bg-slate-900 shadow-sm",
-                                    isCompleted
-                                        ? "border-emerald-500 text-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.2)]"
-                                        : "border-slate-200 dark:border-slate-700 text-slate-300 dark:text-slate-600"
-                                )}
-                            >
-                                {isCompleted ? (
-                                    <CheckCircle className="w-5 h-5 animate-in zoom-in-50 duration-500" strokeWidth={3} />
-                                ) : (
-                                    <Circle className="w-5 h-5" />
-                                )}
-                            </div>
-
-                            {/* Label */}
-                            <div className="absolute top-12 flex flex-col items-center w-32 text-center pointer-events-none">
-                                <span className={cn(
-                                    "text-xs font-bold transition-colors tracking-tight",
-                                    isCompleted ? "text-slate-900 dark:text-white" : "text-slate-400"
-                                )}>
-                                    {step.label}
-                                </span>
-                            </div>
+                {steps.map((step) => (
+                    <div key={step.key} className="relative flex flex-col items-center">
+                        {/* Step Circle */}
+                        <div
+                            className={cn(
+                                "w-10 h-10 rounded-full flex items-center justify-center border-4 transition-all duration-500 z-30 bg-white dark:bg-slate-900 shadow-sm",
+                                step.completed
+                                    ? "border-emerald-500 text-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.2)]"
+                                    : "border-slate-200 dark:border-slate-700 text-slate-300 dark:text-slate-600"
+                            )}
+                        >
+                            {step.completed ? (
+                                <CheckCircle className="w-5 h-5 animate-in zoom-in-50 duration-500" strokeWidth={3} />
+                            ) : (
+                                <Circle className="w-5 h-5" />
+                            )}
                         </div>
-                    );
-                })}
+
+                        {/* Label */}
+                        <div className="absolute top-12 flex flex-col items-center w-32 text-center pointer-events-none">
+                            <span className={cn(
+                                "text-xs font-bold transition-colors tracking-tight truncate max-w-[8rem]",
+                                step.completed ? "text-slate-900 dark:text-white" : "text-slate-400"
+                            )}>
+                                {step.label}
+                            </span>
+                        </div>
+                    </div>
+                ))}
             </div>
         </div>
     );

@@ -7,6 +7,7 @@ import { GroupSubmission } from '../models/GroupSubmission';
 import { Application } from '../models/Application';
 import { Group } from '../models/Group';
 import { StorageService } from '../services/storageService';
+import { GroupSubmissionService, GroupSubmissionError } from '../services/groupSubmissionService';
 
 const router: Router = Router();
 
@@ -77,107 +78,35 @@ router.post('/', authenticate, rbacGuard('student'), upload.fields([
       });
     }
 
-    // Validate the component against the group's track DOM (P1: no enums)
-    const group = await Group.findById(groupId);
-    if (!group) {
-      return res.status(404).json({
-        success: false,
-        error: 'Group not found'
-      });
+    // Handle file uploads
+    let reportFile: { url: string; name: string; size: number; contentType: string; storagePath: string } | undefined;
+    if (files.reportFile && files.reportFile[0]) {
+      const file = files.reportFile[0];
+      const uploadResult = await StorageService.uploadFile(file.buffer, file.originalname, 'group', file.mimetype);
+      reportFile = { url: uploadResult.url, name: file.originalname, size: file.size, contentType: file.mimetype, storagePath: uploadResult.path };
     }
 
-    const { TermTrack } = await import('../models/TermTrack');
-    const track = await TermTrack.findById(group.trackId);
-    if (!track || !track.dom.components.some(c => c.key === componentKey)) {
-      return res.status(400).json({
-        success: false,
-        error: `Component "${componentKey}" is not in this track's DOM`
-      });
+    let presentationFile: { url: string; name: string; size: number; contentType: string; storagePath: string } | undefined;
+    if (files.presentationFile && files.presentationFile[0]) {
+      const file = files.presentationFile[0];
+      const uploadResult = await StorageService.uploadFile(file.buffer, file.originalname, 'group', file.mimetype);
+      presentationFile = { url: uploadResult.url, name: file.originalname, size: file.size, contentType: file.mimetype, storagePath: uploadResult.path };
     }
 
-    // Check if user is authorized to submit for this group
-    const application = await Application.findOne({
+    const submission = await GroupSubmissionService.createGroupSubmission({
       groupId,
-      status: 'approved'
-    });
-
-    if (!application) {
-      return res.status(404).json({
-        success: false,
-        error: 'No approved application found for this group'
-      });
-    }
-
-    // Check if group already has a submission for this DOM component
-    const existingSubmission = await GroupSubmission.findOne({
-      groupId,
-      componentKey
-    });
-    if (existingSubmission) {
-      return res.status(409).json({
-        success: false,
-        error: `Group has already submitted for ${componentKey}`
-      });
-    }
-
-    // Prepare submission data
-    const submissionData: any = {
-      groupId,
-      termId: group.termId,
-      trackId: group.trackId,
       componentKey,
       githubUrl,
       presentationUrl,
       comments,
       submittedBy: req.user!.id,
-      status: 'submitted',
+      reportFile,
+      presentationFile,
       metadata: {
         ipAddress: req.ip || req.connection.remoteAddress || 'unknown',
-        userAgent: req.get('User-Agent') || 'unknown',
-        totalFileSize: 0
+        userAgent: req.get('User-Agent') || 'unknown'
       }
-    };
-
-    // Handle file uploads
-    if (files.reportFile && files.reportFile[0]) {
-      const reportFile = files.reportFile[0];
-      const uploadResult = await StorageService.uploadFile(
-        reportFile.buffer,
-        reportFile.originalname,
-        'group',
-        reportFile.mimetype
-      );
-
-      submissionData.reportFile = {
-        url: uploadResult.url,
-        name: reportFile.originalname,
-        size: reportFile.size,
-        contentType: reportFile.mimetype,
-        storagePath: uploadResult.path
-      };
-    }
-
-    if (files.presentationFile && files.presentationFile[0]) {
-      const presentationFile = files.presentationFile[0];
-      const uploadResult = await StorageService.uploadFile(
-        presentationFile.buffer,
-        presentationFile.originalname,
-        'group',
-        presentationFile.mimetype
-      );
-
-      submissionData.presentationFile = {
-        url: uploadResult.url,
-        name: presentationFile.originalname,
-        size: presentationFile.size,
-        contentType: presentationFile.mimetype,
-        storagePath: uploadResult.path
-      };
-    }
-
-    // Create submission
-    const submission = new GroupSubmission(submissionData);
-    await submission.save();
+    });
 
     logger.info('Group submission created successfully:', {
       submissionId: submission._id,
@@ -192,6 +121,10 @@ router.post('/', authenticate, rbacGuard('student'), upload.fields([
     });
 
   } catch (error: any) {
+    if (error instanceof GroupSubmissionError) {
+      return res.status(error.status).json({ success: false, error: error.message });
+    }
+
     logger.error('Error creating group submission:', {
       error: error.message,
       code: error.code,

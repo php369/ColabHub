@@ -18,6 +18,10 @@ export interface IEvaluationComponentScore {
   /** Converted score out of the component's convertedWeight (service-computed) */
   convert: number;
   comments?: string;
+  /** Student was marked absent for this component — conduct/convert are forced to 0 */
+  absent?: boolean;
+  /** Required when absent is true; persisted for admin/audit visibility */
+  absentReason?: string;
 }
 
 export interface IStudentEvaluation extends Document {
@@ -68,6 +72,15 @@ const EvaluationComponentScoreSchema = new Schema<IEvaluationComponentScore>({
     type: String,
     trim: true,
     maxlength: 1000
+  },
+  absent: {
+    type: Boolean,
+    default: false
+  },
+  absentReason: {
+    type: String,
+    trim: true,
+    maxlength: 500
   }
 }, { _id: false });
 
@@ -151,6 +164,21 @@ StudentEvaluationSchema.pre('validate', function (next) {
   const keys = this.components.map(c => c.componentKey);
   if (new Set(keys).size !== keys.length) {
     return next(new Error('Evaluation component keys must be unique'));
+  }
+  const missingReason = this.components.find(c => c.absent && !c.absentReason?.trim());
+  if (missingReason) {
+    return next(new Error(`absentReason is required when a component is marked absent (${missingReason.componentKey})`));
+  }
+  next();
+});
+
+// Absent components always score 0 regardless of what conduct/convert were set to
+StudentEvaluationSchema.pre('save', function (next) {
+  for (const c of this.components) {
+    if (c.absent) {
+      c.conduct = 0;
+      c.convert = 0;
+    }
   }
   next();
 });

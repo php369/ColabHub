@@ -182,3 +182,11 @@ registerSimple('meeting.mom-approved',
 registerSimple('meeting.mom-rejected',
   () => `MoM needs changes`,
   d => `Your minutes-of-meeting submission was rejected: ${d.reason}. You can resubmit.`);
+
+// ---------------------------------------------------------------------------
+// P5 — submissions & grading templates
+// ---------------------------------------------------------------------------
+
+registerSimple('submission.report-submitted',
+  d => `New submission: ${d.componentName}`,
+  d => `A student report for "${d.componentName}" was submitted and is ready for grading.`);

@@ -1,8 +1,8 @@
 import { motion } from 'framer-motion';
-import { CheckCircle, Shield, User, Check, Upload, Sparkles, FileText, X, Info } from 'lucide-react';
+import { CheckCircle, Check, Upload, Sparkles, Info, Users, Crown } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { cn } from '../../../utils/cn';
-import { useAuth } from '../../../contexts/AuthContext';
+import { GroupData } from '../shared';
 
 // --- Confetti Component ---
 export const Confetti = ({ isActive }: { isActive: boolean }) => {
@@ -92,42 +92,60 @@ export const Confetti = ({ isActive }: { isActive: boolean }) => {
 
 
 // --- Compact Collaboration Info ---
+// Item 13: group code + member list are the primary identity here, not the
+// leader — the old version badged "leader" front and center, which this flips.
 interface CollaborationInfoProps {
-    userGroup: any;
+    group: GroupData | null;
     isLeader: boolean;
 }
 
-export const ContextInfoRow = ({ userGroup, isLeader }: CollaborationInfoProps) => {
-    const { user } = useAuth();
-    return (
-        <div className="flex flex-wrap items-center justify-center gap-3 text-xs font-medium text-slate-500 dark:text-slate-400 mt-1 mb-6 animate-in fade-in slide-in-from-top-2">
-            <div className="flex items-center gap-2 px-2 py-1 rounded-md bg-slate-100/50 dark:bg-slate-800/50 border border-slate-200/50 dark:border-slate-800/50">
-                <span className={cn("w-1.5 h-1.5 rounded-full", userGroup ? "bg-violet-500" : "bg-blue-500")} />
-                <span className="font-bold text-slate-700 dark:text-slate-200">
-                    {userGroup ? (userGroup.groupName || userGroup.groupCode) : "Individual"}
-                </span>
+export const ContextInfoRow = ({ group, isLeader }: CollaborationInfoProps) => {
+    if (!group) {
+        return (
+            <div className="flex flex-wrap items-center justify-center gap-3 text-xs font-medium text-slate-500 dark:text-slate-400 mt-1 mb-6 animate-in fade-in slide-in-from-top-2">
+                <div className="flex items-center gap-2 px-2 py-1 rounded-md bg-slate-100/50 dark:bg-slate-800/50 border border-slate-200/50 dark:border-slate-800/50">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                    <span className="font-bold text-slate-700 dark:text-slate-200">Individual</span>
+                </div>
+                <span className="opacity-20 select-none">•</span>
+                <span className="text-slate-400 dark:text-slate-500">Solo Project</span>
             </div>
+        );
+    }
 
-            {userGroup && (
-                <>
-                    <span className="opacity-20 select-none">•</span>
-                    <span className={cn(
-                        "px-2 py-1 rounded-md text-[10px] uppercase tracking-wider font-bold",
-                        isLeader
-                            ? "bg-amber-100/50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400"
-                            : "bg-slate-100/50 text-slate-600 dark:bg-slate-800/50 dark:text-slate-400"
-                    )}>
-                        {isLeader ? (user?.name || "Team Leader") : (userGroup.leaderId?.name || userGroup.leaderId?.fullName || "Team Leader")}
+    const memberNames = (group.members || []).map(m => m.name || m.studentId || m.email || 'Member');
+
+    return (
+        <div className="flex flex-col items-center gap-2 mt-1 mb-6 animate-in fade-in slide-in-from-top-2">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-500/10 border border-violet-100 dark:border-violet-500/20">
+                <span className="w-1.5 h-1.5 rounded-full bg-violet-500" />
+                <span className="font-mono font-black text-sm text-violet-700 dark:text-violet-300 tracking-wide">
+                    {group.groupCode}
+                </span>
+                {group.groupName && (
+                    <>
+                        <span className="opacity-30 select-none">•</span>
+                        <span className="font-bold text-sm text-slate-700 dark:text-slate-200">{group.groupName}</span>
+                    </>
+                )}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 max-w-lg">
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                {memberNames.map((name, idx) => (
+                    <span
+                        key={idx}
+                        className="px-2 py-0.5 rounded-md bg-slate-100/70 dark:bg-slate-800/70 font-medium text-slate-600 dark:text-slate-300"
+                    >
+                        {name}
                     </span>
-                </>
-            )}
-
-            <span className="opacity-20 select-none">•</span>
-
-            <span className="text-slate-400 dark:text-slate-500">
-                {userGroup ? "Collaborative Submission" : "Solo Project"}
-            </span>
-        </div >
+                ))}
+                {isLeader && (
+                    <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider font-bold text-amber-600 dark:text-amber-400 ml-1">
+                        <Crown className="w-3 h-3" /> You lead
+                    </span>
+                )}
+            </div>
+        </div>
     );
 };
 

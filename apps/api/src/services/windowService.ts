@@ -273,15 +273,21 @@ export class WindowService {
   }
 }
 
-// Export individual functions for backward compatibility
-export const updateWindowStatuses = WindowService.updateWindowStatuses;
-export const deleteEndedWindows = WindowService.deleteEndedWindows;
-export const getEndedWindowsCount = WindowService.getEndedWindowsCount;
-export const isWindowActive = WindowService.isWindowActive;
-export const createWindow = WindowService.createWindow;
-export const updateWindow = WindowService.updateWindow;
-export const deleteWindow = WindowService.deleteWindow;
-export const deleteWindows = WindowService.deleteWindows;
-export const getWindowsByTrack = WindowService.getWindowsByTrack;
-export const getActiveWindow = WindowService.getActiveWindow;
-export const getUpcomingWindows = WindowService.getUpcomingWindows;
+// Export individual functions for backward compatibility. Must be .bind()'d:
+// these method bodies call `this.updateWindowStatuses()` internally, and a
+// bare `WindowService.foo` reference loses that binding — calling it as a
+// plain function throws "Cannot read properties of undefined" (caught and
+// swallowed by some methods' own try/catch, silently making every window
+// look closed; re-thrown as a 500 by others, e.g. GET /windows?trackId=).
+// Found and fixed in P5 while wiring the report pipeline's window guard.
+export const updateWindowStatuses = WindowService.updateWindowStatuses.bind(WindowService);
+export const deleteEndedWindows = WindowService.deleteEndedWindows.bind(WindowService);
+export const getEndedWindowsCount = WindowService.getEndedWindowsCount.bind(WindowService);
+export const isWindowActive = WindowService.isWindowActive.bind(WindowService);
+export const createWindow = WindowService.createWindow.bind(WindowService);
+export const updateWindow = WindowService.updateWindow.bind(WindowService);
+export const deleteWindow = WindowService.deleteWindow.bind(WindowService);
+export const deleteWindows = WindowService.deleteWindows.bind(WindowService);
+export const getWindowsByTrack = WindowService.getWindowsByTrack.bind(WindowService);
+export const getActiveWindow = WindowService.getActiveWindow.bind(WindowService);
+export const getUpcomingWindows = WindowService.getUpcomingWindows.bind(WindowService);

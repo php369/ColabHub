@@ -27,6 +27,7 @@ import feedbackRoutes from './feedback';
 import termRoutes from './terms';
 import applicationPhaseRoutes from './applicationPhase';
 import googleCalendarRoutes from './googleCalendar';
+import reportRoutes from './reports';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -106,6 +107,9 @@ export function setupRoutes(app: Express): void {
 
   // Meeting routes
   app.use(`${API_PREFIX}/meetings`, meetingRoutes);
+
+  // Report routes (P5 LaTeX report pipeline)
+  app.use(`${API_PREFIX}/reports`, reportRoutes);
 
   // Window routes
   app.use(`${API_PREFIX}/windows`, windowRoutes);

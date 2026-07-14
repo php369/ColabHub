@@ -47,8 +47,13 @@ export class StudentEvaluationService {
     conductScore: number,
     facultyId: mongoose.Types.ObjectId,
     requesterRole: string,
-    comments?: string
+    comments?: string,
+    absent?: boolean,
+    absentReason?: string
   ): Promise<IStudentEvaluation> {
+    if (absent && !absentReason?.trim()) {
+      throw new Error('absentReason is required when marking a student absent');
+    }
     // Resolve the grading context (project + track) from the group or the
     // student's enrollment — never from the student's role.
     let projectId: mongoose.Types.ObjectId | undefined;
@@ -92,7 +97,8 @@ export class StudentEvaluationService {
       throw new Error('You are not authorized to grade this student');
     }
 
-    const convert = computeConvert(component, conductScore);
+    const convert = absent ? 0 : computeConvert(component, conductScore);
+    const finalConduct = absent ? 0 : conductScore;
 
     let evaluation = await StudentEvaluation.findOne({ studentId, projectId });
 
@@ -114,23 +120,27 @@ export class StudentEvaluationService {
 
     const existing = evaluation.components.find(c => c.componentKey === componentKey);
     if (existing) {
-      existing.conduct = conductScore;
+      existing.conduct = finalConduct;
       existing.convert = convert;
       existing.kind = component.kind;
       if (comments !== undefined) existing.comments = comments;
+      existing.absent = !!absent;
+      existing.absentReason = absent ? absentReason : undefined;
       evaluation.markModified('components');
     } else {
       evaluation.components.push({
         componentKey,
         kind: component.kind,
-        conduct: conductScore,
+        conduct: finalConduct,
         convert,
         comments,
+        absent: !!absent,
+        absentReason: absent ? absentReason : undefined,
       });
     }
 
     await evaluation.save(); // totals recomputed by the model hook
-    logger.info(`Score updated: student=${studentId} component=${componentKey} conduct=${conductScore} by=${facultyId}`);
+    logger.info(`Score updated: student=${studentId} component=${componentKey} conduct=${finalConduct} absent=${!!absent} by=${facultyId}`);
     return evaluation;
   }
 
@@ -296,6 +306,8 @@ export class StudentEvaluationService {
               conductedMarks: dom?.conductedMarks,
               convertedWeight: dom?.convertedWeight,
               comments: c.comments,
+              absent: c.absent,
+              absentReason: c.absent ? c.absentReason : undefined,
             };
           });
 

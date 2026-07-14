@@ -24,5 +24,6 @@ export const STORAGE_FOLDERS = {
   GROUP_SUBMISSIONS: 'group_submissions',
   TRACK_TEMPLATES: 'track_templates',
   MOM_DOCUMENTS: 'mom_documents',
-  SIGNATURES: 'signatures'
+  SIGNATURES: 'signatures',
+  REPORT_DOCUMENTS: 'report_documents'
 } as const;

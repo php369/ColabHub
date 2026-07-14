@@ -14,6 +14,8 @@ export interface ISubmission extends Document {
   componentKind: 'internal' | 'external';
   githubLink: string;
   reportUrl: string; // Cloudinary URL for PDF
+  /** .tex source for the LaTeX-compiled report, when produced via the report pipeline (item 29) */
+  reportTexUrl?: string;
   pptUrl?: string; // Cloudinary URL or external link (required for External only)
   presentationUrl?: string; // Alternative field name for compatibility
   submittedBy: mongoose.Types.ObjectId; // Group leader or solo student
@@ -94,6 +96,10 @@ const SubmissionSchema = new Schema<ISubmission>({
   reportUrl: {
     type: String,
     required: true,
+    trim: true
+  },
+  reportTexUrl: {
+    type: String,
     trim: true
   },
   pptUrl: {

@@ -28,8 +28,10 @@ const updateScoreSchema = Joi.object({
     return value;
   }),
   componentKey: Joi.string().pattern(/^[a-z0-9][a-z0-9-]*$/).max(50).required(),
-  conductScore: Joi.number().min(0).required(),
-  comments: Joi.string().max(1000).allow('').optional()
+  conductScore: Joi.number().min(0).when('absent', { is: true, then: Joi.optional(), otherwise: Joi.required() }),
+  comments: Joi.string().max(1000).allow('').optional(),
+  absent: Joi.boolean().optional(),
+  absentReason: Joi.string().max(500).allow('', null).when('absent', { is: true, then: Joi.string().max(500).required() })
 });
 
 /**
@@ -44,17 +46,19 @@ router.put(
   validateRequest(updateScoreSchema),
   async (req, res) => {
     try {
-      const { studentId, groupId, componentKey, conductScore, comments } = req.body;
+      const { studentId, groupId, componentKey, conductScore, comments, absent, absentReason } = req.body;
       const facultyId = req.user!.id;
 
       const result = await StudentEvaluationService.updateComponentScore(
         new mongoose.Types.ObjectId(studentId),
         groupId ? new mongoose.Types.ObjectId(groupId) : null,
         componentKey,
-        conductScore,
+        conductScore ?? 0,
         new mongoose.Types.ObjectId(facultyId),
         req.user!.role,
-        comments
+        comments,
+        absent,
+        absentReason
       );
 
       await audit({
@@ -63,7 +67,7 @@ router.put(
         entity: 'StudentEvaluation',
         entityId: result._id,
         termId: result.termId,
-        after: { studentId, componentKey, conductScore },
+        after: { studentId, componentKey, conductScore, absent, absentReason },
       });
 
       res.json({
@@ -83,7 +87,8 @@ router.put(
         if (error.message.includes('not authorized') ||
           error.message.includes('must be between') ||
           error.message.includes('must be assigned') ||
-          error.message.includes('not a member')) {
+          error.message.includes('not a member') ||
+          error.message.includes('absentReason is required')) {
           return res.status(400).json({ success: false, message: error.message });
         }
 

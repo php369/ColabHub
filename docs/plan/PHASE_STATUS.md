@@ -15,7 +15,7 @@ behaviors demonstrated).
 | P2 | Config-driven windows, wizards & term lifecycle | DONE | 2026-07-14 | 2ebddf6 |
 | P3 | Application phase overhaul | DONE | 2026-07-14 | d88a649 |
 | P4 | Meetings & MoM system | DONE | 2026-07-14 | 0dcb651 |
-| P5 | Submissions & grading, DOM-driven | NOT STARTED | — | — |
+| P5 | Submissions & grading, DOM-driven | DONE | 2026-07-14 | (pending commit) |
 | P6 | External evaluation engine | NOT STARTED | — | — |
 | P7 | Carry-forward + project continuity | NOT STARTED | — | — |
 | P8 | Audit UI, analytics, exports, view-only, notifications | NOT STARTED | — | — |
@@ -327,3 +327,102 @@ part of the **74/74-green** API suite — unless noted as a code-path reference)
   templates, signatures) could not be live-tested against real storage; P4's tests mock
   `StorageService` for this reason. Worth the user confirming this project is still the intended
   one before relying on uploads in production.
+
+### P5 — Submissions & grading, DOM-driven (2026-07-14)
+
+Evidence (every claim below is asserted by `apps/api/src/__tests__/p5/submissionsAndGrading.test.ts`
+— 6 tests, part of the **80/80-green** API suite — unless noted as a code-path reference):
+
+- **Custom-DOM verification scenario (phase's own criteria):** a track seeded with `Review-1`
+  (internal, 20→10), `Review-2` (internal, 30→15) and `Panel Review` (external, 100→50) —
+  deliberately not CLA-1/2/3/External — surfaces those exact names end-to-end: jest asserts
+  `getFacultyStudentEvaluations`'s `domComponents` returns `['Review-1','Review-2','Panel Review']`
+  with zero CLA/External literals; both faculty/student frontend rewrites were grepped clean too
+  (see below).
+- **Absent flag → auto-0 + persisted reason (item 22):** `StudentEvaluation.components[]` gained
+  `absent`/`absentReason` (`models/StudentEvaluation.ts`); `updateComponentScore` requires a
+  non-empty reason when `absent:true` (`ABSENT_REASON_REQUIRED`-style rejection, jest-verified),
+  forces `conduct`/`convert` to `0` via a model pre-save hook (belt-and-suspenders with the
+  service-level force), and persists — reloaded from the DB in the same test. Un-marking absent
+  and grading normally clears the reason and computes the normal DOM conversion (`18*10/20=9`).
+  `PUT /student-evaluations/score` extended with Joi conditionals (`absent`, `absentReason`).
+- **Internal-marks visibility toggle (item 16):** flipping `track.visibility
+  .internalMarksVisibleToStudents` live-changes what `getStudentOwnEvaluation` returns — internal
+  totals/components `undefined` (not `0`) when hidden, external stays visible throughout
+  (jest asserts both states on the same published evaluation).
+- **LaTeX report pipeline (item 29):** new `services/reportService.ts`, mirroring P4's MoM
+  pattern exactly (reserved keys `studentName/groupName/projectTitle/componentName/
+  submissionDate` + the track's `templates.report.fields[]`, `escapeLatex`/`renderTemplate`/
+  `compileLatex` reused verbatim) — `GET /reports/context`, `POST /reports/preview` (no
+  persistence), `POST /reports/submit` (compiles, uploads PDF+tex to a new `report` storage
+  folder, and creates the underlying `Submission`/`GroupSubmission` directly — this *is* the
+  submission act for tracks with a report template configured, mirroring how the existing raw
+  upload already worked). Live-verified: required-field validation, `WINDOW_CLOSED` when no
+  submission window is open, group leader-only enforcement (`NOT_GROUP_LEADER` for a non-leader
+  member), and a real `\end{document}\input{/etc/passwd}...` LaTeX-injection payload compiling
+  cleanly via the real pdflatex fallback (not mocked) rather than corrupting the document — same
+  injection-hardening bar as P4's MoM test. `Submission`/`GroupSubmission` gained `reportTexUrl`;
+  `StorageService`/`STORAGE_FOLDERS` gained a `report` folder.
+- **Extracted `groupSubmissionService.ts`:** the group-submission validation/creation chain
+  (DOM component check, approved-application check, duplicate check) was inline in
+  `routes/groupSubmissions.ts`; extracted to a service so both the raw-upload route and the new
+  report pipeline share one code path instead of duplicating it — route is now thin.
+- **Real bug found and fixed (not previously part of any phase's scope):**
+  `services/windowService.ts`'s function-style exports (`export const isWindowActive =
+  WindowService.isWindowActive`, and 8 siblings) lost their `this` binding — any bare-imported
+  call (used throughout `middleware/windowEnforcement.ts` and `routes/windows.ts`) either silently
+  returned "window always closed" (methods with an internal try/catch, e.g. `isWindowActive`) or
+  **threw a 500** (methods that re-throw, e.g. `getWindowsByTrack` — meaning `GET /api/v1/windows?
+  trackId=` was broken in production before this fix). Reproduced with an isolated jest probe
+  (bare-call vs. `WindowService.method()` call on the same seeded window), fixed by `.bind
+  (WindowService)` on all 11 exports. Full 80-test suite re-run green after the fix, so this was a
+  live, previously-undetected regression, not a P5-introduced one.
+- **Grading UX (items 21, 23, 24, 25 — faculty):** `SoloGradingModal.tsx`/`GroupGradingModal.tsx`
+  keep their existing layout but are now keyed by `componentKey` against `evaluation.components`
+  instead of a hardcoded `cla1/cla2/cla3` lookup; max score and the converted-score preview come
+  from `component.conductedMarks`/`convertedWeight` (DOM, not a hardcoded switch table); absent
+  checkbox + required-reason field added to both, initializing correctly when reopening an
+  already-absent-marked student; `AssessmentPage.tsx` (faculty) shows the DOM component's `name`
+  inline next to "Internal Grading"/"External Evaluation" at matching `text-4xl font-extrabold`
+  size (item 23); submission-row expand/collapse click-through on GitHub/report links fixed with
+  `e.stopPropagation()` (item 24, 4 call sites); `RubricsViewer` embedded in both grading modals
+  (item 25).
+- **Student pages (items 13, 14, 15, 16, 17, 25, 29 — student):** `SubmissionPage.tsx` and
+  `AssessmentPage.tsx` rewritten against `dashboard-data`'s populated `enrollment.trackId` (full
+  DOM) instead of hardcoded CLA/IDP/UROP/CAPSTONE; new `useStudentTrackData` hook centralizes the
+  fetch/merge of enrollment+track, solo/group submissions and evaluations. `ContextInfoRow`
+  reworked to lead with group code + member chips, leader shown only as a small secondary tag
+  (item 13). Remarks `Textarea` wired to `comments` on both the raw-upload and LaTeX paths (item
+  14). A component's submission dossier renders unconditionally once it exists, independent of
+  window state — window state only gates the not-yet-submitted form (item 15). `AssessmentPage`
+  renders whatever the (already-filtering) backend returns, showing "hidden by faculty" instead of
+  0/blank when internal totals are `undefined`, and an absent badge + reason when applicable (item
+  16). History cards keyed by `component.name` (item 17). `RubricsViewer` shown ungated by
+  submission/window state, "from day one of term" (item 25). `LatexReportForm` (mirroring
+  `MeetingsPage.tsx`'s MoM field-form pattern) used when `GET /reports/context` succeeds, falling
+  back silently to the existing raw-upload form on `REPORT_TEMPLATE_NOT_CONFIGURED` (item 29).
+- **Shared frontend infra (new, used by both sides):** `types/track.ts` (DOM/TermTrack types,
+  outside the coordinator-scoped module they used to live in only), `hooks/useTrackWindows.ts`
+  (DOM-driven window status — the legacy `useWindowStatus`/`windowChecker`/`assessmentHelper` are
+  left untouched since `faculty/ProjectsPage.tsx` and the P6-quarantined `ExternalEvaluators` tab
+  still depend on them), `components/RubricsViewer.tsx`. `components/common/WindowClosedMessage.tsx`
+  deleted — its only caller was the old faculty AssessmentPage, confirmed by repo-wide grep before
+  removal.
+- **Builds/tests:** API `tsc -p tsconfig.build.json` green; web `pnpm --filter web build:check`
+  (real tsc + vite build) green; API jest **80/80** (74 pre-existing + 6 new P5).
+- ⚠️ Pre-existing, unrelated flake surfaced during this session's verification runs (not caused by
+  P5): `__tests__/p0/foundation.test.ts`'s "log-only mode" notification test now fails
+  intermittently-turned-consistently because a real `RESEND_API_KEY` is present in this
+  environment's `apps/api/.env` (added outside this session), so `sendNotification` attempts a
+  live Resend call instead of staying log-only, and Resend's sandbox restriction (test accounts
+  can only send to their own verified address) rejects it with a 403. Unrelated to any P5 code
+  path — flagging rather than silently patching a P0-owned test.
+- ⚠️ No live browser click-through this session — the user does their own manual verification
+  against Render/Vercel after commits, not against a local dev server, so this was not attempted
+  (unlike the compile/test-only caveats in P2–P4, this is by explicit user preference this time,
+  not a tooling gap). Verified instead via: full TypeScript compilation of both apps, the
+  automated test suite (including live pdflatex compiles and a live-reproduced/fixed windowService
+  bug), and direct reading of both agents' full diffs against the phase's own item list.
+- ⚠️ Known gap carried forward from P4: real file uploads (report PDFs to Supabase) remain
+  untestable in this sandbox (DNS). The report pipeline's compile+upload call is exercised with
+  `StorageService` mocked, same pattern as P4's MoM tests — not a new gap, same root cause.
