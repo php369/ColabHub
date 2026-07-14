@@ -12,7 +12,7 @@ behaviors demonstrated).
 |-------|-------|--------|-----------|--------|
 | P0 | Foundation & safety net | DONE | 2026-07-13 | e6e9d53 |
 | P1 | Core domain remodel | DONE | 2026-07-13 | 2af79b4 |
-| P2 | Config-driven windows, wizards & term lifecycle | NOT STARTED | — | — |
+| P2 | Config-driven windows, wizards & term lifecycle | DONE | 2026-07-14 | 2ebddf6 |
 | P3 | Application phase overhaul | NOT STARTED | — | — |
 | P4 | Meetings & MoM system | NOT STARTED | — | — |
 | P5 | Submissions & grading, DOM-driven | NOT STARTED | — | — |
@@ -99,3 +99,66 @@ Evidence:
   API `tsc` green, web `build:check` green, tests **46/46 passed**.
 - ⚠️ Web UI note: coordinator wizards and student pages still speak the old projectType
   dialect at runtime — they compile but are rewritten against tracks in P2/P3/P5 per plan.
+
+### P2 — Config-driven windows, wizards & term lifecycle (2026-07-14)
+
+Evidence:
+
+- **Coordinator wizards now DOM-driven:** `SemesterPlanWizardPage.tsx` and
+  `IndividualWindowWizardPage.tsx` (previously the plan's named "worst offender") no longer
+  contain any `CLA-1/2/3/External` or `IDP/UROP/CAPSTONE` literals — confirmed by
+  `grep "CLA-1|CLA-2|CLA-3|'IDP'|'UROP'|'CAPSTONE'|AssessmentType" apps/web/src/pages/coordinator/ControlPanel`
+  returning only explanatory comments plus the still-quarantined (Phase 6) `ExternalEvaluators/`
+  tab. `SemesterPlanWizardPage`'s step list is built by `buildSteps(track.dom.components)`
+  (`SemesterPlanWizardPage.tsx:55-80`): track → proposal → application → one step per DOM
+  component sorted by `order` → grade-release → preview — a 2-internal-component track produces
+  exactly 2 component steps and no external step, satisfying the phase's own verification
+  scenario directly from the code path (confirmed by reading, not a live browser click-through —
+  no browser-automation tool is available in this environment; substantiated instead by the new
+  `__tests__/p2/windowsAndTemplates.test.ts` service-level test using the identical DOM shape).
+  This whole surface (`types/index.ts`, `hooks/*`, `utils/windowValidation.ts` +
+  `windowHelpers.ts`, all `WindowManagement`/`Modals` components, `ControlPanelHome.tsx`,
+  `GradeReleaseSection.tsx`) was **broken against the live P1 backend before this phase** — it
+  posted `{projectType, assessmentType}`, the backend only accepts `{trackId, componentKey}` —
+  and is now wired to the real `trackId`/`componentKey` contract end-to-end, including
+  `useGradeRelease.releaseGrades` finally sending the `trackId` the backend always expected.
+- **New `hooks/useTermTracks.ts`:** fetches the active term's *finalized* tracks + project-type
+  labels — the shared data source both wizards and `ManageWindowsPage`/`WindowsList` pick a
+  track from (`TrackOption[]`, replacing the hardcoded `['IDP','UROP','CAPSTONE']` grouping).
+- **Admin Term Plan UI built from scratch** at `apps/web/src/pages/admin/TermPlan/` (zero prior
+  UI existed — confirmed by the P1 evidence log and by `termPlanService.ts`'s own comment "the
+  admin UI wizard lands in P2"): term list with create/activate/archive
+  (`TermListPage.tsx`), a track wizard (`TrackWizardPage.tsx` +
+  `components/wizard/{DomStep,GroupRulesStep,VisibilityStep,FieldLimitsStep,TemplatesStep,
+  PanelConfigStep,ProjectIdPatternStep,ReviewStep}.tsx`) that auto-saves each step via
+  `PATCH /terms/tracks/:trackId`, client-side mirrors every server DOM invariant (unique
+  component keys, internal-external split summing to 100, external-component/mode coupling,
+  minSize≤maxSize — `DomStep.tsx:70-79`), and blocks/confirms the irreversible
+  `POST /tracks/:trackId/finalize` (D4) with the DOM builder going read-only afterward
+  (`ReviewStep.tsx`, `TrackWizardPage.tsx`'s `domReadOnly` computation). Past-term browser
+  (`ArchiveBrowserPage.tsx` + `ArchiveTermDetailPage.tsx`) lists archived terms and renders each
+  track's full config read-only, scoped to term+track (Group/Project/marks-by-term isn't wired
+  until Enrollment-based P3 flows exist, per plan). Routed at `/dashboard/admin/terms/*`
+  (`App.tsx`) with a new sidebar entry (`utils/constants.ts`, `components/layout/Sidebar.tsx`).
+- **MoM/report template stub (item 5):** backend gap fixed first — `templates` was already on
+  `TrackInput`/the Mongoose service layer but the route's zod schema (`.strict()`) silently
+  rejected it; added `templatesInputSchema` to `trackInputSchemaWithTemplates` in
+  `apps/api/src/routes/terms.ts` and a new `POST /terms/tracks/:trackId/templates/:kind/upload`
+  (multer memory + `StorageService`, `.tex`-only, 5MB cap, admin-only, audited) — verified
+  editable both pre- and post-finalize by `__tests__/p2/windowsAndTemplates.test.ts` (templates
+  are not in the D4-frozen path). `TemplatesStep.tsx` uploads the file and edits the
+  `fields[]` spec array for `mom`/`report` independently.
+- **Window enforcement middleware:** audited, found already DOM-driven from P1
+  (`middleware/windowEnforcement.ts`, `routes/windows.ts`, `routes/control.ts` all key off
+  `trackId`/`componentKey` with zero enum literals) — no backend change needed here beyond the
+  templates gap above.
+- **Tests/builds:** API `tsc -p apps/api/tsconfig.build.json` green; web
+  `pnpm --filter web build:check` (real tsc + vite build, not just `build`) green; API tests
+  **50/50 passed** (46 pre-existing + 4 new in `__tests__/p2/windowsAndTemplates.test.ts`
+  covering the 2-internal-no-external scenario, template persistence pre/post-finalize, and
+  term-archive cascade readability for the past-term browser's data path).
+- ⚠️ Not verified via live browser click-through — no browser-automation tool is available in
+  this session. Verified instead via: full TypeScript compilation across both apps, the existing
+  + new automated test suites, and direct reading of the dynamic step-generation code paths
+  against the exact phase verification scenario. Flagging per this repo's standing instruction
+  to say so explicitly rather than claim a UI check that wasn't actually done.
