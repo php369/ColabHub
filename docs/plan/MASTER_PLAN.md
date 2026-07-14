@@ -39,11 +39,16 @@ configurable, auditable, production-ready product deployable per-university (sin
 | D10 | **Coordinator scope: global across tracks by default**, with an admin option to tie a coordinator to a specific project type. |
 | D11 | **View-only role (deans/HODs): institute-wide visibility**, one shared dashboard design, zero write ability. Provisioned via a new category in eligibility upload. |
 | D12 | **Google Calendar via per-user OAuth consent** (no Workspace service account for now). |
-| D13 | **True LaTeX under the hood** for MoM + report pipelines. Students receive BOTH the generated PDF and the `.tex` file (SRM verifies authentic LaTeX use). Requires a server-side TeX runtime (Docker + tectonic/texlive). |
+| D13 | ~~True LaTeX under the hood for MoM + report pipelines~~ **REVERSED 2026-07-14 by D20** after P5: server-side TeX was judged not worth the CPU load, infra cost, and deploy complexity. The pipelines built in P4/P5 are dismantled in **Phase 5R**. |
 | D14 | **Project ID = admin-defined token pattern**, default `{TYPE}_{BATCHYEAR}_{FACULTYID}_{SEQ}` → e.g. `CAPSTONE_2022_20125_1`. SEQ = nth group joining that faculty for that type in that term. |
 | D15 | **JWT secret rotation is Phase 0** (signed prod JWTs were committed in `apps/api/tokens.txt`; never rotated). |
-| D16 | **Infra purchases deferred** until Phase 9 (load-testing start, ~3–4 weeks pre-rollout): Render Standard, Atlas M10, Vercel Pro, Supabase Pro, Resend (~$150/mo). Build everything on free tier. |
+| D16 | **Infra purchases: latest at Phase 9 START** (load tests must run on production infra), earlier at owner's discretion — buying early is harmless, it just costs extra months. Plans locked 2026-07-14 (see [Capacity & infrastructure plan](#capacity--infrastructure-plan-2026-07-14)): Render Standard (API; optional second Standard as worker), Atlas M10, Vercel Pro, Cloudflare R2, Resend Pro (~$125/mo at 3k users after LaTeX removal). Exception: the Google OAuth production path is settled by **D21** (personal External app) and executed in **Phase 5L** — free, but submit verification early since review takes ~1 week. |
 | D17 | **Resend email**: build the notification service abstraction early (log-only mode); wire real credentials when provided. All features add their email hooks as they're built. |
+| D18 | **Cloudflare R2 replaces Supabase Storage** (decided 2026-07-14). Zero egress fees vs Supabase's 250 GB cap + $0.09/GB — grading/panel sweeps make egress the dominant storage cost. R2 is S3-compatible: swap the driver inside `storageService.ts`, move to **presigned URLs** (upload + time-limited download) so file bytes stop transiting Render. Migration lands in P9; Supabase remains until cutover. |
+| D19 | **Email budget policy** (decided 2026-07-14): email is for *actionable or deadline-critical* events only; everything else is in-app-only. Per-event-type channel matrix (in-app / email / both) lives in `SystemConfig`, admin-editable. Low-priority events batch into at most one daily digest per user. Deadline reminders go only to users who haven't submitted. Target: stay within Resend Pro 50k/mo at 3k users. |
+| D20 | **MoM and reports are manual PDF uploads** (decided 2026-07-14, reverses D13). No server-side document generation, no admin-configured `.tex`/field-spec templates, no TeX runtime. Leader/solo student uploads the MoM PDF; students upload the report PDF (existing type/size validation applies). Faculty MoM approval is recorded digitally (approver + timestamp + audit row); the faculty **signature image** is stamped onto the uploaded PDF with `pdf-lib` (pure-JS, milliseconds — preserves the "signed MoM returned to the group" feature from item 28 without LaTeX). Executed as **Phase 5R**. |
+| D21 | **Personal (External) Google OAuth app** (decided 2026-07-14; closes the Internal-vs-External question from D16). Poojan's own Cloud project, consent screen published to Production; Google verification submitted for the sensitive `calendar.events` scope (free, ~1 week). This keeps D2's `patelpoojan308@gmail.com` admin allowlist working (an Internal app would have blocked non-SRM accounts). Requires publicly accessible Privacy Policy + Terms of Service pages on the app's domain — built in **Phase 5L**. |
+| D22 | **Fully responsive portal** (decided 2026-07-14): every page must work on phones, tablets, laptops, and desktops. Standing rule for all new UI from now on; a full retrofit audit of P0–P5-era pages runs in P9 (see its responsive task). |
 
 ---
 
@@ -197,7 +202,7 @@ extension request→approve→merge succeeds, each producing correct audit rows 
   students in meetings, application phase, and home page (item 18).
 - **Google Calendar per-user OAuth** (item 26, D12): connect flow, event create/update/delete on
   schedule/reschedule/cancel, graceful no-consent degradation.
-- **LaTeX MoM pipeline (item 28, D13):** stand up the TeX compile service (Docker + tectonic;
+- **[SUPERSEDED by D20/Phase 5R — built as specified, then removed]** LaTeX MoM pipeline (item 28, D13): stand up the TeX compile service (Docker + tectonic;
   local fallback documented) — *shared infra also used by P5*. Admin's track-level MoM `.tex`
   template + field spec → leader fills a friendly form (attendance auto-injected, read-only) →
   live preview → compile → PDF. Faculty approval flow with **digital signature** attachment before
@@ -220,14 +225,77 @@ extension request→approve→merge succeeds, each producing correct audit rows 
   title, same size/font (item 23); fix expand-collapse click-through on GitHub/report buttons (item 24).
 - DOM + rubrics viewer: faculty (during grading) and students (home page, from day one of term)
   (item 25).
-- **LaTeX report pipeline (item 29):** admin's report `.tex` template + field spec (with per-field
-  char limits from track config) → student form → compiled polished PDF + `.tex`, both stored with
-  the submission. Reuses P4 compile service.
+- **[SUPERSEDED by D20/Phase 5R — built as specified, then removed]** LaTeX report pipeline
+  (item 29): admin's report `.tex` template + field spec (with per-field char limits from track
+  config) → student form → compiled polished PDF + `.tex`, both stored with the submission.
+  Reuses P4 compile service.
 
 **Verify:** with a custom seeded DOM (e.g., 2 internals named "Review-1/Review-2" + external),
 grading UI/windows/student views all render the custom names; absent flag produces 0 + stored
 reason; report form compiles to PDF + .tex attached to submission; visibility toggle flips student
 grade view live.
+
+### Phase 5R — LaTeX removal & manual-upload MoM/reports (D20)
+**Objective:** dismantle the P4/P5 LaTeX pipelines and replace both flows with plain PDF upload.
+Runs BEFORE Phase 6 (added 2026-07-14 after D13 was reversed).
+- **Remove the TeX stack:** delete `texCompileService.ts` and its routes/queue; strip the TeX
+  runtime from the Docker/Render build; remove LaTeX-injection escaping utilities; drop the
+  `track-templates` storage folder usage.
+- **De-template TermTrack:** remove MoM/report `.tex` template + field-spec fields from the
+  `TermTrack` schema, the admin Term Plan wizard steps that edit them (P2 stubs + P4/P5 editors),
+  and seed v2's template data. Per-field char limits on *remarks/summary text* fields stay (they
+  predate templates); template-driven form specs go.
+- **MoM flow (replaces the P4 form→compile→preview path):** meeting lifecycle + faculty-marked
+  attendance are untouched. Leader/solo uploads the MoM as a PDF (type/size validated, ≤10 MB) with
+  an optional short summary text field. Faculty reviews the uploaded file → approve (with stored
+  signature image stamped onto the PDF via `pdf-lib` + approval metadata page-stamp) or reject with
+  remarks → stamped PDF stored back to the group's records. Attendance remains DB data shown beside
+  the MoM, not injected into the document. Notifications/audit hooks carry over unchanged.
+- **Report flow (replaces the P5 form→compile path):** submission = manual PDF upload alongside the
+  existing GitHub link; the student remarks field (item 14) stays. No generated `.tex`/PDF pair.
+- **UI:** replace fill-form/preview/generate screens with consistent upload components (drag-drop,
+  progress, replace-before-deadline); student/faculty views show the uploaded file + metadata.
+- Update tests (P4/P5 suites covering compile paths), seed script, and PHASE_STATUS evidence.
+
+**Verify:** `grep -ri "latex\|tectonic\|\.tex" apps/` returns nothing functional (docs/comments
+aside); admin Term Plan wizard shows no template steps; MoM E2E: upload → faculty approve →
+signature-stamped PDF downloadable by group; report E2E: upload + remarks stored with submission;
+both builds + tests green; Render build no longer pulls a TeX image.
+
+### Phase 5L — Legal pages, OAuth production prep & dynamic dates (D21)
+**Objective:** everything needed to submit the Google OAuth verification (so the ~1-week review
+runs in parallel with P6–P8), plus the small date-display fixes. Runs after 5R, before P6.
+- **Public Privacy Policy + Terms of Service pages:** real routes (`/privacy`, `/terms`) in the SPA,
+  publicly accessible **without login** and survivable on direct load/refresh (verify Vercel SPA
+  rewrites serve them). Existing draft text becomes properly structured, clearly documented pages
+  (headings, last-updated date, contact email, readable typography, responsive per D22). Content
+  must explicitly cover: what Google login data we receive (name, email, avatar) and why; what the
+  **Google Calendar scope** does (create/update/delete meeting events on the user's calendar,
+  only for portal meetings, revocable anytime); where data lives (Atlas, storage provider, region);
+  JWT/session cookies; notification emails; audit logging; retention; user rights/contact;
+  third-party subprocessors (Google, Vercel, Render, Atlas, storage, Resend). ToS: eligibility
+  (university accounts), acceptable use, IP, termination, liability, governing law (India).
+  Institution-specific strings read from `SystemConfig` per standing rules.
+- **Wire the links:** login page consent line ("By continuing you agree to…") links to both pages;
+  landing-page and app footers link them too. No dead text.
+- **Dynamic © year:** login form's static "© 2025 SRM-AP" and any other footer copyright become
+  `new Date().getFullYear()`.
+- **Dynamic academic year (landing page top-centre):** shared `academicYear()` helper — cycle runs
+  **August–May**, so the label rolls over on 1 August: months Aug–Dec of year Y → "Y–(Y+1)", months
+  Jan–Jul of year Y → "(Y−1)–Y" (Jan 2027 → "2026-27"). Authenticated surfaces should prefer the
+  **active Term's** `academicYear` from the DB when one exists; the helper is the public/fallback
+  path. Unit-test the boundaries (31 Jul / 1 Aug / Jan).
+- **Operator checklist (Poojan; only-you steps, documented in the phase output):** Google Cloud
+  console → OAuth consent screen: app name/logo/support email; homepage URL; privacy + ToS URLs
+  (the new pages); authorized domains (verify domain ownership via Search Console); **Publish to
+  Production**; submit verification with the `calendar.events` scope justification (what the app
+  does with events + link to the privacy section). Login scopes work unrestricted immediately;
+  Calendar shows "unverified" warning only until approval lands.
+
+**Verify:** `/privacy` and `/terms` return the pages logged-out, on hard refresh, and on mobile
+viewport; login/landing/footer links navigate to them; copyright year renders current year;
+academic-year helper passes boundary unit tests and landing page shows the computed cycle;
+operator checklist delivered in PHASE_STATUS evidence with the consent-screen fields filled in.
 
 ### Phase 6 — External evaluation engine
 **Objective:** item 31, replacing the current faulty external logic entirely.
@@ -286,6 +354,9 @@ decline path lands the group in the normal marketplace; audit rows exist for eve
 - **Notifications complete (D17):** wire Resend credentials; email + in-app coverage for every
   event hook accumulated in P3–P7 (application status, meeting changes, MoM approval, publish
   events, carry-forward decisions…); user notification preferences; university-email targeting.
+- **Email budget enforcement (D19):** per-event-type channel matrix in SystemConfig (admin UI);
+  daily digest batching for low-priority events; deadline reminders target non-submitters only;
+  a sent-mail counter surfaced in Master Control so admin sees monthly volume vs the Resend quota.
 
 **Verify:** random mutating endpoints all produce audit rows with correct diffs; export of a
 custom-DOM track yields correctly-named columns in CSV and XLSX; view-only user can see everything
@@ -304,16 +375,54 @@ Resend (or log-only proof if credentials still pending).
   (item 20 — supervised groups, pending applications/MoMs/grading, panel duties, meetings).
 - **Consistent empty-state system:** one shared component (icon + message + action), replacing all
   inconsistent ad-hoc cards.
+- **Responsive retrofit (D22):** audit every route at 360px / 768px / 1024px / 1440px; fix the
+  P0–P5-era pages (wizards, marketplace, grading modals, dashboards, tables) — collapse patterns
+  for wide tables (card lists or horizontal scroll containers), touch-target sizing, no horizontal
+  page scroll anywhere; documented viewport test matrix per role (student/faculty/coordinator/
+  admin/view-only).
 - General UI/UX pass (item 34) across the redesigned surfaces.
-- **Hardening:** load test at realistic 10k-user peaks (window-deadline bursts) with k6/artillery;
-  index audit vs. real query shapes; rate limits tuned; error monitoring (e.g., Sentry) both apps;
+- **Readiness sweep (carried over from the 2026-05-11 audits — re-verified still present on
+  2026-07-14; details in [Capacity & infrastructure plan](#capacity--infrastructure-plan-2026-07-14)):**
+  1. **Auth-path DB amplification:** `authenticate` still fires 4–5 Mongo queries per request
+     (`middleware/auth.ts` → `roleService.getEnhancedUserRole` re-fetches the user, then
+     `Group.findOne` probes). Collapse to one `User.findById` + short-TTL (60s) in-process role
+     cache; derive coordinator from the already-loaded user doc; replace the per-request
+     `await import()` with a top-level import. Biggest single lever — ~4× fewer reads portal-wide.
+  2. **Submission-ID race:** `submissionService.generateSubmissionId` still does
+     `countDocuments + 1` (`submissionService.ts:562-573`) — duplicate IDs under deadline
+     concurrency. Reuse the atomic counter pattern already built for `projectIdService` (P1).
+     Audit other `countDocuments + 1` ID generators while there.
+  3. **`.lean()` sweep** on read-only populate-heavy paths (submission/group/application/
+     evaluation/meeting services) — 3–10× cheaper reads.
+  4. **Signed URLs:** `storageService` still returns permanent public URLs for student work —
+     subsumed by the R2 presigned-URL migration (D18).
+  5. **Mongoose `maxPoolSize`** still 10 (`config/database.ts`) → raise to 25 on paid Atlas.
+  6. **Logs off ephemeral disk:** drop Winston file transports in production (Render wipes them);
+     stdout capture + free-tier sink (Axiom/Better Stack) for retention.
+  7. **Error tracking:** Sentry (free tier) wired into API + SPA.
+  8. **`/ready` endpoint** that really pings Mongo + storage, separate from `/health`; point
+     uptime monitoring at it.
+  9. ~~TeX compile queue~~ **Dropped** — LaTeX removed in Phase 5R (D20). Residual check: confirm
+     `pdf-lib` signature stamping stays under ~100 ms/doc (it does; no queue needed).
+  10. **Scheduler single-run guard:** node-cron fires per instance; before running ≥2 API
+      instances, add a leader lock (Mongo `findOneAndUpdate` TTL lock is fine; Redis when adopted).
+  11. **Staging environment:** free-tier Render service + Vercel preview as a smoke-test gate for
+      production deploys.
+  12. **Google OAuth Internal app** under SRM Workspace (removes the 100-user Testing-mode cap and
+      Calendar-scope verification) — free, but chase IT early (D16).
+- **Hardening:** load test at realistic peaks (window-deadline bursts, upload bursts) with
+  k6/artillery at 3k and 10k profiles; index audit vs. real query shapes; rate limits tuned;
   DB backup/restore runbook; uptime monitoring.
-- **Paid infra migration (D16):** Render Standard, Atlas M10, Vercel Pro, Supabase Pro, Resend paid
-  — migrate, re-run load tests on production infra, cutover checklist, rollback plan.
+- **Storage migration to R2 (D18):** S3-compatible driver in `storageService` (presigned PUT/GET),
+  copy existing objects, flip config, keep Supabase read-fallback for one term, then decommission.
+- **Paid infra migration (D16):** per the [Capacity & infrastructure plan](#capacity--infrastructure-plan-2026-07-14)
+  — Render Standard ×2 (API + worker), Atlas M10, Vercel Pro, R2, Resend Pro; migrate, re-run load
+  tests on production infra, cutover checklist, rollback plan.
 
 **Verify:** load-test report meeting agreed thresholds (p95 latency under deadline-burst scenario);
 form survives a background refresh + inactivity cycle without data loss; Lighthouse/UX spot checks;
-monitoring dashboards live; production deployment serving on paid tier.
+responsive test matrix passes at 360/768/1024/1440px for every role with zero horizontal page
+scroll; monitoring dashboards live; production deployment serving on paid tier.
 
 ---
 
@@ -327,7 +436,88 @@ monitoring dashboards live; production deployment serving on paid tier.
   capped; min-char rules come from track config.
 - **UX defaults:** optimistic UI, skeletons not spinners, prefetch likely-next data, local/query
   cache for instant reopen (fully systematized in P9, applied opportunistically from P3).
+- **Responsive by default (D22):** every screen built or touched from Phase 5R onward must work at
+  phone (~360px), tablet (~768px), and desktop widths — Tailwind mobile-first breakpoints, no
+  fixed-width layouts, tables/toolbars collapse or scroll gracefully. The P0–P5 backlog is
+  retrofitted in P9.
 - Update [PHASE_STATUS.md](PHASE_STATUS.md) at phase end — it is the inter-session trace.
+
+## Capacity & infrastructure plan (2026-07-14)
+
+Supersedes `production_readiness_analysis.md` / `production_readiness_10k_users.md` (2026-05-11
+audits of the pre-refactor code). Their still-valid findings were re-verified against the P5
+codebase and folded into the P9 readiness sweep; capacity/cost numbers below account for the
+refactor's new workloads (TeX compilation, audit-log writes, notification dispatch, exports).
+
+### Load model
+
+**Semester 1 — ~3,000 students (4th years: UROP + Capstone tracks) + ~200 faculty/staff.**
+- Onboarding week / novelty spike: most of the cohort logs in within a few days; peak ~400–800
+  concurrent, dominated by reads (profiles, marketplace) — cache-friendly.
+- Steady state: 30–100 concurrent.
+- Deadline bursts (application close, submission windows, grade release): 300–600 concurrent,
+  100–300 req/s, plus PDF upload bursts in the last day (bytes go straight to R2 via presigned
+  URLs after D18, so uploads barely touch the API). *(TeX compile bursts deleted from this model —
+  LaTeX removed in Phase 5R.)*
+- With the auth-path fix + `.lean()` (P9 sweep): peak Mongo ops ≈ 600–900/s → fits M10 (~3k IOPS).
+  Without those fixes: 2–4× that — which is why the sweep is a launch gate, not optional.
+
+**Year 2 — ~10,000 students, all tracks.**
+- Deadline peaks: 1,000–1,800 concurrent, 600–1,200 req/s, 2–4k Mongo ops/s → M20 + 2 API
+  instances + shared state in Redis (rate limits, cache, scheduler leader lock) become mandatory.
+
+### Plans to purchase — 3k launch (buy at P9 start)
+
+| Service | Plan | $/mo | Notes |
+|---|---|---:|---|
+| Render — API | Standard (1 vCPU / 2 GB) | 25 | Always-on; region Singapore. With LaTeX gone (P5R), one Standard instance carries 3k comfortably after the P9 readiness sweep. |
+| Render — worker | *optional* Standard | (25) | Was mandatory for TeX; now optional. Exports/email digests are light enough to run in-process at 3k. Add it (or upgrade API to Pro) only if load tests show contention. Becomes recommended again at 10k. |
+| MongoDB Atlas | M10 (AWS Mumbai) | 57 | Continuous backup incl.; audit-log volume is negligible (~1 KB/write). |
+| Vercel | Pro | 20 | ToS (commercial use) + 1 TB bandwidth. |
+| Cloudflare R2 | pay-as-you-go | ~1–3 | ~30–60 GB/semester stored; **$0 egress** (the whole point — grading/panel sweeps re-download every file several times). |
+| Resend | Pro (50k emails/mo) | 20 | Sufficient at 3k **only with D19 policy** (see math below). |
+| Sentry, UptimeRobot, Axiom | free tiers | 0 | Error tracking, uptime, log retention. |
+| Google OAuth | Workspace **Internal** app | 0 | Removes 100-user Testing cap + Calendar-scope verification. Needs SRM IT — start early. |
+| **Total** | | **~$125** (+$25 if worker added) | ≈ ₹10,500 at ~₹84/USD. LaTeX removal (P5R) is what dropped this from ~$150. |
+
+Upgrade triggers: API p95 > 400 ms sustained or RSS > 1.5 GB → Render Pro ($85); Atlas storage
+> 7 GB or > 1.5k sustained ops/s → M20; Resend > 40k/mo two months running → Scale.
+
+### Plans — 10k (year 2, buy only when enrollment actually scales)
+
+| Service | Plan | $/mo |
+|---|---|---:|
+| Render — API ×2 | Pro (2 vCPU / 4 GB) ×2 | 170 |
+| Render — worker | Standard | 25 |
+| Upstash Redis (or Render Key-Value) | pay-as-you-go / starter | ~10 |
+| MongoDB Atlas | M20 | ~117 |
+| Vercel | Pro | 20 |
+| Cloudflare R2 | ~100–150 GB | ~3 |
+| Resend | Scale (100k emails/mo) | 90 |
+| Sentry Team + UptimeRobot Solo | | ~33 |
+| **Total** | | **~$470** (vs ~$560+ pre-refactor estimate — R2 and the fixed read paths are the savings) |
+
+The old 10k audit priced Render at 2× Pro Plus ($350) against the *unfixed* code (4–5× auth
+amplification, no `.lean()`, no caching). With the P9 sweep done, 2× Pro is the right starting
+point; autoscale/upsize on evidence, not in advance.
+
+### Resend email math (D19)
+
+3k users, necessary-only policy: window open/close announcements (~8–10 broadcast events/track/
+semester ≈ 6–8k/mo), deadline reminders to non-submitters only (~2–4k/mo), transactional
+(application decisions, meeting schedule/reschedule, MoM approval, external publish ≈ 5–12k/mo).
+**Peak month ≈ 20–35k → Pro (50k) holds.** Without the policy (every event → every member →
+email), meeting traffic alone can blow past 50k. At 10k users the same policy lands at 65–115k
+peak → Scale (100k) plus digest batching.
+
+### Why R2 over Supabase (D18)
+
+Egress is the only line that scales badly: each submitted file is downloaded 3–6× (supervisor
+grading, 3 panelists, student re-downloads, admin exports). At 3k that's ~80–150 GB/mo in grading
+months (Supabase Pro includes 250 GB — fine); at 10k it's 200–400+ GB/mo (overage + headroom
+anxiety). R2 charges $0 egress, $0.015/GB-mo storage; total bill ~$1–3 vs $25–55. Presigned URLs
+also remove file bytes from Render's CPU/bandwidth path. Supabase is used **only** for storage in
+this codebase (auth is Google OAuth, DB is Atlas), so nothing else is lost by leaving.
 
 ## Known issues
 
