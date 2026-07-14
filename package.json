@@ -28,14 +28,13 @@
     "node": ">=18.0.0",
     "pnpm": ">=8.0.0"
   },
-  "dependencies": {
-    "@heroui/react": "^2.8.7",
-    "@internationalized/date": "^3.10.1",
-    "@react-three/drei": "^10.7.7",
-    "@react-three/fiber": "^9.4.2",
-    "framer-motion": "^10.18.0",
-    "lenis": "^1.3.17",
-    "socket.io-client": "^4.8.1",
-    "three": "^0.181.2"
+  "packageManager": "pnpm@10.20.0",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@heroui/shared-utils",
+      "@scarf/scarf",
+      "esbuild",
+      "mongodb-memory-server"
+    ]
   }
 }
