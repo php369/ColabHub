@@ -15,7 +15,7 @@ behaviors demonstrated).
 | P2 | Config-driven windows, wizards & term lifecycle | DONE | 2026-07-14 | 2ebddf6 |
 | P3 | Application phase overhaul | DONE | 2026-07-14 | d88a649 |
 | P4 | Meetings & MoM system | DONE | 2026-07-14 | 0dcb651 |
-| P5 | Submissions & grading, DOM-driven | DONE | 2026-07-14 | (pending commit) |
+| P5 | Submissions & grading, DOM-driven | DONE | 2026-07-14 | 8b4fe9e |
 | P6 | External evaluation engine | NOT STARTED | — | — |
 | P7 | Carry-forward + project continuity | NOT STARTED | — | — |
 | P8 | Audit UI, analytics, exports, view-only, notifications | NOT STARTED | — | — |
