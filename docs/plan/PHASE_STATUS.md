@@ -16,8 +16,8 @@ behaviors demonstrated).
 | P3 | Application phase overhaul | DONE | 2026-07-14 | d88a649 |
 | P4 | Meetings & MoM system | DONE | 2026-07-14 | 0dcb651 |
 | P5 | Submissions & grading, DOM-driven | DONE | 2026-07-14 | 8b4fe9e |
-| P5R | LaTeX removal & manual-upload MoM/reports (D20) | DONE | 2026-07-15 | (pending) |
-| P5L | Legal pages, OAuth production prep & dynamic dates (D21) | DONE | 2026-07-15 | (pending) |
+| P5R | LaTeX removal & manual-upload MoM/reports (D20) | DONE | 2026-07-15 | 7fadb60 |
+| P5L | Legal pages, OAuth production prep & dynamic dates (D21) | DONE | 2026-07-15 | 7fadb60 |
 | P6 | External evaluation engine | NOT STARTED | — | — |
 | P7 | Carry-forward + project continuity | NOT STARTED | — | — |
 | P8 | Audit UI, analytics, exports, view-only, notifications | NOT STARTED | — | — |
