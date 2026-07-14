@@ -13,7 +13,7 @@ behaviors demonstrated).
 | P0 | Foundation & safety net | DONE | 2026-07-13 | e6e9d53 |
 | P1 | Core domain remodel | DONE | 2026-07-13 | 2af79b4 |
 | P2 | Config-driven windows, wizards & term lifecycle | DONE | 2026-07-14 | 2ebddf6 |
-| P3 | Application phase overhaul | NOT STARTED | — | — |
+| P3 | Application phase overhaul | DONE | 2026-07-14 | d88a649 |
 | P4 | Meetings & MoM system | NOT STARTED | — | — |
 | P5 | Submissions & grading, DOM-driven | NOT STARTED | — | — |
 | P6 | External evaluation engine | NOT STARTED | — | — |
@@ -162,3 +162,66 @@ Evidence:
   + new automated test suites, and direct reading of the dynamic step-generation code paths
   against the exact phase verification scenario. Flagging per this repo's standing instruction
   to say so explicitly rather than claim a UI check that wasn't actually done.
+
+### P3 — Application phase overhaul (2026-07-14)
+
+Evidence (every claim below is asserted by `apps/api/src/__tests__/p3/applicationPhase.test.ts`
+— 14 tests, part of the **64/64-green** API suite — unless noted as a code-path reference):
+
+- **Split flow (item 8):** `Enrollment.applicationPath` (`solo|group`) + `pathChosenAt`; choosing
+  twice → `PATH_ALREADY_CHOSEN` (409); `restartApplicationPhase`
+  (`services/applicationPhaseService.ts`) hard-deletes progress — leader restart dissolves the
+  whole group (members' enrollments detached, `group.dissolved` notifications, jest-verified),
+  blocked with `ALREADY_ASSIGNED` once a project is assigned; route requires the literal body
+  `confirm: "RESTART"` and the UI shows a typed danger modal. Audited as
+  `application-phase.restart(.dissolve-group)`.
+- **Quota & re-apply:** `maxApplicationsPerStudent` now caps *concurrent pending* applications
+  (`createApplications` counts existing pending; 3rd concurrent app on a quota of 2 rejected);
+  faculty rejection frees the slot and re-apply succeeds — the phase's reject→re-apply scenario,
+  jest-verified with notification + audit rows.
+- **Acceptance cascade + D14 (items 6, 9):** `acceptApplication` now (a) releases the winner's
+  other pending apps, (b) releases every competing pending app on the project (status
+  `released`, `metadata.cascade='project-assigned'`, per-app `application.release.cascade`
+  audit row + `application.released` notification, quota slot regained — rival re-applied to 2
+  projects in jest), and (c) replaces the interim listing ID with the D14 pattern ID — live
+  assert: `UROP_2022_<facultyId>_1` on the Project document. Batch year resolves generically
+  (first `20\d\d` in reg-no/email, `resolveBatchYear`), no institution format hardcoded.
+- **Join/merge engine (item 6):** one consent-driven `JoinRequest` model + service
+  (`services/joinRequestService.ts`) covering team-up (solo+solo forms a group; both
+  enrollments flip to `group` path — the sanctioned lock transition), join-group,
+  invite-student, merge-group and faculty-pick (cherry-pick; picking into a solo-assigned
+  project forms a group led by the assignee — jest-verified with dual consent). Merge under cap
+  succeeds + source group dissolves; merge over cap → `GROUP_FULL` at creation *and* re-checked
+  at execution. Faculty consent auto-added whenever the target group holds an accepted project.
+- **Extension requests:** `GroupSizeExtensionRequest` + `Group.maxSizeOverride`;
+  jest runs the full phase scenario — join blocked at cap 3 → faculty requests 4 →
+  admin approves → override written → previously blocked join succeeds with leader+faculty
+  consents, joiner's enrollment inherits project/faculty. Coordinator UI at
+  `/dashboard/control/extensions` (`ExtensionApprovalsPage.tsx` + landing card).
+- **Meeting requests (P4 core):** `MeetingRequest` model (1–3 future slots) + student create /
+  faculty confirm-slot-or-decline; past slots rejected (`SLOT_IN_PAST`); both directions
+  notified + audited (jest). Student UI in the workspace Meetings tab; faculty inbox tab in the
+  triage page.
+- **Marketplace (item 5):** `services/marketplaceService.ts` — faculty-wise grouping with live
+  vacancy counts (per-faculty `maxGroupsPerFaculty` slots; per-assigned-project member
+  vacancies honoring `maxSizeOverride`), `q`/department/researchArea/availability/sort params;
+  jest asserts slot math (`{max:5, accepted:1, remaining:4}`, member `2/3 · 1 vacancy`) and the
+  `open`/`vacancy` filters. Research areas moved off the hardcoded route list into
+  `SystemConfig.researchAreas` (D1) — route + project creation validate against config; seed
+  writes the catalogue.
+- **Member-initiated revoke (item 4):** any group member revokes a pending group application —
+  jest has the non-leader revoke succeeding with `application.revoked` notifications to the
+  others and the actor captured in the `application.revoke` audit row.
+- **Frontend rewrite:** legacy 2931-line `ApplicationPage.tsx` (still keyed on the removed
+  `idp-student` roles → dead against the P1+ backend) replaced by
+  `apps/web/src/pages/student/application/` (12 files: path choice → group formation →
+  marketplace/applications/group/meetings workspace, prefilled read-only profile fields per
+  item 2, roster visible to all members per item 3, accepted full project view per item 9);
+  faculty page replaced by `apps/web/src/pages/faculty/applications/` (triage filters, group
+  compositions, cascade-aware accept dialog, cherry-pick, extension panel, meeting inbox).
+  Route-facing export names kept stable for `App.tsx`.
+- **Builds/tests:** API `tsc -p tsconfig.build.json` green; web `pnpm --filter web build:check`
+  (tsc + vite) green; API jest **64/64** (50 pre-existing + 14 new P3).
+- ⚠️ Same caveat as P2: no browser-automation tool in this session, so the E2E walkthrough is
+  service-level (jest, real in-memory Mongo) plus compile-level verification of the UI — not a
+  clicked-through browser session.
