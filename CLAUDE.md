@@ -45,3 +45,15 @@ Production: web at projects.srmap.poojanhp.com, API at srm-portal-api.onrender.c
 - Audit every DB mutation via the audit helper (built in P0).
 - All notifications go through the notification service interface (Resend-backed; log-only without credentials).
 - Server-side validation is the source of truth; every free-text field has length caps.
+
+## Model usage policy
+
+Main model is Sonnet 5. Consult the advisor (Fable 5) at these checkpoints, not on routine turns:
+
+- Before starting a new phase from MASTER_PLAN.md — validate the plan for that phase before executing it.
+- Before marking a phase `DONE` in PHASE_STATUS.md — verify evidence bullets actually satisfy the phase's criteria.
+- Before any schema change (Mongoose models, SystemConfig/TermTrack structure) — these are hard to
+  reverse once data exists.
+- When a bug or test failure recurs after a second fix attempt.
+- Do NOT consult the advisor for routine implementation, styling, or single-file edits — Sonnet 5
+  handles those directly.
