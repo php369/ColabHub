@@ -22,6 +22,7 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import path from 'path';
+import { DEFAULT_RESEARCH_AREAS } from '../services/systemConfigService';
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
@@ -31,6 +32,7 @@ const SEED_CONFIG = {
   allowedEmailDomains: ['srmap.edu.in'],
   allowlistEmails: ['patelpoojan308@gmail.com'],
   projectIdPatternDefault: '{TYPE}_{BATCHYEAR}_{FACULTYID}_{SEQ}',
+  researchAreas: DEFAULT_RESEARCH_AREAS,
 };
 
 const SEED_ADMINS = [

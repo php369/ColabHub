@@ -69,3 +69,72 @@ registerTemplate('system.test', (data) => ({
   text: `Notification service is wired correctly. Marker: ${data.marker ?? 'none'}`,
   html: `<p>Notification service is wired correctly. Marker: <b>${escapeHtml(data.marker ?? 'none')}</b></p>`,
 }));
+
+// ---------------------------------------------------------------------------
+// P3 — application phase templates
+// ---------------------------------------------------------------------------
+
+/** Compact factory for subject + single-paragraph body templates. */
+function registerSimple(key: string, subject: (d: TemplateData) => string, body: (d: TemplateData) => string): void {
+  registerTemplate(key, (data) => {
+    const s = subject(data);
+    const b = body(data);
+    return {
+      subject: s,
+      text: b,
+      html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto"><p>${escapeHtml(b)}</p></div>`,
+    };
+  });
+}
+
+registerSimple('application.accepted',
+  d => `Application accepted: ${d.projectTitle}`,
+  d => `Congratulations! Your application for "${d.projectTitle}" was accepted by ${d.facultyName}. Your project ID is ${d.projectCode}.`);
+
+registerSimple('application.rejected',
+  d => `Application update: ${d.projectTitle}`,
+  d => `Your application for "${d.projectTitle}" was not accepted${d.reason ? ` — ${d.reason}` : '.'} You can apply to other projects within your application quota.`);
+
+registerSimple('application.released',
+  d => `Project no longer available: ${d.projectTitle}`,
+  d => `The project "${d.projectTitle}" has been assigned to another applicant, so your application was released. Your application slot has been freed — you can apply to another project.`);
+
+registerSimple('application.revoked',
+  d => `Application withdrawn: ${d.projectTitle}`,
+  d => `The application for "${d.projectTitle}" was withdrawn by ${d.actorName}.`);
+
+registerSimple('join-request.received',
+  d => `Action needed: ${d.kindLabel}`,
+  d => `${d.initiatorName} sent you a ${d.kindLabel}${d.groupName ? ` for group "${d.groupName}"` : ''}. Review it on your application page.`);
+
+registerSimple('join-request.accepted',
+  d => `Request accepted: ${d.kindLabel}`,
+  d => `Your ${d.kindLabel} was accepted. ${d.detail ?? ''}`);
+
+registerSimple('join-request.declined',
+  d => `Request declined: ${d.kindLabel}`,
+  d => `Your ${d.kindLabel} was declined${d.deciderName ? ` by ${d.deciderName}` : ''}.`);
+
+registerSimple('group.member-joined',
+  d => `New member in your group`,
+  d => `${d.memberName} joined ${d.groupName ? `group "${d.groupName}"` : 'your group'}.`);
+
+registerSimple('group.dissolved',
+  d => `Your group was disbanded`,
+  d => `${d.groupName ? `Group "${d.groupName}"` : 'Your group'} was disbanded by ${d.actorName}. You can restart your application from the application page.`);
+
+registerSimple('extension.decided',
+  d => `Group size extension ${d.approved ? 'approved' : 'rejected'}`,
+  d => `Your group-size extension request for project "${d.projectTitle}" was ${d.approved ? `approved — the new member cap is ${d.newMaxSize}` : 'rejected'}${d.note ? `. Note: ${d.note}` : '.'}`);
+
+registerSimple('meeting-request.received',
+  d => `Meeting request from ${d.requesterName}`,
+  d => `${d.requesterName}${d.groupName ? ` (group "${d.groupName}")` : ''} requested a meeting${d.purpose ? `: ${d.purpose}` : ''}. Confirm a slot from your dashboard.`);
+
+registerSimple('meeting-request.confirmed',
+  d => `Meeting confirmed`,
+  d => `${d.facultyName} confirmed your meeting for ${d.slot}.${d.note ? ` Note: ${d.note}` : ''}`);
+
+registerSimple('meeting-request.declined',
+  d => `Meeting request declined`,
+  d => `${d.facultyName} declined your meeting request.${d.note ? ` Note: ${d.note}` : ''}`);

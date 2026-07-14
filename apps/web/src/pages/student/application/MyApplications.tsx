@@ -1,0 +1,173 @@
+import { useState } from 'react';
+import { Trash2, User as UserIcon, MapPin } from 'lucide-react';
+import { GlassCard } from '../../../components/ui/GlassCard';
+import { Button } from '../../../components/ui/Button';
+import { Badge } from '../../../components/ui/Badge';
+import { ConfirmationModal } from '../../../components/ui/ConfirmationModal';
+import { useRevokeApplication } from './hooks';
+import type { ApplicationInfo, PhaseState } from './types';
+
+const STATUS_VARIANT: Record<ApplicationInfo['status'], 'warning' | 'success' | 'error' | 'secondary'> = {
+  pending: 'warning',
+  approved: 'success',
+  rejected: 'error',
+  released: 'secondary',
+};
+
+/**
+ * Item 9 — once accepted, the application card becomes a full project view
+ * (title, description, faculty, teammates, official project ID) and the
+ * rejected/released clutter is hidden behind a toggle. Item 4 — any group
+ * member can revoke a pending application (server-enforced consent model).
+ */
+export function MyApplications({ state, windowOpen }: {
+  trackId: string;
+  state: PhaseState;
+  windowOpen: boolean;
+}) {
+  const revoke = useRevokeApplication();
+  const [revoking, setRevoking] = useState<ApplicationInfo | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+
+  const accepted = state.applications.find(a => a.status === 'approved');
+  const pending = state.applications.filter(a => a.status === 'pending');
+  const history = state.applications.filter(a => a.status === 'rejected' || a.status === 'released');
+
+  if (accepted) {
+    return <AcceptedProjectView application={accepted} state={state} />;
+  }
+
+  return (
+    <div className="space-y-4">
+      {pending.length === 0 && (
+        <GlassCard className="p-8 text-center">
+          <p className="text-sm text-muted-foreground">
+            No pending applications. Browse the marketplace to apply — you have {state.quota.remaining} of {state.quota.max} slots free.
+          </p>
+        </GlassCard>
+      )}
+
+      {pending.map(app => (
+        <GlassCard key={app._id} className="p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-semibold">{app.projectId.title}</h3>
+                <Badge variant={STATUS_VARIANT[app.status]} size="sm">{app.status}</Badge>
+              </div>
+              <p className="mt-1 text-sm text-muted-foreground">{app.projectId.brief}</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                <UserIcon className="mr-1 inline h-3 w-3" />
+                {app.projectId.facultyName} · {app.projectId.department}
+                <span className="ml-2">Applied {new Date(app.createdAt).toLocaleDateString()}</span>
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!windowOpen || revoke.isPending}
+              onClick={() => setRevoking(app)}
+            >
+              <Trash2 className="mr-1 h-4 w-4" /> Revoke
+            </Button>
+          </div>
+        </GlassCard>
+      ))}
+
+      {history.length > 0 && (
+        <div>
+          <button
+            type="button"
+            className="text-sm text-muted-foreground underline-offset-2 hover:underline"
+            onClick={() => setShowHistory(v => !v)}
+          >
+            {showHistory ? 'Hide' : 'Show'} past applications ({history.length})
+          </button>
+          {showHistory && (
+            <div className="mt-3 space-y-2">
+              {history.map(app => (
+                <div key={app._id} className="flex items-center justify-between rounded-lg border border-border p-3 opacity-70">
+                  <div>
+                    <p className="text-sm font-medium">{app.projectId.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {app.status === 'released'
+                        ? 'Released — the project went to another applicant; your slot was freed'
+                        : (app.metadata as any)?.rejectionReason || 'Not accepted'}
+                    </p>
+                  </div>
+                  <Badge variant={STATUS_VARIANT[app.status]} size="sm">{app.status}</Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <ConfirmationModal
+        isOpen={revoking !== null}
+        onClose={() => setRevoking(null)}
+        onConfirm={() => {
+          if (revoking) revoke.mutate(revoking._id, { onSettled: () => setRevoking(null) });
+        }}
+        title="Revoke this application?"
+        message={
+          state.group
+            ? 'This withdraws your group\'s application to this project. Every member will be notified that you revoked it. You can re-apply while the window is open.'
+            : 'This withdraws your application to this project. You can re-apply while the window is open.'
+        }
+        confirmText="Revoke application"
+        type="warning"
+      />
+    </div>
+  );
+}
+
+/** Item 9 — the full project view after acceptance. */
+function AcceptedProjectView({ application, state }: { application: ApplicationInfo; state: PhaseState }) {
+  const project = application.projectId;
+  const group = state.group;
+  const faculty = group?.assignedFacultyId;
+
+  return (
+    <GlassCard className="p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <Badge variant="success">Accepted</Badge>
+          <h2 className="mt-2 text-xl font-semibold">{project.title}</h2>
+          <p className="mt-1 font-mono text-sm text-primary">{project.projectId}</p>
+        </div>
+      </div>
+
+      {project.brief && <p className="mt-4 text-sm text-muted-foreground">{project.brief}</p>}
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <div className="rounded-lg border border-border p-4">
+          <h3 className="text-sm font-semibold">Supervisor</h3>
+          <p className="mt-1 text-sm">{faculty?.name ?? project.facultyName}</p>
+          {faculty?.email && <p className="text-xs text-muted-foreground">{faculty.email}</p>}
+          {faculty?.cabinLocation && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              <MapPin className="mr-1 inline h-3 w-3" />{faculty.cabinLocation}
+            </p>
+          )}
+        </div>
+
+        <div className="rounded-lg border border-border p-4">
+          <h3 className="text-sm font-semibold">{group ? `Team (${group.members.length})` : 'Solo project'}</h3>
+          {group ? (
+            <ul className="mt-1 space-y-1">
+              {group.members.map(m => (
+                <li key={m._id} className="text-sm">
+                  {m.name}
+                  {group.leaderId?._id === m._id && <Badge variant="outline" size="sm" className="ml-2">Leader</Badge>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-sm text-muted-foreground">You're working on this project alone.</p>
+          )}
+        </div>
+      </div>
+    </GlassCard>
+  );
+}

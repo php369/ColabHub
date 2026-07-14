@@ -1,0 +1,142 @@
+import { useState } from 'react';
+import { Users, UserPlus, Search } from 'lucide-react';
+import { GlassCard } from '../../../components/ui/GlassCard';
+import { Button } from '../../../components/ui/Button';
+import { Input } from '../../../components/ui/Input';
+import { useGroupActions, useCreateJoinRequest, lookupStudents } from './hooks';
+import { JoinRequestsPanel } from './RequestsPanel';
+import type { PhaseState, StudentLookupResult } from './types';
+
+/**
+ * Group-formation stage (group path, no group yet): create a group, join by
+ * code, or send a join/team-up request found via the student lookup.
+ */
+export function GroupFormation({ trackId, state, windowOpen }: {
+  trackId: string;
+  state: PhaseState;
+  windowOpen: boolean;
+}) {
+  const { createGroup, joinByCode } = useGroupActions(trackId);
+  const createRequest = useCreateJoinRequest();
+  const [groupName, setGroupName] = useState('');
+  const [code, setCode] = useState('');
+  const [search, setSearch] = useState('');
+  const [results, setResults] = useState<StudentLookupResult[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  const runLookup = async () => {
+    if (search.trim().length < 2) return;
+    setSearching(true);
+    try {
+      setResults(await lookupStudents(trackId, search.trim()));
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <GlassCard className="p-6">
+          <div className="mb-4 flex items-center gap-2">
+            <Users className="h-5 w-5 text-primary" />
+            <h3 className="font-semibold">Create a group</h3>
+          </div>
+          <p className="mb-3 text-sm text-muted-foreground">
+            You become the leader and get a 6-character code your teammates use to join.
+            Groups need {state.track.groupRules.minSize}–{state.track.groupRules.maxSize} members before applying.
+          </p>
+          <div className="flex gap-2">
+            <Input
+              placeholder="Group name (optional)"
+              value={groupName}
+              onChange={e => setGroupName(e.target.value)}
+              maxLength={100}
+            />
+            <Button
+              variant="primary"
+              disabled={!windowOpen || createGroup.isPending}
+              onClick={() => createGroup.mutate(groupName || undefined)}
+            >
+              Create
+            </Button>
+          </div>
+        </GlassCard>
+
+        <GlassCard className="p-6">
+          <div className="mb-4 flex items-center gap-2">
+            <UserPlus className="h-5 w-5 text-primary" />
+            <h3 className="font-semibold">Join with a code</h3>
+          </div>
+          <p className="mb-3 text-sm text-muted-foreground">
+            Got a code from a group leader? Enter it here to join their group directly.
+          </p>
+          <div className="flex gap-2">
+            <Input
+              placeholder="ABC123"
+              value={code}
+              onChange={e => setCode(e.target.value.toUpperCase())}
+              maxLength={6}
+              className="font-mono tracking-widest uppercase"
+            />
+            <Button
+              variant="primary"
+              disabled={!windowOpen || code.length !== 6 || joinByCode.isPending}
+              onClick={() => joinByCode.mutate(code)}
+            >
+              Join
+            </Button>
+          </div>
+        </GlassCard>
+      </div>
+
+      <GlassCard className="p-6">
+        <div className="mb-4 flex items-center gap-2">
+          <Search className="h-5 w-5 text-primary" />
+          <h3 className="font-semibold">Find teammates</h3>
+        </div>
+        <p className="mb-3 text-sm text-muted-foreground">
+          Search enrolled students by name, email or registration number and send them a team-up request.
+        </p>
+        <div className="flex gap-2">
+          <Input
+            placeholder="Search students…"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && runLookup()}
+          />
+          <Button variant="outline" onClick={runLookup} disabled={searching || search.trim().length < 2}>
+            {searching ? 'Searching…' : 'Search'}
+          </Button>
+        </div>
+
+        {results.length > 0 && (
+          <ul className="mt-4 divide-y divide-border">
+            {results.map(r => (
+              <li key={r._id} className="flex items-center justify-between py-2">
+                <div>
+                  <p className="text-sm font-medium">{r.name}</p>
+                  <p className="text-xs text-muted-foreground">{r.email}{r.studentId ? ` · ${r.studentId}` : ''}</p>
+                </div>
+                {r.inGroup ? (
+                  <span className="text-xs text-muted-foreground">Already in a group</span>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!windowOpen || createRequest.isPending}
+                    onClick={() => createRequest.mutate({ kind: 'team-up', trackId, targetUserId: r._id })}
+                  >
+                    Send team-up request
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </GlassCard>
+
+      <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} />
+    </div>
+  );
+}

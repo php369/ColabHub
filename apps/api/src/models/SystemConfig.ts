@@ -18,6 +18,12 @@ export interface ISystemConfig extends Document {
   defaultMinCharLimits: Map<string, number>;
   /** Default project-ID token pattern (D14); tracks may override */
   projectIdPatternDefault: string;
+  /**
+   * Admin-editable list of research areas offered in application forms and
+   * marketplace filters (P3). Seeded per institution — never hardcoded in routes.
+   * An 'Other' entry, if present, enables the free-text "other" field.
+   */
+  researchAreas: string[];
   featureToggles: Map<string, boolean>;
   createdAt: Date;
   updatedAt: Date;
@@ -73,6 +79,14 @@ const SystemConfigSchema = new Schema<ISystemConfig>({
     type: String,
     default: '{TYPE}_{BATCHYEAR}_{FACULTYID}_{SEQ}',
     maxlength: 100,
+  },
+  researchAreas: {
+    type: [String],
+    default: [],
+    validate: {
+      validator: (areas: string[]) => areas.every(a => a.trim().length > 0 && a.length <= 80),
+      message: 'researchAreas entries must be non-empty and at most 80 characters',
+    },
   },
   featureToggles: {
     type: Map,

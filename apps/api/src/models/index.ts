@@ -18,6 +18,9 @@ export { Feedback } from './Feedback';
 export { SystemConfig } from './SystemConfig';
 export { AuditLog } from './AuditLog';
 export { Notification } from './Notification';
+export { JoinRequest } from './JoinRequest';
+export { GroupSizeExtensionRequest } from './GroupSizeExtensionRequest';
+export { MeetingRequest } from './MeetingRequest';
 
 // Export types separately
 export type { IUser, UserRole } from './User';
@@ -39,6 +42,9 @@ export type { IFeedback } from './Feedback';
 export type { ISystemConfig } from './SystemConfig';
 export type { IAuditLog } from './AuditLog';
 export type { INotification } from './Notification';
+export type { IJoinRequest, IJoinConsent, JoinRequestKind, ConsentRole } from './JoinRequest';
+export type { IGroupSizeExtensionRequest } from './GroupSizeExtensionRequest';
+export type { IMeetingRequest, IProposedSlot } from './MeetingRequest';
 
 // Re-export mongoose types for convenience
 export { Types as MongooseTypes } from 'mongoose';

@@ -1,0 +1,137 @@
+import { useState } from 'react';
+import { Copy, LogOut, UserPlus } from 'lucide-react';
+import { toast } from 'sonner';
+import { GlassCard } from '../../../components/ui/GlassCard';
+import { Button } from '../../../components/ui/Button';
+import { Badge } from '../../../components/ui/Badge';
+import { Input } from '../../../components/ui/Input';
+import { ConfirmationModal } from '../../../components/ui/ConfirmationModal';
+import { useAuth } from '../../../contexts/AuthContext';
+import { useGroupActions, useCreateJoinRequest, lookupStudents } from './hooks';
+import type { PhaseState, StudentLookupResult } from './types';
+
+/**
+ * Item 3 — every member sees the full roster (names visible to all applicants'
+ * members). Leaders can invite students (join engine) and share the code;
+ * members can leave.
+ */
+export function GroupCard({ trackId, state, windowOpen }: {
+  trackId: string;
+  state: PhaseState;
+  windowOpen: boolean;
+}) {
+  const { user } = useAuth();
+  const group = state.group!;
+  const isLeader = group.leaderId?._id === user?.id;
+  const { leaveGroup } = useGroupActions(trackId);
+  const createRequest = useCreateJoinRequest();
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [search, setSearch] = useState('');
+  const [results, setResults] = useState<StudentLookupResult[]>([]);
+
+  const cap = group.maxSizeOverride ?? state.track.groupRules.maxSize;
+
+  const copyCode = () => {
+    navigator.clipboard.writeText(group.groupCode)
+      .then(() => toast.success('Group code copied'))
+      .catch(() => toast.error('Could not copy the code'));
+  };
+
+  const runLookup = async () => {
+    if (search.trim().length < 2) return;
+    setResults(await lookupStudents(trackId, search.trim()));
+  };
+
+  return (
+    <GlassCard className="p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="font-semibold">{group.groupName || 'Your group'}</h3>
+          <div className="mt-1 flex items-center gap-2">
+            <span className="font-mono text-lg tracking-widest">{group.groupCode}</span>
+            <Button size="sm" variant="outline" onClick={copyCode}>
+              <Copy className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant={group.members.length >= state.track.groupRules.minSize ? 'success' : 'warning'}>
+            {group.members.length}/{cap} members
+            {group.maxSizeOverride ? ' (extended)' : ''}
+          </Badge>
+          {!isLeader && !group.assignedProjectId && (
+            <Button size="sm" variant="outline" onClick={() => setConfirmLeave(true)}>
+              <LogOut className="mr-1 h-4 w-4" /> Leave
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <ul className="mt-4 divide-y divide-border">
+        {group.members.map(m => (
+          <li key={m._id} className="flex items-center justify-between py-2">
+            <div>
+              <p className="text-sm font-medium">
+                {m.name}
+                {group.leaderId?._id === m._id && <Badge variant="outline" size="sm" className="ml-2">Leader</Badge>}
+                {m._id === user?.id && <span className="ml-2 text-xs text-muted-foreground">(you)</span>}
+              </p>
+              <p className="text-xs text-muted-foreground">{m.email}{m.studentId ? ` · ${m.studentId}` : ''}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      {isLeader && group.members.length < cap && windowOpen && (
+        <div className="mt-4 border-t border-border pt-4">
+          <div className="mb-2 flex items-center gap-2 text-sm font-medium">
+            <UserPlus className="h-4 w-4" /> Invite a student
+          </div>
+          <div className="flex gap-2">
+            <Input
+              placeholder="Search by name, email or reg no…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && runLookup()}
+            />
+            <Button variant="outline" onClick={runLookup} disabled={search.trim().length < 2}>Search</Button>
+          </div>
+          {results.length > 0 && (
+            <ul className="mt-3 divide-y divide-border">
+              {results.map(r => (
+                <li key={r._id} className="flex items-center justify-between py-2">
+                  <div>
+                    <p className="text-sm">{r.name}</p>
+                    <p className="text-xs text-muted-foreground">{r.email}</p>
+                  </div>
+                  {r.inGroup
+                    ? <span className="text-xs text-muted-foreground">Already in a group</span>
+                    : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={createRequest.isPending}
+                        onClick={() => createRequest.mutate({ kind: 'invite-student', trackId, targetUserId: r._id })}
+                      >
+                        Invite
+                      </Button>
+                    )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <ConfirmationModal
+        isOpen={confirmLeave}
+        onClose={() => setConfirmLeave(false)}
+        onConfirm={() => leaveGroup.mutate(group._id, { onSettled: () => setConfirmLeave(false) })}
+        title="Leave this group?"
+        message="You'll be removed from the group and its applications. You can join another group or restart on your own path."
+        confirmText="Leave group"
+        type="warning"
+      />
+    </GlassCard>
+  );
+}

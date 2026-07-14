@@ -4,8 +4,37 @@ import { Project } from '../models/Project';
 import { TermTrack } from '../models/TermTrack';
 import { Enrollment } from '../models/Enrollment';
 import { GroupMemberDetails } from '../models/GroupMemberDetails';
+import { User, IUser } from '../models/User';
+import { generateProjectId } from './projectIdService';
+import { audit, AuditActor } from './auditService';
+import { sendNotification } from './notifications/notificationService';
 import mongoose from 'mongoose';
 import { logger } from '../utils/logger';
+
+/**
+ * Resolve a student's batch year for the D14 project-ID pattern without
+ * assuming any institution-specific registration-number format: first
+ * four-digit 20xx year found in the registration number or email wins,
+ * falling back to the current year.
+ */
+export function resolveBatchYear(user: Pick<IUser, 'studentId' | 'email'> | null): string {
+  const sources = [user?.studentId, user?.email];
+  for (const source of sources) {
+    const match = source?.match(/20\d{2}/);
+    if (match) return match[0];
+  }
+  return String(new Date().getFullYear());
+}
+
+/** Everyone an application speaks for: the solo student or all group members. */
+async function applicantUserIds(application: IApplication): Promise<mongoose.Types.ObjectId[]> {
+  if (application.studentId) return [application.studentId as mongoose.Types.ObjectId];
+  if (application.groupId) {
+    const group = await Group.findById(application.groupId).select('members');
+    return (group?.members ?? []) as mongoose.Types.ObjectId[];
+  }
+  return [];
+}
 
 /**
  * Create multiple applications (one per project)
@@ -24,7 +53,7 @@ export async function createApplications(data: {
   semester: number;
   researchAreas?: string[];
   researchAreasOther?: string;
-}): Promise<IApplication[]> {
+}, actor?: AuditActor): Promise<IApplication[]> {
   try {
     const { studentId, groupId, trackId, selectedProjects, department, stream, specialization, cgpa, semester, researchAreas, researchAreasOther } = data;
 
@@ -37,7 +66,9 @@ export async function createApplications(data: {
       throw new Error('Cannot provide both studentId and groupId');
     }
 
-    // Application quota comes from the track's rules (D3), not a hardcoded limit
+    // Application quota comes from the track's rules (D3), not a hardcoded limit.
+    // The quota caps CONCURRENT pending applications: rejected/released slots
+    // are regained, so re-applying after a rejection or cascade release works.
     const track = await TermTrack.findById(trackId);
     if (!track) {
       throw new Error('Track not found');
@@ -45,6 +76,16 @@ export async function createApplications(data: {
     const maxApplications = track.groupRules.maxApplicationsPerStudent;
     if (selectedProjects.length === 0 || selectedProjects.length > maxApplications) {
       throw new Error(`Must select between 1 and ${maxApplications} projects`);
+    }
+
+    const quotaQuery: any = { trackId: track._id, status: 'pending' };
+    if (studentId) quotaQuery.studentId = studentId; else quotaQuery.groupId = groupId;
+    const pendingCount = await Application.countDocuments(quotaQuery);
+    if (pendingCount + selectedProjects.length > maxApplications) {
+      throw new Error(
+        `Application quota exceeded: ${pendingCount} pending of a maximum ${maxApplications}. ` +
+        `Revoke a pending application or wait for a decision before applying again.`
+      );
     }
 
     // Validate specialization requirement for semester >= 6
@@ -73,6 +114,13 @@ export async function createApplications(data: {
 
     if (projects.length !== selectedProjects.length) {
       throw new Error('One or more selected projects are not available');
+    }
+
+    // An already-accepted applicant is out of the marketplace entirely.
+    const approvedQuery: any = { trackId: track._id, status: 'approved' };
+    if (studentId) approvedQuery.studentId = studentId; else approvedQuery.groupId = groupId;
+    if (await Application.exists(approvedQuery)) {
+      throw new Error('You already have an approved application on this track');
     }
 
     // Check for existing pending or approved applications (allow reapplication after rejection)
@@ -119,6 +167,19 @@ export async function createApplications(data: {
       await application.save();
       applications.push(application);
     }
+
+    await audit({
+      actor: actor ?? (studentId ? { userId: studentId } : null),
+      action: 'application.create',
+      entity: 'Application',
+      after: {
+        applicationIds: applications.map(a => a._id.toString()),
+        projectIds: selectedProjects.map(p => p.toString()),
+        groupId: groupId?.toString(),
+        studentId: studentId?.toString(),
+      },
+      termId: track.termId,
+    });
 
     logger.info(`Created ${applications.length} applications`);
     return applications;
@@ -293,19 +354,24 @@ export async function getApprovedApplication(
  */
 export async function getFacultyApplications(
   facultyId: mongoose.Types.ObjectId,
-  trackId?: mongoose.Types.ObjectId | string
+  trackId?: mongoose.Types.ObjectId | string,
+  filters?: { status?: IApplication['status']; projectId?: string; q?: string }
 ): Promise<IApplication[]> {
   try {
     // Get faculty's projects
     const query: any = { facultyId };
     if (trackId) query.trackId = trackId;
     const projects = await Project.find(query).select('_id');
-    const projectIds = projects.map(p => p._id);
+    let projectIds = projects.map(p => p._id);
+    if (filters?.projectId) {
+      projectIds = projectIds.filter(id => id.toString() === filters.projectId);
+    }
+
+    const applicationQuery: any = { projectId: { $in: projectIds } };
+    if (filters?.status) applicationQuery.status = filters.status;
 
     // Get applications for these projects only
-    const applications = await Application.find({
-      projectId: { $in: projectIds }
-    })
+    const applications = await Application.find(applicationQuery)
       .populate('studentId', 'name email studentId department')
       .populate({
         path: 'groupId',
@@ -329,6 +395,18 @@ export async function getFacultyApplications(
       return app;
     }));
 
+    // Free-text triage search across applicant/member names, emails and reg numbers
+    if (filters?.q) {
+      const rx = new RegExp(filters.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const matches = (u: any) => u && (rx.test(u.name ?? '') || rx.test(u.email ?? '') || rx.test(u.studentId ?? ''));
+      return processedApplications.filter((app: any) =>
+        matches(app.studentId)
+        || matches(app.groupId?.leaderId)
+        || (app.groupId?.members ?? []).some(matches)
+        || rx.test(app.projectId?.title ?? '')
+      ) as any;
+    }
+
     return processedApplications as any;
   } catch (error) {
     logger.error('Error getting faculty applications:', error);
@@ -346,7 +424,8 @@ export async function getFacultyApplications(
 export async function acceptApplication(
   applicationId: string | mongoose.Types.ObjectId,
   projectId: mongoose.Types.ObjectId,
-  facultyId: mongoose.Types.ObjectId
+  facultyId: mongoose.Types.ObjectId,
+  actor?: AuditActor
 ): Promise<IApplication> {
   try {
     const application = await Application.findById(applicationId);
@@ -374,6 +453,19 @@ export async function acceptApplication(
       throw new Error('Project is already assigned to another student/group');
     }
 
+    // Official project ID (D14) is generated at acceptance from the track's
+    // token pattern, replacing the interim listing ID assigned at creation.
+    const leadStudentId = application.studentId
+      ?? (await Group.findById(application.groupId).select('leaderId'))?.leaderId;
+    const leadStudent = leadStudentId
+      ? await User.findById(leadStudentId).select('studentId email')
+      : null;
+    const interimProjectId = project.projectId;
+    const officialProjectId = await generateProjectId(application.trackId, {
+      batchYear: resolveBatchYear(leadStudent),
+      facultyIdNumber: project.facultyIdNumber,
+    });
+
     // Update application
     application.status = 'approved';
     application.reviewedBy = facultyId;
@@ -381,9 +473,20 @@ export async function acceptApplication(
     await application.save();
 
     // Update project status
+    project.projectId = officialProjectId;
     project.status = 'assigned';
     project.assignedTo = application.groupId || application.studentId;
     await project.save();
+
+    await audit({
+      actor: actor ?? { userId: facultyId },
+      action: 'application.accept',
+      entity: 'Application',
+      entityId: application._id,
+      before: { status: 'pending', projectListingId: interimProjectId },
+      after: { status: 'approved', projectCode: officialProjectId, projectId: projectId.toString() },
+      termId: application.termId,
+    });
 
     // Update group status and enrollment assignments if group application
     if (application.groupId) {
@@ -433,34 +536,85 @@ export async function acceptApplication(
       logger.info(`Updated solo student ${application.studentId} enrollment with project assignment`);
     }
 
-    // Reject ALL other applications from the same student/group
-    // This includes applications to other projects and other faculty
-    const rejectionQuery: any = {
+    // Cascade 1 — the winners leave the marketplace: release ALL other pending
+    // applications from the same student/group (other projects, other faculty).
+    const ownOthersQuery: any = {
       _id: { $ne: applicationId },
       status: 'pending'
     };
-
-    // Match by student or group
     if (application.groupId) {
-      rejectionQuery.groupId = application.groupId;
+      ownOthersQuery.groupId = application.groupId;
     } else if (application.studentId) {
-      rejectionQuery.studentId = application.studentId;
+      ownOthersQuery.studentId = application.studentId;
     }
-
-    const rejectedCount = await Application.updateMany(
-      rejectionQuery,
+    const ownOthers = await Application.updateMany(
+      ownOthersQuery,
       {
-        status: 'rejected',
+        status: 'released',
         reviewedBy: facultyId,
         reviewedAt: new Date(),
         $set: {
-          'metadata.autoRejected': true,
-          'metadata.rejectionReason': 'Student/group accepted to another project'
+          'metadata.cascade': 'own-acceptance',
+          'metadata.releaseReason': 'Accepted to another project'
         }
       }
     );
 
-    logger.info(`Application ${applicationId} accepted for project ${projectId}. Auto-rejected ${rejectedCount.modifiedCount} other applications from the same student/group.`);
+    // Cascade 2 (P3 item 6) — the project leaves the marketplace: every other
+    // pending application on project Y is released, each applicant notified,
+    // and their quota slot regained (quota counts pending applications only).
+    const competitors = await Application.find({
+      _id: { $ne: application._id },
+      projectId: project._id,
+      status: 'pending'
+    });
+    for (const competitor of competitors) {
+      competitor.status = 'released';
+      competitor.reviewedBy = facultyId;
+      competitor.reviewedAt = new Date();
+      competitor.metadata = {
+        ...competitor.metadata,
+        cascade: 'project-assigned',
+        releaseReason: 'Project assigned to another applicant'
+      };
+      await competitor.save();
+
+      await audit({
+        actor: actor ?? { userId: facultyId },
+        action: 'application.release.cascade',
+        entity: 'Application',
+        entityId: competitor._id,
+        before: { status: 'pending' },
+        after: { status: 'released', reason: 'project-assigned' },
+        termId: competitor.termId,
+      });
+
+      for (const userId of await applicantUserIds(competitor)) {
+        await sendNotification({
+          userId,
+          templateKey: 'application.released',
+          data: { projectTitle: project.title },
+        }).catch(() => undefined);
+      }
+    }
+
+    // Notify every accepted applicant with the official project ID.
+    for (const userId of await applicantUserIds(application)) {
+      await sendNotification({
+        userId,
+        templateKey: 'application.accepted',
+        data: {
+          projectTitle: project.title,
+          facultyName: project.facultyName,
+          projectCode: officialProjectId,
+        },
+      }).catch(() => undefined);
+    }
+
+    logger.info(
+      `Application ${applicationId} accepted for project ${projectId} as ${officialProjectId}. ` +
+      `Released ${ownOthers.modifiedCount} own and ${competitors.length} competing applications.`
+    );
     return application;
   } catch (error) {
     logger.error('Error accepting application:', error);
@@ -478,7 +632,8 @@ export async function acceptApplication(
 export async function rejectApplication(
   applicationId: string | mongoose.Types.ObjectId,
   facultyId: mongoose.Types.ObjectId,
-  reason?: string
+  reason?: string,
+  actor?: AuditActor
 ): Promise<IApplication> {
   try {
     const application = await Application.findById(applicationId);
@@ -497,6 +652,25 @@ export async function rejectApplication(
       application.metadata = { ...application.metadata, rejectionReason: reason };
     }
     await application.save();
+
+    await audit({
+      actor: actor ?? { userId: facultyId },
+      action: 'application.reject',
+      entity: 'Application',
+      entityId: application._id,
+      before: { status: 'pending' },
+      after: { status: 'rejected', reason },
+      termId: application.termId,
+    });
+
+    const project = await Project.findById(application.projectId).select('title');
+    for (const userId of await applicantUserIds(application)) {
+      await sendNotification({
+        userId,
+        templateKey: 'application.rejected',
+        data: { projectTitle: project?.title ?? 'the project', reason },
+      }).catch(() => undefined);
+    }
 
     logger.info(`Application ${applicationId} rejected`);
     return application;
@@ -527,18 +701,21 @@ export async function revokeApplication(
       throw new Error(`Cannot revoke application with status: ${application.status}`);
     }
 
-    // Verify ownership
+    // Verify ownership. Member-initiated revoke (P3 item 4): ANY group member
+    // may revoke a pending group application — it is reversible within quota —
+    // with every member notified and the actor recorded in the audit trail.
+    let notifyUserIds: mongoose.Types.ObjectId[] = [];
     if (application.groupId) {
-      // For group applications, only the leader can revoke
       const group = await Group.findById(application.groupId);
       if (!group) {
         throw new Error('Group associated with application not found');
       }
 
-      const leaderId = group.leaderId?._id || group.leaderId;
-      if (leaderId.toString() !== userId.toString()) {
-        throw new Error('Only the group leader can revoke this application');
+      const isMember = group.members.some(m => (m as any)._id?.toString?.() === userId.toString() || m.toString() === userId.toString());
+      if (!isMember) {
+        throw new Error('Only members of the applying group can revoke this application');
       }
+      notifyUserIds = group.members.filter(m => m.toString() !== userId.toString()) as mongoose.Types.ObjectId[];
     } else {
       // For solo applications, only the student who applied can revoke
       if (application.studentId!.toString() !== userId.toString()) {
@@ -546,7 +723,32 @@ export async function revokeApplication(
       }
     }
 
+    await audit({
+      actor: { userId },
+      action: 'application.revoke',
+      entity: 'Application',
+      entityId: application._id,
+      before: {
+        status: application.status,
+        projectId: application.projectId.toString(),
+        groupId: application.groupId?.toString(),
+        studentId: application.studentId?.toString(),
+      },
+      termId: application.termId,
+    });
+
     await Application.findByIdAndDelete(applicationId);
+
+    const project = await Project.findById(application.projectId).select('title');
+    const actorUser = await User.findById(userId).select('name');
+    for (const memberId of notifyUserIds) {
+      await sendNotification({
+        userId: memberId,
+        templateKey: 'application.revoked',
+        data: { projectTitle: project?.title ?? 'the project', actorName: actorUser?.name ?? 'a group member' },
+      }).catch(() => undefined);
+    }
+
     logger.info(`Application ${applicationId} revoked by user ${userId}`);
 
     return { success: true, message: 'Application revoked successfully' };

@@ -92,29 +92,10 @@ router.post('/', authenticate, authorize('student'), async (req, res) => {
       return;
     }
 
-    // Validate researchAreas
-    const ALLOWED_RESEARCH_AREAS = [
-      'Artificial Intelligence',
-      'Machine Learning',
-      'Data Science',
-      'Generative AI / LLMs',
-      'Web Development',
-      'Mobile App Development',
-      'Cloud Computing',
-      'Cybersecurity',
-      'Blockchain & Web3',
-      'IoT',
-      'Robotics',
-      'Computer Vision',
-      'NLP',
-      'Software Engineering',
-      'DevOps',
-      'Database Systems',
-      'Computer Networks',
-      'UI/UX & HCI',
-      'HealthTech',
-      'Other'
-    ];
+    // Validate researchAreas against the admin-configured catalogue (D1 — no
+    // hardcoded institution specifics; the list lives on SystemConfig).
+    const { getEffectiveSystemConfig } = await import('../services/systemConfigService');
+    const ALLOWED_RESEARCH_AREAS = (await getEffectiveSystemConfig()).researchAreas;
 
     if (!researchAreas || !Array.isArray(researchAreas) || researchAreas.length < 1 || researchAreas.length > 5) {
       res.status(400).json({
@@ -223,7 +204,7 @@ router.post('/', authenticate, authorize('student'), async (req, res) => {
       semester,
       researchAreas,
       researchAreasOther: researchAreas.includes('Other') ? researchAreasOther?.trim() : undefined
-    });
+    }, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
 
     res.status(201).json({
       success: true,
@@ -419,11 +400,16 @@ router.get('/approved', authenticate, authorize('student'), async (req, res) => 
  */
 router.get('/faculty', authenticate, authorize('faculty', 'coordinator'), async (req, res) => {
   try {
-    const { projectType } = req.query;
+    const { trackId, status, projectId, q } = req.query;
 
     const applications = await getFacultyApplications(
       new mongoose.Types.ObjectId(req.user!.id),
-      projectType as any
+      trackId as string | undefined,
+      {
+        status: status as any,
+        projectId: projectId as string | undefined,
+        q: q as string | undefined,
+      }
     );
 
     res.json({
@@ -469,7 +455,8 @@ router.post('/:id/accept', authenticate, authorize('faculty', 'coordinator'), as
     const application = await acceptApplication(
       id,
       new mongoose.Types.ObjectId(projectId),
-      new mongoose.Types.ObjectId(req.user!.id)
+      new mongoose.Types.ObjectId(req.user!.id),
+      { userId: req.user!.id, email: req.user!.email, role: req.user!.role }
     );
 
     res.json({
@@ -528,7 +515,8 @@ router.post('/:id/reject', authenticate, authorize('faculty', 'coordinator'), as
     const application = await rejectApplication(
       id,
       new mongoose.Types.ObjectId(req.user!.id),
-      reason
+      reason,
+      { userId: req.user!.id, email: req.user!.email, role: req.user!.role }
     );
 
     res.json({

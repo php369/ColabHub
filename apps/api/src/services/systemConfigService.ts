@@ -17,12 +17,40 @@ let cachedAt = 0;
  * SRM deployment so auth keeps working; the seed script persists the real config.
  * TODO(P1): remove once seeding is a mandatory deployment step.
  */
+/**
+ * Default research-area catalogue applied when the admin hasn't customised one
+ * (P3). Also used by the seed script; admins edit the persisted list.
+ */
+export const DEFAULT_RESEARCH_AREAS = [
+  'Artificial Intelligence',
+  'Machine Learning',
+  'Data Science',
+  'Generative AI / LLMs',
+  'Web Development',
+  'Mobile App Development',
+  'Cloud Computing',
+  'Cybersecurity',
+  'Blockchain & Web3',
+  'IoT',
+  'Robotics',
+  'Computer Vision',
+  'NLP',
+  'Software Engineering',
+  'DevOps',
+  'Database Systems',
+  'Computer Networks',
+  'UI/UX & HCI',
+  'HealthTech',
+  'Other',
+];
+
 export const BOOTSTRAP_DEFAULTS = {
   instituteName: 'SRM University-AP',
   instituteShortName: 'SRM-AP',
   allowedEmailDomains: ['srmap.edu.in'],
   allowlistEmails: [] as string[],
   projectIdPatternDefault: '{TYPE}_{BATCHYEAR}_{FACULTYID}_{SEQ}',
+  researchAreas: DEFAULT_RESEARCH_AREAS,
 };
 
 export interface EffectiveSystemConfig {
@@ -33,6 +61,7 @@ export interface EffectiveSystemConfig {
   allowlistEmails: string[];
   defaultMinCharLimits: Record<string, number>;
   projectIdPatternDefault: string;
+  researchAreas: string[];
   featureToggles: Record<string, boolean>;
   /** false when serving BOOTSTRAP_DEFAULTS because no document exists yet */
   persisted: boolean;
@@ -81,6 +110,7 @@ export async function getEffectiveSystemConfig(): Promise<EffectiveSystemConfig>
     allowlistEmails: doc.allowlistEmails,
     defaultMinCharLimits: Object.fromEntries(doc.defaultMinCharLimits ?? new Map()),
     projectIdPatternDefault: doc.projectIdPatternDefault,
+    researchAreas: doc.researchAreas?.length ? doc.researchAreas : DEFAULT_RESEARCH_AREAS,
     featureToggles: Object.fromEntries(doc.featureToggles ?? new Map()),
     persisted: true,
   };

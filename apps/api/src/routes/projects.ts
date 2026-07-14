@@ -16,6 +16,7 @@ const createProjectSchema = z.object({
   trackId: z.string().regex(/^[a-f\d]{24}$/i, 'A valid trackId is required'),
   department: z.string().min(1, 'Department is required'),
   prerequisites: z.string().max(1000, 'Prerequisites too long').optional(),
+  researchAreas: z.array(z.string().max(80)).max(5, 'At most 5 research areas').optional(),
   capacity: z.number().min(1, 'Capacity must be at least 1').max(10, 'Capacity cannot exceed 10').optional()
 });
 
@@ -321,6 +322,22 @@ router.post('/', authenticate, facultyGuard(), async (req: Request, res: Respons
           message: 'Faculty information not found'
         }
       });
+    }
+
+    // Research areas must come from the admin-configured catalogue (P3)
+    if (validatedData.researchAreas?.length) {
+      const { getEffectiveSystemConfig } = await import('../services/systemConfigService');
+      const allowed = (await getEffectiveSystemConfig()).researchAreas;
+      const invalid = validatedData.researchAreas.filter(a => !allowed.includes(a));
+      if (invalid.length > 0) {
+        return res.status(400).json({
+          success: false,
+          error: {
+            code: 'INVALID_RESEARCH_AREAS',
+            message: `Invalid research areas: ${invalid.join(', ')}`
+          }
+        });
+      }
     }
 
     // Resolve the track — it carries the term and project type (P1)

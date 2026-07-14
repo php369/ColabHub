@@ -1,0 +1,167 @@
+/**
+ * P3 application-phase types — mirrors /api/v1/application-phase responses.
+ */
+
+export interface TrackRef {
+  _id: string;
+  projectTypeId?: { _id: string; code: string; label: string } | string;
+  groupRules?: GroupRules;
+  status?: string;
+}
+
+export interface GroupRules {
+  allowSolo: boolean;
+  minSize: number;
+  maxSize: number;
+  maxGroupsPerFaculty: number;
+  maxApplicationsPerStudent: number;
+}
+
+export interface EnrollmentInfo {
+  _id: string;
+  termId: { _id: string; academicYear: string; name: string } | string;
+  trackId: TrackRef | string;
+  applicationPath?: 'solo' | 'group';
+  groupId?: string;
+  projectId?: string;
+}
+
+export interface PersonRef {
+  _id: string;
+  name: string;
+  email: string;
+  studentId?: string;
+  facultyId?: string;
+  department?: string;
+  cabinLocation?: string;
+}
+
+export interface GroupInfo {
+  _id: string;
+  groupCode: string;
+  groupName?: string;
+  status: string;
+  maxSizeOverride?: number;
+  leaderId: PersonRef;
+  members: PersonRef[];
+  assignedFacultyId?: PersonRef;
+  assignedProjectId?: { _id: string; projectId: string; title: string; brief?: string; facultyName?: string };
+}
+
+export interface ApplicationInfo {
+  _id: string;
+  status: 'pending' | 'approved' | 'rejected' | 'released';
+  projectId: {
+    _id: string;
+    projectId: string;
+    title: string;
+    brief?: string;
+    facultyName?: string;
+    department?: string;
+    status?: string;
+  };
+  groupId?: string | GroupInfo;
+  studentId?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface PhaseState {
+  enrollment: EnrollmentInfo;
+  track: { _id: string; groupRules: GroupRules; status: string };
+  group: GroupInfo | null;
+  applications: ApplicationInfo[];
+  quota: { max: number; pending: number; remaining: number };
+}
+
+export interface MarketplaceProject {
+  _id: string;
+  projectId: string;
+  title: string;
+  brief: string;
+  department: string;
+  researchAreas?: string[];
+  facultyName: string;
+  status: 'published' | 'assigned';
+  /** Assigned group id (or solo student id) when status === 'assigned' */
+  assignedTo?: string;
+  vacancy:
+    | { kind: 'open' }
+    | { kind: 'assigned'; memberCap?: number; memberCount?: number; memberVacancies?: number };
+}
+
+export interface MarketplaceFacultyEntry {
+  faculty: {
+    _id: string;
+    name: string;
+    email?: string;
+    facultyId?: string;
+    department?: string;
+    designation?: string;
+    cabinLocation?: string;
+  };
+  groupSlots: { max: number; accepted: number; remaining: number };
+  projects: MarketplaceProject[];
+}
+
+export interface MarketplaceData {
+  trackId: string;
+  groupRules: GroupRules;
+  facultyCount: number;
+  projectCount: number;
+  faculty: MarketplaceFacultyEntry[];
+}
+
+export interface JoinRequestInfo {
+  _id: string;
+  kind: 'team-up' | 'join-group' | 'invite-student' | 'merge-group' | 'faculty-pick';
+  status: 'pending' | 'accepted' | 'declined' | 'cancelled' | 'expired';
+  initiatorId: PersonRef | string;
+  targetUserId?: PersonRef | string;
+  sourceGroupId?: { _id: string; groupName?: string; groupCode: string; members: string[] };
+  targetGroupId?: { _id: string; groupName?: string; groupCode: string; members: string[] };
+  targetProjectId?: { _id: string; projectId: string; title: string };
+  message?: string;
+  consents: Array<{ role: string; userId: string; status: string }>;
+  createdAt: string;
+}
+
+export interface MeetingRequestInfo {
+  _id: string;
+  status: 'pending' | 'confirmed' | 'declined' | 'cancelled';
+  facultyId: PersonRef | string;
+  requesterId?: PersonRef | string;
+  groupId?: { _id: string; groupName?: string; groupCode: string } | string;
+  projectId?: { _id: string; projectId: string; title: string };
+  purpose?: string;
+  proposedSlots: Array<{ start: string; end?: string; note?: string }>;
+  confirmedSlotIndex?: number;
+  facultyNote?: string;
+  createdAt: string;
+}
+
+export interface ExtensionRequestInfo {
+  _id: string;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  facultyId: PersonRef | string;
+  projectId: { _id: string; projectId: string; title: string } | string;
+  groupId?: { _id: string; groupName?: string; groupCode: string; members: Array<{ name: string }>; maxSizeOverride?: number };
+  currentMaxSize: number;
+  requestedMaxSize: number;
+  reason: string;
+  decisionNote?: string;
+  decidedBy?: PersonRef;
+  createdAt: string;
+}
+
+export interface StudentLookupResult extends PersonRef {
+  inGroup: boolean;
+}
+
+export const KIND_LABELS: Record<JoinRequestInfo['kind'], string> = {
+  'team-up': 'Team-up request',
+  'join-group': 'Join request',
+  'invite-student': 'Group invitation',
+  'merge-group': 'Group merge request',
+  'faculty-pick': 'Project invitation',
+};

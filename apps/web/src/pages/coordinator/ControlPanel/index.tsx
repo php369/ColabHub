@@ -10,6 +10,7 @@ import { ManageWindowsPage } from './ManageWindowsPage';
 import { SemesterPlanWizardPage } from './SemesterPlanWizardPage';
 import { IndividualWindowWizardPage } from './IndividualWindowWizardPage';
 import { ExternalEvaluatorsTab } from './components/ExternalEvaluators/ExternalEvaluatorsTab';
+import { ExtensionApprovalsPage } from './ExtensionApprovalsPage';
 
 export function ControlPanel() {
   const location = useLocation();
@@ -39,6 +40,8 @@ export function ControlPanel() {
       );
     } else if (location.pathname.includes('/external-evaluators')) {
       crumbs.push({ label: 'External Evaluators', path: `${basePath}/external-evaluators` });
+    } else if (location.pathname.includes('/extensions')) {
+      crumbs.push({ label: 'Size Extensions', path: `${basePath}/extensions` });
     }
 
     // Don't link to the current page's breadcrumb
@@ -65,6 +68,7 @@ export function ControlPanel() {
           <Route path="wizard" element={<SemesterPlanWizardPage />} />
           <Route path="individual" element={<IndividualWindowWizardPage />} />
           <Route path="external-evaluators" element={<ExternalEvaluatorsTab />} />
+          <Route path="extensions" element={<ExtensionApprovalsPage />} />
         </Routes>
       </div>
     </div>

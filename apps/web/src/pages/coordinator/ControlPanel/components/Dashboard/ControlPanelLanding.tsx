@@ -1,11 +1,13 @@
 import { motion } from 'framer-motion';
-import { Link } from 'react-router-dom';
+import { Maximize2 } from 'lucide-react';
 import { CalendarIcon, UserCheckIcon, ChevronRightIcon } from '../../../../../components/ui/Icons';
 import { Window } from '../../types';
 
 interface ControlPanelLandingProps {
     onManageWindows: () => void;
     onManageExternalEvaluators: () => void;
+    /** P3: group-size extension approvals */
+    onManageExtensions?: () => void;
     isExternalEvaluatorsEnabled: boolean;
     windows: Window[];
 }
@@ -13,6 +15,7 @@ interface ControlPanelLandingProps {
 export function ControlPanelLanding({
     onManageWindows,
     onManageExternalEvaluators,
+    onManageExtensions,
     isExternalEvaluatorsEnabled,
     windows
 }: ControlPanelLandingProps) {
@@ -150,6 +153,43 @@ export function ControlPanelLanding({
                         </div>
                     </div>
                 </div>
+
+                {/* Group-size Extension Approvals Card (P3) */}
+                {onManageExtensions && (
+                    <div
+                        onClick={onManageExtensions}
+                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-emerald-500/30 transition-all duration-200 overflow-hidden"
+                    >
+                        <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
+                            <Maximize2 className="w-32 h-32 text-emerald-600" />
+                        </div>
+
+                        <div className="relative z-10">
+                            <div className="flex items-center justify-between mb-4">
+                                <div className="p-3 bg-emerald-50 rounded-lg group-hover:bg-emerald-100 dark:bg-emerald-900/20 dark:group-hover:bg-emerald-900/30 transition-colors">
+                                    <Maximize2 className="w-8 h-8 text-emerald-600 dark:text-emerald-400" />
+                                </div>
+                            </div>
+
+                            <h3 className="text-xl font-bold text-text mb-2 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                                Size Extensions
+                            </h3>
+                            <p className="text-textSecondary text-sm mb-6 max-w-xs">
+                                Review faculty requests to raise a group's member cap beyond the track rules.
+                            </p>
+
+                            <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
+                                <div className="flex flex-col">
+                                    <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
+                                    <span className="text-sm font-medium text-text">Review Requests</span>
+                                </div>
+                                <div className="p-2 bg-background rounded-full group-hover:bg-emerald-600 group-hover:text-white transition-all text-textSecondary">
+                                    <ChevronRightIcon className="w-5 h-5" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
         </motion.div>
     );

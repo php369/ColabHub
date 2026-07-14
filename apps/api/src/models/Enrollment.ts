@@ -12,6 +12,13 @@ export interface IEnrollment extends Document {
   termId: mongoose.Types.ObjectId;
   trackId: mongoose.Types.ObjectId;
   status: 'active' | 'withdrawn' | 'completed';
+  /**
+   * Application-phase path choice (P3 split flow, item 8). Locked once chosen —
+   * the only sanctioned transitions are the join/merge engine (e.g. solo→solo
+   * team-up converts both to 'group') or the destructive "restart application".
+   */
+  applicationPath?: 'solo' | 'group';
+  pathChosenAt?: Date;
   /** Current group within this enrollment's track (set when the student joins one) */
   groupId?: mongoose.Types.ObjectId;
   /** Assigned project within this enrollment's track (set on acceptance) */
@@ -43,6 +50,13 @@ const EnrollmentSchema = new Schema<IEnrollment>({
     enum: ['active', 'withdrawn', 'completed'],
     required: true,
     default: 'active',
+  },
+  applicationPath: {
+    type: String,
+    enum: ['solo', 'group'],
+  },
+  pathChosenAt: {
+    type: Date,
   },
   groupId: {
     type: Schema.Types.ObjectId,

@@ -69,6 +69,7 @@ export function ControlPanelHome() {
                 windows={windows}
                 onManageWindows={() => navigate('windows')}
                 onManageExternalEvaluators={() => navigate('external-evaluators')}
+                onManageExtensions={() => navigate('extensions')}
                 isExternalEvaluatorsEnabled={true}
             />
 

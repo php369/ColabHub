@@ -26,6 +26,7 @@ import controlRoutes from './control';
 import eligibilityRoutes from './eligibility';
 import feedbackRoutes from './feedback';
 import termRoutes from './terms';
+import applicationPhaseRoutes from './applicationPhase';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -134,6 +135,10 @@ export function setupRoutes(app: Express): void {
 
   // Term plan routes (Admin — terms, tracks, project types)
   app.use(`${API_PREFIX}/terms`, termRoutes);
+
+  // Application-phase routes (P3 — split flow, marketplace, join/merge engine,
+  // extension requests, application-phase meeting requests)
+  app.use(`${API_PREFIX}/application-phase`, applicationPhaseRoutes);
 
   /**
    * @swagger

@@ -1,0 +1,310 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { api } from '../../../utils/api';
+import type {
+  EnrollmentInfo,
+  PhaseState,
+  MarketplaceData,
+  JoinRequestInfo,
+  MeetingRequestInfo,
+  StudentLookupResult,
+} from './types';
+
+/**
+ * P3 application-phase data layer. Everything the split-flow UI reads/writes
+ * goes through /api/v1/application-phase (+ /applications for submissions).
+ */
+
+const PHASE_KEYS = {
+  enrollments: ['application-phase', 'enrollments'] as const,
+  state: (trackId: string) => ['application-phase', 'state', trackId] as const,
+  marketplace: (trackId: string, filters: Record<string, string>) =>
+    ['application-phase', 'marketplace', trackId, filters] as const,
+  joinIncoming: ['application-phase', 'join-requests', 'incoming'] as const,
+  joinOutgoing: (trackId?: string) => ['application-phase', 'join-requests', 'outgoing', trackId] as const,
+  meetings: (trackId?: string) => ['application-phase', 'meeting-requests', trackId] as const,
+  windows: (trackId: string) => ['windows', trackId] as const,
+};
+
+export function useMyEnrollments() {
+  return useQuery({
+    queryKey: PHASE_KEYS.enrollments,
+    queryFn: async () => {
+      const res = await api.get<EnrollmentInfo[]>('/application-phase/enrollments');
+      if (!res.success) throw new Error(res.error?.message || 'Failed to load enrollments');
+      return res.data ?? [];
+    },
+  });
+}
+
+export function usePhaseState(trackId: string | undefined) {
+  return useQuery({
+    queryKey: PHASE_KEYS.state(trackId ?? ''),
+    enabled: !!trackId,
+    queryFn: async () => {
+      const res = await api.get<PhaseState>('/application-phase/state', { trackId });
+      if (!res.success) throw new Error(res.error?.message || 'Failed to load application state');
+      return res.data!;
+    },
+  });
+}
+
+export function useApplicationWindow(trackId: string | undefined) {
+  return useQuery({
+    queryKey: PHASE_KEYS.windows(trackId ?? ''),
+    enabled: !!trackId,
+    queryFn: async () => {
+      const res = await api.get<any[]>('/windows', { trackId });
+      const windows = res.success ? (res.data ?? []) : [];
+      const now = Date.now();
+      const appWindow = windows.find((w: any) => w.windowType === 'application');
+      return {
+        window: appWindow ?? null,
+        isOpen: !!appWindow && now >= +new Date(appWindow.startDate) && now <= +new Date(appWindow.endDate),
+      };
+    },
+  });
+}
+
+export function useMarketplace(trackId: string | undefined, filters: Record<string, string>) {
+  const cleaned = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));
+  return useQuery({
+    queryKey: PHASE_KEYS.marketplace(trackId ?? '', cleaned),
+    enabled: !!trackId,
+    queryFn: async () => {
+      const res = await api.get<MarketplaceData>('/application-phase/marketplace', { trackId, ...cleaned });
+      if (!res.success) throw new Error(res.error?.message || 'Failed to load marketplace');
+      return res.data!;
+    },
+  });
+}
+
+export function useIncomingJoinRequests() {
+  return useQuery({
+    queryKey: PHASE_KEYS.joinIncoming,
+    queryFn: async () => {
+      const res = await api.get<JoinRequestInfo[]>('/application-phase/join-requests/incoming');
+      return res.success ? (res.data ?? []) : [];
+    },
+  });
+}
+
+export function useOutgoingJoinRequests(trackId?: string) {
+  return useQuery({
+    queryKey: PHASE_KEYS.joinOutgoing(trackId),
+    queryFn: async () => {
+      const res = await api.get<JoinRequestInfo[]>('/application-phase/join-requests/outgoing', trackId ? { trackId } : undefined);
+      return res.success ? (res.data ?? []) : [];
+    },
+  });
+}
+
+export function useMyMeetingRequests(trackId?: string) {
+  return useQuery({
+    queryKey: PHASE_KEYS.meetings(trackId),
+    queryFn: async () => {
+      const res = await api.get<MeetingRequestInfo[]>('/application-phase/meeting-requests/mine', trackId ? { trackId } : undefined);
+      return res.success ? (res.data ?? []) : [];
+    },
+  });
+}
+
+export async function lookupStudents(trackId: string, q: string): Promise<StudentLookupResult[]> {
+  const res = await api.get<StudentLookupResult[]>('/application-phase/students/lookup', { trackId, q });
+  return res.success ? (res.data ?? []) : [];
+}
+
+/** Shared error → toast helper for mutations. */
+function toastError(error: any, fallback: string) {
+  toast.error(error?.response?.data?.error?.message || error?.message || fallback);
+}
+
+/** Invalidate every phase query — group/application state changes ripple widely. */
+function usePhaseInvalidator() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: ['application-phase'] });
+}
+
+export function useChoosePath(trackId: string | undefined) {
+  const invalidate = usePhaseInvalidator();
+  return useMutation({
+    mutationFn: async (path: 'solo' | 'group') => {
+      const res = await api.post('/application-phase/choose-path', { trackId, path });
+      if (!res.success) throw new Error(res.error?.message || 'Failed to choose path');
+      return res.data;
+    },
+    onSuccess: invalidate,
+    onError: (e) => toastError(e, 'Failed to choose path'),
+  });
+}
+
+export function useRestartPhase(trackId: string | undefined) {
+  const invalidate = usePhaseInvalidator();
+  return useMutation({
+    mutationFn: async () => {
+      const res = await api.post('/application-phase/restart', { trackId, confirm: 'RESTART' });
+      if (!res.success) throw new Error(res.error?.message || 'Failed to restart');
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success('Application restarted — all progress deleted');
+      invalidate();
+    },
+    onError: (e) => toastError(e, 'Failed to restart application'),
+  });
+}
+
+export function useCreateJoinRequest() {
+  const invalidate = usePhaseInvalidator();
+  return useMutation({
+    mutationFn: async (input: {
+      kind: JoinRequestInfo['kind'];
+      trackId: string;
+      targetUserId?: string;
+      targetGroupId?: string;
+      targetProjectId?: string;
+      message?: string;
+    }) => {
+      const res = await api.post('/application-phase/join-requests', input);
+      if (!res.success) throw new Error(res.error?.message || 'Failed to send request');
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success('Request sent');
+      invalidate();
+    },
+    onError: (e) => toastError(e, 'Failed to send request'),
+  });
+}
+
+export function useDecideJoinRequest() {
+  const invalidate = usePhaseInvalidator();
+  return useMutation({
+    mutationFn: async ({ id, action }: { id: string; action: 'accept' | 'decline' | 'cancel' }) => {
+      const res = await api.post(`/application-phase/join-requests/${id}/${action}`);
+      if (!res.success) throw new Error(res.error?.message || 'Failed to update request');
+      return res.data;
+    },
+    onSuccess: invalidate,
+    onError: (e) => toastError(e, 'Failed to update request'),
+  });
+}
+
+export function useCreateMeetingRequest() {
+  const invalidate = usePhaseInvalidator();
+  return useMutation({
+    mutationFn: async (input: {
+      trackId: string;
+      facultyId: string;
+      projectId?: string;
+      purpose?: string;
+      proposedSlots: Array<{ start: string; note?: string }>;
+    }) => {
+      const res = await api.post('/application-phase/meeting-requests', input);
+      if (!res.success) throw new Error(res.error?.message || 'Failed to request meeting');
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success('Meeting request sent');
+      invalidate();
+    },
+    onError: (e) => toastError(e, 'Failed to request meeting'),
+  });
+}
+
+export function useCancelMeetingRequest() {
+  const invalidate = usePhaseInvalidator();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const res = await api.post(`/application-phase/meeting-requests/${id}/cancel`);
+      if (!res.success) throw new Error(res.error?.message || 'Failed to cancel');
+      return res.data;
+    },
+    onSuccess: invalidate,
+    onError: (e) => toastError(e, 'Failed to cancel meeting request'),
+  });
+}
+
+export function useSubmitApplications(trackId: string | undefined) {
+  const invalidate = usePhaseInvalidator();
+  return useMutation({
+    mutationFn: async (input: {
+      selectedProjects: string[];
+      isGroupApplication: boolean;
+      cgpa?: number;
+      semester: number;
+      researchAreas: string[];
+      researchAreasOther?: string;
+    }) => {
+      const res = await api.post('/applications', { trackId, ...input });
+      if (!res.success) throw new Error(res.error?.message || 'Failed to submit application');
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success('Application submitted');
+      invalidate();
+    },
+    onError: (e) => toastError(e, 'Failed to submit application'),
+  });
+}
+
+export function useRevokeApplication() {
+  const invalidate = usePhaseInvalidator();
+  return useMutation({
+    mutationFn: async (applicationId: string) => {
+      const res = await api.delete(`/applications/${applicationId}`);
+      if (!res.success) throw new Error((res as any).error?.message || 'Failed to revoke');
+      return res;
+    },
+    onSuccess: () => {
+      toast.success('Application revoked');
+      invalidate();
+    },
+    onError: (e) => toastError(e, 'Failed to revoke application'),
+  });
+}
+
+export function useGroupActions(trackId: string | undefined) {
+  const invalidate = usePhaseInvalidator();
+
+  const createGroup = useMutation({
+    mutationFn: async (groupName?: string) => {
+      const res = await api.post('/groups', { trackId, groupName });
+      if (!res.success) throw new Error(res.error?.message || 'Failed to create group');
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success('Group created');
+      invalidate();
+    },
+    onError: (e) => toastError(e, 'Failed to create group'),
+  });
+
+  const joinByCode = useMutation({
+    mutationFn: async (groupCode: string) => {
+      const res = await api.post('/groups/join', { groupCode: groupCode.toUpperCase(), trackId });
+      if (!res.success) throw new Error(res.error?.message || 'Failed to join group');
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success('Joined group');
+      invalidate();
+    },
+    onError: (e) => toastError(e, 'Failed to join group'),
+  });
+
+  const leaveGroup = useMutation({
+    mutationFn: async (groupId: string) => {
+      const res = await api.post(`/groups/${groupId}/leave`);
+      if (!res.success) throw new Error(res.error?.message || 'Failed to leave group');
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success('Left group');
+      invalidate();
+    },
+    onError: (e) => toastError(e, 'Failed to leave group'),
+  });
+
+  return { createGroup, joinByCode, leaveGroup };
+}

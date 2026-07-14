@@ -1,0 +1,162 @@
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Maximize2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { api } from '../../../utils/api';
+import { GlassCard } from '../../../components/ui/GlassCard';
+import { Badge } from '../../../components/ui/Badge';
+import { Button } from '../../../components/ui/Button';
+import { Textarea } from '../../../components/ui/Textarea';
+import { Label } from '../../../components/ui/label';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+} from '../../../components/ui/dialog';
+
+interface ExtensionRequest {
+  _id: string;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  currentMaxSize: number;
+  requestedMaxSize: number;
+  reason: string;
+  decisionNote?: string;
+  facultyId: { _id: string; name: string; email: string };
+  projectId: { _id: string; projectId: string; title: string };
+  groupId?: { _id: string; groupCode: string; groupName?: string; members: Array<{ name: string }>; maxSizeOverride?: number };
+  decidedBy?: { name: string };
+  createdAt: string;
+}
+
+/**
+ * P3 item 6 — coordinator/admin decision surface for faculty group-size
+ * extension requests. Approval writes the per-group override (audited
+ * server-side); every join/merge check then follows the new cap.
+ */
+export function ExtensionApprovalsPage() {
+  const queryClient = useQueryClient();
+  const [statusFilter, setStatusFilter] = useState('pending');
+  const [deciding, setDeciding] = useState<{ request: ExtensionRequest; action: 'approve' | 'reject' } | null>(null);
+  const [note, setNote] = useState('');
+
+  const { data: requests, isLoading } = useQuery({
+    queryKey: ['extension-approvals', statusFilter],
+    queryFn: async () => {
+      const res = await api.get<ExtensionRequest[]>(
+        '/application-phase/extension-requests',
+        statusFilter ? { status: statusFilter } : undefined
+      );
+      return res.success ? (res.data ?? []) : [];
+    },
+  });
+
+  const decide = useMutation({
+    mutationFn: async ({ request, action }: { request: ExtensionRequest; action: 'approve' | 'reject' }) => {
+      const res = await api.post(`/application-phase/extension-requests/${request._id}/${action}`, {
+        note: note || undefined,
+      });
+      if (!res.success) throw new Error(res.error?.message || 'Failed to decide');
+      return res.data;
+    },
+    onSuccess: (_d, vars) => {
+      toast.success(vars.action === 'approve'
+        ? `Cap raised to ${vars.request.requestedMaxSize} for that group`
+        : 'Request rejected');
+      queryClient.invalidateQueries({ queryKey: ['extension-approvals'] });
+      setDeciding(null);
+      setNote('');
+    },
+    onError: (e: any) => toast.error(e?.message || 'Failed to decide'),
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Maximize2 className="h-5 w-5 text-primary" />
+          <h1 className="text-xl font-semibold">Group-size extension requests</h1>
+        </div>
+        <select
+          className="rounded-md border border-border bg-background px-3 py-2 text-sm"
+          value={statusFilter}
+          onChange={e => setStatusFilter(e.target.value)}
+        >
+          <option value="pending">Pending</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+          <option value="">All</option>
+        </select>
+      </div>
+
+      {isLoading && <GlassCard className="p-8 text-center text-sm text-muted-foreground">Loading…</GlassCard>}
+
+      {!isLoading && !requests?.length && (
+        <GlassCard className="p-8 text-center">
+          <p className="text-sm text-muted-foreground">No {statusFilter || ''} extension requests.</p>
+        </GlassCard>
+      )}
+
+      {requests?.map(r => (
+        <GlassCard key={r._id} className="p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium">
+                {r.projectId.title}
+                <span className="ml-2 font-mono text-xs text-muted-foreground">{r.projectId.projectId}</span>
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Requested by {r.facultyId?.name} · cap {r.currentMaxSize} → <b>{r.requestedMaxSize}</b>
+                {r.groupId && ` · group ${r.groupId.groupName || r.groupId.groupCode} (${r.groupId.members?.length ?? '?'} members)`}
+              </p>
+              <p className="mt-1 text-xs italic text-muted-foreground">“{r.reason}”</p>
+              {r.decisionNote && <p className="mt-1 text-xs text-muted-foreground">Decision note: {r.decisionNote}</p>}
+            </div>
+            {r.status === 'pending' ? (
+              <div className="flex gap-2">
+                <Button size="sm" variant="primary" onClick={() => setDeciding({ request: r, action: 'approve' })}>
+                  Approve
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setDeciding({ request: r, action: 'reject' })}>
+                  Reject
+                </Button>
+              </div>
+            ) : (
+              <Badge variant={r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'error' : 'secondary'}>
+                {r.status}{r.decidedBy ? ` · ${r.decidedBy.name}` : ''}
+              </Badge>
+            )}
+          </div>
+        </GlassCard>
+      ))}
+
+      <Dialog open={deciding !== null} onOpenChange={v => !v && setDeciding(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {deciding?.action === 'approve'
+                ? `Approve cap of ${deciding.request.requestedMaxSize}?`
+                : 'Reject this extension request?'}
+            </DialogTitle>
+            <DialogDescription>
+              {deciding?.action === 'approve'
+                ? 'The group\'s member cap is raised immediately and all join/merge rules follow the new limit. This is audited.'
+                : 'The faculty will be notified with your note.'}
+            </DialogDescription>
+          </DialogHeader>
+          <div>
+            <Label htmlFor="ext-note">Note (optional)</Label>
+            <Textarea id="ext-note" value={note} onChange={e => setNote(e.target.value)} maxLength={1000} rows={2} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeciding(null)}>Cancel</Button>
+            <Button
+              variant={deciding?.action === 'approve' ? 'primary' : 'destructive'}
+              disabled={decide.isPending}
+              onClick={() => deciding && decide.mutate(deciding)}
+            >
+              {decide.isPending ? 'Working…' : deciding?.action === 'approve' ? 'Approve' : 'Reject'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

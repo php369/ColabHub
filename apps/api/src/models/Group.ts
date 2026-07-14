@@ -13,6 +13,12 @@ export interface IGroup extends Document {
   termId: mongoose.Types.ObjectId;
   trackId: mongoose.Types.ObjectId; // TermTrack — owns project type, DOM and group rules
   status: 'forming' | 'complete' | 'applied' | 'approved' | 'frozen';
+  /**
+   * Per-group size-cap override granted via an approved GroupSizeExtensionRequest
+   * (P3 item 6). When set, it replaces the track's groupRules.maxSize for all
+   * join/merge checks on this group.
+   */
+  maxSizeOverride?: number;
   assignedProjectId?: mongoose.Types.ObjectId;
   assignedFacultyId?: mongoose.Types.ObjectId;
   externalEvaluatorId?: mongoose.Types.ObjectId;
@@ -94,6 +100,11 @@ const GroupSchema = new Schema<IGroup>({
     enum: ['forming', 'complete', 'applied', 'approved', 'frozen'],
     required: true,
     default: 'forming'
+  },
+  maxSizeOverride: {
+    type: Number,
+    min: 1,
+    max: 50
   },
   assignedProjectId: {
     type: Schema.Types.ObjectId,

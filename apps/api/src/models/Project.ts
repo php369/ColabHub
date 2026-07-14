@@ -11,6 +11,8 @@ export interface IProject extends Document {
   projectTypeId: mongoose.Types.ObjectId; // Denormalized from the track for query convenience
   department: string;
   prerequisites?: string;
+  /** Research areas tagged by the faculty; validated against SystemConfig.researchAreas */
+  researchAreas?: string[];
   facultyId: mongoose.Types.ObjectId;
   facultyName: string; // Denormalized for performance
   facultyIdNumber: string; // Faculty ID for display
@@ -70,6 +72,10 @@ const ProjectSchema = new Schema<IProject>({
     type: String,
     trim: true,
     maxlength: 1000
+  },
+  researchAreas: {
+    type: [String],
+    default: []
   },
   facultyId: {
     type: Schema.Types.ObjectId,
