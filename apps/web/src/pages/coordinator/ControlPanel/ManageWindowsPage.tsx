@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Wand2, Calendar, ChevronDown } from 'lucide-react';
+import { Plus, Calendar, ChevronDown } from 'lucide-react';
 
 // Components
 import { WindowsList } from './components/WindowManagement/WindowsList';
@@ -10,11 +10,12 @@ import { DeleteConfirmationModal } from './components/Modals/DeleteConfirmationM
 // Hooks
 import { useWindowManagement } from './hooks/useWindowManagement';
 import { useWindowForm } from './hooks/useWindowForm';
+import { useTermTracks } from './hooks/useTermTracks';
 
 import { useNavigate } from 'react-router-dom';
 
 // Types
-import { Window, ProjectType } from './types';
+import { Window } from './types';
 
 export function ManageWindowsPage() {
     const navigate = useNavigate();
@@ -40,6 +41,8 @@ export function ManageWindowsPage() {
         prepareEditWindow
     } = useWindowManagement();
 
+    const { trackOptions, fetchActiveTermTracks } = useTermTracks();
+
     const {
         windowForm,
         setWindowForm,
@@ -50,15 +53,20 @@ export function ManageWindowsPage() {
     // Load initial data
     useEffect(() => {
         const load = async () => {
-            await fetchWindows();
+            await Promise.all([fetchWindows(), fetchActiveTermTracks()]);
             setIsInitialLoad(false);
         };
         load();
-    }, [fetchWindows]);
+    }, [fetchWindows, fetchActiveTermTracks]);
+
+    const selectedTrackComponents = useMemo(() => {
+        const option = trackOptions.find(t => t.track._id === windowForm.trackId);
+        return option?.track.dom.components ?? [];
+    }, [trackOptions, windowForm.trackId]);
 
     // Handlers
     const handleCreateWindow = async () => {
-        if (!validateForm(editingWindow)) return;
+        if (!validateForm(selectedTrackComponents, editingWindow)) return;
 
         setFormLoading(true);
         const success = await createWindow(windowForm, editingWindow);
@@ -206,6 +214,7 @@ export function ManageWindowsPage() {
             {/* Windows List */}
             <WindowsList
                 windows={windows}
+                trackOptions={trackOptions}
                 windowsLoading={isInitialLoad || windowsLoading}
                 showInactiveWindows={showInactiveWindows}
                 onShowInactiveToggle={setShowInactiveWindows}
@@ -228,6 +237,7 @@ export function ManageWindowsPage() {
                 windowForm={windowForm}
                 setWindowForm={setWindowForm}
                 editingWindow={editingWindow}
+                trackOptions={trackOptions}
                 onSubmit={handleCreateWindow}
                 loading={formLoading}
                 onReset={resetForm}
@@ -237,6 +247,7 @@ export function ManageWindowsPage() {
             <DeleteConfirmationModal
                 isOpen={showDeleteModal}
                 window={windowToDelete}
+                trackOptions={trackOptions}
                 onConfirm={confirmDeleteWindow}
                 onCancel={() => {
                     setShowDeleteModal(false);

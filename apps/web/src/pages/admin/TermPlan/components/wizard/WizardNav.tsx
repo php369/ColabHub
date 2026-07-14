@@ -1,0 +1,38 @@
+import { cn } from '../../../../../lib/utils';
+
+export interface WizardStepDef {
+  id: string;
+  label: string;
+}
+
+interface WizardNavProps {
+  steps: WizardStepDef[];
+  current: string;
+  onSelect: (id: string) => void;
+}
+
+export function WizardNav({ steps, current, onSelect }: WizardNavProps) {
+  return (
+    <nav className="flex md:flex-col gap-1 overflow-x-auto md:overflow-visible pb-2 md:pb-0">
+      {steps.map((step, idx) => (
+        <button
+          key={step.id}
+          type="button"
+          onClick={() => onSelect(step.id)}
+          className={cn(
+            'flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap text-left transition-colors',
+            current === step.id ? 'bg-primary/10 text-primary' : 'text-slate-600 hover:bg-slate-100'
+          )}
+        >
+          <span className={cn(
+            'flex items-center justify-center w-5 h-5 rounded-full text-xs shrink-0',
+            current === step.id ? 'bg-primary text-primary-foreground' : 'bg-slate-200 text-slate-600'
+          )}>
+            {idx + 1}
+          </span>
+          {step.label}
+        </button>
+      ))}
+    </nav>
+  );
+}

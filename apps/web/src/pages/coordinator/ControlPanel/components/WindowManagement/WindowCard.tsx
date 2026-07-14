@@ -7,13 +7,15 @@ import { useUserRole } from '../../../../../stores/authStore';
 
 interface WindowCardProps {
   window: Window;
+  trackLabel: string;
+  componentName?: string;
   onEdit: (window: Window) => void;
   onDelete: (window: Window) => void;
   isSelected?: boolean;
   onSelect?: (id: string, selected: boolean) => void;
 }
 
-export function WindowCard({ window, onEdit, onDelete, isSelected, onSelect }: WindowCardProps) {
+export function WindowCard({ window, trackLabel, componentName, onEdit, onDelete, isSelected, onSelect }: WindowCardProps) {
   const { isActive, hasEnded, isUpcoming } = getWindowStatus(window);
   const userRole = useUserRole();
   const isAdmin = userRole === 'admin';
@@ -44,15 +46,15 @@ export function WindowCard({ window, onEdit, onDelete, isSelected, onSelect }: W
               {window.windowType.replace('_', ' ')}
             </h3>
 
-            {/* Project Type Badge */}
+            {/* Track Badge */}
             <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-xs font-semibold border border-slate-200">
-              {window.projectType}
+              {trackLabel}
             </span>
 
-            {/* Assessment Type Badge */}
-            {window.assessmentType && (
+            {/* DOM Component Badge */}
+            {componentName && (
               <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded text-xs font-semibold border border-indigo-100">
-                {window.assessmentType}
+                {componentName}
               </span>
             )}
 

@@ -4,10 +4,10 @@ import { AlertTriangle, XIcon, Trash2Icon } from 'lucide-react';
 interface ConflictWarningModalProps {
     isOpen: boolean;
     onClose: () => void;
-    projectType: string;
+    trackLabel: string;
 }
 
-export function ConflictWarningModal({ isOpen, onClose, projectType }: ConflictWarningModalProps) {
+export function ConflictWarningModal({ isOpen, onClose, trackLabel }: ConflictWarningModalProps) {
     if (!isOpen) return null;
 
     return (
@@ -37,7 +37,7 @@ export function ConflictWarningModal({ isOpen, onClose, projectType }: ConflictW
                         <div className="flex-1">
                             <h3 className="text-lg font-bold text-slate-900">Schedule Conflict Detected</h3>
                             <p className="text-sm text-slate-600 mt-1">
-                                We found existing windows for <span className="font-bold text-slate-900">{projectType}</span> projects.
+                                We found existing windows for <span className="font-bold text-slate-900">{trackLabel}</span>.
                             </p>
                         </div>
                         <button
@@ -61,7 +61,7 @@ export function ConflictWarningModal({ isOpen, onClose, projectType }: ConflictW
                             <div className="text-sm">
                                 <p className="font-semibold text-orange-900">Action Required</p>
                                 <p className="text-orange-700 mt-1">
-                                    Please go to <span className="font-semibold">Manage Windows</span> and delete the existing schedule for {projectType} projects before creating a new one.
+                                    Please go to <span className="font-semibold">Manage Windows</span> and delete the existing schedule for {trackLabel} before creating a new one.
                                 </p>
                             </div>
                         </div>

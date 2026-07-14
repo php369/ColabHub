@@ -9,13 +9,14 @@ import {
   DialogFooter,
 } from '../../../../../components/ui/dialog';
 import { Button } from '../../../../../components/ui/Button';
-import { Window } from '../../types';
+import { Window, TrackOption } from '../../types';
 import { formatDateForDisplay } from '../../utils/dateTimeUtils';
 import { Trash2, AlertTriangle, AlertCircle, Loader2 } from 'lucide-react';
 
 interface DeleteConfirmationModalProps {
   isOpen: boolean;
   window: Window | null;
+  trackOptions: TrackOption[];
   onConfirm: () => void;
   onCancel: () => void;
   loading: boolean;
@@ -25,6 +26,7 @@ interface DeleteConfirmationModalProps {
 export function DeleteConfirmationModal({
   isOpen,
   window,
+  trackOptions,
   onConfirm,
   onCancel,
   loading,
@@ -36,6 +38,10 @@ export function DeleteConfirmationModal({
   // We'll rely on the parent controlling `isOpen` and `window`.
 
   const isBulk = bulkCount > 0;
+  const trackOption = window ? trackOptions.find(option => option.track._id === window.trackId) : undefined;
+  const componentName = window?.componentKey
+    ? trackOption?.track.dom.components.find(c => c.key === window.componentKey)?.name
+    : undefined;
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && !loading && onCancel()}>
@@ -84,10 +90,10 @@ export function DeleteConfirmationModal({
                 <div className="flex items-center justify-between border-b pb-2">
                   <span className="text-sm font-medium text-foreground">
                     {window.windowType === 'grade_release' ? 'Grade Release' : window.windowType.charAt(0).toUpperCase() + window.windowType.slice(1)}
-                    {window.assessmentType && <span className="text-muted-foreground ml-1">({window.assessmentType})</span>}
+                    {componentName && <span className="text-muted-foreground ml-1">({componentName})</span>}
                   </span>
                   <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-                    {window.projectType}
+                    {trackOption?.projectType.label ?? 'Unknown'}
                   </span>
                 </div>
 

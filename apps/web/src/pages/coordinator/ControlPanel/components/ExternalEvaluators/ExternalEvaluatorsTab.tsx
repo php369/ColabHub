@@ -7,7 +7,6 @@ import { EvaluatorStats } from './EvaluatorStats';
 import { ExternalEvaluatorsEmptyState } from './ExternalEvaluatorsEmptyState';
 import { WorkloadDistributionModal } from './WorkloadDistributionModal';
 import { useWindowStatus } from '../../../../../hooks/useWindowStatus';
-import { ProjectType } from '../../types';
 import { Button } from '../../../../../components/ui/Button';
 import { Input } from '../../../../../components/ui/Input';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../../../../../components/ui';
@@ -34,6 +33,12 @@ import {
 import { toast } from 'sonner';
 import { cn } from '../../../../../utils/cn';
 
+// This tab's backend endpoints were removed in P1 (see comment in apps/api/src/routes/control.ts) —
+// it's dead/broken UI awaiting a Phase 6 rebuild as tier-based panels. It never reads the DOM/track
+// model, so it keeps its own legacy IDP/UROP/CAPSTONE literal here purely to stay compiling against
+// the P2 types module, which dropped the old `ProjectType` union.
+type LegacyProjectType = 'IDP' | 'UROP' | 'CAPSTONE';
+
 export function ExternalEvaluatorsTab() {
   const { windows, loading: windowsLoading, isApplicationOpen } = useWindowStatus();
 
@@ -44,7 +49,7 @@ export function ExternalEvaluatorsTab() {
 
   // Check which project types have ended application windows
   const endedApplicationWindowTypes = useMemo(() => {
-    return (['IDP', 'UROP', 'CAPSTONE'] as ProjectType[]).filter(type => {
+    return (['IDP', 'UROP', 'CAPSTONE'] as LegacyProjectType[]).filter(type => {
       const hasEndedWindow = windows.some(
         w => w.windowType === 'application' &&
           w.projectType === type &&
@@ -147,7 +152,7 @@ export function ExternalEvaluatorsTab() {
     }
   };
 
-  const handleAutoAssign = async (type: ProjectType) => {
+  const handleAutoAssign = async (type: LegacyProjectType) => {
     const isAppWindowEnded = windows.some(window =>
       window.windowType === 'application' &&
       window.projectType === type &&
@@ -270,7 +275,7 @@ export function ExternalEvaluatorsTab() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-48 p-1">
-                      {(['IDP', 'UROP', 'CAPSTONE'] as ProjectType[]).map((type) => {
+                      {(['IDP', 'UROP', 'CAPSTONE'] as LegacyProjectType[]).map((type) => {
                         const isAppWindowEnded = windows.some(w =>
                           w.windowType === 'application' &&
                           w.projectType === type &&

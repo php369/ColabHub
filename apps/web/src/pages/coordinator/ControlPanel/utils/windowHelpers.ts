@@ -1,90 +1,89 @@
-import { WindowType, AssessmentType } from '../types';
+import { WindowType, Window, DomComponent } from '../types';
 
-// Define workflow order for sorting windows
-export const getWorkflowOrder = (windowType: WindowType, assessmentType?: string): number => {
-  const baseOrder = {
-    'proposal': 1,
-    'application': 2,
-    'grade_release': 99
-  };
+/**
+ * A single slot in a track's chronological workflow:
+ * proposal -> application -> (submission -> assessment) per DOM component, in `order` -> grade_release.
+ * Replaces the old fixed CLA-1/2/3/External sequence (P2) — the sequence is now derived from
+ * the track's own dom.components.
+ */
+export interface WorkflowSlot {
+  windowType: WindowType;
+  componentKey?: string;
+  label: string;
+}
 
-  // Handle submission and assessment pairs in correct sequence
-  if (windowType === 'submission' || windowType === 'assessment') {
-    const assessmentOrder = {
-      'CLA-1': 3,
-      'CLA-2': 5,
-      'CLA-3': 7,
-      'External': 9
-    };
-    
-    if (assessmentType && assessmentOrder[assessmentType as keyof typeof assessmentOrder]) {
-      const baseAssessmentOrder = assessmentOrder[assessmentType as keyof typeof assessmentOrder];
-      // Submission comes first (3, 5, 7, 9), then assessment (+1: 4, 6, 8, 10)
-      return windowType === 'submission' ? baseAssessmentOrder : baseAssessmentOrder + 1;
-    }
-    
-    return 50; // Fallback for unknown assessment types
-  }
+/** Build the ordered list of workflow slots for a track's DOM components. */
+export const getWorkflowSlots = (components: DomComponent[]): WorkflowSlot[] => {
+  const sorted = [...components].sort((a, b) => a.order - b.order);
+  const slots: WorkflowSlot[] = [
+    { windowType: 'proposal', label: 'Proposal' },
+    { windowType: 'application', label: 'Application' },
+  ];
 
-  return baseOrder[windowType] || 999;
+  sorted.forEach(component => {
+    slots.push({ windowType: 'submission', componentKey: component.key, label: `${component.name} Submission` });
+    slots.push({ windowType: 'assessment', componentKey: component.key, label: `${component.name} Assessment` });
+  });
+
+  slots.push({ windowType: 'grade_release', label: 'Grade Release' });
+  return slots;
 };
 
-// Helper function to get workflow prerequisites for a window type
-export const getWorkflowPrerequisites = (windowType: WindowType, assessmentType?: string): string[] => {
-  const workflow: Record<WindowType, string[]> = {
-    'proposal': [],
-    'application': ['proposal'],
-    'submission': ['proposal', 'application'],
-    'assessment': ['proposal', 'application', 'submission'],
-    'grade_release': ['proposal', 'application', 'submission', 'assessment']
-  };
+const slotMatches = (slot: WorkflowSlot, windowType: WindowType, componentKey?: string) =>
+  slot.windowType === windowType && (slot.componentKey ?? '') === (componentKey ?? '');
 
-  let prerequisites: string[] = [...(workflow[windowType] || [])];
-
-  // For CLA assessments, need to check sequential order
-  if ((windowType === 'submission' || windowType === 'assessment') && assessmentType) {
-    const claOrder: AssessmentType[] = ['CLA-1', 'CLA-2', 'CLA-3', 'External'];
-    const currentIndex = claOrder.indexOf(assessmentType as AssessmentType);
-    
-    if (currentIndex > 0) {
-      // Need previous CLA stages to be completed
-      for (let i = 0; i < currentIndex; i++) {
-        const prevAssessment = claOrder[i];
-        if (prevAssessment) {
-          prerequisites.push(`${windowType}-${prevAssessment}`);
-        }
-      }
-    }
-  }
-
-  return prerequisites;
+/** Position of a (windowType, componentKey) in the track's chronological workflow — drives list sorting. */
+export const getWorkflowOrder = (
+  windowType: WindowType,
+  componentKey: string | undefined,
+  components: DomComponent[]
+): number => {
+  const idx = getWorkflowSlots(components).findIndex(s => slotMatches(s, windowType, componentKey));
+  return idx === -1 ? 999 : idx;
 };
 
-// Helper function to get available assessment types for submission/assessment
-export const getAvailableAssessmentTypes = (windowType: WindowType, projectType: string, isWindowTypeAvailable: (wt: WindowType, pt: string, at?: string) => boolean) => {
-  if (windowType !== 'submission' && windowType !== 'assessment') return [];
-
-  const allTypes = ['CLA-1', 'CLA-2', 'CLA-3', 'External'];
-  const availableTypes = [];
-
-  for (const assessmentType of allTypes) {
-    if (isWindowTypeAvailable(windowType, projectType, assessmentType)) {
-      availableTypes.push(assessmentType);
-    }
-  }
-
-  return availableTypes;
+/**
+ * The single immediately-preceding slot (if any) whose window must exist and have ended before
+ * this (windowType, componentKey) window may open. Because every window is validated against its
+ * own preceding slot at creation time, checking only the immediate predecessor (rather than the
+ * full chain) is sufficient by induction.
+ */
+export const getPrecedingSlot = (
+  windowType: WindowType,
+  componentKey: string | undefined,
+  components: DomComponent[]
+): WorkflowSlot | null => {
+  const slots = getWorkflowSlots(components);
+  const idx = slots.findIndex(s => slotMatches(s, windowType, componentKey));
+  if (idx <= 0) return null;
+  return slots[idx - 1];
 };
+
+/** The slot immediately after this one (if any) — used to cap end dates against the next phase. */
+export const getSucceedingSlot = (
+  windowType: WindowType,
+  componentKey: string | undefined,
+  components: DomComponent[]
+): WorkflowSlot | null => {
+  const slots = getWorkflowSlots(components);
+  const idx = slots.findIndex(s => slotMatches(s, windowType, componentKey));
+  if (idx === -1 || idx >= slots.length - 1) return null;
+  return slots[idx + 1];
+};
+
+/** Find the window (if any) matching a given workflow slot among a track's windows. */
+export const findWindowForSlot = (windows: Window[], slot: WorkflowSlot): Window | undefined =>
+  windows.find(w => slotMatches(slot, w.windowType, w.componentKey));
 
 // Check window status
-export const getWindowStatus = (window: any) => {
+export const getWindowStatus = (window: { startDate: string; endDate: string }) => {
   const now = new Date();
   const start = new Date(window.startDate);
   const end = new Date(window.endDate);
-  
+
   const isActive = now >= start && now <= end;
   const hasEnded = now > end;
   const isUpcoming = now < start;
-  
+
   return { isActive, hasEnded, isUpcoming };
 };

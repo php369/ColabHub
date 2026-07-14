@@ -1,8 +1,17 @@
 import { useState, useCallback } from 'react';
 import { toast } from 'sonner';
 import { api } from '../../../../utils/api';
-import { Window, WindowForm, ProjectType, WindowType, AssessmentType } from '../types';
+import { Window, WindowForm, WindowType } from '../types';
 import { convertLocalDateTimeToISO, formatToLocalDateTime } from '../utils/dateTimeUtils';
+
+/** Payload shape for POST /control/windows — one window, keyed by track + optional DOM component. */
+export interface WindowPayload {
+  windowType: WindowType;
+  trackId: string;
+  componentKey?: string;
+  startDate: string;
+  endDate: string;
+}
 
 export const useWindowManagement = () => {
   const [windows, setWindows] = useState<Window[]>([]);
@@ -35,29 +44,12 @@ export const useWindowManagement = () => {
   ) => {
     setLoading(true);
     try {
-      // Convert datetime-local values to ISO strings (preserving local time)
-      let startDate, endDate;
-      if (windowForm.useCommonDates) {
-        startDate = convertLocalDateTimeToISO(windowForm.startDate);
-        endDate = convertLocalDateTimeToISO(windowForm.endDate);
-      }
+      const startDate = convertLocalDateTimeToISO(windowForm.startDate);
+      const endDate = convertLocalDateTimeToISO(windowForm.endDate);
 
       if (editingWindow) {
-        // For editing, use single window approach (existing functionality)
-        if (!windowForm.useCommonDates || !startDate || !endDate) {
-          toast.error('Please use common dates mode when editing a window');
-          return false;
-        }
-
-        const payload = {
-          windowType: windowForm.windowTypes[0],
-          projectType: windowForm.projectTypes[0],
-          assessmentType: windowForm.assessmentType || undefined,
-          startDate,
-          endDate
-        };
-
-        const response = await api.put(`/control/windows/${editingWindow._id}`, payload);
+        // Editing only ever changes dates — type/track/component are immutable after creation.
+        const response = await api.put(`/control/windows/${editingWindow._id}`, { startDate, endDate });
 
         if (response.success) {
           await fetchWindows();
@@ -67,61 +59,25 @@ export const useWindowManagement = () => {
           toast.error(response.error?.message || 'Failed to update window');
           return false;
         }
+      }
+
+      const payload: WindowPayload = {
+        windowType: windowForm.windowType as WindowType,
+        trackId: windowForm.trackId,
+        componentKey: windowForm.componentKey || undefined,
+        startDate,
+        endDate
+      };
+
+      const response = await api.post('/control/windows', payload);
+
+      if (response.success) {
+        await fetchWindows();
+        toast.success('Window created successfully');
+        return true;
       } else {
-        // For creating, create multiple windows based on selections
-        const windowsToCreate = [];
-
-        for (const windowType of windowForm.windowTypes) {
-          for (const projectType of windowForm.projectTypes) {
-            const windowKey = `${windowType}-${projectType}`;
-
-            // Use individual dates if available, otherwise use common dates
-            let windowStartDate, windowEndDate;
-
-            if (!windowForm.useCommonDates && windowForm.individualDates[windowKey]) {
-              windowStartDate = convertLocalDateTimeToISO(windowForm.individualDates[windowKey].startDate);
-              windowEndDate = convertLocalDateTimeToISO(windowForm.individualDates[windowKey].endDate);
-            } else {
-              windowStartDate = startDate;
-              windowEndDate = endDate;
-            }
-
-            windowsToCreate.push({
-              windowType,
-              projectType,
-              assessmentType: windowForm.assessmentType || undefined,
-              startDate: windowStartDate,
-              endDate: windowEndDate
-            });
-          }
-        }
-
-        console.log(`Creating ${windowsToCreate.length} windows:`, windowsToCreate);
-
-        // Create all windows
-        const results = await Promise.allSettled(
-          windowsToCreate.map(payload => api.post('/control/windows', payload))
-        );
-
-        // Count successful and failed creations
-        const successful = results.filter(result =>
-          result.status === 'fulfilled' && result.value.success
-        ).length;
-
-        const failed = results.length - successful;
-
-        if (successful > 0) {
-          if (failed === 0) {
-            toast.success(`Successfully created ${successful} window${successful > 1 ? 's' : ''}`);
-          } else {
-            toast.success(`Created ${successful} window${successful > 1 ? 's' : ''}, ${failed} failed`);
-          }
-          await fetchWindows();
-          return true;
-        } else {
-          toast.error('Failed to create any windows');
-          return false;
-        }
+        toast.error(response.error?.message || 'Failed to create window');
+        return false;
       }
     } catch (error: any) {
       console.error('Create window error:', error);
@@ -132,74 +88,16 @@ export const useWindowManagement = () => {
     }
   }, [fetchWindows]);
 
-  const createBulkWindows = useCallback(async (
-    windowForm: WindowForm,
-    selectedProjectType: ProjectType
-  ) => {
+  // Generic bulk-create helper — used by both the semester plan wizard and (in principle) any
+  // other bulk-creation flow. Each payload is POSTed independently; partial failures are reported
+  // but don't block the successful ones.
+  const createWindowsBulk = useCallback(async (payloads: WindowPayload[]) => {
     setLoading(true);
     try {
-      const generatedWindows = [];
-      const { bulkSettings } = windowForm;
-
-      // Generate proposal windows
-      generatedWindows.push({
-        windowType: 'proposal' as WindowType,
-        projectType: selectedProjectType,
-        startDate: convertLocalDateTimeToISO(bulkSettings.proposal.startDate),
-        endDate: convertLocalDateTimeToISO(bulkSettings.proposal.endDate)
-      });
-
-      // Generate application windows
-      generatedWindows.push({
-        windowType: 'application' as WindowType,
-        projectType: selectedProjectType,
-        startDate: convertLocalDateTimeToISO(bulkSettings.application.startDate),
-        endDate: convertLocalDateTimeToISO(bulkSettings.application.endDate)
-      });
-
-      // Generate assessment windows (submission + assessment for each CLA type)
-      const assessmentTypes: AssessmentType[] = ['CLA-1', 'CLA-2', 'CLA-3', 'External'];
-      const phaseKeys = ['cla1', 'cla2', 'cla3', 'external'] as const;
-
-      assessmentTypes.forEach((assessmentType, index) => {
-        const phaseKey = phaseKeys[index];
-        const phaseSettings = bulkSettings[phaseKey];
-
-        // Submission window
-        generatedWindows.push({
-          windowType: 'submission' as WindowType,
-          projectType: selectedProjectType,
-          assessmentType,
-          startDate: convertLocalDateTimeToISO(phaseSettings.submissionStart),
-          endDate: convertLocalDateTimeToISO(phaseSettings.submissionEnd)
-        });
-
-        // Assessment window
-        generatedWindows.push({
-          windowType: 'assessment' as WindowType,
-          projectType: selectedProjectType,
-          assessmentType,
-          startDate: convertLocalDateTimeToISO(phaseSettings.assessmentStart),
-          endDate: convertLocalDateTimeToISO(phaseSettings.assessmentEnd)
-        });
-      });
-
-      // Generate grade release windows
-      generatedWindows.push({
-        windowType: 'grade_release' as WindowType,
-        projectType: selectedProjectType,
-        startDate: convertLocalDateTimeToISO(bulkSettings.gradeRelease.startDate),
-        endDate: convertLocalDateTimeToISO(bulkSettings.gradeRelease.endDate)
-      });
-
-      console.log(`Creating ${generatedWindows.length} windows for ${selectedProjectType}:`, generatedWindows);
-
-      // Create all windows
       const results = await Promise.allSettled(
-        generatedWindows.map(windowData => api.post('/control/windows', windowData))
+        payloads.map(payload => api.post('/control/windows', payload))
       );
 
-      // Count successful and failed creations
       const successful = results.filter(result =>
         result.status === 'fulfilled' && result.value.success
       ).length;
@@ -208,19 +106,19 @@ export const useWindowManagement = () => {
 
       if (successful > 0) {
         if (failed === 0) {
-          toast.success(`Successfully created all ${successful} windows for ${selectedProjectType}! 🎉`);
+          toast.success(`Successfully created ${successful} window${successful > 1 ? 's' : ''}`);
         } else {
-          toast.success(`Created ${successful} windows for ${selectedProjectType}, ${failed} failed. Check existing windows.`);
+          toast.success(`Created ${successful} window${successful > 1 ? 's' : ''}, ${failed} failed`);
         }
         await fetchWindows();
         return true;
       } else {
-        toast.error(`Failed to create semester windows for ${selectedProjectType}. Check for existing windows.`);
+        toast.error('Failed to create any windows. Check for existing/overlapping windows.');
         return false;
       }
     } catch (error: any) {
       console.error('Bulk window creation error:', error);
-      toast.error(error.message || 'Failed to create semester windows');
+      toast.error(error.message || 'Failed to create windows');
       return false;
     } finally {
       setLoading(false);
@@ -264,30 +162,16 @@ export const useWindowManagement = () => {
     }
   }, [fetchWindows]);
 
-
-
   const prepareEditWindow = useCallback((window: Window): WindowForm => {
-    // Convert UTC dates to local datetime-local format
     const startDate = new Date(window.startDate);
     const endDate = new Date(window.endDate);
 
     return {
-      windowTypes: [window.windowType],
-      projectTypes: [window.projectType],
-      assessmentType: (window.assessmentType || '') as AssessmentType | '',
+      windowType: window.windowType,
+      trackId: window.trackId,
+      componentKey: window.componentKey ?? '',
       startDate: formatToLocalDateTime(startDate),
-      endDate: formatToLocalDateTime(endDate),
-      useCommonDates: true,
-      individualDates: {},
-      bulkSettings: {
-        proposal: { startDate: '', endDate: '' },
-        application: { startDate: '', endDate: '' },
-        cla1: { submissionStart: '', submissionEnd: '', assessmentStart: '', assessmentEnd: '' },
-        cla2: { submissionStart: '', submissionEnd: '', assessmentStart: '', assessmentEnd: '' },
-        cla3: { submissionStart: '', submissionEnd: '', assessmentStart: '', assessmentEnd: '' },
-        external: { submissionStart: '', submissionEnd: '', assessmentStart: '', assessmentEnd: '' },
-        gradeRelease: { startDate: '', endDate: '' }
-      }
+      endDate: formatToLocalDateTime(endDate)
     };
   }, []);
 
@@ -297,10 +181,9 @@ export const useWindowManagement = () => {
     loading,
     fetchWindows,
     createWindow,
-    createBulkWindows,
+    createWindowsBulk,
     deleteWindow,
     deleteMultipleWindows,
-
     prepareEditWindow
   };
 };

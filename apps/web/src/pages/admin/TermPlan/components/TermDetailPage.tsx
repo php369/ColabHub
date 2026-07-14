@@ -1,0 +1,157 @@
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { Plus, Lock, FileEdit, Archive as ArchiveIcon, ChevronRight, PlayCircle } from 'lucide-react';
+import { toast } from 'sonner';
+import { GlassCard } from '../../../../components/ui/GlassCard';
+import { Button } from '../../../../components/ui/Button';
+import { Badge } from '../../../../components/ui/Badge';
+import { Skeleton } from '../../../../components/ui/skeleton';
+import { ConfirmationModal } from '../../../../components/ui/ConfirmationModal';
+import { useTermDetail } from '../hooks/useTermDetail';
+import { useTerms } from '../hooks/useTerms';
+import { TermTrackDTO, ProjectTypeDTO } from '../types';
+import { AddTrackModal } from './AddTrackModal';
+
+const trackStatusVariant: Record<TermTrackDTO['status'], 'default' | 'success' | 'secondary'> = {
+  draft: 'default',
+  finalized: 'success',
+  archived: 'secondary',
+};
+
+function projectTypeLabel(track: TermTrackDTO): string {
+  const pt = track.projectTypeId;
+  if (typeof pt === 'string') return pt;
+  return `${pt.code} — ${pt.label}`;
+}
+
+export function TermDetailPage() {
+  const { termId } = useParams<{ termId: string }>();
+  const navigate = useNavigate();
+  const { term, loading, addTrack, refresh } = useTermDetail(termId);
+  const { activateTerm, archiveTerm } = useTerms();
+  const [addTrackOpen, setAddTrackOpen] = useState(false);
+  const [confirmArchiveTerm, setConfirmArchiveTerm] = useState(false);
+
+  if (loading || !term) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-32 w-full" />
+      </div>
+    );
+  }
+
+  const existingProjectTypeIds = term.tracks
+    .map((t) => (typeof t.projectTypeId === 'string' ? t.projectTypeId : t.projectTypeId._id));
+
+  return (
+    <div className="space-y-6">
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-black text-slate-900">{term.academicYear} — {term.name}</h1>
+            <Badge variant={term.status === 'active' ? 'success' : term.status === 'archived' ? 'secondary' : 'default'}>
+              {term.status}
+            </Badge>
+          </div>
+          <p className="text-sm text-slate-500 mt-1">
+            {new Date(term.startDate).toLocaleDateString()} – {new Date(term.endDate).toLocaleDateString()} · Sequence {term.sequence}
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          {term.status === 'draft' && (
+            <Button
+              variant="success"
+              onClick={async () => {
+                try {
+                  await activateTerm(term._id);
+                  toast.success('Term activated');
+                  await refresh();
+                } catch (err: any) {
+                  toast.error(err.message || 'Failed to activate term');
+                }
+              }}
+            >
+              <PlayCircle className="w-4 h-4 mr-2" />
+              Activate term
+            </Button>
+          )}
+          {term.status === 'active' && (
+            <Button variant="error" onClick={() => setConfirmArchiveTerm(true)}>
+              <ArchiveIcon className="w-4 h-4 mr-2" />
+              Archive term
+            </Button>
+          )}
+          {term.status !== 'archived' && (
+            <Button variant="primary" onClick={() => setAddTrackOpen(true)}>
+              <Plus className="w-4 h-4 mr-2" />
+              Add track
+            </Button>
+          )}
+        </div>
+      </header>
+
+      {term.tracks.length === 0 ? (
+        <GlassCard className="p-10 text-center text-slate-500">
+          No tracks yet. Add a track to start configuring its assessment DOM.
+        </GlassCard>
+      ) : (
+        <div className="grid gap-4">
+          {term.tracks.map((track) => (
+            <motion.div key={track._id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+              <GlassCard
+                className="p-5 flex items-center justify-between gap-4"
+                onClick={() => navigate(`/dashboard/admin/terms/${term._id}/tracks/${track._id}`)}
+              >
+                <div>
+                  <div className="flex items-center gap-3">
+                    <h2 className="text-lg font-bold text-slate-900">{projectTypeLabel(track)}</h2>
+                    <Badge variant={trackStatusVariant[track.status]}>{track.status}</Badge>
+                    {track.domLocked && (
+                      <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                        <Lock className="w-3 h-3" /> DOM locked
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm text-slate-500 mt-1">
+                    {track.dom.components.length} DOM component{track.dom.components.length === 1 ? '' : 's'} · {track.dom.gradingMode}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <FileEdit className="w-4 h-4 text-slate-400" />
+                  <ChevronRight className="w-5 h-5 text-slate-400" />
+                </div>
+              </GlassCard>
+            </motion.div>
+          ))}
+        </div>
+      )}
+
+      <AddTrackModal
+        isOpen={addTrackOpen}
+        onClose={() => setAddTrackOpen(false)}
+        existingProjectTypeIds={existingProjectTypeIds}
+        onAdd={addTrack}
+      />
+
+      <ConfirmationModal
+        isOpen={confirmArchiveTerm}
+        onClose={() => setConfirmArchiveTerm(false)}
+        onConfirm={async () => {
+          try {
+            await archiveTerm(term._id);
+            toast.success('Term archived');
+            navigate('/dashboard/admin/terms');
+          } catch (err: any) {
+            toast.error(err.message || 'Failed to archive term');
+          }
+        }}
+        title="Archive this term?"
+        type="danger"
+        confirmText="Archive term"
+        message={`This permanently moves "${term.academicYear} — ${term.name}" to legacy. All ${term.tracks.length} of its tracks will be archived and become read-only forever — this cannot be undone.`}
+      />
+    </div>
+  );
+}

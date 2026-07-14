@@ -41,6 +41,7 @@ const FacultyApplicationsPage = lazy(() => import('./pages/faculty/ApplicationsP
 const FacultyAssessmentPage = lazy(() => import('./pages/faculty/AssessmentPage').then(m => ({ default: m.FacultyAssessmentPage })));
 const FacultyMeetingsPage = lazy(() => import('./pages/faculty/MeetingsPage').then(m => ({ default: m.FacultyMeetingsPage })));
 const EligibilityUpload = lazy(() => import('./pages/admin/EligibilityUpload').then(m => ({ default: m.EligibilityUpload })));
+const AdminTermPlan = lazy(() => import('./pages/admin/TermPlan').then(m => ({ default: m.AdminTermPlan })));
 
 const MasterControlPage = lazy(() => import('./pages/admin/MasterControlPage').then(m => ({ default: m.MasterControlPage })));
 const FeedbackPage = lazy(() => import('./pages/admin/FeedbackPage').then(m => ({ default: m.FeedbackPage })));
@@ -174,6 +175,11 @@ function App() {
                                   <Route path="/admin/system" element={
                                     <AuthGuard requiredRole="admin">
                                       <MasterControlPage />
+                                    </AuthGuard>
+                                  } />
+                                  <Route path="/admin/terms/*" element={
+                                    <AuthGuard requiredRole="admin">
+                                      <AdminTermPlan />
                                     </AuthGuard>
                                   } />
                                   <Route path="/admin/control/*" element={

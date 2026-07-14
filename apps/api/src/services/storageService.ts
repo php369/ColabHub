@@ -14,7 +14,7 @@ export class StorageService {
   static async uploadFile(
     buffer: Buffer,
     filename: string,
-    folder: 'solo' | 'group',
+    folder: 'solo' | 'group' | 'track-templates',
     contentType: string = 'application/pdf'
   ): Promise<UploadResult> {
     try {
@@ -22,9 +22,11 @@ export class StorageService {
       const timestamp = Date.now();
       const sanitizedFilename = filename.replace(/[^a-zA-Z0-9.-]/g, '_');
       const uniqueFilename = `${timestamp}_${sanitizedFilename}`;
-      
+
       // Determine folder path
-      const folderPath = folder === 'solo' ? STORAGE_FOLDERS.SOLO_SUBMISSIONS : STORAGE_FOLDERS.GROUP_SUBMISSIONS;
+      const folderPath = folder === 'solo' ? STORAGE_FOLDERS.SOLO_SUBMISSIONS
+        : folder === 'group' ? STORAGE_FOLDERS.GROUP_SUBMISSIONS
+        : STORAGE_FOLDERS.TRACK_TEMPLATES;
       const filePath = `${folderPath}/${uniqueFilename}`;
 
       logger.info('Uploading file to Supabase Storage:', {

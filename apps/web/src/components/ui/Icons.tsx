@@ -12,6 +12,7 @@ import {
     Settings,
     CheckCircle,
     Calendar,
+    CalendarRange,
     Bell,
     Inbox,
     ChevronDown,
@@ -65,6 +66,7 @@ export const BarChart3Icon = withDefaults(BarChart3);
 export const SettingsIcon = withDefaults(Settings);
 export const CheckCircleIcon = withDefaults(CheckCircle);
 export const CalendarIcon = withDefaults(Calendar);
+export const CalendarRangeIcon = withDefaults(CalendarRange);
 
 // UI Elements
 export const BellIcon = withDefaults(Bell);

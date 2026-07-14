@@ -18,6 +18,7 @@ import {
   SettingsIcon,
   CheckCircleIcon,
   CalendarIcon,
+  CalendarRangeIcon,
   XIcon,
   ShieldIcon,
   MessageSquareIcon
@@ -37,6 +38,7 @@ const IconComponents = {
   Settings: SettingsIcon,
   CheckCircle: CheckCircleIcon,
   Calendar: CalendarIcon,
+  CalendarRange: CalendarRangeIcon,
   Shield: ShieldIcon,
   MessageSquare: MessageSquareIcon,
 };

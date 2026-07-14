@@ -1,0 +1,189 @@
+import { useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Lock } from 'lucide-react';
+import { Skeleton } from '../../../../components/ui/skeleton';
+import { Badge } from '../../../../components/ui/Badge';
+import { useTermDetail } from '../hooks/useTermDetail';
+import { WizardNav, WizardStepDef } from './wizard/WizardNav';
+import { DomStep } from './wizard/DomStep';
+import { GroupRulesStep } from './wizard/GroupRulesStep';
+import { VisibilityStep } from './wizard/VisibilityStep';
+import { FieldLimitsStep } from './wizard/FieldLimitsStep';
+import { TemplatesStep } from './wizard/TemplatesStep';
+import { PanelConfigStep } from './wizard/PanelConfigStep';
+import { ProjectIdPatternStep } from './wizard/ProjectIdPatternStep';
+import { ReviewStep } from './wizard/ReviewStep';
+import { Dom, GroupRules, Visibility, FieldLimit, Templates, PanelConfig, TermTrackDTO } from '../types';
+
+const STEPS: WizardStepDef[] = [
+  { id: 'dom', label: 'Assessment DOM' },
+  { id: 'group-rules', label: 'Group rules' },
+  { id: 'visibility', label: 'Visibility' },
+  { id: 'field-limits', label: 'Field limits' },
+  { id: 'templates', label: 'MoM & report' },
+  { id: 'panel-config', label: 'Panel config' },
+  { id: 'project-id', label: 'Project ID pattern' },
+  { id: 'review', label: 'Review & finalize' },
+];
+
+function projectTypeLabel(track: TermTrackDTO): string {
+  const pt = track.projectTypeId;
+  if (typeof pt === 'string') return pt;
+  return `${pt.code} — ${pt.label}`;
+}
+
+interface TrackWizardPageProps {
+  /** Forces the entire wizard read-only, e.g. when browsing an archived term. */
+  forceReadOnly?: boolean;
+}
+
+export function TrackWizardPage({ forceReadOnly }: TrackWizardPageProps) {
+  const { termId, trackId } = useParams<{ termId: string; trackId: string }>();
+  const navigate = useNavigate();
+  const { term, loading, updateTrack, finalizeTrack, archiveTrack, uploadTemplate } = useTermDetail(termId);
+  const [currentStep, setCurrentStep] = useState('dom');
+  const [saving, setSaving] = useState(false);
+
+  const track = useMemo(() => term?.tracks.find((t) => t._id === trackId), [term, trackId]);
+
+  if (loading || !term || !track) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-96 w-full" />
+      </div>
+    );
+  }
+
+  const termArchived = term.status === 'archived';
+  const fullyReadOnly = !!forceReadOnly || termArchived || track.status === 'archived';
+  const domReadOnly = fullyReadOnly || track.domLocked;
+
+  const goToStep = (id: string) => setCurrentStep(id);
+  const stepIndex = STEPS.findIndex((s) => s.id === currentStep);
+  const goNext = () => {
+    const next = STEPS[Math.min(stepIndex + 1, STEPS.length - 1)];
+    setCurrentStep(next.id);
+  };
+  const goBack = () => {
+    const prev = STEPS[Math.max(stepIndex - 1, 0)];
+    setCurrentStep(prev.id);
+  };
+
+  const withSaving = async (fn: () => Promise<unknown>) => {
+    setSaving(true);
+    try {
+      await fn();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <header>
+        <div className="flex items-center gap-3 flex-wrap">
+          <h1 className="text-2xl font-black text-slate-900">{projectTypeLabel(track)}</h1>
+          <Badge variant={track.status === 'finalized' ? 'success' : track.status === 'archived' ? 'secondary' : 'default'}>
+            {track.status}
+          </Badge>
+          {track.domLocked && (
+            <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+              <Lock className="w-3 h-3" /> DOM locked
+            </span>
+          )}
+        </div>
+        <p className="text-sm text-slate-500 mt-1">
+          {term.academicYear} — {term.name}
+        </p>
+      </header>
+
+      <div className="grid md:grid-cols-[220px_1fr] gap-6">
+        <WizardNav steps={STEPS} current={currentStep} onSelect={goToStep} />
+
+        <div>
+          {currentStep === 'dom' && (
+            <DomStep
+              dom={track.dom}
+              readOnly={domReadOnly}
+              saving={saving}
+              onSave={(dom: Dom) => withSaving(() => updateTrack(track._id, { dom }))}
+              onNext={goNext}
+              onBack={goBack}
+            />
+          )}
+          {currentStep === 'group-rules' && (
+            <GroupRulesStep
+              groupRules={track.groupRules}
+              readOnly={fullyReadOnly}
+              saving={saving}
+              onSave={(groupRules: GroupRules) => withSaving(() => updateTrack(track._id, { groupRules }))}
+              onNext={goNext}
+              onBack={goBack}
+            />
+          )}
+          {currentStep === 'visibility' && (
+            <VisibilityStep
+              visibility={track.visibility}
+              readOnly={fullyReadOnly}
+              saving={saving}
+              onSave={(visibility: Visibility) => withSaving(() => updateTrack(track._id, { visibility }))}
+              onNext={goNext}
+              onBack={goBack}
+            />
+          )}
+          {currentStep === 'field-limits' && (
+            <FieldLimitsStep
+              fieldLimits={track.fieldLimits}
+              readOnly={fullyReadOnly}
+              saving={saving}
+              onSave={(fieldLimits: FieldLimit[]) => withSaving(() => updateTrack(track._id, { fieldLimits }))}
+              onNext={goNext}
+              onBack={goBack}
+            />
+          )}
+          {currentStep === 'templates' && (
+            <TemplatesStep
+              templates={track.templates}
+              readOnly={fullyReadOnly}
+              saving={saving}
+              onSaveFields={(templates: Templates) => withSaving(() => updateTrack(track._id, { templates }))}
+              onUpload={(kind, file) => withSaving(() => uploadTemplate(track._id, kind, file))}
+              onNext={goNext}
+              onBack={goBack}
+            />
+          )}
+          {currentStep === 'panel-config' && (
+            <PanelConfigStep
+              panelConfig={track.panelConfig}
+              readOnly={fullyReadOnly}
+              saving={saving}
+              onSave={(panelConfig: PanelConfig) => withSaving(() => updateTrack(track._id, { panelConfig }))}
+              onNext={goNext}
+              onBack={goBack}
+            />
+          )}
+          {currentStep === 'project-id' && (
+            <ProjectIdPatternStep
+              pattern={track.projectIdPattern}
+              readOnly={domReadOnly}
+              saving={saving}
+              onSave={(projectIdPattern: string) => withSaving(() => updateTrack(track._id, { projectIdPattern }))}
+              onNext={goNext}
+              onBack={goBack}
+            />
+          )}
+          {currentStep === 'review' && (
+            <ReviewStep
+              track={track}
+              readOnly={fullyReadOnly}
+              onFinalize={() => finalizeTrack(track._id).then(() => {})}
+              onArchiveTrack={() => archiveTrack(track._id).then(() => navigate(`/dashboard/admin/terms/${term._id}`))}
+              onBack={goBack}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

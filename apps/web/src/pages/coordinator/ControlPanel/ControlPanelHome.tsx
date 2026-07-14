@@ -1,43 +1,55 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWindowManagement } from './hooks/useWindowManagement';
 import { useGradeRelease } from './hooks/useGradeRelease';
+import { useTermTracks } from './hooks/useTermTracks';
 import { ControlPanelLanding } from './components/Dashboard/ControlPanelLanding';
 import { GradeReleaseSection } from './components/Dashboard/GradeReleaseSection';
 import { ConfirmationModal } from '../../../components/ui/ConfirmationModal';
-import { useState } from 'react';
-import { ProjectType } from './types';
+import { TrackOption } from './types';
 import { toast } from 'sonner';
 
 export function ControlPanelHome() {
     const navigate = useNavigate();
-    const { windows } = useWindowManagement();
+    const { windows, fetchWindows } = useWindowManagement();
+    const { trackOptions, fetchActiveTermTracks } = useTermTracks();
 
     // Grade Release Logic
     const {
         releasedGrades,
+        checkReleasedGrades,
         releaseGrades,
         isGradeReleaseWindowActive
     } = useGradeRelease();
 
     const [showGradeReleaseModal, setShowGradeReleaseModal] = useState(false);
-    const [gradeReleaseProjectType, setGradeReleaseProjectType] = useState<ProjectType | null>(null);
+    const [gradeReleaseTrack, setGradeReleaseTrack] = useState<TrackOption | null>(null);
 
+    useEffect(() => {
+        fetchWindows();
+        fetchActiveTermTracks();
+    }, [fetchWindows, fetchActiveTermTracks]);
 
+    useEffect(() => {
+        if (trackOptions.length > 0) {
+            checkReleasedGrades(trackOptions);
+        }
+    }, [trackOptions, checkReleasedGrades]);
 
-    const handleReleaseFinalGrades = async (projectType: ProjectType) => {
-        if (releasedGrades[projectType]) {
-            toast.error(`Final grades for ${projectType} have already been released.`);
+    const handleReleaseFinalGrades = async (option: TrackOption) => {
+        if (releasedGrades[option.track._id]) {
+            toast.error(`Final grades for ${option.label} have already been released.`);
             return;
         }
-        setGradeReleaseProjectType(projectType);
+        setGradeReleaseTrack(option);
         setShowGradeReleaseModal(true);
     };
 
     const confirmGradeRelease = async () => {
-        if (!gradeReleaseProjectType) return;
-        await releaseGrades(gradeReleaseProjectType);
+        if (!gradeReleaseTrack) return;
+        await releaseGrades(gradeReleaseTrack.track._id);
         setShowGradeReleaseModal(false);
-        setGradeReleaseProjectType(null);
+        setGradeReleaseTrack(null);
     };
 
     return (
@@ -46,6 +58,7 @@ export function ControlPanelHome() {
             {isGradeReleaseWindowActive(windows) && (
                 <div className="mb-6">
                     <GradeReleaseSection
+                        trackOptions={trackOptions}
                         releasedGrades={releasedGrades}
                         onReleaseGrades={handleReleaseFinalGrades}
                     />
@@ -64,12 +77,12 @@ export function ControlPanelHome() {
                 isOpen={showGradeReleaseModal}
                 onClose={() => {
                     setShowGradeReleaseModal(false);
-                    setGradeReleaseProjectType(null);
+                    setGradeReleaseTrack(null);
                 }}
                 onConfirm={confirmGradeRelease}
                 title="Release Final Grades"
-                message={`Are you sure you want to release FINAL grades for ${gradeReleaseProjectType}?`}
-                details="This will make all completed evaluations (CLA-1, CLA-2, CLA-3, and External) visible to students. This action cannot be undone."
+                message={`Are you sure you want to release FINAL grades for ${gradeReleaseTrack?.label ?? ''}?`}
+                details={`This will make all completed evaluations (${gradeReleaseTrack?.track.dom.components.map(c => c.name).join(', ') || 'all assessment components'}) visible to students. This action cannot be undone.`}
                 confirmText="Yes, Release Grades"
                 cancelText="Cancel"
                 type="warning"

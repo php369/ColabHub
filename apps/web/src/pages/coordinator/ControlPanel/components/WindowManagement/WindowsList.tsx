@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Calendar, ChevronDown, ChevronRight } from 'lucide-react';
-import { Window, ProjectType } from '../../types';
+import { Window, TrackOption } from '../../types';
 import { getWorkflowOrder } from '../../utils/windowHelpers';
 import { WindowCard } from './WindowCard';
 import { WindowsListSkeleton } from '../LoadingSkeletons';
@@ -9,6 +9,7 @@ import { AnimatedCheckbox } from './AnimatedCheckbox';
 
 interface WindowsListProps {
   windows: Window[];
+  trackOptions: TrackOption[];
   windowsLoading: boolean;
   showInactiveWindows: boolean;
   onShowInactiveToggle: (show: boolean) => void;
@@ -22,6 +23,7 @@ interface WindowsListProps {
 
 export function WindowsList({
   windows,
+  trackOptions,
   windowsLoading,
   showInactiveWindows,
   onShowInactiveToggle,
@@ -85,15 +87,16 @@ export function WindowsList({
         </div>
       </motion.div>
 
-      {/* Windows organized by project type */}
+      {/* Windows organized by track */}
       {
-        (['IDP', 'UROP', 'CAPSTONE'] as ProjectType[]).map((projectType, projectIndex) => {
-          const projectWindows = filteredWindows
-            .filter(window => window.projectType === projectType)
+        trackOptions.map((option, trackIndex) => {
+          const track = option.track;
+          const trackWindows = filteredWindows
+            .filter(window => window.trackId === track._id)
             .sort((a, b) => {
-              // First, sort by workflow order (proposal → application → submission → assessment → grade_release)
-              const aWorkflowOrder = getWorkflowOrder(a.windowType, a.assessmentType);
-              const bWorkflowOrder = getWorkflowOrder(b.windowType, b.assessmentType);
+              // First, sort by the track's DOM-derived workflow order
+              const aWorkflowOrder = getWorkflowOrder(a.windowType, a.componentKey, track.dom.components);
+              const bWorkflowOrder = getWorkflowOrder(b.windowType, b.componentKey, track.dom.components);
 
               if (aWorkflowOrder !== bWorkflowOrder) {
                 return aWorkflowOrder - bWorkflowOrder; // Ascending workflow order
@@ -105,32 +108,32 @@ export function WindowsList({
               return aStart.getTime() - bStart.getTime();
             });
 
-          if (projectWindows.length === 0) return null;
+          if (trackWindows.length === 0) return null;
 
-          const projectWindowIds = projectWindows.map(w => w._id);
-          const allProjectSelected = projectWindowIds.every(id => selectedIds.includes(id));
-          const someProjectSelected = projectWindowIds.some(id => selectedIds.includes(id)) && !allProjectSelected;
-          const isCollapsed = collapsedGroups[projectType] || false;
+          const trackWindowIds = trackWindows.map(w => w._id);
+          const allTrackSelected = trackWindowIds.every(id => selectedIds.includes(id));
+          const someTrackSelected = trackWindowIds.some(id => selectedIds.includes(id)) && !allTrackSelected;
+          const isCollapsed = collapsedGroups[track._id] || false;
 
           return (
             <motion.div
-              key={projectType}
+              key={track._id}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 + projectIndex * 0.1 }}
+              transition={{ delay: 0.1 + trackIndex * 0.1 }}
               className="space-y-3"
             >
               <div
                 className="flex items-center justify-between group/header cursor-pointer select-none py-2 px-1 hover:bg-slate-50/50 rounded-lg transition-colors"
-                onClick={() => toggleGroup(projectType)}
+                onClick={() => toggleGroup(track._id)}
               >
                 <div className="flex items-center space-x-3">
                   {onSelectAll && (
                     <div onClick={(e) => e.stopPropagation()} className="flex items-center">
                       <AnimatedCheckbox
-                        checked={allProjectSelected}
-                        indeterminate={someProjectSelected}
-                        onChange={(checked) => onSelectAll(projectWindowIds, checked)}
+                        checked={allTrackSelected}
+                        indeterminate={someTrackSelected}
+                        onChange={(checked) => onSelectAll(trackWindowIds, checked)}
                       />
                     </div>
                   )}
@@ -140,23 +143,23 @@ export function WindowsList({
                     ) : (
                       <ChevronDown className="w-5 h-5 text-slate-400 group-hover/header:text-primary transition-colors" />
                     )}
-                    <h2 className="text-xl font-bold text-text">{projectType}</h2>
+                    <h2 className="text-xl font-bold text-text">{option.label}</h2>
                     <span className="px-2 py-1 text-xs bg-surface border border-border text-textSecondary rounded-full">
-                      {projectWindows.length} window{projectWindows.length !== 1 ? 's' : ''}
+                      {trackWindows.length} window{trackWindows.length !== 1 ? 's' : ''}
                     </span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-4">
-                  {onSelectAll && (someProjectSelected || allProjectSelected) ? (
+                  {onSelectAll && (someTrackSelected || allTrackSelected) ? (
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        onSelectAll?.(projectWindowIds, false);
+                        onSelectAll?.(trackWindowIds, false);
                       }}
                       className="text-xs text-blue-600 hover:text-blue-700 font-medium"
                     >
-                      Deselect {projectWindows.filter(w => selectedIds.includes(w._id)).length} windows
+                      Deselect {trackWindows.filter(w => selectedIds.includes(w._id)).length} windows
                     </button>
                   ) : null}
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 opacity-0 group-hover/header:opacity-100 transition-opacity">
@@ -175,7 +178,7 @@ export function WindowsList({
                     className="overflow-hidden"
                   >
                     <div className="space-y-3 pt-1">
-                      {projectWindows.map((window, windowIndex) => (
+                      {trackWindows.map((window, windowIndex) => (
                         <motion.div
                           key={window._id}
                           initial={{ opacity: 0, y: 10 }}
@@ -184,6 +187,10 @@ export function WindowsList({
                         >
                           <WindowCard
                             window={window}
+                            trackLabel={option.projectType.label}
+                            componentName={window.componentKey
+                              ? track.dom.components.find(c => c.key === window.componentKey)?.name
+                              : undefined}
                             onEdit={onEditWindow}
                             onDelete={onDeleteWindow}
                             isSelected={selectedIds.includes(window._id)}

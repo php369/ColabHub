@@ -1,62 +1,112 @@
 export type WindowType = 'proposal' | 'application' | 'submission' | 'assessment' | 'grade_release';
-export type ProjectType = 'IDP' | 'UROP' | 'CAPSTONE';
-export type AssessmentType = 'CLA-1' | 'CLA-2' | 'CLA-3' | 'External';
+
+/** A DOM assessment component belonging to a TermTrack — replaces the old CLA-1/2/3/External enum (P2). */
+export interface DomComponent {
+  key: string;
+  name: string;
+  kind: 'internal' | 'external';
+  conductedMarks: number;
+  convertedWeight: number;
+  order: number;
+  rubricUrl?: string;
+  rubricText?: string;
+}
+
+export interface TexTemplateFieldSpec {
+  key: string;
+  label: string;
+  minChars?: number;
+  maxChars?: number;
+  required?: boolean;
+}
+
+export interface TexTemplate {
+  templateUrl?: string;
+  fields: TexTemplateFieldSpec[];
+}
+
+export interface ProjectType {
+  _id: string;
+  code: string;
+  label: string;
+  active: boolean;
+}
+
+export interface TermTrack {
+  _id: string;
+  termId: string;
+  projectTypeId: string;
+  validityFrom?: string;
+  validityTo?: string;
+  dom: {
+    components: DomComponent[];
+    gradingMode: 'internal-only' | 'internal-external';
+    internalSplit?: number;
+    externalSplit?: number;
+  };
+  groupRules: {
+    allowSolo: boolean;
+    minSize: number;
+    maxSize: number;
+    maxGroupsPerFaculty: number;
+    maxApplicationsPerStudent: number;
+  };
+  visibility: {
+    internalMarksVisibleToStudents: boolean;
+  };
+  fieldLimits: Array<{ field: string; minChars?: number; maxChars?: number }>;
+  templates: {
+    mom?: TexTemplate;
+    report?: TexTemplate;
+  };
+  panelConfig: {
+    mode: 'same-as-project' | 'custom';
+    eligibleDepartments: string[];
+  };
+  projectIdPattern: string;
+  domLocked: boolean;
+  status: 'draft' | 'finalized' | 'archived';
+}
+
+export interface Term {
+  _id: string;
+  academicYear: string;
+  name: string;
+  sequence: number;
+  startDate: string;
+  endDate: string;
+  status: 'draft' | 'active' | 'archived';
+  /** Present on GET /terms/:id */
+  tracks?: TermTrack[];
+}
+
+/** A track joined with its display label — the unit every window-management screen picks from. */
+export interface TrackOption {
+  track: TermTrack;
+  term: Term;
+  projectType: ProjectType;
+  label: string; // e.g. "UROP — 2026-27 Odd Semester"
+}
 
 export interface Window {
   _id: string;
   windowType: WindowType;
-  projectType: ProjectType;
-  assessmentType?: AssessmentType;
+  termId: string;
+  trackId: string;
+  componentKey?: string;
   startDate: string;
   endDate: string;
+  isActive?: boolean;
+  createdBy?: { _id: string; name: string; email: string } | string;
 }
 
+/** Single-window create/edit form (ManageWindowsPage modal + IndividualWindowWizardPage). */
 export interface WindowForm {
-  windowTypes: WindowType[];
-  projectTypes: ProjectType[];
-  assessmentType: AssessmentType | '';
+  windowType: WindowType | '';
+  trackId: string;
+  componentKey: string; // '' when the windowType doesn't key off a DOM component
   startDate: string;
   endDate: string;
-  useCommonDates: boolean;
-  individualDates: Record<string, { startDate: string; endDate: string }>;
-  bulkSettings: {
-    proposal: {
-      startDate: string;
-      endDate: string;
-    };
-    application: {
-      startDate: string;
-      endDate: string;
-    };
-    cla1: {
-      submissionStart: string;
-      submissionEnd: string;
-      assessmentStart: string;
-      assessmentEnd: string;
-    };
-    cla2: {
-      submissionStart: string;
-      submissionEnd: string;
-      assessmentStart: string;
-      assessmentEnd: string;
-    };
-    cla3: {
-      submissionStart: string;
-      submissionEnd: string;
-      assessmentStart: string;
-      assessmentEnd: string;
-    };
-    external: {
-      submissionStart: string;
-      submissionEnd: string;
-      assessmentStart: string;
-      assessmentEnd: string;
-    };
-    gradeRelease: {
-      startDate: string;
-      endDate: string;
-    };
-  };
 }
 
 export interface Stats {
@@ -93,13 +143,6 @@ export interface Stats {
   };
 }
 
-export interface WindowCombination {
-  key: string;
-  windowType: WindowType;
-  projectType: ProjectType;
-  label: string;
-}
-
 export interface ValidationResult {
   disabled: boolean;
   reason?: string;
@@ -118,7 +161,7 @@ export interface ExternalEvaluatorValidationResult {
   recommendations: string[];
 }
 
-// External Evaluator Types
+// External Evaluator Types (Phase 6 rebuilds this engine — left untouched in P2)
 export interface ExternalEvaluator {
   _id: string;
   name: string;

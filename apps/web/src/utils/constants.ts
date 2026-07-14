@@ -33,6 +33,7 @@ export const ROUTES = {
   ADMIN_USERS: '/dashboard/admin/users',
   ADMIN_REPORTS: '/dashboard/admin/reports',
   ADMIN_FEEDBACK: '/dashboard/admin/feedback',
+  ADMIN_TERMS: '/dashboard/admin/terms',
   MASTER_CONTROL: '/dashboard/admin/system',
 } as const;
 
@@ -107,6 +108,7 @@ export const ROLE_NAVIGATION = {
   admin: [
     { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: '#2563EB' },
     { label: 'Eligibility Upload', path: '/dashboard/admin/eligibility', icon: 'Upload', color: '#22C55E' },
+    { label: 'Term Plan', path: '/dashboard/admin/terms', icon: 'CalendarRange', color: '#0EA5E9' },
     { label: 'Feedback', path: '/dashboard/admin/feedback', icon: 'MessageSquare', color: '#8B5CF6' },
     { label: 'Control Panel', path: '/dashboard/admin/control', icon: 'Settings', color: '#DC2626' },
     { label: 'Master Control', path: '/dashboard/admin/system', icon: 'Shield', color: '#154259' },

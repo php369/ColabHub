@@ -1,50 +1,40 @@
 import { useState, useCallback } from 'react';
 import { toast } from 'sonner';
 import { api } from '../../../../utils/api';
-import { ProjectType, Window } from '../types';
+import { Window, TrackOption } from '../types';
 
 export const useGradeRelease = () => {
-  const [releasedGrades, setReleasedGrades] = useState<Record<ProjectType, boolean>>({
-    'IDP': false,
-    'UROP': false,
-    'CAPSTONE': false
-  });
+  // Keyed by trackId — the track replaces the old fixed IDP/UROP/CAPSTONE keys (P2).
+  const [releasedGrades, setReleasedGrades] = useState<Record<string, boolean>>({});
 
-  const checkReleasedGrades = useCallback(async () => {
+  // GET /student-evaluations/released-count already accepts a trackId (not a projectType) query —
+  // it was migrated ahead of this UI, so this is a straight per-track existence check.
+  const checkReleasedGrades = useCallback(async (trackOptions: TrackOption[]) => {
     try {
-      // Check if grades have been released for each project type
-      const projectTypes: ProjectType[] = ['IDP', 'UROP', 'CAPSTONE'];
-      const releasedStatus: Record<ProjectType, boolean> = {
-        'IDP': false,
-        'UROP': false,
-        'CAPSTONE': false
-      };
-
-      for (const projectType of projectTypes) {
+      const entries = await Promise.all(trackOptions.map(async ({ track }) => {
         try {
-          const response = await api.get(`/student-evaluations/released-count?projectType=${projectType}`);
-          if (response.success && response.data && (response.data as any).count > 0) {
-            releasedStatus[projectType] = true;
-          }
+          const response = await api.get(`/student-evaluations/released-count?trackId=${track._id}`);
+          const count = response.success && response.data ? (response.data as any).count : 0;
+          return [track._id, count > 0] as const;
         } catch (error) {
-          // If endpoint doesn't exist or fails, assume not released
-          console.log(`Could not check released status for ${projectType}`);
+          console.log(`Could not check released status for track ${track._id}`, error);
+          return [track._id, false] as const;
         }
-      }
+      }));
 
-      setReleasedGrades(releasedStatus);
+      setReleasedGrades(prev => ({ ...prev, ...Object.fromEntries(entries) }));
     } catch (error) {
       console.error('Error checking released grades:', error);
     }
   }, []);
 
-  const releaseGrades = useCallback(async (projectType: ProjectType) => {
+  const releaseGrades = useCallback(async (trackId: string) => {
     try {
-      const response = await api.post('/control/grades/release-final', { projectType });
+      const response = await api.post('/control/grades/release-final', { trackId });
 
       if (response.success) {
         toast.success((response as any).message || 'Final grades released successfully');
-        setReleasedGrades(prev => ({ ...prev, [projectType]: true }));
+        setReleasedGrades(prev => ({ ...prev, [trackId]: true }));
         return true;
       } else {
         toast.error(response.error?.message || 'Failed to release final grades');
@@ -56,7 +46,7 @@ export const useGradeRelease = () => {
     }
   }, []);
 
-  // Check if grade release window is active for any project type
+  // Check if a grade release window is currently active for any track
   const isGradeReleaseWindowActive = useCallback((windows: Window[]) => {
     const now = new Date();
     return windows.some(window => {

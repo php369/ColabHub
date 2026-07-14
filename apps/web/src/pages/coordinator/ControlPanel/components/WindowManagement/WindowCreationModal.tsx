@@ -1,6 +1,6 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../../../../../components/ui/dialog';
 import { WindowForm } from './WindowForm';
-import { WindowForm as WindowFormType, Window } from '../../types';
+import { WindowForm as WindowFormType, Window, TrackOption } from '../../types';
 import { Loader2 } from 'lucide-react';
 
 interface WindowCreationModalProps {
@@ -9,6 +9,7 @@ interface WindowCreationModalProps {
     windowForm: WindowFormType;
     setWindowForm: (form: WindowFormType) => void;
     editingWindow: Window | null;
+    trackOptions: TrackOption[];
     onSubmit: () => Promise<void>;
     loading: boolean;
     onReset: () => void;
@@ -20,6 +21,7 @@ export function WindowCreationModal({
     windowForm,
     setWindowForm,
     editingWindow,
+    trackOptions,
     onSubmit,
     loading,
     onReset
@@ -86,6 +88,7 @@ export function WindowCreationModal({
                         windowForm={windowForm}
                         setWindowForm={setWindowForm}
                         editingWindow={editingWindow}
+                        trackOptions={trackOptions}
                         onSubmit={onSubmit}
                         onCancel={onClose}
                         loading={loading}
