@@ -14,7 +14,6 @@ import { invalidateSystemConfigCache } from '../../services/systemConfigService'
 import {
   createTerm,
   addTrack,
-  updateTrack,
   finalizeTrack,
   archiveTerm,
   getTermWithTracks,
@@ -83,47 +82,6 @@ describe('P2 config-driven windows & wizard support', () => {
     // Windows for this track (P2's wizards) would render exactly one submission+assessment
     // step per component — i.e. 2 — plus proposal/application/grade_release, no external step.
     expect(finalized.dom.components.map(c => c.key).sort()).toEqual(['review-1', 'review-2']);
-  });
-
-  it('accepts and persists MoM/report template field-specs via updateTrack (the P2 template-stub gap)', async () => {
-    const { projectType, term } = await seedTermAndProjectType();
-    const track = await addTrack(term._id.toString(), {
-      projectTypeId: projectType._id.toString(),
-      dom: { components: [], gradingMode: 'internal-only' } as any,
-    });
-    expect(track.templates).toEqual({});
-
-    const updated = await updateTrack(track._id.toString(), {
-      templates: {
-        mom: { fields: [{ key: 'agenda', label: 'Meeting Agenda', required: true, maxChars: 500 }] },
-        report: { fields: [{ key: 'summary', label: 'Summary', minChars: 50 }] },
-      } as any,
-    });
-
-    expect(updated.templates.mom?.fields).toEqual([
-      expect.objectContaining({ key: 'agenda', label: 'Meeting Agenda', required: true, maxChars: 500 }),
-    ]);
-    expect(updated.templates.report?.fields).toEqual([
-      expect.objectContaining({ key: 'summary', label: 'Summary', minChars: 50 }),
-    ]);
-  });
-
-  it('templates remain editable after the DOM locks (not part of the D4-frozen path)', async () => {
-    const { projectType, term } = await seedTermAndProjectType();
-    const track = await addTrack(term._id.toString(), {
-      projectTypeId: projectType._id.toString(),
-      dom: {
-        components: [{ key: 'c1', name: 'C1', kind: 'internal', conductedMarks: 100, convertedWeight: 100, order: 1 }],
-        gradingMode: 'internal-only',
-      } as any,
-    });
-    await finalizeTrack(track._id.toString());
-
-    const updated = await updateTrack(track._id.toString(), {
-      templates: { mom: { templateUrl: 'https://example.test/mom.tex', fields: [] } } as any,
-    });
-    expect(updated.templates.mom?.templateUrl).toBe('https://example.test/mom.tex');
-    expect(updated.domLocked).toBe(true);
   });
 
   it('archiving a term cascades to its tracks while keeping the full config readable (past-term browser data path)', async () => {

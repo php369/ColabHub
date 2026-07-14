@@ -25,8 +25,6 @@ export interface CreateSubmissionData {
     contentType: string;
     storagePath: string; // Supabase storage path
   };
-  /** .tex source URL for the LaTeX-compiled report, when produced via the report pipeline (P5, item 29) */
-  reportTexUrl?: string;
   presentationFile?: {
     url: string;
     name: string;
@@ -354,7 +352,6 @@ export class SubmissionService {
       componentKind: component.kind,
       githubLink: data.githubUrl,
       reportUrl: data.reportFile?.url || '',
-      reportTexUrl: data.reportTexUrl,
       pptUrl: data.presentationUrl || data.presentationFile?.url || '',
       submittedBy: data.submittedBy,
       facultyId,

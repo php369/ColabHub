@@ -2,17 +2,18 @@
  * Phase 4 verification (MASTER_PLAN): meetings & MoM system — faculty-controlled
  * lifecycle (item 27), faculty-marked attendance split from leader MoM (item 12),
  * reschedule requests (item 10), internal student-only meetings with no MoM/
- * attendance surfaces (item 11), the LaTeX MoM pipeline with signature approval
- * (item 28), and the P3 MeetingRequest -> P4 MeetingLog bridge.
+ * attendance surfaces (item 11), manual-upload MoM with a stamped signature page
+ * (item 28, D20/Phase 5R), and the P3 MeetingRequest -> P4 MeetingLog bridge.
  *
- * StorageService and the raw-template/signature-image fetch (axios.get) are
- * mocked — this is a service-level test and must not depend on network access
- * to the real Supabase bucket. compileLatex itself is NOT mocked: it runs the
- * real pdflatex fallback (verified present on this machine), so these tests
- * also prove the escaping + compile pipeline actually produces a PDF.
+ * StorageService and the signature-image fetch (axios.get) are mocked — this is
+ * a service-level test and must not depend on network access to the real
+ * Supabase bucket. pdf-lib itself is NOT mocked: stampApprovalOnPdf runs for
+ * real against a real (tiny, in-memory-generated) PDF, so these tests also
+ * prove the stamping pipeline actually produces a valid PDF.
  */
 import mongoose from 'mongoose';
 import axios from 'axios';
+import { PDFDocument } from 'pdf-lib';
 import { connectDatabase } from '../../config/database';
 import { SystemConfig } from '../../models/SystemConfig';
 import { User } from '../../models/User';
@@ -29,7 +30,7 @@ import { MeetingLog } from '../../models/MeetingLog';
 import { RescheduleRequest } from '../../models/RescheduleRequest';
 import { MeetingRequest } from '../../models/MeetingRequest';
 import { invalidateSystemConfigCache } from '../../services/systemConfigService';
-import { createTerm, addTrack, finalizeTrack, updateTrack } from '../../services/termPlanService';
+import { createTerm, addTrack, finalizeTrack } from '../../services/termPlanService';
 import { createGroup } from '../../services/groupService';
 import { createMeetingRequest, respondMeetingRequest } from '../../services/meetingRequestService';
 import {
@@ -45,7 +46,6 @@ import {
   submitMom,
   approveMom,
 } from '../../services/meetingService';
-import { escapeLatex, renderTemplate } from '../../services/texCompileService';
 import { StorageService } from '../../services/storageService';
 
 jest.mock('axios');
@@ -56,25 +56,20 @@ jest.mock('../../services/storageService', () => ({
 }));
 const mockedUploadFile = StorageService.uploadFile as jest.Mock;
 
-jest.setTimeout(30000); // real pdflatex compiles happen in this suite
-
-const TEMPLATE_URL = 'https://mock-storage.test/templates/mom.tex';
 const SIGNATURE_URL = 'https://mock-storage.test/signatures/prof-a.png';
-// A minimal valid 1x1 transparent PNG — real bytes so \includegraphics can embed it.
+// A minimal valid 1x1 transparent PNG — real bytes so pdf-lib can embed it.
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
   'base64'
 );
-const TEX_TEMPLATE = String.raw`\documentclass{article}
-\usepackage{graphicx}
-\begin{document}
-Meeting on {{meetingDate}} with {{facultyName}} for {{projectTitle}}.
-Discussion: {{discussion}}
-Attendance:
-{{attendanceTable}}
-Signed: {{signatureBlock}}
-\end{document}`;
 
+async function makeTestPdf(): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  return Buffer.from(await doc.save());
+}
+
+let testPdfBytes: Buffer;
 let seq = 0;
 
 async function makeStudent(name: string): Promise<any> {
@@ -143,10 +138,11 @@ describe('P4 meetings & MoM system', () => {
   });
 
   beforeEach(async () => {
+    testPdfBytes = await makeTestPdf();
     // jest.config has resetMocks: true — mock implementations must be (re)installed per test.
     mockedAxios.get.mockImplementation(async (url: string) => {
-      if (url === TEMPLATE_URL) return { data: TEX_TEMPLATE };
-      if (url === SIGNATURE_URL) return { data: TINY_PNG };
+      if (url === SIGNATURE_URL) return { data: TINY_PNG, headers: { 'content-type': 'image/png' } };
+      if (url.endsWith('.pdf')) return { data: testPdfBytes };
       throw new Error(`Unexpected axios.get in test: ${url}`);
     });
     mockedUploadFile.mockImplementation(async (buffer: Buffer, filename: string) => ({
@@ -187,16 +183,6 @@ describe('P4 meetings & MoM system', () => {
       groupRules: { allowSolo: true, minSize: 1, maxSize: 4, maxGroupsPerFaculty: 5, maxApplicationsPerStudent: 2 },
     });
     track = await finalizeTrack(draft._id.toString());
-    // Templates aren't part of the D4-frozen DOM — editable post-finalize (P2).
-    await updateTrack(track._id.toString(), {
-      templates: {
-        mom: {
-          templateUrl: TEMPLATE_URL,
-          fields: [{ key: 'discussion', label: 'Discussion', required: true, minChars: 3, maxChars: 2000 }],
-        },
-      },
-    } as any);
-    track = (await TermTrack.findById(track._id))!;
   });
 
   // -------------------------------------------------------------------------
@@ -346,25 +332,14 @@ describe('P4 meetings & MoM system', () => {
   });
 
   // -------------------------------------------------------------------------
-  // MoM pipeline (item 28): escape -> compile -> submit -> approve/reject
+  // MoM (item 28, D20): leader/solo uploads a PDF -> faculty approves with a
+  // stamped signature page, or rejects with feedback
   // -------------------------------------------------------------------------
 
-  it('escapeLatex neutralizes LaTeX-special characters used for injection in a single pass (no double-escaping)', () => {
-    expect(escapeLatex('\\end{document} 100% & #1 $x_i^2$ {a}')).toBe(
-      '\\textbackslash{}end\\{document\\} 100\\% \\& \\#1 \\$x\\_i\\textasciicircum{}2\\$ \\{a\\}'
-    );
-  });
-
-  it('renderTemplate only substitutes declared {{tokens}}, leaving the rest of the template untouched', () => {
-    const out = renderTemplate('A {{x}} B {{y}} C', { x: '1' });
-    expect(out).toBe('A 1 B  C');
-  });
-
-  it('rejects MoM submission when the track has no mom template configured', async () => {
+  it('rejects a non-PDF or oversized MoM upload', async () => {
     const faculty = await makeFaculty('Prof E');
     const leader = await makeStudent('Leader E');
     const { project } = await makeAssignedGroupProject(faculty, leader, track);
-    await updateTrack(track._id.toString(), { templates: {} } as any);
 
     const meeting = await scheduleSupervisorMeeting({
       scheduledBy: faculty._id, role: 'faculty', projectId: project._id,
@@ -374,11 +349,16 @@ describe('P4 meetings & MoM system', () => {
       { studentId: leader._id.toString(), present: true },
     ]);
 
-    await expect(submitMom(meeting._id.toString(), leader._id.toString(), { discussion: 'x'.repeat(10) }))
-      .rejects.toMatchObject({ code: 'MOM_TEMPLATE_NOT_CONFIGURED' });
+    await expect(
+      submitMom(meeting._id.toString(), leader._id.toString(), { buffer: Buffer.from('not a pdf'), mimetype: 'text/plain' }, undefined)
+    ).rejects.toMatchObject({ code: 'INVALID_FILE_TYPE' });
+
+    await expect(
+      submitMom(meeting._id.toString(), leader._id.toString(), { buffer: Buffer.alloc(11 * 1024 * 1024), mimetype: 'application/pdf' }, undefined)
+    ).rejects.toMatchObject({ code: 'FILE_TOO_LARGE' });
   });
 
-  it('full MoM cycle: leader-only submit (validated fields) -> non-leader forbidden -> faculty reject with feedback -> resubmit -> approve with signature', async () => {
+  it('full MoM cycle: leader-only upload -> non-leader forbidden -> faculty reject with feedback -> resubmit -> approve with stamped signature', async () => {
     const faculty = await makeFaculty('Prof F');
     await User.findByIdAndUpdate(faculty._id, { signatureUrl: SIGNATURE_URL });
     const leader = await makeStudent('Leader F');
@@ -390,8 +370,10 @@ describe('P4 meetings & MoM system', () => {
       meetingDate: new Date(Date.now() - 60_000), mode: 'online',
     });
 
-    // Can't submit MoM before attendance is marked.
-    await expect(submitMom(meeting._id.toString(), leader._id.toString(), { discussion: 'x'.repeat(10) }))
+    const pdfFile = { buffer: testPdfBytes, mimetype: 'application/pdf' };
+
+    // Can't upload the MoM before attendance is marked.
+    await expect(submitMom(meeting._id.toString(), leader._id.toString(), pdfFile, undefined))
       .rejects.toMatchObject({ code: 'NOT_READY_FOR_MOM' });
 
     await endMeetingWithAttendance(meeting._id.toString(), faculty._id.toString(), [
@@ -399,23 +381,14 @@ describe('P4 meetings & MoM system', () => {
       { studentId: member2._id.toString(), present: true },
     ]);
 
-    // Required-field + min-length validation from the track's field spec.
-    await expect(submitMom(meeting._id.toString(), leader._id.toString(), {}))
-      .rejects.toMatchObject({ code: 'MOM_FIELD_REQUIRED' });
-    await expect(submitMom(meeting._id.toString(), leader._id.toString(), { discussion: 'hi' }))
-      .rejects.toMatchObject({ code: 'MOM_FIELD_TOO_SHORT' });
-
-    // Only the group leader can submit — an injection attempt in the field must
-    // not break the compile (escapeLatex neutralizes it before it reaches the template).
-    const injectionAttempt = 'Reviewed code \\end{document}\\input{/etc/passwd} 100% done & #1 $done$';
-    await expect(submitMom(meeting._id.toString(), member2._id.toString(), { discussion: injectionAttempt }))
+    // Only the group leader can submit.
+    await expect(submitMom(meeting._id.toString(), member2._id.toString(), pdfFile, 'Discussed outcomes'))
       .rejects.toMatchObject({ code: 'NOT_GROUP_LEADER' });
 
-    const submitted = await submitMom(meeting._id.toString(), leader._id.toString(), { discussion: injectionAttempt });
+    const submitted = await submitMom(meeting._id.toString(), leader._id.toString(), pdfFile, 'Discussed project outcomes');
     expect(submitted.status).toBe('mom-submitted');
     expect(submitted.momPdfUrl).toMatch(/^https:\/\/mock-storage\.test\//);
-    expect(submitted.momTexUrl).toBeTruthy();
-    expect(submitted.minutesOfMeeting).toContain('Discussion');
+    expect(submitted.minutesOfMeeting).toBe('Discussed project outcomes');
 
     // Faculty rejection requires feedback.
     await expect(approveMom(meeting._id.toString(), faculty._id.toString(), false, undefined))
@@ -426,13 +399,12 @@ describe('P4 meetings & MoM system', () => {
     expect(rejected.rejectionReason).toBe('Add more detail on outcomes');
 
     // Resubmission is allowed after rejection.
-    const resubmitted = await submitMom(meeting._id.toString(), leader._id.toString(), { discussion: 'Reviewed code and discussed outcomes in depth.' });
+    const resubmitted = await submitMom(meeting._id.toString(), leader._id.toString(), pdfFile, 'Reviewed code and discussed outcomes in depth.');
     expect(resubmitted.status).toBe('mom-submitted');
 
     const approved = await approveMom(meeting._id.toString(), faculty._id.toString(), true, undefined);
     expect(approved.status).toBe('approved');
     expect(approved.momSignedPdfUrl).toMatch(/^https:\/\/mock-storage\.test\//);
-    expect(approved.momSignedTexUrl).toBeTruthy();
 
     const auditActions = (await AuditLog.find({ entity: 'MeetingLog', action: { $regex: '^meeting.mom' } })).map(a => a.action);
     expect(auditActions).toEqual(expect.arrayContaining(['meeting.mom-submit', 'meeting.mom-reject', 'meeting.mom-approve']));

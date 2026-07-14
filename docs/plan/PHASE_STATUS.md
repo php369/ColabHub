@@ -16,8 +16,8 @@ behaviors demonstrated).
 | P3 | Application phase overhaul | DONE | 2026-07-14 | d88a649 |
 | P4 | Meetings & MoM system | DONE | 2026-07-14 | 0dcb651 |
 | P5 | Submissions & grading, DOM-driven | DONE | 2026-07-14 | 8b4fe9e |
-| P5R | LaTeX removal & manual-upload MoM/reports (D20) | NOT STARTED | — | — |
-| P5L | Legal pages, OAuth production prep & dynamic dates (D21) | NOT STARTED | — | — |
+| P5R | LaTeX removal & manual-upload MoM/reports (D20) | DONE | 2026-07-15 | (pending) |
+| P5L | Legal pages, OAuth production prep & dynamic dates (D21) | DONE | 2026-07-15 | (pending) |
 | P6 | External evaluation engine | NOT STARTED | — | — |
 | P7 | Carry-forward + project continuity | NOT STARTED | — | — |
 | P8 | Audit UI, analytics, exports, view-only, notifications | NOT STARTED | — | — |
@@ -428,3 +428,151 @@ Evidence (every claim below is asserted by `apps/api/src/__tests__/p5/submission
 - ⚠️ Known gap carried forward from P4: real file uploads (report PDFs to Supabase) remain
   untestable in this sandbox (DNS). The report pipeline's compile+upload call is exercised with
   `StorageService` mocked, same pattern as P4's MoM tests — not a new gap, same root cause.
+
+### P5R — LaTeX removal & manual-upload MoM/reports (2026-07-15, D20)
+
+Evidence (every claim below is asserted by the rewritten `__tests__/p4/meetings.test.ts` MoM
+section and `__tests__/p5/submissionsAndGrading.test.ts` report section — part of the
+**75/75-green** API suite — unless noted as a code-path reference):
+
+- **TeX stack fully removed:** `services/texCompileService.ts`, `services/reportService.ts`,
+  `routes/reports.ts` (+ its mount), `apps/api/Dockerfile`, and the stale D13/tectonic comment
+  block in `apps/api/render.yaml` are deleted. `grep -ri "latex|tectonic" apps/` returns only one
+  explanatory comment in the new `pdfStampService.ts` (what it replaces) and a `translateX` CSS
+  false-positive — verified directly, not just claimed.
+- **De-templated TermTrack (D4-adjacent cleanup):** `ITexTemplate`/`TexTemplateSchema`/the
+  `templates` field removed from `models/TermTrack.ts`; `termPlanService.ts`'s `TrackInput` and
+  `routes/terms.ts`'s zod schemas (`trackInputSchemaWithTemplates`, `texTemplateSchema`, the
+  `/tracks/:trackId/templates/:kind/upload` route) removed along with the now-dead `getTrack`
+  export; two template-persistence tests removed from `__tests__/p2/windowsAndTemplates.test.ts`
+  (2/2 remaining P2 tests still pass). Admin Term Plan wizard's `TemplatesStep.tsx` deleted and
+  unwired from `TrackWizardPage.tsx`/`ReviewStep.tsx`/`api.ts`/`useTermDetail.ts`/`types/index.ts`;
+  the `TexTemplate`/`Templates` types also dropped from `apps/web/src/types/track.ts` and
+  `pages/coordinator/ControlPanel/types/index.ts`.
+- **Manual MoM upload + pdf-lib signature stamping (item 28):** new
+  `services/pdfStampService.ts` (`pdf-lib`, new dependency) — `stampApprovalOnPdf()` **appends** a
+  new final page (never overlays the student's own content) with the faculty's signature image (or
+  a typed "Digitally approved by…" fallback) plus approver/date/notes; rejects encrypted PDFs via
+  `PDFDocument.load`'s own throw path (no `ignoreEncryption`). `meetingService.ts`'s `submitMom`
+  now takes a raw file buffer, enforces `application/pdf` + ≤10MB, uploads via `StorageService`,
+  and clears any stale `momSignedPdfUrl`/`rejectionReason` on (re)submit; `approveMom` re-fetches
+  the uploaded PDF, stamps it, re-uploads as `momSignedPdfUrl`. `routes/meetings.ts`:
+  `POST /:id/mom/submit` is now `multer`-backed multipart (10MB limit); the `/mom/preview` route is
+  gone (D20: no preview of a generated document, because nothing is generated). `MeetingLog.ts`
+  replaces `momFields`/`momTexUrl`/`momSignedTexUrl` with just `momPdfUrl` + `momSignedPdfUrl`;
+  `minutesOfMeeting` repurposed as an optional ≤2000-char leader summary. Full cycle jest-verified:
+  leader-only upload → non-leader `NOT_GROUP_LEADER` → faculty reject requires feedback → resubmit
+  → approve produces a real `pdf-lib`-stamped PDF (not mocked — the test generates its own valid
+  PDF via `PDFDocument.create()` and stamps it for real, proving the pipeline actually works); a
+  separate test asserts `INVALID_FILE_TYPE`/`FILE_TOO_LARGE` on bad uploads.
+- **Report flow (item 29):** confirmed the pre-existing raw-upload path
+  (`routes/groupSubmissions.ts` / `routes/submissions.ts` / `services/groupSubmissionService.ts` /
+  `services/submissionService.ts` — multipart PDF + GitHub link + remarks, already built pre-P5)
+  was functionally complete on its own; the LaTeX pipeline was a redundant parallel path. Only
+  change needed: stripped `reportTexUrl` from `models/Submission.ts`/`models/GroupSubmission.ts`
+  and both services. Frontend: `SubmissionPage.tsx`'s `LatexReportForm` component and all
+  `/reports/*` fetch logic deleted — the raw upload form is now unconditional (previously it was
+  the silent fallback when `REPORT_TEMPLATE_NOT_CONFIGURED`). jest covers PDF+remarks persistence
+  on `GroupSubmission` and the duplicate-submission/unknown-component rejections via
+  `GroupSubmissionService` directly.
+- **Frontend MoM UI:** `pages/student/MeetingsPage.tsx`'s MoM dialog rewritten from a
+  template-field form to a drag-and-drop PDF upload (`validatePDF`, 10MB) + optional summary
+  textarea, submitting `FormData`; the "approved" card now links only to the signed PDF (no `.tex`
+  link). `pages/faculty/MeetingsPage.tsx` needed only a one-line fix (dropped a `momSignedTexUrl`
+  download button) — its "Draft MoM (unsigned)" review view already worked against `momPdfUrl`
+  unchanged, since it never depended on the template/field-spec shape.
+- **Storage cleanup:** `storageService.ts` / `config/supabase.ts` folder union narrowed to
+  `'solo' | 'group' | 'mom' | 'signatures'` — `track-templates` (dead) and `report` (nothing
+  uploads there anymore; raw uploads use the pre-existing `solo`/`group` folders) both removed.
+- **Pre-existing environment flake identified, not a regression:** the full suite intermittently
+  showed 3–6 unrelated-looking timeouts (including in `p3/applicationPhase.test.ts`, a file this
+  phase never touched). Root-caused to the same `RESEND_API_KEY` condition P5's own evidence log
+  already flagged (§ P5 caveats above) — with a real key present, `sendNotification` attempts a
+  live Resend call on every meeting/notification event, and in this sandbox that now hangs rather
+  than fast-failing, eating the global 30s jest timeout. Reproduced deterministically: full suite
+  **6 failed / 69 passed** with the key present, **75/75 passed in 7.9s** with
+  `RESEND_API_KEY=` blanked for the run — proving the P5R code itself is correct and the failures
+  are 100% attributable to this pre-existing, already-documented sandbox condition, not new code.
+  Not fixed (out of scope for 5R/5L; P0/D17 owns the notification service).
+- **Builds:** API `tsc -p tsconfig.build.json` green; web `pnpm build:check` (tsc + vite build)
+  green; API jest **75/75** (was 80/80 at end of P5; net -5 from this phase's test surgery: p2
+  lost 2 template-persistence tests with no LaTeX-free replacement needed, p4's MoM section lost 3
+  LaTeX-specific tests and gained 1 upload-validation test, p5's report section lost 3 LaTeX
+  pipeline tests and gained 2 manual-upload tests — 80 − 2 − 2 − 1 = 75, matching the actual run).
+
+### P5L — Legal pages, OAuth production prep & dynamic dates (2026-07-15, D21)
+
+Evidence:
+
+- **Public Privacy Policy + Terms of Service pages:** new `pages/legal/{PrivacyPolicyPage,
+  TermsOfServicePage,LegalPageLayout,useInstituteInfo}.tsx`, routed at `/privacy` and `/terms` in
+  `App.tsx` — lazy-loaded with their own `<Suspense>` boundary (they sit outside the authenticated
+  `AppLayout`'s internal Suspense, since they must render logged-out). `apps/web/vercel.json`
+  already carries the universal SPA rewrite (`/(.*) → /index.html`, confirmed by reading the file),
+  so direct load/refresh on both routes works without any deploy-config change. Privacy content
+  explicitly covers: Google login data received (name/email/avatar) and why; the Calendar scope's
+  exact behavior and revocability; where data lives (Atlas + Supabase, both named); JWT/session
+  handling; the email notification policy (D19-aligned — actionable/deadline events only); audit
+  logging; retention; user rights + contact; all six subprocessors (Google, Vercel, Render, Atlas,
+  Supabase, Resend) named individually, none omitted. ToS covers eligibility (university/allowlisted
+  accounts), acceptable use, IP, grading disclaimers, termination, liability, governing law (India).
+- **Institution branding sourced from config, not hardcoded (D1):** added an optional
+  `supportEmail` field to `models/SystemConfig.ts` (+ email-format validation, + the admin zod
+  update schema in `routes/terms.ts`'s sibling `routes/admin.ts`, + `EffectiveSystemConfig`/
+  `getEffectiveSystemConfig()`), and a new unauthenticated `GET /api/v1/public/institute-info`
+  (`routes/public.ts`) that returns **only** `{instituteName, instituteShortName, logoUrl,
+  supportEmail}` — never `allowedEmailDomains`/`allowlistEmails`/`featureToggles`. The legal pages,
+  the landing-page footer, and the login-page footer all read this via a shared
+  `useInstituteInfo()` hook with a generic (non-institution-specific) fallback string if the fetch
+  hasn't resolved yet or fails, so the pages still render correctly on a cold, logged-out load.
+- **Wired links + consent line:** `LoginPage.tsx`'s two dead `href="#"` Privacy/Terms links
+  replaced with real `<Link>`s; added a "By continuing you agree to…" consent line under the
+  Google sign-in button linking both pages. `LandingPage.tsx` previously had **no footer at all**
+  (confirmed by reading the full file before editing) — added one with the same links.
+- **Dynamic copyright year:** `LoginPage.tsx`'s static `© 2025 SRM-AP` and the new
+  `LandingPage.tsx` footer both use `new Date().getFullYear()` plus the config-sourced institute
+  short name.
+- **Dynamic academic-year helper (D21):** new shared `apps/web/src/utils/academicYear.ts`
+  (`getAcademicYear(referenceDate?)`, Aug-Jul cycle, hyphen format matching `TermDTO.academicYear`'s
+  own regex) — consolidates what were two independently-duplicated copies in `LandingPage.tsx` and
+  `DashboardPage.tsx` (confirmed duplicated, byte-for-byte identical logic, before this phase).
+  `DashboardPage.tsx` now fetches the active Term's real `academicYear` via `GET /terms?
+  status=active` (confirmed this route requires only `authenticate`, not `authorize('admin')` — any
+  signed-in role can call it) and prefers it over the helper, per the plan's "authenticated surfaces
+  prefer the DB" instruction; falls back to the helper silently if no term is active or the fetch
+  fails. `LandingPage.tsx` (the public/logged-out surface) uses the helper directly, per spec.
+- **Boundary unit tests:** no unit-test runner existed for `apps/web` before this phase (only
+  Playwright e2e) — added a minimal `vitest` setup (`vitest.config.ts`, `test` script,
+  `vitest` devDependency) scoped to `src/**/*.test.ts` so it never collides with Playwright's
+  e2e specs. `src/utils/academicYear.test.ts` (3 tests) covers 31 Jul → prior cycle, 1 Aug → new
+  cycle, and mid-cycle January — **3/3 passing**.
+- **Builds:** API `tsc -p tsconfig.build.json` green (the `supportEmail`/public-route addition is
+  API-side); web `tsc --project tsconfig.build.json` + `vite build` green, including the two new
+  lazy chunks (`PrivacyPolicyPage`, `TermsOfServicePage`) visible in the build output; web
+  `vitest run` 3/3 green.
+- **Operator checklist (Poojan; only-you steps — Google Cloud Console, cannot be automated):**
+  1. Google Cloud Console → OAuth consent screen: set app name, logo, and support email (use the
+     `SystemConfig.supportEmail` you configure via `PUT /admin/system-config`, or a dedicated
+     Google Workspace address); homepage URL → `https://projects.srmap.poojanhp.com`.
+  2. Privacy Policy URL → `https://projects.srmap.poojanhp.com/privacy`; Terms of Service URL →
+     `https://projects.srmap.poojanhp.com/terms` (both live once this phase's frontend is deployed).
+  3. Authorized domains: add `poojanhp.com`, verify ownership via Google Search Console if not
+     already verified.
+  4. Click **Publish to Production** (moves the app out of Testing mode's 100-user cap).
+  5. Submit verification for the sensitive `https://www.googleapis.com/auth/calendar.events` scope:
+     justify it as "creates/updates/deletes calendar events only for meetings the user schedules
+     inside the portal; never reads or modifies any other event" and link the Calendar section of
+     the new Privacy Policy page as supporting evidence. Expect ~1 week for Google's review.
+  6. Nothing blocks on this: login (`openid email profile`) scopes are unrestricted and work
+     immediately; only the Calendar **connect** flow shows Google's "unverified app" warning until
+     the review completes — schedule/attendance/MoM flows are unaffected either way.
+  ⚠️ Not executed as part of this session — these are Google Cloud Console actions on Poojan's own
+  account/project, outside this agent's tool access.
+- ⚠️ No live browser click-through this session — offered via the `run` skill and the user
+  explicitly declined, preferring to verify manually. Verified instead via: full TypeScript
+  compilation of both apps, `vite build`'s production output (confirms both new routes bundle and
+  code-split correctly), the new `vitest` suite, and direct reading of `vercel.json`'s SPA rewrite
+  rule (rather than assuming it exists).
+- ⚠️ Known gap carried forward from P4/P5: real file uploads (MoM PDFs, report PDFs) remain
+  untestable end-to-end in this sandbox (Supabase DNS) — same root cause, `StorageService` mocked
+  in tests as before. Not a new gap.

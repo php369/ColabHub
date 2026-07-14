@@ -1,11 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
-import multer from 'multer';
 import { authenticate, authorize } from '../middleware/auth';
 import { asyncHandler } from '../middleware/errorHandler';
 import { audit } from '../services/auditService';
 import { ProjectType } from '../models/ProjectType';
-import { StorageService } from '../services/storageService';
 import {
   TermPlanError,
   createTerm,
@@ -17,10 +15,7 @@ import {
   archiveTrack,
   getTermWithTracks,
   listTerms,
-  getTrack,
 } from '../services/termPlanService';
-
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 /**
  * Admin Term Plan flow (P1, API-first — D3/D4):
@@ -88,29 +83,7 @@ const trackInputSchema = z.object({
   projectIdPattern: z.string().min(1).max(100).optional(),
 }).strict();
 
-const texTemplateFieldSchema = z.object({
-  key: z.string().min(1).max(50),
-  label: z.string().min(1).max(200),
-  minChars: z.number().int().min(0).optional(),
-  maxChars: z.number().int().min(1).optional(),
-  required: z.boolean().optional(),
-}).strict();
-
-const texTemplateSchema = z.object({
-  templateUrl: z.string().url().max(2000).optional(),
-  fields: z.array(texTemplateFieldSchema).max(50),
-}).strict();
-
-const templatesInputSchema = z.object({
-  mom: texTemplateSchema.optional(),
-  report: texTemplateSchema.optional(),
-}).strict();
-
-const trackInputSchemaWithTemplates = trackInputSchema.extend({
-  templates: templatesInputSchema.optional(),
-});
-
-const updateTrackSchema = trackInputSchemaWithTemplates.partial();
+const updateTrackSchema = trackInputSchema.partial();
 
 const projectTypeSchema = z.object({
   code: z.string().regex(/^[A-Za-z0-9_-]+$/).max(20),
@@ -271,7 +244,7 @@ router.post('/:id/archive', ...adminOnly, asyncHandler(async (req: Request, res:
 // ── Tracks ────────────────────────────────────────────────────────────────────
 
 router.post('/:id/tracks', ...adminOnly, asyncHandler(async (req: Request, res: Response) => {
-  const parsed = trackInputSchemaWithTemplates.safeParse(req.body);
+  const parsed = trackInputSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
   try {
     const track = await addTrack(req.params.id, parsed.data as any);
@@ -324,61 +297,6 @@ router.post('/tracks/:trackId/finalize', ...adminOnly, asyncHandler(async (req: 
     if (!handleTermPlanError(res, error)) throw error;
   }
 }));
-
-// MoM/report .tex template upload (P2 stub — P4/P5 build the compile pipeline that
-// consumes templateUrl). Allowed after finalize: templates aren't part of the D4-frozen DOM.
-router.post(
-  '/tracks/:trackId/templates/:kind/upload',
-  ...adminOnly,
-  upload.single('file'),
-  asyncHandler(async (req: Request, res: Response) => {
-    const kind = req.params.kind as 'mom' | 'report';
-    if (kind !== 'mom' && kind !== 'report') {
-      return res.status(400).json({
-        success: false,
-        error: { code: 'INVALID_TEMPLATE_KIND', message: 'kind must be "mom" or "report"' },
-      });
-    }
-    if (!req.file) {
-      return res.status(400).json({ success: false, error: { code: 'FILE_REQUIRED', message: 'A .tex file is required' } });
-    }
-    if (!req.file.originalname.toLowerCase().endsWith('.tex')) {
-      return res.status(400).json({ success: false, error: { code: 'INVALID_FILE_TYPE', message: 'Template must be a .tex file' } });
-    }
-
-    const track = await getTrack(req.params.trackId);
-    if (!track) {
-      return res.status(404).json({ success: false, error: { code: 'TRACK_NOT_FOUND', message: 'Track not found' } });
-    }
-
-    try {
-      const uploadResult = await StorageService.uploadFile(
-        req.file.buffer,
-        req.file.originalname,
-        'track-templates',
-        'application/x-tex'
-      );
-
-      const existing = (track.templates?.[kind]) ?? { fields: [] };
-      const updated = await updateTrack(req.params.trackId, {
-        templates: { ...track.templates, [kind]: { ...existing, templateUrl: uploadResult.url } },
-      });
-
-      await audit({
-        req,
-        action: 'term-track.template-upload',
-        entity: 'TermTrack',
-        entityId: updated._id,
-        termId: updated.termId,
-        after: { kind, templateUrl: uploadResult.url },
-      });
-
-      res.json({ success: true, data: updated });
-    } catch (error) {
-      if (!handleTermPlanError(res, error)) throw error;
-    }
-  })
-);
 
 // D4 destructive path: the only way to "change" a locked DOM
 router.post('/tracks/:trackId/archive', ...adminOnly, asyncHandler(async (req: Request, res: Response) => {

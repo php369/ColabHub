@@ -1,20 +1,17 @@
 /**
  * Phase 5 verification (MASTER_PLAN): submissions & grading, DOM-driven —
- * absent flag -> auto-0 + persisted reason (item 22), the LaTeX report
- * pipeline for solo and group submissions (item 29), and the internal-marks
- * visibility toggle (item 16), all exercised against a custom seeded DOM
- * (2 internals named "Review-1"/"Review-2" + one external "Panel Review",
- * matching the phase's own verification scenario — deliberately not the
- * classic CLA-1/2/3/External names, to prove nothing is hardcoded).
+ * absent flag -> auto-0 + persisted reason (item 22), the manual-upload report
+ * flow for solo and group submissions (item 29, D20/Phase 5R — no server-side
+ * generation), and the internal-marks visibility toggle (item 16), all
+ * exercised against a custom seeded DOM (2 internals named "Review-1"/
+ * "Review-2" + one external "Panel Review", matching the phase's own
+ * verification scenario — deliberately not the classic CLA-1/2/3/External
+ * names, to prove nothing is hardcoded).
  *
- * StorageService and the raw-template fetch (axios.get) are mocked — this is
- * a service-level test and must not depend on network access to the real
- * Supabase bucket. compileLatex itself is NOT mocked: it runs the real
- * pdflatex fallback, so the report tests also prove the escaping + compile
- * pipeline actually produces a PDF (mirrors __tests__/p4/meetings.test.ts).
+ * StorageService is mocked — this is a service-level test and must not depend
+ * on network access to the real Supabase bucket.
  */
 import mongoose from 'mongoose';
-import axios from 'axios';
 import { connectDatabase } from '../../config/database';
 import { SystemConfig } from '../../models/SystemConfig';
 import { User } from '../../models/User';
@@ -32,28 +29,16 @@ import { GroupSubmission } from '../../models/GroupSubmission';
 import { StudentEvaluation } from '../../models/StudentEvaluation';
 import { Window } from '../../models/Window';
 import { invalidateSystemConfigCache } from '../../services/systemConfigService';
-import { createTerm, addTrack, finalizeTrack, updateTrack } from '../../services/termPlanService';
+import { createTerm, addTrack, finalizeTrack } from '../../services/termPlanService';
 import { createGroup } from '../../services/groupService';
 import { StudentEvaluationService } from '../../services/studentEvaluationService';
-import { getReportContext, previewReport, submitReport, ReportError } from '../../services/reportService';
+import { GroupSubmissionService, GroupSubmissionError } from '../../services/groupSubmissionService';
 import { StorageService } from '../../services/storageService';
-
-jest.mock('axios');
-const mockedAxios = axios as jest.Mocked<typeof axios>;
 
 jest.mock('../../services/storageService', () => ({
   StorageService: { uploadFile: jest.fn() },
 }));
 const mockedUploadFile = StorageService.uploadFile as jest.Mock;
-
-jest.setTimeout(30000); // real pdflatex compiles happen in this suite
-
-const REPORT_TEMPLATE_URL = 'https://mock-storage.test/templates/report.tex';
-const REPORT_TEX_TEMPLATE = String.raw`\documentclass{article}
-\begin{document}
-Report for {{projectTitle}} by {{studentName}} ({{groupName}}) — {{componentName}}, submitted {{submissionDate}}.
-Summary: {{summary}}
-\end{document}`;
 
 const CUSTOM_DOM = {
   components: [
@@ -152,18 +137,6 @@ async function makeAssignedSoloProject(faculty: any, student: any, track: ITermT
   return { project };
 }
 
-async function openSubmissionWindow(track: ITermTrack, componentKey: string, createdBy: mongoose.Types.ObjectId) {
-  await Window.create({
-    windowType: 'submission',
-    termId: track.termId,
-    trackId: track._id,
-    componentKey,
-    startDate: new Date(Date.now() - 60_000),
-    endDate: new Date(Date.now() + 3600_000),
-    createdBy,
-  });
-}
-
 describe('P5 submissions & grading, DOM-driven', () => {
   let track: ITermTrack;
 
@@ -176,10 +149,6 @@ describe('P5 submissions & grading, DOM-driven', () => {
   });
 
   beforeEach(async () => {
-    mockedAxios.get.mockImplementation(async (url: string) => {
-      if (url === REPORT_TEMPLATE_URL) return { data: REPORT_TEX_TEMPLATE };
-      throw new Error(`Unexpected axios.get in test: ${url}`);
-    });
     mockedUploadFile.mockImplementation(async (buffer: Buffer, filename: string) => ({
       url: `https://mock-storage.test/${filename}`,
       path: filename,
@@ -215,16 +184,6 @@ describe('P5 submissions & grading, DOM-driven', () => {
       groupRules: { allowSolo: true, minSize: 1, maxSize: 4, maxGroupsPerFaculty: 5, maxApplicationsPerStudent: 2 },
     });
     track = await finalizeTrack(draft._id.toString());
-    // Templates aren't part of the D4-frozen DOM — editable post-finalize (P2), same as MoM.
-    await updateTrack(track._id.toString(), {
-      templates: {
-        report: {
-          templateUrl: REPORT_TEMPLATE_URL,
-          fields: [{ key: 'summary', label: 'Summary', required: true, minChars: 5, maxChars: 2000 }],
-        },
-      },
-    } as any);
-    track = (await TermTrack.findById(track._id))!;
   });
 
   // -------------------------------------------------------------------------
@@ -317,117 +276,49 @@ describe('P5 submissions & grading, DOM-driven', () => {
   });
 
   // -------------------------------------------------------------------------
-  // LaTeX report pipeline (item 29) — solo
+  // Manual report upload (item 29, D20/Phase 5R) — group, leader-only
   // -------------------------------------------------------------------------
 
-  it('rejects report submission when the track has no report template configured for a fresh track', async () => {
-    const projectType = await ProjectType.create({ code: 'IDP', label: 'IDP' });
-    const term2 = await createTerm({
-      academicYear: '2027-28', name: `NoTemplate-${++seq}`, sequence: 1,
-      startDate: new Date('2027-07-01'), endDate: new Date('2027-12-15'),
-    });
-    const draft2 = await addTrack(term2._id.toString(), {
-      projectTypeId: projectType._id.toString(),
-      dom: { components: [{ key: 'r1', name: 'R1', kind: 'internal', conductedMarks: 10, convertedWeight: 10, order: 1 }], gradingMode: 'internal-only' } as any,
-      groupRules: { allowSolo: true, minSize: 1, maxSize: 4, maxGroupsPerFaculty: 5, maxApplicationsPerStudent: 2 },
-    });
-    const trackNoTemplate = await finalizeTrack(draft2._id.toString());
-
-    await expect(
-      getReportContext({ trackId: trackNoTemplate._id.toString(), componentKey: 'r1', studentId: 'x', requesterId: 'x' })
-    ).rejects.toMatchObject({ code: 'REPORT_TEMPLATE_NOT_CONFIGURED' } as Partial<ReportError>);
-  });
-
-  it('solo report pipeline: field validation -> window-closed guard -> compiles real PDF+tex and creates the Submission', async () => {
+  it('group manual report upload: PDF + remarks are stored on the GroupSubmission, duplicate submission is rejected', async () => {
     const faculty = await makeFaculty('Prof D');
-    const student = await makeStudent('Student D');
-    await makeAssignedSoloProject(faculty, student, track);
+    const leader = await makeStudent('Leader D');
+    const member2 = await makeStudent('Member D2');
+    const { group } = await makeAssignedGroupProject(faculty, leader, track, member2);
 
-    const context = await getReportContext({
-      trackId: track._id.toString(), componentKey: 'review-1', studentId: student._id.toString(), requesterId: student._id.toString(),
+    const reportFile = { url: 'https://mock-storage.test/report.pdf', name: 'report.pdf', size: 1234, contentType: 'application/pdf', storagePath: 'group_submissions/report.pdf' };
+
+    const submission = await GroupSubmissionService.createGroupSubmission({
+      groupId: group._id.toString(), componentKey: 'review-2', githubUrl: 'https://github.com/org/repo',
+      comments: 'Final submission remarks', submittedBy: leader._id.toString(), reportFile,
+      metadata: { ipAddress: '127.0.0.1', userAgent: 'jest' },
     });
-    expect(context.componentName).toBe('Review-1');
-    expect(context.fields.map(f => f.key)).toEqual(['summary']);
 
-    // Required-field validation from the track's field spec.
-    await expect(
-      previewReport(
-        { trackId: track._id.toString(), componentKey: 'review-1', studentId: student._id.toString(), requesterId: student._id.toString() },
-        {}
-      )
-    ).rejects.toMatchObject({ code: 'REPORT_FIELD_REQUIRED' });
+    expect(submission.componentKey).toBe('review-2');
+    expect(submission.reportFile?.url).toBe(reportFile.url);
+    expect(submission.comments).toBe('Final submission remarks');
 
-    // No submission window open yet -> WINDOW_CLOSED on submit (preview doesn't check the window).
-    await expect(
-      submitReport(
-        { trackId: track._id.toString(), componentKey: 'review-1', studentId: student._id.toString(), requesterId: student._id.toString() },
-        { githubUrl: 'https://github.com/org/repo', fieldValues: { summary: 'A real project summary.' } },
-        { userId: student._id.toString() },
-        { ipAddress: '127.0.0.1', userAgent: 'jest' }
-      )
-    ).rejects.toMatchObject({ code: 'WINDOW_CLOSED' });
-
-    await openSubmissionWindow(track, 'review-1', faculty._id);
-
-    // Injection attempt in the field must not break the compile (escapeLatex neutralizes it).
-    const injectionAttempt = 'Summary \\end{document}\\input{/etc/passwd} 100% done & #1 $done$';
-    const submission = await submitReport(
-      { trackId: track._id.toString(), componentKey: 'review-1', studentId: student._id.toString(), requesterId: student._id.toString() },
-      { githubUrl: 'https://github.com/org/repo', comments: 'My remarks', fieldValues: { summary: injectionAttempt } },
-      { userId: student._id.toString() },
-      { ipAddress: '127.0.0.1', userAgent: 'jest' }
-    );
-
-    const saved = submission as any;
-    expect(saved.componentKey).toBe('review-1');
-    expect(saved.reportUrl).toMatch(/^https:\/\/mock-storage\.test\//);
-    expect(saved.reportTexUrl).toMatch(/^https:\/\/mock-storage\.test\//);
-    expect(saved.comments).toBe('My remarks');
-    expect(mockedUploadFile).toHaveBeenCalledWith(expect.any(Buffer), expect.stringContaining('.pdf'), 'report', 'application/pdf');
-    expect(mockedUploadFile).toHaveBeenCalledWith(expect.any(Buffer), expect.stringContaining('.tex'), 'report', 'application/x-tex');
-
-    const persisted = await Submission.findById(saved._id);
+    const persisted = await GroupSubmission.findById(submission._id);
     expect(persisted).not.toBeNull();
-    expect(persisted!.reportTexUrl).toBe(saved.reportTexUrl);
+    expect(persisted!.reportFile?.url).toBe(reportFile.url);
 
-    const auditActions = (await AuditLog.find({ entity: 'Submission', action: 'submission.report-generate' })).length;
-    expect(auditActions).toBe(1);
+    await expect(
+      GroupSubmissionService.createGroupSubmission({
+        groupId: group._id.toString(), componentKey: 'review-2', githubUrl: 'https://github.com/org/repo',
+        submittedBy: leader._id.toString(), reportFile, metadata: { ipAddress: '127.0.0.1', userAgent: 'jest' },
+      })
+    ).rejects.toMatchObject({ status: 409 } as Partial<GroupSubmissionError>);
   });
 
-  // -------------------------------------------------------------------------
-  // LaTeX report pipeline (item 29) — group, leader-only
-  // -------------------------------------------------------------------------
-
-  it('group report pipeline: only the leader can submit; compiles and attaches PDF+tex to the GroupSubmission', async () => {
+  it('rejects a manual report upload for a component outside the track DOM', async () => {
     const faculty = await makeFaculty('Prof E');
     const leader = await makeStudent('Leader E');
-    const member2 = await makeStudent('Member E2');
-    const { group } = await makeAssignedGroupProject(faculty, leader, track, member2);
-    await openSubmissionWindow(track, 'review-2', faculty._id);
+    const { group } = await makeAssignedGroupProject(faculty, leader, track);
 
     await expect(
-      submitReport(
-        { trackId: track._id.toString(), componentKey: 'review-2', groupId: group._id.toString(), requesterId: member2._id.toString() },
-        { githubUrl: 'https://github.com/org/repo', fieldValues: { summary: 'Group summary text.' } },
-        { userId: member2._id.toString() },
-        { ipAddress: '127.0.0.1', userAgent: 'jest' }
-      )
-    ).rejects.toMatchObject({ code: 'NOT_GROUP_LEADER' });
-
-    const submission = await submitReport(
-      { trackId: track._id.toString(), componentKey: 'review-2', groupId: group._id.toString(), requesterId: leader._id.toString() },
-      { githubUrl: 'https://github.com/org/repo', fieldValues: { summary: 'Group summary text.' } },
-      { userId: leader._id.toString() },
-      { ipAddress: '127.0.0.1', userAgent: 'jest' }
-    );
-
-    const saved = submission as any;
-    expect(saved.componentKey).toBe('review-2');
-    expect(saved.reportFile?.url).toMatch(/^https:\/\/mock-storage\.test\//);
-    expect(saved.reportTexUrl).toMatch(/^https:\/\/mock-storage\.test\//);
-
-    const persisted = await GroupSubmission.findById(saved._id);
-    expect(persisted).not.toBeNull();
-    expect(persisted!.reportFile?.url).toBe(saved.reportFile.url);
+      GroupSubmissionService.createGroupSubmission({
+        groupId: group._id.toString(), componentKey: 'not-a-real-component', githubUrl: 'https://github.com/org/repo',
+        submittedBy: leader._id.toString(), metadata: { ipAddress: '127.0.0.1', userAgent: 'jest' },
+      })
+    ).rejects.toMatchObject({ status: 400 } as Partial<GroupSubmissionError>);
   });
 });

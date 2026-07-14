@@ -49,11 +49,5 @@ export function useTermDetail(termId: string | undefined) {
     return res.data as TermTrackDTO;
   }, [refresh]);
 
-  const uploadTemplate = useCallback(async (trackId: string, kind: 'mom' | 'report', file: File) => {
-    const res = await termPlanApi.uploadTemplate(trackId, kind, file);
-    await refresh();
-    return res.data as TermTrackDTO;
-  }, [refresh]);
-
-  return { term, loading, refresh, addTrack, updateTrack, finalizeTrack, archiveTrack, uploadTemplate };
+  return { term, loading, refresh, addTrack, updateTrack, finalizeTrack, archiveTrack };
 }

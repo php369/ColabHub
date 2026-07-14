@@ -3,22 +3,12 @@ import { DashboardPageSkeleton } from '../../components/common/DashboardSkeleton
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Rocket, Sunrise, Sun, Moon } from 'lucide-react';
-
-// Calculates the current academic year label.
-// Academic year runs from August 1 to May 31 of the following year.
-// E.g. Aug 2025 – May 2026 → "2025-26"; Jun 2026 – Jul 2026 → "2025-26" (tail of same year)
-function getAcademicYear(): string {
-  const now = new Date();
-  const month = now.getMonth(); // 0-indexed: 0=Jan, 7=Aug
-  const year = now.getFullYear();
-  // Months 0–6 (Jan–Jul) are the tail of the previous academic year
-  const startYear = month >= 7 ? year : year - 1;
-  const endYear = startYear + 1;
-  return `${startYear}–${String(endYear).slice(-2)}`;
-}
+import { getAcademicYear } from '../../utils/academicYear';
 
 // Determines the time-based greeting, Lucide icon, and formatted date string.
-function getGreetingInfo() {
+// `activeTermAcademicYear` (from the DB, when available) takes priority over
+// the public/fallback helper — D21: authenticated surfaces prefer the real term.
+function getGreetingInfo(activeTermAcademicYear?: string) {
   const now = new Date();
   const hour = now.getHours();
   
@@ -42,7 +32,7 @@ function getGreetingInfo() {
   const weekday = now.toLocaleDateString('en-US', { weekday: 'short' });
   const day = now.getDate();
   const monthStr = now.toLocaleDateString('en-US', { month: 'short' });
-  const ayStr = getAcademicYear();
+  const ayStr = activeTermAcademicYear ?? getAcademicYear();
   const dateStr = `${weekday}, ${day} ${monthStr} • AY ${ayStr}`;
   
   return { greeting, GreetingIcon, colorClass, bgClass, dateStr };
@@ -98,6 +88,20 @@ export function DashboardPage() {
   const { user } = useAuth();
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeAcademicYear, setActiveAcademicYear] = useState<string | undefined>(undefined);
+
+  // Prefer the active Term's real academicYear from the DB (D21); silently
+  // falls back to the public helper (already the default in getGreetingInfo)
+  // if no term is active yet or the request fails.
+  useEffect(() => {
+    if (!user) return;
+    api.get<Array<{ academicYear: string }>>('/terms', { status: 'active' })
+      .then((response) => {
+        const term = (response.data as Array<{ academicYear: string }> | undefined)?.[0];
+        if (term?.academicYear) setActiveAcademicYear(term.academicYear);
+      })
+      .catch(() => undefined);
+  }, [user]);
 
   // Fetch dashboard data
   const fetchDashboardData = async () => {
@@ -178,7 +182,7 @@ export function DashboardPage() {
           </h1>
         </div>
         {(() => {
-          const { greeting, GreetingIcon, colorClass, bgClass, dateStr } = getGreetingInfo();
+          const { greeting, GreetingIcon, colorClass, bgClass, dateStr } = getGreetingInfo(activeAcademicYear);
           return (
             <motion.div 
               whileHover={{ scale: 1.02, y: -2 }}

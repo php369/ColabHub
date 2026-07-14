@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import mongoose from 'mongoose';
+import multer from 'multer';
 import { authenticate, authorize } from '../middleware/auth';
 import { MeetingLog } from '../models/MeetingLog';
 import { Group } from '../models/Group';
@@ -14,7 +15,6 @@ import {
   respondReschedule,
   listRescheduleRequestsForFaculty,
   getMomContext,
-  previewMom,
   submitMom,
   approveMom,
   listMeetingsForFaculty,
@@ -24,6 +24,7 @@ import {
 import { logger } from '../utils/logger';
 
 const router: Router = Router();
+const momUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 /**
  * Meeting lifecycle routes (P4 rewrite). Thin — all state transitions live in
@@ -37,8 +38,8 @@ const STATUS_BY_CODE: Record<string, number> = {
   REQUEST_RESOLVED: 409, NOT_READY_FOR_MOM: 409, NOT_SUBMITTED: 409, NOT_SUPERVISOR_MEETING: 409,
   MISSING_REQUIRED_FIELDS: 400, NO_ASSIGNEE: 400, NO_ASSIGNED_PROJECT: 400, NO_GROUP: 400,
   ATTENDANCE_REQUIRED: 400, INCOMPLETE_ATTENDANCE: 400, SLOT_IN_PAST: 400, MEETING_IN_PAST: 400,
-  MOM_TEMPLATE_NOT_CONFIGURED: 400, MOM_FIELD_REQUIRED: 400, MOM_FIELD_TOO_SHORT: 400,
-  MOM_FIELD_TOO_LONG: 400, REJECTION_FEEDBACK_REQUIRED: 400,
+  INVALID_FILE_TYPE: 400, FILE_TOO_LARGE: 400, REJECTION_FEEDBACK_REQUIRED: 400,
+  MOM_STAMP_FAILED: 502,
 };
 
 function handleError(res: Response, error: unknown, fallbackCode: string) {
@@ -238,30 +239,41 @@ router.post('/:id/reschedule-requests', authenticate, authorize('student'), asyn
   }
 });
 
-// --- MoM pipeline (item 28) --------------------------------------------------
+// --- MoM: manual PDF upload + faculty approval (item 28, D20) ---------------
 
 router.get('/:id/mom', authenticate, authorize('student'), async (req: Request, res: Response) => {
   try {
-    const { meeting, fields } = await getMomContext(req.params.id, req.user!.id);
-    res.json({ success: true, data: { meetingId: meeting._id, attendees: meeting.attendees, fields } });
+    const { meeting, canUpload } = await getMomContext(req.params.id, req.user!.id);
+    res.json({
+      success: true,
+      data: {
+        meetingId: meeting._id,
+        attendees: meeting.attendees,
+        canUpload,
+        status: meeting.status,
+        momPdfUrl: meeting.momPdfUrl,
+        momSignedPdfUrl: meeting.momSignedPdfUrl,
+        minutesOfMeeting: meeting.minutesOfMeeting,
+        rejectionReason: meeting.rejectionReason,
+      },
+    });
   } catch (error) {
     handleError(res, error, 'FETCH_MOM_CONTEXT_FAILED');
   }
 });
 
-router.post('/:id/mom/preview', authenticate, authorize('student'), async (req: Request, res: Response) => {
+router.post('/:id/mom/submit', authenticate, authorize('student'), momUpload.single('file'), async (req: Request, res: Response) => {
   try {
-    const pdf = await previewMom(req.params.id, req.user!.id, req.body?.fieldValues ?? {});
-    res.setHeader('Content-Type', 'application/pdf');
-    res.send(pdf);
-  } catch (error) {
-    handleError(res, error, 'MOM_PREVIEW_FAILED');
-  }
-});
-
-router.post('/:id/mom/submit', authenticate, authorize('student'), async (req: Request, res: Response) => {
-  try {
-    const meeting = await submitMom(req.params.id, req.user!.id, req.body?.fieldValues ?? {}, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
+    if (!req.file) {
+      return res.status(400).json({ success: false, error: { code: 'FILE_REQUIRED', message: 'A MoM PDF is required' } });
+    }
+    const meeting = await submitMom(
+      req.params.id,
+      req.user!.id,
+      { buffer: req.file.buffer, mimetype: req.file.mimetype },
+      req.body?.summary,
+      { userId: req.user!.id, email: req.user!.email, role: req.user!.role }
+    );
     res.json({ success: true, data: meeting, message: 'MoM submitted for faculty review' });
   } catch (error) {
     handleError(res, error, 'MOM_SUBMIT_FAILED');

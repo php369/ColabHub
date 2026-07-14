@@ -9,18 +9,16 @@ import { DomStep } from './wizard/DomStep';
 import { GroupRulesStep } from './wizard/GroupRulesStep';
 import { VisibilityStep } from './wizard/VisibilityStep';
 import { FieldLimitsStep } from './wizard/FieldLimitsStep';
-import { TemplatesStep } from './wizard/TemplatesStep';
 import { PanelConfigStep } from './wizard/PanelConfigStep';
 import { ProjectIdPatternStep } from './wizard/ProjectIdPatternStep';
 import { ReviewStep } from './wizard/ReviewStep';
-import { Dom, GroupRules, Visibility, FieldLimit, Templates, PanelConfig, TermTrackDTO } from '../types';
+import { Dom, GroupRules, Visibility, FieldLimit, PanelConfig, TermTrackDTO } from '../types';
 
 const STEPS: WizardStepDef[] = [
   { id: 'dom', label: 'Assessment DOM' },
   { id: 'group-rules', label: 'Group rules' },
   { id: 'visibility', label: 'Visibility' },
   { id: 'field-limits', label: 'Field limits' },
-  { id: 'templates', label: 'MoM & report' },
   { id: 'panel-config', label: 'Panel config' },
   { id: 'project-id', label: 'Project ID pattern' },
   { id: 'review', label: 'Review & finalize' },
@@ -40,7 +38,7 @@ interface TrackWizardPageProps {
 export function TrackWizardPage({ forceReadOnly }: TrackWizardPageProps) {
   const { termId, trackId } = useParams<{ termId: string; trackId: string }>();
   const navigate = useNavigate();
-  const { term, loading, updateTrack, finalizeTrack, archiveTrack, uploadTemplate } = useTermDetail(termId);
+  const { term, loading, updateTrack, finalizeTrack, archiveTrack } = useTermDetail(termId);
   const [currentStep, setCurrentStep] = useState('dom');
   const [saving, setSaving] = useState(false);
 
@@ -138,17 +136,6 @@ export function TrackWizardPage({ forceReadOnly }: TrackWizardPageProps) {
               readOnly={fullyReadOnly}
               saving={saving}
               onSave={(fieldLimits: FieldLimit[]) => withSaving(() => updateTrack(track._id, { fieldLimits }))}
-              onNext={goNext}
-              onBack={goBack}
-            />
-          )}
-          {currentStep === 'templates' && (
-            <TemplatesStep
-              templates={track.templates}
-              readOnly={fullyReadOnly}
-              saving={saving}
-              onSaveFields={(templates: Templates) => withSaving(() => updateTrack(track._id, { templates }))}
-              onUpload={(kind, file) => withSaving(() => uploadTemplate(track._id, kind, file))}
               onNext={goNext}
               onBack={goBack}
             />

@@ -5,22 +5,12 @@ import { ROUTES } from '../../utils/constants';
 import { ScrollReveal as Reveal } from '../../components/ui/ScrollReveal';
 import TiltedCard from '../../components/ui/TiltedCard';
 import { Button, Badge } from '../../components/ui';
-
-// Calculates the current academic year label.
-// Academic year runs from August 1 to May 31 of the following year.
-// E.g. Aug 2025 – May 2026 → "2025-26"; Jun 2026 – Jul 2026 → "2025-26" (tail of same year)
-function getAcademicYear(): string {
-  const now = new Date();
-  const month = now.getMonth(); // 0-indexed: 0=Jan, 7=Aug
-  const year = now.getFullYear();
-  // Months 0–6 (Jan–Jul) are the tail of the previous academic year
-  const startYear = month >= 7 ? year : year - 1;
-  const endYear = startYear + 1;
-  return `${startYear}-${String(endYear).slice(-2)}`;
-}
+import { getAcademicYear } from '../../utils/academicYear';
+import { useInstituteInfo } from '../legal/useInstituteInfo';
 
 export function LandingPage() {
   const { isAuthenticated, isLoading } = useAuth();
+  const { instituteShortName, instituteName } = useInstituteInfo();
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col overflow-x-hidden relative" style={{ willChange: 'scroll-position' }}>
@@ -210,6 +200,17 @@ export function LandingPage() {
             </div>
           </div>
         </div>
+
+        {/* 5. Footer (z-20) */}
+        <footer className="relative z-20 w-full px-6 py-8 lg:px-12">
+          <div className="flex flex-wrap gap-x-4 gap-y-2 justify-center items-center text-xs text-slate-500 dark:text-slate-400 font-medium text-center">
+            <Link to="/privacy" className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors">Privacy Policy</Link>
+            <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
+            <Link to="/terms" className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors">Terms of Service</Link>
+            <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
+            <span>© {new Date().getFullYear()} {instituteShortName || instituteName}</span>
+          </div>
+        </footer>
 
       </div>
     </div>

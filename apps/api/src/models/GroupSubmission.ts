@@ -22,8 +22,6 @@ export interface IGroupSubmission extends Document {
     contentType: string;
     storagePath: string; // Supabase storage path
   };
-  /** .tex source for the LaTeX-compiled report, when produced via the report pipeline (item 29) */
-  reportTexUrl?: string;
   presentationUrl?: string; // Optional presentation URL (alternative to file)
   comments?: string; // Optional comments from the group
   submittedAt: Date;
@@ -107,10 +105,6 @@ const GroupSubmissionSchema = new Schema({
   presentationFile: {
     type: FileSchema,
     default: null
-  },
-  reportTexUrl: {
-    type: String,
-    trim: true
   },
   presentationUrl: {
     type: String,

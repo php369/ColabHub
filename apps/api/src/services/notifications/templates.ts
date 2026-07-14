@@ -177,7 +177,7 @@ registerSimple('meeting.mom-submitted',
 
 registerSimple('meeting.mom-approved',
   () => `MoM approved`,
-  () => `Your minutes-of-meeting submission was approved and signed. The signed PDF and .tex are available on the meeting.`);
+  () => `Your minutes-of-meeting submission was approved and signed. The signed PDF is available on the meeting.`);
 
 registerSimple('meeting.mom-rejected',
   () => `MoM needs changes`,

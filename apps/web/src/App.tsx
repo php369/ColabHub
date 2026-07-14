@@ -44,6 +44,8 @@ const EligibilityUpload = lazy(() => import('./pages/admin/EligibilityUpload').t
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const CalendarCallbackPage = lazy(() => import('./pages/settings/CalendarCallbackPage').then(m => ({ default: m.CalendarCallbackPage })));
 const AdminTermPlan = lazy(() => import('./pages/admin/TermPlan').then(m => ({ default: m.AdminTermPlan })));
+const PrivacyPolicyPage = lazy(() => import('./pages/legal/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
+const TermsOfServicePage = lazy(() => import('./pages/legal/TermsOfServicePage').then(m => ({ default: m.TermsOfServicePage })));
 
 const MasterControlPage = lazy(() => import('./pages/admin/MasterControlPage').then(m => ({ default: m.MasterControlPage })));
 const FeedbackPage = lazy(() => import('./pages/admin/FeedbackPage').then(m => ({ default: m.FeedbackPage })));
@@ -97,6 +99,16 @@ function App() {
                       <Route path={ROUTES.HOME} element={<LandingPage />} />
                       <Route path={ROUTES.LOGIN} element={<LoginPage />} />
                       <Route path={ROUTES.AUTH_CALLBACK} element={<AuthCallbackPage />} />
+                      <Route path="/privacy" element={
+                        <Suspense fallback={<PageLoader />}>
+                          <PrivacyPolicyPage />
+                        </Suspense>
+                      } />
+                      <Route path="/terms" element={
+                        <Suspense fallback={<PageLoader />}>
+                          <TermsOfServicePage />
+                        </Suspense>
+                      } />
 
                       {/* Protected routes */}
                       <Route

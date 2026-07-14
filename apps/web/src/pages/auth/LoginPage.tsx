@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
 import {
@@ -10,9 +10,11 @@ import {
 import { AuthVisual } from '../../components/auth/AuthVisual';
 import { ChevronLeftIcon } from '../../components/ui/Icons';
 import { sessionManager } from '../../utils/session';
+import { useInstituteInfo } from '../legal/useInstituteInfo';
 
 export function LoginPage() {
   const { isAuthenticated } = useAuth();
+  const { instituteShortName, instituteName } = useInstituteInfo();
 
   const [rememberMe, setRememberMe] = useState(true);
 
@@ -157,6 +159,13 @@ export function LoginPage() {
               <span>Continue with Google</span>
             </button>
 
+            <p className="text-center text-xs text-slate-500 leading-relaxed">
+              By continuing you agree to our{' '}
+              <Link to="/terms" className="underline hover:text-slate-700 transition-colors">Terms of Service</Link>
+              {' '}and{' '}
+              <Link to="/privacy" className="underline hover:text-slate-700 transition-colors">Privacy Policy</Link>.
+            </p>
+
             <div className="flex items-center justify-center gap-3 select-none group cursor-pointer" onClick={() => setRememberMe(!rememberMe)}>
               <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all shadow-sm ${rememberMe ? 'bg-primary border-primary shadow-none' : 'bg-transparent border-slate-300'}`}>
                 {rememberMe && (
@@ -174,11 +183,11 @@ export function LoginPage() {
         {/* Footer - Moved outside card to prevent clipping */}
         <div className="mt-8 w-full max-w-md mx-auto">
           <div className="flex flex-wrap gap-x-4 gap-y-2 justify-center text-xs text-slate-400 font-medium text-center">
-            <a href="#" className="hover:text-slate-600 transition-colors">Privacy Policy</a>
+            <Link to="/privacy" className="hover:text-slate-600 transition-colors">Privacy Policy</Link>
             <span className="text-slate-300 hidden sm:inline">•</span>
-            <a href="#" className="hover:text-slate-600 transition-colors">Terms of Service</a>
+            <Link to="/terms" className="hover:text-slate-600 transition-colors">Terms of Service</Link>
             <span className="text-slate-300 hidden sm:inline">•</span>
-            <span>© 2025 SRM-AP</span>
+            <span>© {new Date().getFullYear()} {instituteShortName || instituteName}</span>
           </div>
         </div>
       </div>

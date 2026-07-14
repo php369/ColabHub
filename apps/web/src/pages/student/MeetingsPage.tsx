@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
-import { Video, Calendar, Users, Clock, XCircle, FileText, MapPin, Plus, AlertCircle, Link, RotateCcw, Download, Eye } from 'lucide-react';
+import { Video, Calendar, Users, Clock, XCircle, FileText, MapPin, Plus, AlertCircle, Link, RotateCcw, Eye, Upload } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../utils/api';
 import { toast } from 'sonner';
@@ -16,6 +16,7 @@ import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/Textarea';
 import { MeetingEmptyState } from '../faculty/components/MeetingEmptyState';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
+import { validatePDF, formatFileSize } from '../../utils/fileValidator';
 import { cn } from '../../utils/cn';
 
 const STATUS_LABEL: Record<string, string> = {
@@ -40,8 +41,8 @@ export function MeetingsPage() {
   const [showInternalModal, setShowInternalModal] = useState(false);
 
   const [momMeeting, setMomMeeting] = useState<any>(null);
-  const [momFields, setMomFields] = useState<Array<{ key: string; label: string; minChars?: number; maxChars?: number; required?: boolean }>>([]);
-  const [momValues, setMomValues] = useState<Record<string, string>>({});
+  const [momFile, setMomFile] = useState<File | null>(null);
+  const [momSummary, setMomSummary] = useState('');
 
   const [rescheduleMeeting, setRescheduleMeeting] = useState<any>(null);
   const [rescheduleReason, setRescheduleReason] = useState('');
@@ -182,44 +183,26 @@ export function MeetingsPage() {
     }
   };
 
-  // --- MoM ---------------------------------------------------------------
+  // --- MoM (D20: manual PDF upload, no generation) -------------------------
 
-  const openMomForm = async (meeting: any) => {
-    try {
-      const response = await api.get(`/meetings/${meeting._id}/mom`);
-      if (!response.success) return toast.error(response.error?.message || 'Failed to load MoM form');
-      const data = response.data as any;
-      setMomMeeting(meeting);
-      setMomFields(data.fields || []);
-      setMomValues(meeting.momFields || {});
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to load MoM form');
-    }
-  };
-
-  const previewMom = async () => {
-    if (!momMeeting) return;
-    setLoading(true);
-    try {
-      const response = await api.post(`/meetings/${momMeeting._id}/mom/preview`, { fieldValues: momValues });
-      if (response.success && response.data instanceof Response) {
-        const blob = await (response.data as Response).blob();
-        window.open(URL.createObjectURL(blob), '_blank');
-      } else {
-        toast.error(response.error?.message || 'Failed to generate preview');
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to generate preview');
-    } finally {
-      setLoading(false);
-    }
+  const openMomForm = (meeting: any) => {
+    setMomMeeting(meeting);
+    setMomFile(null);
+    setMomSummary('');
   };
 
   const submitMom = async () => {
     if (!momMeeting) return;
+    if (!momFile) return toast.error('Please attach the MoM as a PDF');
+    const validation = validatePDF(momFile);
+    if (!validation.valid) return toast.error(validation.error || 'Invalid PDF file');
+
     setLoading(true);
     try {
-      const response = await api.post(`/meetings/${momMeeting._id}/mom/submit`, { fieldValues: momValues });
+      const fd = new FormData();
+      fd.append('file', momFile);
+      if (momSummary.trim()) fd.append('summary', momSummary.trim());
+      const response = await api.post(`/meetings/${momMeeting._id}/mom/submit`, fd);
       if (response.success) {
         toast.success('MoM submitted for faculty review');
         setMomMeeting(null);
@@ -361,11 +344,10 @@ export function MeetingsPage() {
                   MoM submitted — awaiting faculty review
                 </div>
               )}
-              {meeting.status === 'approved' && (
-                <div className="grid grid-cols-2 gap-2">
-                  <Button variant="outline" size="sm" asChild><a href={meeting.momSignedPdfUrl} target="_blank" rel="noopener noreferrer"><Eye className="w-3.5 h-3.5 mr-1.5" />PDF</a></Button>
-                  <Button variant="outline" size="sm" asChild><a href={meeting.momSignedTexUrl} target="_blank" rel="noopener noreferrer"><Download className="w-3.5 h-3.5 mr-1.5" />.tex</a></Button>
-                </div>
+              {meeting.status === 'approved' && meeting.momSignedPdfUrl && (
+                <Button variant="outline" size="sm" className="w-full" asChild>
+                  <a href={meeting.momSignedPdfUrl} target="_blank" rel="noopener noreferrer"><Eye className="w-3.5 h-3.5 mr-1.5" />View Signed MoM</a>
+                </Button>
               )}
             </div>
           </CardContent>
@@ -568,17 +550,17 @@ export function MeetingsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* MOM FORM MODAL */}
+      {/* MOM UPLOAD MODAL */}
       <Dialog open={!!momMeeting} onOpenChange={(open) => !open && setMomMeeting(null)}>
-        <DialogContent className="sm:max-w-2xl">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Minutes of Meeting</DialogTitle>
             <DialogDescription>
-              Attendance was recorded by your faculty. Fill in the fields below — a signed PDF is generated once your faculty approves.
+              Attendance was recorded by your faculty. Upload the MoM as a PDF — your faculty will review and digitally sign it.
             </DialogDescription>
           </DialogHeader>
           {momMeeting && (
-            <div className="space-y-6 py-4 max-h-[60vh] overflow-y-auto">
+            <div className="space-y-6 py-4">
               {momMeeting.attendees?.length > 0 && (
                 <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 text-sm">
                   <div className="font-semibold text-slate-700 mb-1">Attendance (recorded by faculty)</div>
@@ -590,28 +572,40 @@ export function MeetingsPage() {
                   ))}
                 </div>
               )}
-              {momFields.map(field => (
-                <div key={field.key} className="space-y-1.5">
-                  <Label className="flex justify-between">
-                    <span>{field.label}{field.required && <span className="text-red-500"> *</span>}</span>
-                    {field.maxChars && <span className="text-xs text-slate-400">{(momValues[field.key] || '').length}/{field.maxChars}</span>}
-                  </Label>
-                  <Textarea
-                    value={momValues[field.key] || ''}
-                    onChange={(e) => setMomValues({ ...momValues, [field.key]: e.target.value })}
-                    maxLength={field.maxChars}
-                    className="min-h-[100px]"
+              <div className="space-y-1.5">
+                <Label>MoM PDF *</Label>
+                <label className={cn(
+                  'flex flex-col items-center justify-center gap-2 border-2 border-dashed rounded-xl p-6 cursor-pointer transition-colors',
+                  momFile ? 'border-emerald-400 bg-emerald-50/50' : 'border-slate-200 hover:border-emerald-300 hover:bg-slate-50'
+                )}>
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    className="hidden"
+                    onChange={(e) => setMomFile(e.target.files?.[0] || null)}
                   />
-                  {field.minChars && (momValues[field.key]?.length || 0) > 0 && (momValues[field.key]?.length || 0) < field.minChars && (
-                    <p className="text-xs text-amber-600">At least {field.minChars} characters required</p>
+                  <Upload className={cn('w-6 h-6', momFile ? 'text-emerald-600' : 'text-slate-400')} />
+                  {momFile ? (
+                    <span className="text-sm font-medium text-slate-700">{momFile.name} ({formatFileSize(momFile.size)})</span>
+                  ) : (
+                    <span className="text-sm text-slate-500">Click to upload PDF (max 10MB)</span>
                   )}
-                </div>
-              ))}
+                </label>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Summary (optional)</Label>
+                <Textarea
+                  value={momSummary}
+                  onChange={(e) => setMomSummary(e.target.value)}
+                  maxLength={2000}
+                  placeholder="A short summary of what was discussed..."
+                  className="min-h-[100px]"
+                />
+              </div>
             </div>
           )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setMomMeeting(null)}>Cancel</Button>
-            <Button variant="outline" onClick={previewMom} disabled={loading}>Preview PDF</Button>
             <Button className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={submitMom} disabled={loading}>
               {loading ? 'Submitting...' : 'Submit for Review'}
             </Button>

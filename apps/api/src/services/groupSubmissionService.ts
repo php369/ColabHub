@@ -12,7 +12,6 @@ export interface CreateGroupSubmissionData {
   submittedBy: string;
   reportFile?: { url: string; name: string; size: number; contentType: string; storagePath: string };
   presentationFile?: { url: string; name: string; size: number; contentType: string; storagePath: string };
-  reportTexUrl?: string;
   metadata: { ipAddress: string; userAgent: string };
 }
 
@@ -25,8 +24,8 @@ export class GroupSubmissionError extends Error {
 
 /**
  * Validates and creates a GroupSubmission (DOM-component-keyed, P1: no enums).
- * Extracted from routes/groupSubmissions.ts so the LaTeX report pipeline (P5, item 29)
- * can create the same document shape without duplicating the validation chain.
+ * Extracted from routes/groupSubmissions.ts so other submission entry points can
+ * reuse the same validation chain without duplicating it.
  */
 export class GroupSubmissionService {
   static async createGroupSubmission(data: CreateGroupSubmissionData): Promise<IGroupSubmission> {
@@ -58,7 +57,6 @@ export class GroupSubmissionService {
       comments: data.comments,
       submittedBy: data.submittedBy,
       status: 'submitted',
-      reportTexUrl: data.reportTexUrl,
       metadata: { ...data.metadata, totalFileSize: 0 },
     };
     if (data.reportFile) submissionData.reportFile = data.reportFile;

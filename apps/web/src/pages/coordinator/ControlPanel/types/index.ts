@@ -12,19 +12,6 @@ export interface DomComponent {
   rubricText?: string;
 }
 
-export interface TexTemplateFieldSpec {
-  key: string;
-  label: string;
-  minChars?: number;
-  maxChars?: number;
-  required?: boolean;
-}
-
-export interface TexTemplate {
-  templateUrl?: string;
-  fields: TexTemplateFieldSpec[];
-}
-
 export interface ProjectType {
   _id: string;
   code: string;
@@ -55,10 +42,6 @@ export interface TermTrack {
     internalMarksVisibleToStudents: boolean;
   };
   fieldLimits: Array<{ field: string; minChars?: number; maxChars?: number }>;
-  templates: {
-    mom?: TexTemplate;
-    report?: TexTemplate;
-  };
   panelConfig: {
     mode: 'same-as-project' | 'custom';
     eligibleDepartments: string[];

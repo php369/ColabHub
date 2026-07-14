@@ -1,4 +1,3 @@
-import mongoose from 'mongoose';
 import { Term, ITerm } from '../models/Term';
 import { TermTrack, ITermTrack } from '../models/TermTrack';
 import { ProjectType } from '../models/ProjectType';
@@ -63,7 +62,6 @@ export interface TrackInput {
   groupRules?: Partial<ITermTrack['groupRules']>;
   visibility?: Partial<ITermTrack['visibility']>;
   fieldLimits?: ITermTrack['fieldLimits'];
-  templates?: ITermTrack['templates'];
   panelConfig?: Partial<ITermTrack['panelConfig']>;
   projectIdPattern?: string;
 }
@@ -101,7 +99,6 @@ export async function addTrack(termId: string, input: TrackInput): Promise<ITerm
     groupRules: input.groupRules,
     visibility: input.visibility,
     fieldLimits: input.fieldLimits ?? [],
-    templates: input.templates ?? {},
     panelConfig: input.panelConfig,
     projectIdPattern: pattern,
     domLocked: false,
@@ -188,8 +185,4 @@ export async function listTerms(status?: ITerm['status']): Promise<ITerm[]> {
 /** The single currently-active term, if any (SRM runs one term at a time). */
 export async function getActiveTerm(): Promise<ITerm | null> {
   return Term.findOne({ status: 'active' }).sort({ startDate: -1 });
-}
-
-export async function getTrack(trackId: string | mongoose.Types.ObjectId): Promise<ITermTrack | null> {
-  return TermTrack.findById(trackId).populate('projectTypeId');
 }

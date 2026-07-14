@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
-import { Calendar, Video, CheckCircle, XCircle, Clock, Plus, AlertCircle, MapPin, Users, FileText, ChevronRight, Link, Pencil, Ban, RotateCcw, Eye, Download } from 'lucide-react';
+import { Calendar, Video, CheckCircle, XCircle, Clock, Plus, AlertCircle, MapPin, Users, FileText, ChevronRight, Link, Pencil, Ban, RotateCcw, Eye } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -508,8 +508,7 @@ export function FacultyMeetingsPage() {
                           </div>
                         </div>
                         <div className="flex gap-2">
-                          <Button variant="outline" size="sm" asChild><a href={log.momSignedPdfUrl} target="_blank" rel="noopener noreferrer"><Eye className="w-3.5 h-3.5 mr-1.5" />PDF</a></Button>
-                          <Button variant="outline" size="sm" asChild><a href={log.momSignedTexUrl} target="_blank" rel="noopener noreferrer"><Download className="w-3.5 h-3.5 mr-1.5" />.tex</a></Button>
+                          <Button variant="outline" size="sm" asChild><a href={log.momSignedPdfUrl} target="_blank" rel="noopener noreferrer"><Eye className="w-3.5 h-3.5 mr-1.5" />Signed PDF</a></Button>
                         </div>
                       </CardContent>
                     </Card>

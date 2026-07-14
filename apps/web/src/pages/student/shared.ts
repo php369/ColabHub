@@ -41,7 +41,6 @@ export interface SubmissionRecord {
   githubUrl?: string;
   githubLink?: string;
   reportUrl?: string;
-  reportTexUrl?: string;
   pptUrl?: string;
   presentationUrl?: string;
   reportFile?: { url: string; name?: string };

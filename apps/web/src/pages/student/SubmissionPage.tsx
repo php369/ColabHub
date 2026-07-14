@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
   FileText, Github, Presentation, CheckCircle, Loader, Users, ArrowRight, Shield,
@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import { openPDFModal, downloadFile } from '../../utils/pdfUtils';
 import { useTrackWindows } from '../../hooks/useTrackWindows';
 import { RubricsViewer } from '../../components/RubricsViewer';
-import { DomComponent, TexTemplateFieldSpec } from '../../types/track';
+import { DomComponent } from '../../types/track';
 import { useStudentTrackData } from './hooks/useStudentTrackData';
 import { SubmissionRecord, EvaluationComponent, formatDate } from './shared';
 import { SubmissionEmptyState } from './components/SubmissionEmptyState';
@@ -23,13 +23,6 @@ import { Skeleton } from '../../components/ui/skeleton';
 import { cn } from '../../utils/cn';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { Badge } from '../../components/ui/Badge';
-
-interface ReportContextData {
-  trackId: string;
-  componentKey: string;
-  componentName?: string;
-  fields: TexTemplateFieldSpec[];
-}
 
 type ComponentStatus = 'submitted' | 'open' | 'closed' | 'upcoming';
 
@@ -68,12 +61,6 @@ export function SubmissionPage() {
   const [errors, setErrors] = useState({ githubLink: '', reportFile: '', pptFile: '' });
   const [submitting, setSubmitting] = useState(false);
 
-  // LaTeX report pipeline (item 29)
-  const [reportContext, setReportContext] = useState<ReportContextData | null>(null);
-  const [reportContextLoading, setReportContextLoading] = useState(false);
-  const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
-  const [latexTop, setLatexTop] = useState({ githubLink: '', presentationUrl: '', comments: '' });
-
   // Reset the selected component whenever the active track changes (multi-track students)
   useEffect(() => {
     setSelectedComponentKey(null);
@@ -90,9 +77,6 @@ export function SubmissionPage() {
   useEffect(() => {
     setFormData({ githubLink: '', reportFile: null, pptFile: null, presentationUrl: '', comments: '' });
     setErrors({ githubLink: '', reportFile: '', pptFile: '' });
-    setFieldValues({});
-    setLatexTop({ githubLink: '', presentationUrl: '', comments: '' });
-    setReportContext(null);
   }, [selectedComponentKey]);
 
   const selectedComponent: DomComponent | null = components.find(c => c.key === selectedComponentKey) || null;
@@ -103,42 +87,6 @@ export function SubmissionPage() {
     ? evaluationComponentByKey[selectedComponentKey]
     : undefined;
   const canSubmitForm = !isGroupMember || isLeader;
-
-  const subjectParams = useCallback((): Record<string, string> | null => {
-    if (!trackId || !selectedComponent) return null;
-    const base: Record<string, string> = { trackId, componentKey: selectedComponent.key };
-    if (isGroupMember && group) base.groupId = group._id;
-    else if (user?.id) base.studentId = user.id;
-    return base;
-  }, [trackId, selectedComponent, isGroupMember, group, user?.id]);
-
-  // Fetch the report context (LaTeX field spec) whenever the form would be shown.
-  // REPORT_TEMPLATE_NOT_CONFIGURED (the normal case for most tracks today) simply
-  // means "fall back to the raw-upload form" — not an error toast.
-  useEffect(() => {
-    const subject = subjectParams();
-    const shouldFetch = !!subject && !selectedEntry && selectedWindowOpen && canSubmitForm;
-    if (!shouldFetch) {
-      setReportContext(null);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      setReportContextLoading(true);
-      try {
-        const res: any = await api.get('/reports/context', subject as Record<string, string>);
-        if (cancelled) return;
-        setReportContext(res?.success ? res.data : null);
-      } catch {
-        if (!cancelled) setReportContext(null);
-      } finally {
-        if (!cancelled) setReportContextLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [subjectParams, selectedEntry, selectedWindowOpen, canSubmitForm]);
 
   const componentStatus = (key: string): ComponentStatus => {
     if (submissionByComponent[key]) return 'submitted';
@@ -228,57 +176,6 @@ export function SubmissionPage() {
       await reload();
     } catch (error: any) {
       toast.error(error?.message || 'Failed to submit. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // --- LaTeX report pipeline handlers --------------------------------------------
-
-  const previewReport = async () => {
-    const subject = subjectParams();
-    if (!subject) return;
-    setSubmitting(true);
-    try {
-      const response = await api.post('/reports/preview', { ...subject, fieldValues });
-      if (response.success && response.data instanceof Response) {
-        const blob = await (response.data as Response).blob();
-        window.open(URL.createObjectURL(blob), '_blank');
-      } else {
-        toast.error('Failed to generate preview');
-      }
-    } catch (error: any) {
-      toast.error(error?.message || 'Failed to generate preview');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const submitReport = async () => {
-    const subject = subjectParams();
-    if (!subject) return;
-    const githubValidation = validateGitHubURL(latexTop.githubLink);
-    if (!githubValidation.valid) {
-      toast.error(githubValidation.error || 'A valid GitHub URL is required');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const response = await api.post('/reports/submit', {
-        ...subject,
-        githubUrl: latexTop.githubLink,
-        presentationUrl: latexTop.presentationUrl.trim() || undefined,
-        comments: latexTop.comments.trim() || undefined,
-        fieldValues,
-      });
-      if (response.success) {
-        toast.success('Report submitted successfully');
-        setJustSubmitted(true);
-        setTimeout(() => setJustSubmitted(false), 4000);
-        await reload();
-      }
-    } catch (error: any) {
-      toast.error(error?.message || 'Failed to submit report');
     } finally {
       setSubmitting(false);
     }
@@ -432,24 +329,6 @@ export function SubmissionPage() {
                   : `The coordinator hasn't scheduled a submission window for ${selectedComponent.name} yet.`}
               </p>
             </GlassCard>
-          ) : reportContextLoading ? (
-            <GlassCard className="p-10 space-y-4 border-slate-100 dark:border-slate-800">
-              <Skeleton className="h-6 w-48" />
-              <Skeleton className="h-24 w-full" />
-              <Skeleton className="h-24 w-full" />
-            </GlassCard>
-          ) : reportContext ? (
-            <LatexReportForm
-              component={selectedComponent}
-              fields={reportContext.fields}
-              fieldValues={fieldValues}
-              setFieldValues={setFieldValues}
-              top={latexTop}
-              setTop={setLatexTop}
-              submitting={submitting}
-              onPreview={previewReport}
-              onSubmit={submitReport}
-            />
           ) : (
             <RawUploadForm
               component={selectedComponent}
@@ -677,111 +556,6 @@ function FileDropZone({
   );
 }
 
-function LatexReportForm({
-  component, fields, fieldValues, setFieldValues, top, setTop, submitting, onPreview, onSubmit,
-}: {
-  component: DomComponent;
-  fields: TexTemplateFieldSpec[];
-  fieldValues: Record<string, string>;
-  setFieldValues: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  top: { githubLink: string; presentationUrl: string; comments: string };
-  setTop: React.Dispatch<React.SetStateAction<{ githubLink: string; presentationUrl: string; comments: string }>>;
-  submitting: boolean;
-  onPreview: () => void;
-  onSubmit: () => void;
-}) {
-  return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-      <div className="text-center space-y-1">
-        <h2 className="text-2xl font-black text-slate-900 dark:text-white">{component.name}</h2>
-        <p className="text-sm text-slate-500">Fill in the fields below — a compiled report PDF is generated on submit.</p>
-      </div>
-
-      <GlassCard className="p-8 md:p-10 border-violet-100/50 dark:border-violet-500/20 shadow-2xl shadow-violet-500/5 space-y-6">
-        <div className="space-y-2">
-          <Label className="font-black text-xs uppercase tracking-widest pl-1">GitHub Repository Link *</Label>
-          <Input
-            type="url"
-            value={top.githubLink}
-            onChange={e => setTop(prev => ({ ...prev, githubLink: e.target.value }))}
-            placeholder="https://github.com/username/repository"
-            className="h-12 rounded-xl"
-          />
-        </div>
-        <div className="space-y-2">
-          <Label className="font-black text-xs uppercase tracking-widest pl-1">Presentation Link (optional)</Label>
-          <Input
-            type="url"
-            value={top.presentationUrl}
-            onChange={e => setTop(prev => ({ ...prev, presentationUrl: e.target.value }))}
-            placeholder="https://docs.google.com/presentation/..."
-            className="h-12 rounded-xl"
-          />
-        </div>
-        <div className="space-y-2">
-          <Label className="font-black text-xs uppercase tracking-widest pl-1 flex items-center gap-1.5">
-            <MessageSquare className="w-3.5 h-3.5" /> Remarks (optional)
-          </Label>
-          <Textarea
-            value={top.comments}
-            onChange={e => setTop(prev => ({ ...prev, comments: e.target.value }))}
-            maxLength={1000}
-            className="min-h-[80px] rounded-xl"
-          />
-        </div>
-
-        <div className="h-px bg-slate-100 dark:bg-slate-800" />
-
-        {fields.map(field => (
-          <div key={field.key} className="space-y-1.5">
-            <Label className="flex justify-between">
-              <span>
-                {field.label}
-                {field.required && <span className="text-red-500"> *</span>}
-              </span>
-              {field.maxChars && (
-                <span className="text-xs text-slate-400">
-                  {(fieldValues[field.key] || '').length}/{field.maxChars}
-                </span>
-              )}
-            </Label>
-            <Textarea
-              value={fieldValues[field.key] || ''}
-              onChange={e => setFieldValues(prev => ({ ...prev, [field.key]: e.target.value }))}
-              maxLength={field.maxChars}
-              className="min-h-[120px] rounded-xl"
-            />
-            {field.minChars !== undefined &&
-              (fieldValues[field.key]?.length || 0) > 0 &&
-              (fieldValues[field.key]?.length || 0) < field.minChars && (
-                <p className="text-xs text-amber-600">At least {field.minChars} characters required</p>
-              )}
-          </div>
-        ))}
-
-        <div className="flex flex-col sm:flex-row gap-3 pt-2">
-          <Button variant="outline" onClick={onPreview} disabled={submitting} className="flex-1 h-12 rounded-xl">
-            Preview PDF
-          </Button>
-          <Button
-            onClick={onSubmit}
-            disabled={submitting}
-            className="flex-1 h-12 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-bold"
-          >
-            {submitting ? (
-              <div className="flex items-center justify-center gap-2">
-                <Loader className="w-4 h-4 animate-spin" /> Submitting...
-              </div>
-            ) : (
-              'Submit Report'
-            )}
-          </Button>
-        </div>
-      </GlassCard>
-    </motion.div>
-  );
-}
-
 function SubmissionDossier({
   component, record, evalComponent,
 }: {
@@ -791,7 +565,6 @@ function SubmissionDossier({
 }) {
   const githubUrl = record.githubUrl || record.githubLink;
   const reportUrl = record.reportUrl || record.reportFile?.url;
-  const reportTexUrl = record.reportTexUrl;
   const pptUrl = record.pptUrl || record.presentationFile?.url;
   const presentationUrl = record.presentationUrl;
   const submittedAt = record.submittedAt || record.createdAt;
@@ -853,17 +626,6 @@ function SubmissionDossier({
               </Button>
             </div>
           </div>
-        )}
-
-        {reportTexUrl && (
-          <a
-            href={reportTexUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline pl-1"
-          >
-            <FileText className="w-3.5 h-3.5" /> View LaTeX source (.tex) <ExternalLink className="w-3 h-3 opacity-60" />
-          </a>
         )}
 
         {(pptUrl || presentationUrl) && (

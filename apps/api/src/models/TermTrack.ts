@@ -2,7 +2,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 /**
  * TermTrack — one project-type track inside a term; the heart of configurability (D3).
- * Owns the DOM (assessment components), group rules, validation limits, templates,
+ * Owns the DOM (assessment components), group rules, validation limits,
  * panel config and the project-ID pattern. The DOM locks at finalization (D4): after
  * that, nobody — not even admin — edits it. Changing it means archiving the track and
  * creating a new one.
@@ -28,13 +28,6 @@ export interface IFieldLimit {
   field: string;
   minChars?: number;
   maxChars?: number;
-}
-
-export interface ITexTemplate {
-  /** Storage URL of the uploaded .tex template (P2 uploads; P4/P5 consume) */
-  templateUrl?: string;
-  /** Field spec the student-facing form renders from */
-  fields: Array<{ key: string; label: string; minChars?: number; maxChars?: number; required?: boolean }>;
 }
 
 export interface ITermTrack extends Document {
@@ -63,10 +56,6 @@ export interface ITermTrack extends Document {
   };
   /** Per-field min/max character limits for free-text fields */
   fieldLimits: IFieldLimit[];
-  templates: {
-    mom?: ITexTemplate;
-    report?: ITexTemplate;
-  };
   panelConfig: {
     /** D9: 'same-as-project' (default) or an explicit department list */
     mode: 'same-as-project' | 'custom';
@@ -150,22 +139,6 @@ const FieldLimitSchema = new Schema<IFieldLimit>({
   },
 }, { _id: false });
 
-const TexTemplateSchema = new Schema<ITexTemplate>({
-  templateUrl: {
-    type: String,
-    trim: true,
-    maxlength: 2000,
-  },
-  fields: [{
-    _id: false,
-    key: { type: String, required: true, trim: true, maxlength: 50 },
-    label: { type: String, required: true, trim: true, maxlength: 200 },
-    minChars: { type: Number, min: 0 },
-    maxChars: { type: Number, min: 1 },
-    required: { type: Boolean, default: false },
-  }],
-}, { _id: false });
-
 const TermTrackSchema = new Schema<ITermTrack>({
   termId: {
     type: Schema.Types.ObjectId,
@@ -217,10 +190,6 @@ const TermTrackSchema = new Schema<ITermTrack>({
   fieldLimits: {
     type: [FieldLimitSchema],
     default: [],
-  },
-  templates: {
-    mom: { type: TexTemplateSchema },
-    report: { type: TexTemplateSchema },
   },
   panelConfig: {
     mode: {

@@ -61,7 +61,6 @@ interface FacultySubmissionItem {
   githubUrl?: string;
   reportUrl?: string;
   reportFile?: { url?: string };
-  reportTexUrl?: string;
   pptUrl?: string;
   presentationFile?: { url?: string };
   presentationUrl?: string;

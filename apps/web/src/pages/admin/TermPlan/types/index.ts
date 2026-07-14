@@ -59,24 +59,6 @@ export interface FieldLimit {
   maxChars?: number;
 }
 
-export interface TexTemplateField {
-  key: string;
-  label: string;
-  minChars?: number;
-  maxChars?: number;
-  required?: boolean;
-}
-
-export interface TexTemplate {
-  templateUrl?: string;
-  fields: TexTemplateField[];
-}
-
-export interface Templates {
-  mom?: TexTemplate;
-  report?: TexTemplate;
-}
-
 export interface PanelConfig {
   mode: 'same-as-project' | 'custom';
   eligibleDepartments: string[];
@@ -92,7 +74,6 @@ export interface TermTrackDTO {
   groupRules: GroupRules;
   visibility: Visibility;
   fieldLimits: FieldLimit[];
-  templates: Templates;
   panelConfig: PanelConfig;
   projectIdPattern: string;
   domLocked: boolean;

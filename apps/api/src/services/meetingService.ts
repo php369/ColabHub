@@ -7,7 +7,6 @@ import { Group } from '../models/Group';
 import { Application } from '../models/Application';
 import { Project } from '../models/Project';
 import { User } from '../models/User';
-import { TermTrack } from '../models/TermTrack';
 import { audit, AuditActor } from './auditService';
 import { sendNotification } from './notifications/notificationService';
 import {
@@ -16,7 +15,7 @@ import {
   deleteEventForParticipants,
   CalendarEventRef,
 } from './googleCalendarService';
-import { escapeLatex, renderTemplate, buildAttendanceTableTex, compileLatex, CompileFile } from './texCompileService';
+import { stampApprovalOnPdf, PdfStampError } from './pdfStampService';
 import { StorageService } from './storageService';
 import { logger } from '../utils/logger';
 
@@ -24,8 +23,9 @@ import { logger } from '../utils/logger';
  * Central meeting lifecycle service (P4). Routes stay thin; every state
  * transition — schedule, faculty-controlled edit/cancel (item 27), end +
  * mandatory attendance (item 12), reschedule request/approve (item 10), MoM
- * submit/approve with the LaTeX pipeline (item 28) — lives here, audited and
- * notified, mirroring the pattern set by applicationPhaseService/joinRequestService.
+ * upload/approve with a stamped signature page (item 28, D20) — lives here,
+ * audited and notified, mirroring the pattern set by
+ * applicationPhaseService/joinRequestService.
  */
 
 export class MeetingError extends Error {
@@ -503,19 +503,11 @@ export async function listRescheduleRequestsForFaculty(facultyId: string, status
 }
 
 // ---------------------------------------------------------------------------
-// MoM: template-driven leader form -> preview -> submit -> faculty approval (item 28)
+// MoM: leader/solo uploads a PDF -> faculty approves with a stamped signature
+// page, or rejects with feedback (item 28, D20 — manual upload, no generation)
 // ---------------------------------------------------------------------------
 
-const RESERVED_FIELD_KEYS = new Set(['attendanceTable', 'meetingDate', 'groupName', 'facultyName', 'projectTitle', 'signatureBlock']);
-
-async function requireMomTemplate(trackId: mongoose.Types.ObjectId) {
-  const track = await TermTrack.findById(trackId);
-  const template = track?.templates?.mom;
-  if (!template?.templateUrl) {
-    throw new MeetingError('MOM_TEMPLATE_NOT_CONFIGURED', "This track's MoM template has not been set up by the admin yet");
-  }
-  return template;
-}
+const MAX_MOM_PDF_BYTES = 10 * 1024 * 1024;
 
 function assertLeaderOrSolo(meeting: IMeetingLog, actorId: string, group: { leaderId: mongoose.Types.ObjectId } | null): void {
   if (meeting.groupId) {
@@ -527,98 +519,35 @@ function assertLeaderOrSolo(meeting: IMeetingLog, actorId: string, group: { lead
   }
 }
 
-function validateMomFields(fieldSpec: Array<{ key: string; label: string; minChars?: number; maxChars?: number; required?: boolean }>, values: Record<string, string>) {
-  for (const spec of fieldSpec) {
-    const value = values[spec.key] ?? '';
-    if (spec.required && !value.trim()) {
-      throw new MeetingError('MOM_FIELD_REQUIRED', `"${spec.label}" is required`);
-    }
-    if (spec.minChars && value.trim().length > 0 && value.trim().length < spec.minChars) {
-      throw new MeetingError('MOM_FIELD_TOO_SHORT', `"${spec.label}" must be at least ${spec.minChars} characters`);
-    }
-    if (spec.maxChars && value.length > spec.maxChars) {
-      throw new MeetingError('MOM_FIELD_TOO_LONG', `"${spec.label}" must be at most ${spec.maxChars} characters`);
-    }
-  }
-}
-
-async function buildRenderedTex(meeting: IMeetingLog, fieldValues: Record<string, string>, signatureBlock: string): Promise<string> {
-  const track = await TermTrack.findById(meeting.trackId);
-  const template = track?.templates?.mom;
-  if (!template?.templateUrl) throw new MeetingError('MOM_TEMPLATE_NOT_CONFIGURED', "This track's MoM template is not configured");
-
-  const { data: templateSource } = await axios.get<string>(template.templateUrl, { responseType: 'text', transformResponse: [(d) => d] });
-
-  const [faculty, attendeeUsers, group] = await Promise.all([
-    meeting.facultyId ? User.findById(meeting.facultyId).select('name') : null,
-    User.find({ _id: { $in: meeting.attendees.map(a => a.studentId) } }).select('name'),
-    meeting.groupId ? Group.findById(meeting.groupId).select('groupName groupCode') : null,
-  ]);
-  const project = await Project.findById(meeting.projectId).select('title');
-
-  const attendanceRows = meeting.attendees.map(a => {
-    const user = attendeeUsers.find(u => u._id.toString() === a.studentId.toString());
-    return { name: user?.name ?? 'Unknown', present: a.present };
-  });
-
-  const escapedValues: Record<string, string> = {
-    attendanceTable: buildAttendanceTableTex(attendanceRows),
-    meetingDate: escapeLatex(meeting.meetingDate.toDateString()),
-    groupName: escapeLatex(group?.groupName ?? group?.groupCode ?? ''),
-    facultyName: escapeLatex(faculty?.name ?? ''),
-    projectTitle: escapeLatex(project?.title ?? ''),
-    signatureBlock,
-  };
-  for (const spec of template.fields) {
-    if (RESERVED_FIELD_KEYS.has(spec.key)) continue;
-    escapedValues[spec.key] = escapeLatex(fieldValues[spec.key] ?? '');
-  }
-
-  return renderTemplate(templateSource, escapedValues);
-}
-
 export async function getMomContext(meetingId: string, requesterId: string) {
   const meeting = await MeetingLog.findById(meetingId);
   if (!meeting) throw new MeetingError('MEETING_NOT_FOUND', 'Meeting not found');
   if (meeting.type !== 'supervisor') throw new MeetingError('NOT_SUPERVISOR_MEETING', 'Internal meetings have no MoM');
   const group = meeting.groupId ? await Group.findById(meeting.groupId).select('leaderId') : null;
   assertLeaderOrSolo(meeting, requesterId, group);
-  if (meeting.status !== 'ended' && meeting.status !== 'rejected') {
-    throw new MeetingError('NOT_READY_FOR_MOM', 'Attendance must be marked before the MoM can be filled in');
-  }
-  const template = await requireMomTemplate(meeting.trackId);
-  return { meeting, fields: template.fields };
-}
-
-export async function previewMom(meetingId: string, requesterId: string, fieldValues: Record<string, string>): Promise<Buffer> {
-  const { meeting, fields } = await getMomContext(meetingId, requesterId);
-  validateMomFields(fields, fieldValues);
-  const tex = await buildRenderedTex(meeting, fieldValues, '\\textit{(signature appears after faculty approval)}');
-  const { pdf } = await compileLatex(tex);
-  return pdf;
+  return {
+    meeting,
+    canUpload: meeting.status === 'ended' || meeting.status === 'rejected',
+  };
 }
 
 export async function submitMom(
   meetingId: string,
   requesterId: string,
-  fieldValues: Record<string, string>,
+  file: { buffer: Buffer; mimetype: string },
+  summary: string | undefined,
   actor?: AuditActor
 ): Promise<IMeetingLog> {
-  const { meeting, fields } = await getMomContext(meetingId, requesterId);
-  validateMomFields(fields, fieldValues);
+  const { meeting, canUpload } = await getMomContext(meetingId, requesterId);
+  if (!canUpload) throw new MeetingError('NOT_READY_FOR_MOM', 'Attendance must be marked before the MoM can be uploaded');
+  if (file.mimetype !== 'application/pdf') throw new MeetingError('INVALID_FILE_TYPE', 'MoM must be uploaded as a PDF');
+  if (file.buffer.length > MAX_MOM_PDF_BYTES) throw new MeetingError('FILE_TOO_LARGE', 'MoM PDF must be under 10 MB');
 
-  const tex = await buildRenderedTex(meeting, fieldValues, '\\textit{(awaiting faculty approval)}');
-  const { pdf } = await compileLatex(tex);
+  const upload = await StorageService.uploadFile(file.buffer, `mom-${meeting._id}.pdf`, 'mom', 'application/pdf');
 
-  const [pdfUpload, texUpload] = await Promise.all([
-    StorageService.uploadFile(pdf, `mom-${meeting._id}.pdf`, 'mom', 'application/pdf'),
-    StorageService.uploadFile(Buffer.from(tex, 'utf8'), `mom-${meeting._id}.tex`, 'mom', 'application/x-tex'),
-  ]);
-
-  meeting.momFields = fieldValues;
-  meeting.momPdfUrl = pdfUpload.url;
-  meeting.momTexUrl = texUpload.url;
-  meeting.minutesOfMeeting = fields.map(f => `${f.label}: ${fieldValues[f.key] ?? ''}`).join('\n').slice(0, 5000);
+  meeting.momPdfUrl = upload.url;
+  meeting.momSignedPdfUrl = undefined;
+  meeting.minutesOfMeeting = summary?.trim().slice(0, 2000) || undefined;
   meeting.status = 'mom-submitted';
   meeting.rejectionReason = undefined;
   await meeting.save();
@@ -670,38 +599,42 @@ export async function approveMom(
     return meeting;
   }
 
-  // Approval: recompile with the faculty's signature (or a typed fallback) baked in.
+  if (!meeting.momPdfUrl) throw new MeetingError('NOT_SUBMITTED', 'No MoM PDF is on file for this meeting');
+
   const faculty = await User.findById(facultyId).select('name signatureUrl');
-  const approvalDate = new Date().toDateString();
-  let signatureBlock: string;
-  const extraFiles: CompileFile[] = [];
+  const { data: sourcePdf } = await axios.get(meeting.momPdfUrl, { responseType: 'arraybuffer' });
+
+  let signature: { data: Buffer; contentType: string } | undefined;
   if (faculty?.signatureUrl) {
     try {
-      const { data } = await axios.get(faculty.signatureUrl, { responseType: 'arraybuffer' });
-      extraFiles.push({ name: 'signature.png', data: Buffer.from(data) });
-      signatureBlock = `\\includegraphics[width=4cm]{signature.png}\\\\ ${escapeLatex(faculty.name ?? '')} -- ${escapeLatex(approvalDate)}`;
+      const response = await axios.get(faculty.signatureUrl, { responseType: 'arraybuffer' });
+      const contentType = String(response.headers?.['content-type'] ?? '').includes('jpeg') ? 'image/jpeg' : 'image/png';
+      signature = { data: Buffer.from(response.data), contentType };
     } catch (error) {
-      logger.warn('Failed to fetch faculty signature image, falling back to typed signature:', error);
-      signatureBlock = `\\textit{Digitally approved by ${escapeLatex(faculty?.name ?? 'faculty')} on ${escapeLatex(approvalDate)}}`;
+      logger.warn('Failed to fetch faculty signature image, falling back to a typed approval line:', error);
     }
-  } else {
-    signatureBlock = `\\textit{Digitally approved by ${escapeLatex(faculty?.name ?? 'faculty')} on ${escapeLatex(approvalDate)}}`;
   }
 
-  const tex = await buildRenderedTex(meeting, meeting.momFields ?? {}, signatureBlock);
-  const { pdf } = await compileLatex(tex, extraFiles);
+  let stamped: Buffer;
+  try {
+    stamped = await stampApprovalOnPdf({
+      pdf: Buffer.from(sourcePdf),
+      approverName: faculty?.name ?? 'faculty',
+      approvalDate: new Date(),
+      notes: facultyNotes,
+      signature,
+    });
+  } catch (error) {
+    if (error instanceof PdfStampError) throw new MeetingError('MOM_STAMP_FAILED', error.message);
+    throw error;
+  }
 
-  const [pdfUpload, texUpload] = await Promise.all([
-    StorageService.uploadFile(pdf, `mom-signed-${meeting._id}.pdf`, 'mom', 'application/pdf'),
-    StorageService.uploadFile(Buffer.from(tex, 'utf8'), `mom-signed-${meeting._id}.tex`, 'mom', 'application/x-tex'),
-  ]);
+  const upload = await StorageService.uploadFile(stamped, `mom-signed-${meeting._id}.pdf`, 'mom', 'application/pdf');
 
-  meeting.momSignedPdfUrl = pdfUpload.url;
-  meeting.momSignedTexUrl = texUpload.url;
+  meeting.momSignedPdfUrl = upload.url;
   meeting.status = 'approved';
   meeting.reviewedBy = new mongoose.Types.ObjectId(facultyId);
   meeting.reviewedAt = new Date();
-  if (facultyNotes?.trim()) meeting.rejectionReason = undefined;
   await meeting.save();
 
   await audit({

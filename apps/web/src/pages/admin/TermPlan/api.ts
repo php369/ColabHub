@@ -11,7 +11,6 @@ import {
   GroupRules,
   Visibility,
   FieldLimit,
-  Templates,
   PanelConfig,
 } from './types';
 
@@ -33,7 +32,6 @@ export interface TrackInput {
   fieldLimits?: FieldLimit[];
   panelConfig?: PanelConfig;
   projectIdPattern?: string;
-  templates?: Templates;
 }
 
 export const termPlanApi = {
@@ -56,9 +54,4 @@ export const termPlanApi = {
     apiClient.patch<TermTrackDTO>(`/terms/tracks/${trackId}`, data),
   finalizeTrack: (trackId: string) => apiClient.post<TermTrackDTO>(`/terms/tracks/${trackId}/finalize`),
   archiveTrack: (trackId: string) => apiClient.post<TermTrackDTO>(`/terms/tracks/${trackId}/archive`),
-  uploadTemplate: (trackId: string, kind: 'mom' | 'report', file: File) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    return apiClient.post<TermTrackDTO>(`/terms/tracks/${trackId}/templates/${kind}/upload`, formData);
-  },
 };

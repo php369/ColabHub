@@ -57,6 +57,7 @@ export interface EffectiveSystemConfig {
   instituteName: string;
   instituteShortName?: string;
   logoUrl?: string;
+  supportEmail?: string;
   allowedEmailDomains: string[];
   allowlistEmails: string[];
   defaultMinCharLimits: Record<string, number>;
@@ -106,6 +107,7 @@ export async function getEffectiveSystemConfig(): Promise<EffectiveSystemConfig>
     instituteName: doc.instituteName,
     instituteShortName: doc.instituteShortName,
     logoUrl: doc.logoUrl,
+    supportEmail: doc.supportEmail,
     allowedEmailDomains: doc.allowedEmailDomains,
     allowlistEmails: doc.allowlistEmails,
     defaultMinCharLimits: Object.fromEntries(doc.defaultMinCharLimits ?? new Map()),

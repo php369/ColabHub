@@ -10,6 +10,8 @@ export interface ISystemConfig extends Document {
   instituteName: string;
   instituteShortName?: string;
   logoUrl?: string;
+  /** Public contact address shown on the legal pages (Phase 5L, D21) */
+  supportEmail?: string;
   /** Email domains allowed to sign in (e.g. ['srmap.edu.in']) */
   allowedEmailDomains: string[];
   /** Exact emails allowed to sign in even if their domain is not allowed (D2) */
@@ -52,6 +54,15 @@ const SystemConfigSchema = new Schema<ISystemConfig>({
     type: String,
     trim: true,
     maxlength: 2000,
+  },
+  supportEmail: {
+    type: String,
+    trim: true,
+    maxlength: 200,
+    validate: {
+      validator: (email: string) => !email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
+      message: 'supportEmail must be a valid email address',
+    },
   },
   allowedEmailDomains: {
     type: [String],

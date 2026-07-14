@@ -51,6 +51,7 @@ const systemConfigUpdateSchema = z.object({
   instituteName: z.string().min(1).max(200).optional(),
   instituteShortName: z.string().max(50).optional(),
   logoUrl: z.union([z.string().url().max(2000), z.literal('')]).optional(),
+  supportEmail: z.union([z.string().email().max(200), z.literal('')]).optional(),
   allowedEmailDomains: z.array(
     z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/i, 'Invalid domain name')
   ).min(1).max(20).optional(),
