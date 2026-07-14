@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
-import { Video, Calendar, Users, CheckCircle, Clock, XCircle, FileText, MapPin, Plus, AlertCircle, ChevronRight, Link } from 'lucide-react';
+import { Video, Calendar, Users, Clock, XCircle, FileText, MapPin, Plus, AlertCircle, Link, RotateCcw, Download, Eye } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../utils/api';
 import { toast } from 'sonner';
@@ -14,110 +14,83 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/Textarea';
-import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { MeetingEmptyState } from '../faculty/components/MeetingEmptyState';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
 import { cn } from '../../utils/cn';
+
+const STATUS_LABEL: Record<string, string> = {
+  scheduled: 'Scheduled',
+  ended: 'Awaiting MoM',
+  'mom-submitted': 'Under Faculty Review',
+  approved: 'Approved',
+  rejected: 'Changes Requested',
+  cancelled: 'Cancelled',
+};
+
 export function MeetingsPage() {
   const { user } = useAuth();
+  const userId = (user as any)?._id || (user as any)?.id;
+
   const [meetings, setMeetings] = useState<any[]>([]);
   const [isLeader, setIsLeader] = useState(false);
-  const [canSubmitLogs, setCanSubmitLogs] = useState(false);
-  const [canScheduleNewMeeting, setCanScheduleNewMeeting] = useState(true);
-  const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
-  const [selectedMeeting, setSelectedMeeting] = useState<any>(null);
+  const [inGroup, setInGroup] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [groupMembers, setGroupMembers] = useState<any[]>([]); // { _id, name }
-  const [hasProject, setHasProject] = useState<boolean | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [showInternalModal, setShowInternalModal] = useState(false);
 
-  const [logForm, setLogForm] = useState({
-    minutesOfMeeting: '',
-    attendees: [] as string[]
-  });
+  const [momMeeting, setMomMeeting] = useState<any>(null);
+  const [momFields, setMomFields] = useState<Array<{ key: string; label: string; minChars?: number; maxChars?: number; required?: boolean }>>([]);
+  const [momValues, setMomValues] = useState<Record<string, string>>({});
+
+  const [rescheduleMeeting, setRescheduleMeeting] = useState<any>(null);
+  const [rescheduleReason, setRescheduleReason] = useState('');
+  const [rescheduleSlot, setRescheduleSlot] = useState<Date | undefined>(undefined);
+
+  const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
 
   const [scheduleForm, setScheduleForm] = useState({
-    meetingDate: (() => {
-      const d = new Date();
-      d.setDate(d.getDate() + 1);
-      d.setHours(21, 0, 0, 0);
-      const pad = (n: number) => String(n).padStart(2, '0');
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-    })(),
+    meetingDate: '',
     meetUrl: '',
     mode: 'online' as 'online' | 'in-person',
-    location: ''
+    location: '',
+  });
+  const [internalForm, setInternalForm] = useState({
+    meetingDate: '',
+    meetUrl: '',
+    mode: 'online' as 'online' | 'in-person',
+    location: '',
   });
 
   useEffect(() => {
-    const initializeData = async () => {
+    const init = async () => {
       setInitializing(true);
       try {
-        await Promise.all([
-          checkProjectAssignment(),
-          checkUserRole(),
-          fetchMeetings()
-        ]);
-      } catch (error) {
-        console.error('Error initializing meetings data:', error);
+        await Promise.all([checkGroup(), fetchMeetings()]);
       } finally {
         setInitializing(false);
       }
     };
-
-    initializeData();
+    init();
   }, []);
 
-  const checkProjectAssignment = async () => {
-    try {
-      const response = await api.get('/applications/my-application');
-      if (response.success && response.data) {
-        const applications = response.data as any[];
-        const hasApprovedApplication = applications.some(app => app.status === 'approved');
-        setHasProject(hasApprovedApplication);
-      } else {
-        setHasProject(false);
-      }
-    } catch (error) {
-      setHasProject(false);
-    }
-  };
-
-  const checkUserRole = async () => {
+  const checkGroup = async () => {
     try {
       const response = await api.get('/groups/my-group');
       if (response.success && response.data) {
         const groupData = response.data as any;
-        const userId = (user as any)?._id || (user as any)?.id;
-        const userIsLeader = groupData.leaderId === userId || groupData.leaderId?._id === userId;
-
-        setIsLeader(true); // All members can schedule
-        setCanSubmitLogs(userIsLeader); // Only leader logs
-        setGroupMembers(groupData.members || []);
+        setInGroup(true);
+        setIsLeader(groupData.leaderId === userId || groupData.leaderId?._id === userId);
       } else {
-        // Solo student check
-        try {
-          const appResponse = await api.get('/applications/my-application');
-          if (appResponse.success && appResponse.data) {
-            const applications = appResponse.data as any[];
-            const hasApprovedApp = applications.some(app => app.status === 'approved');
-            setIsLeader(hasApprovedApp);
-            setCanSubmitLogs(hasApprovedApp);
-          } else {
-            setIsLeader(false);
-            setCanSubmitLogs(false);
-          }
-        } catch (appError) {
-          setIsLeader(false);
-          setCanSubmitLogs(false);
-        }
-        setGroupMembers([]);
+        const appResponse = await api.get('/applications/my-application');
+        const applications = (appResponse.data as any[]) || [];
+        const hasApprovedApp = applications.some(app => app.status === 'approved');
+        setInGroup(false);
+        setIsLeader(hasApprovedApp); // solo student is their own "leader"
       }
-    } catch (error) {
+    } catch {
+      setInGroup(false);
       setIsLeader(false);
-      setCanSubmitLogs(false);
-      setGroupMembers([]);
     }
   };
 
@@ -125,173 +98,38 @@ export function MeetingsPage() {
     try {
       const response = await api.get('/meetings/student');
       if (response.success && response.data) {
-        const meetingsData = response.data as any[];
-        setMeetings(meetingsData);
-
-        const hasPendingMeetings = meetingsData.some(meeting =>
-          meeting.status === 'scheduled' ||
-          meeting.status === 'completed' ||
-          meeting.status === 'pending'
-        );
-
-        setCanScheduleNewMeeting(!hasPendingMeetings);
+        setMeetings(response.data as any[]);
       }
-    } catch (error) {
+    } catch {
       toast.error('Failed to load meetings');
     }
   };
 
-  const getUpcomingMeetings = () => {
-    return meetings.filter(meeting =>
-      meeting.status === 'scheduled' ||
-      meeting.status === 'completed' ||
-      meeting.status === 'pending'
-    );
-  };
+  const supervisorMeetings = meetings.filter(m => m.type !== 'internal');
+  const internalMeetings = meetings.filter(m => m.type === 'internal');
+  const upcoming = supervisorMeetings.filter(m => ['scheduled', 'ended', 'mom-submitted', 'rejected'].includes(m.status));
+  const past = supervisorMeetings.filter(m => ['approved', 'cancelled'].includes(m.status));
 
-  const getPastMeetings = () => {
-    return meetings.filter(meeting => meeting.status === 'approved');
-  };
-
-  const hasMeetingPassed = (meetingDate: string) => {
-    return new Date(meetingDate) < new Date();
-  };
-
-  const handleLogMeeting = (meeting: any) => {
-    if (!hasMeetingPassed(meeting.meetingDate)) {
-      toast.error('You can only log meetings after they have occurred');
-      return;
-    }
-
-    if ((meeting.minutesOfMeeting || meeting.mom) && meeting.status !== 'rejected' && meeting.status !== 'pending') {
-      toast('This meeting has already been logged', { icon: 'ℹ️' });
-      return;
-    }
-
-    setSelectedMeeting(meeting);
-
-    let initialAttendees: string[] = [];
-    if (meeting.attendees && meeting.attendees.length > 0) {
-      initialAttendees = meeting.attendees
-        .map((a: any) => a.studentId?._id || a.studentId)
-        .filter((id: string) => id && id.trim() !== '');
-    } else if (groupMembers.length > 0) {
-      initialAttendees = groupMembers.map((m: any) => m._id);
-    } else {
-      const userId = (user as any)?._id || (user as any)?.id;
-      if (userId) {
-        initialAttendees = [userId];
-      }
-    }
-
-    setLogForm({
-      minutesOfMeeting: meeting.minutesOfMeeting || meeting.mom || '',
-      attendees: initialAttendees
-    });
-  };
-
-  const handleAttendeeToggle = (memberId: string) => {
-    if (logForm.attendees.includes(memberId)) {
-      setLogForm({
-        ...logForm,
-        attendees: logForm.attendees.filter(id => id !== memberId)
-      });
-    } else {
-      setLogForm({
-        ...logForm,
-        attendees: [...logForm.attendees, memberId]
-      });
-    }
-  };
-
-  const handleSubmitLog = async () => {
-    if (!logForm.minutesOfMeeting) {
-      toast.error('Please enter meeting minutes');
-      return;
-    }
-
-    if (logForm.attendees.length === 0) {
-      toast.error('Please select at least one attendee');
-      return;
-    }
-
-    if (!selectedMeeting) return;
-
-    setLoading(true);
-    try {
-      const validAttendees = logForm.attendees.filter(id => id && id.trim() !== '');
-
-      if (validAttendees.length === 0) {
-        toast.error('Please select at least one attendee');
-        setLoading(false);
-        return;
-      }
-
-      const response = await api.post(`/meetings/${selectedMeeting._id}/log`, {
-        participants: validAttendees.map(id => ({
-          studentId: id,
-          present: true
-        })),
-        mom: logForm.minutesOfMeeting
-      });
-
-      if (response.success) {
-        toast.success('Meeting log submitted for approval');
-        setSelectedMeeting(null);
-        fetchMeetings();
-        setLogForm({
-          minutesOfMeeting: '',
-          attendees: []
-        });
-      } else {
-        toast.error(response.error?.message || 'Failed to submit meeting log');
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to submit meeting log');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // --- Schedule (supervisor) -------------------------------------------------
 
   const handleScheduleMeeting = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!scheduleForm.meetingDate) {
-      toast.error('Please select a meeting date and time');
-      return;
-    }
-
-    if (scheduleForm.mode === 'online' && !scheduleForm.meetUrl) {
-      toast.error('Please provide a Google Meet URL for online meetings');
-      return;
-    }
-
-    if (scheduleForm.mode === 'in-person' && !scheduleForm.location) {
-      toast.error('Please provide a location for in-person meetings');
-      return;
-    }
+    if (!scheduleForm.meetingDate) return toast.error('Please select a meeting date and time');
+    if (scheduleForm.mode === 'online' && !scheduleForm.meetUrl) return toast.error('Please provide a Google Meet URL');
+    if (scheduleForm.mode === 'in-person' && !scheduleForm.location) return toast.error('Please provide a location');
 
     setLoading(true);
     try {
-      const meetingDateObj = new Date(scheduleForm.meetingDate);
-      const meetingDateUTC = meetingDateObj.toISOString();
-
       const response = await api.post('/meetings', {
-        meetingDate: meetingDateUTC,
+        meetingDate: new Date(scheduleForm.meetingDate).toISOString(),
         meetingLink: scheduleForm.meetUrl,
         mode: scheduleForm.mode,
-        location: scheduleForm.location
+        location: scheduleForm.location,
       });
-
       if (response.success) {
         toast.success('Meeting scheduled successfully');
         setShowScheduleModal(false);
-        setScheduleForm({
-          meetingDate: '',
-          meetUrl: '',
-          mode: 'online',
-          location: ''
-        });
+        setScheduleForm({ meetingDate: '', meetUrl: '', mode: 'online', location: '' });
         fetchMeetings();
       } else {
         toast.error(response.error?.message || 'Failed to schedule meeting');
@@ -303,232 +141,326 @@ export function MeetingsPage() {
     }
   };
 
+  const handleScheduleInternal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!internalForm.meetingDate) return toast.error('Please select a meeting date and time');
+
+    setLoading(true);
+    try {
+      const response = await api.post('/meetings/internal', {
+        meetingDate: new Date(internalForm.meetingDate).toISOString(),
+        meetingLink: internalForm.meetUrl,
+        mode: internalForm.mode,
+        location: internalForm.location,
+      });
+      if (response.success) {
+        toast.success('Internal meeting scheduled');
+        setShowInternalModal(false);
+        setInternalForm({ meetingDate: '', meetUrl: '', mode: 'online', location: '' });
+        fetchMeetings();
+      } else {
+        toast.error(response.error?.message || 'Failed to schedule internal meeting');
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to schedule internal meeting');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const cancelInternalMeeting = async (meetingId: string) => {
+    try {
+      const response = await api.post(`/meetings/${meetingId}/cancel`, {});
+      if (response.success) {
+        toast.success('Internal meeting cancelled');
+        fetchMeetings();
+      } else {
+        toast.error(response.error?.message || 'Failed to cancel meeting');
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to cancel meeting');
+    }
+  };
+
+  // --- MoM ---------------------------------------------------------------
+
+  const openMomForm = async (meeting: any) => {
+    try {
+      const response = await api.get(`/meetings/${meeting._id}/mom`);
+      if (!response.success) return toast.error(response.error?.message || 'Failed to load MoM form');
+      const data = response.data as any;
+      setMomMeeting(meeting);
+      setMomFields(data.fields || []);
+      setMomValues(meeting.momFields || {});
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to load MoM form');
+    }
+  };
+
+  const previewMom = async () => {
+    if (!momMeeting) return;
+    setLoading(true);
+    try {
+      const response = await api.post(`/meetings/${momMeeting._id}/mom/preview`, { fieldValues: momValues });
+      if (response.success && response.data instanceof Response) {
+        const blob = await (response.data as Response).blob();
+        window.open(URL.createObjectURL(blob), '_blank');
+      } else {
+        toast.error(response.error?.message || 'Failed to generate preview');
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to generate preview');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const submitMom = async () => {
+    if (!momMeeting) return;
+    setLoading(true);
+    try {
+      const response = await api.post(`/meetings/${momMeeting._id}/mom/submit`, { fieldValues: momValues });
+      if (response.success) {
+        toast.success('MoM submitted for faculty review');
+        setMomMeeting(null);
+        fetchMeetings();
+      } else {
+        toast.error(response.error?.message || 'Failed to submit MoM');
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to submit MoM');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // --- Reschedule -----------------------------------------------------------
+
+  const submitReschedule = async () => {
+    if (!rescheduleMeeting || !rescheduleSlot || !rescheduleReason.trim()) {
+      return toast.error('Please provide a reason and a proposed time');
+    }
+    setLoading(true);
+    try {
+      const response = await api.post(`/meetings/${rescheduleMeeting._id}/reschedule-requests`, {
+        reason: rescheduleReason.trim(),
+        proposedSlot: { start: rescheduleSlot.toISOString() },
+      });
+      if (response.success) {
+        toast.success('Reschedule request sent to faculty');
+        setRescheduleMeeting(null);
+        setRescheduleReason('');
+        setRescheduleSlot(undefined);
+      } else {
+        toast.error(response.error?.message || 'Failed to request reschedule');
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to request reschedule');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (initializing) return null;
+
+  const renderMeetingCard = (meeting: any) => {
+    const canFillMom = isLeader && (meeting.status === 'ended' || meeting.status === 'rejected');
+    const canReschedule = meeting.status === 'scheduled' && new Date(meeting.meetingDate) > new Date();
+
+    return (
+      <motion.div layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} key={meeting._id}>
+        <Card className={cn(
+          "h-full border-l-4 transition-all hover:shadow-lg",
+          meeting.status === 'rejected' ? "border-l-red-500" :
+            meeting.status === 'mom-submitted' ? "border-l-orange-500" :
+              meeting.status === 'approved' ? "border-l-emerald-500" :
+                meeting.status === 'cancelled' ? "border-l-slate-400" : "border-l-cyan-500"
+        )}>
+          <CardContent className="p-6 flex flex-col h-full">
+            <div className="flex justify-between items-start mb-4">
+              <Badge variant="outline" className={cn(
+                "px-2.5 py-0.5 rounded-full text-xs font-semibold",
+                meeting.mode === 'online' ? "bg-blue-50 text-blue-600 border-blue-200" : "bg-purple-50 text-purple-600 border-purple-200"
+              )}>
+                {meeting.mode === 'online' ? 'Online' : 'In-Person'}
+              </Badge>
+              <Badge variant="outline" className={cn(
+                meeting.status === 'rejected' && "bg-red-50 text-red-600 border-red-200",
+                meeting.status === 'mom-submitted' && "bg-orange-50 text-orange-600 border-orange-200",
+                meeting.status === 'approved' && "bg-emerald-50 text-emerald-600 border-emerald-200",
+                meeting.status === 'cancelled' && "bg-slate-100 text-slate-500 border-slate-200",
+              )}>
+                {STATUS_LABEL[meeting.status] || meeting.status}
+              </Badge>
+            </div>
+
+            <div className="space-y-3 mb-6 flex-1">
+              <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+                {meeting.projectId?.title || 'Project Meeting'}
+              </h3>
+              <div className="space-y-2">
+                <div className="flex items-center gap-3 text-sm">
+                  <Calendar className="w-4 h-4 text-cyan-600" />
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    {new Date(meeting.meetingDate).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 text-sm">
+                  <Clock className="w-4 h-4 text-cyan-600" />
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    {new Date(meeting.meetingDate).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+                {meeting.location && (
+                  <div className="flex items-center gap-3 text-sm">
+                    <MapPin className="w-4 h-4 text-cyan-600" />
+                    <span className="text-slate-600 dark:text-slate-400">{meeting.location}</span>
+                  </div>
+                )}
+                {meeting.facultyId?.cabinLocation && (
+                  <div className="flex items-center gap-3 text-sm text-slate-500">
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>Faculty cabin: {meeting.facultyId.cabinLocation}</span>
+                  </div>
+                )}
+              </div>
+
+              {meeting.status === 'rejected' && meeting.rejectionReason && (
+                <div className="mt-2 p-3 bg-red-50 border border-red-100 rounded-lg text-sm text-red-700">
+                  <div className="font-semibold flex items-center gap-1 mb-1"><AlertCircle className="w-3 h-3" /> Faculty Feedback</div>
+                  {meeting.rejectionReason}
+                </div>
+              )}
+            </div>
+
+            <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              {meeting.meetUrl && meeting.status === 'scheduled' && (
+                <Button variant="outline" className="w-full border-cyan-200 text-cyan-700 hover:bg-cyan-50" asChild>
+                  <a href={meeting.meetUrl} target="_blank" rel="noopener noreferrer">
+                    <Video className="w-4 h-4 mr-2" /> Join Meeting
+                  </a>
+                </Button>
+              )}
+              {canReschedule && (
+                <Button variant="ghost" className="w-full" onClick={() => setRescheduleMeeting(meeting)}>
+                  <RotateCcw className="w-4 h-4 mr-2" /> Request Reschedule
+                </Button>
+              )}
+              {canFillMom && (
+                <Button className="w-full bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => openMomForm(meeting)}>
+                  <FileText className="w-4 h-4 mr-2" /> {meeting.status === 'rejected' ? 'Resubmit MoM' : 'Fill MoM'}
+                </Button>
+              )}
+              {!isLeader && meeting.status === 'ended' && (
+                <div className="text-center w-full py-2 text-sm text-slate-500 bg-slate-50 rounded-lg">
+                  Only the group leader can submit the MoM
+                </div>
+              )}
+              {meeting.status === 'mom-submitted' && (
+                <div className="text-center w-full py-2 text-sm text-orange-600 bg-orange-50 rounded-lg font-medium">
+                  MoM submitted — awaiting faculty review
+                </div>
+              )}
+              {meeting.status === 'approved' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="outline" size="sm" asChild><a href={meeting.momSignedPdfUrl} target="_blank" rel="noopener noreferrer"><Eye className="w-3.5 h-3.5 mr-1.5" />PDF</a></Button>
+                  <Button variant="outline" size="sm" asChild><a href={meeting.momSignedTexUrl} target="_blank" rel="noopener noreferrer"><Download className="w-3.5 h-3.5 mr-1.5" />.tex</a></Button>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </motion.div>
+    );
+  };
+
   return (
     <div className="min-h-screen p-6 max-w-7xl mx-auto space-y-8">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-cyan-600 to-blue-600 dark:from-cyan-400 dark:to-blue-400">
             Meetings
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">
-            Schedule meetings with your faculty mentor and log minutes.
+            Schedule meetings with your faculty mentor and submit minutes.
           </p>
         </div>
-        {isLeader && (
-          <Button
-            onClick={() => canScheduleNewMeeting ? setShowScheduleModal(true) : null}
-            disabled={!canScheduleNewMeeting}
-            className={cn(
-              "bg-cyan-600 hover:bg-cyan-700 text-white shadow-lg shadow-cyan-600/20",
-              !canScheduleNewMeeting && "opacity-75 cursor-not-allowed bg-slate-400 hover:bg-slate-400 shadow-none text-slate-100"
-            )}
-            title={!canScheduleNewMeeting ? "Previous meeting log must be approved first" : ""}
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            Schedule Meeting
+        <div className="flex gap-2">
+          {inGroup && (
+            <Button variant="outline" onClick={() => setShowInternalModal(true)}>
+              <Users className="w-4 h-4 mr-2" /> Internal Meeting
+            </Button>
+          )}
+          <Button onClick={() => setShowScheduleModal(true)} className="bg-cyan-600 hover:bg-cyan-700 text-white shadow-lg shadow-cyan-600/20">
+            <Plus className="w-4 h-4 mr-2" /> Schedule Meeting
           </Button>
-        )}
+        </div>
       </div>
+
+      {internalMeetings.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">Internal group meetings</h2>
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {internalMeetings.map((meeting) => (
+              <Card key={meeting._id} className="border-dashed">
+                <CardContent className="p-4 flex flex-col gap-2">
+                  <div className="flex justify-between items-center">
+                    <Badge variant="outline">{meeting.status === 'cancelled' ? 'Cancelled' : 'Scheduled'}</Badge>
+                    <span className="text-xs text-slate-500">{meeting.mode === 'online' ? 'Online' : 'In-Person'}</span>
+                  </div>
+                  <div className="text-sm font-medium">{new Date(meeting.meetingDate).toLocaleString()}</div>
+                  {meeting.location && <div className="text-xs text-slate-500">{meeting.location}</div>}
+                  <div className="flex gap-2 pt-1">
+                    {meeting.meetUrl && meeting.status === 'scheduled' && (
+                      <Button size="sm" variant="outline" asChild><a href={meeting.meetUrl} target="_blank" rel="noopener noreferrer"><Video className="w-3.5 h-3.5 mr-1" />Join</a></Button>
+                    )}
+                    {meeting.status === 'scheduled' && meeting.createdBy === userId && (
+                      <Button size="sm" variant="ghost" onClick={() => cancelInternalMeeting(meeting._id)}><XCircle className="w-3.5 h-3.5 mr-1" />Cancel</Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'upcoming' | 'past')} className="w-full">
         <TabsList className="grid w-full grid-cols-2 lg:w-[400px] mb-8 p-1 bg-slate-100 dark:bg-slate-800/50 rounded-xl">
-          <TabsTrigger value="upcoming" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Upcoming</TabsTrigger>
+          <TabsTrigger value="upcoming" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Active</TabsTrigger>
           <TabsTrigger value="past" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">History</TabsTrigger>
         </TabsList>
 
         <AnimatePresence mode="wait">
           <TabsContent value="upcoming" className="focus-visible:outline-none">
-            {getUpcomingMeetings().length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 text-center">
-                <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4">
-                  <Calendar className="w-8 h-8 text-slate-400" />
-                </div>
-                <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">No Upcoming Meetings</h3>
-                <p className="text-slate-500 max-w-sm mt-2 mb-6">
-                  You don't have any upcoming meetings scheduled with your faculty mentor.
-                </p>
-                {isLeader && canScheduleNewMeeting && (
-                  <Button onClick={() => setShowScheduleModal(true)} className="bg-cyan-600 hover:bg-cyan-700 text-white">
-                    <Plus className="w-4 h-4 mr-2" />
-                    Schedule Meeting
-                  </Button>
-                )}
-              </div>
+            {upcoming.length === 0 ? (
+              <MeetingEmptyState title="No Active Meetings" description="You don't have any meetings in progress with your faculty mentor." icon="calendar" />
             ) : (
               <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {getUpcomingMeetings().map((meeting) => {
-                  const hasLog = meeting.minutesOfMeeting || meeting.mom;
-                  const canResubmit = meeting.status === 'rejected' || meeting.status === 'pending';
-
-                  return (
-                    <motion.div
-                      layout
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      key={meeting._id}
-                    >
-                      <Card className={cn(
-                        "h-full border-l-4 transition-all hover:shadow-lg",
-                        meeting.status === 'rejected' ? "border-l-red-500" :
-                          meeting.status === 'pending' ? "border-l-orange-500" :
-                            "border-l-cyan-500"
-                      )}>
-                        <CardContent className="p-6 flex flex-col h-full">
-                          {/* Header Badges */}
-                          <div className="flex justify-between items-start mb-4">
-                            <Badge variant="outline" className={cn(
-                              "px-2.5 py-0.5 rounded-full text-xs font-semibold",
-                              meeting.mode === 'online' ? "bg-blue-50 text-blue-600 border-blue-200" : "bg-purple-50 text-purple-600 border-purple-200"
-                            )}>
-                              {meeting.mode === 'online' ? 'Online' : 'In-Person'}
-                            </Badge>
-
-                            {meeting.status === 'rejected' && <Badge variant="error" className="bg-red-50 text-red-600 border-red-200">Feedback Received</Badge>}
-                            {meeting.status === 'pending' && <Badge className="bg-orange-100 text-orange-700 border-orange-200 hover:bg-orange-100">Updates Required</Badge>}
-                          </div>
-
-                          {/* Info */}
-                          <div className="space-y-3 mb-6 flex-1">
-                            <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                              {meeting.projectId?.title || 'Project Meeting'}
-                            </h3>
-
-                            <div className="space-y-2">
-                              <div className="flex items-center gap-3 text-sm">
-                                <Calendar className="w-4 h-4 text-cyan-600" />
-                                <span className="font-medium text-slate-700 dark:text-slate-300">
-                                  {new Date(meeting.meetingDate).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-3 text-sm">
-                                <Clock className="w-4 h-4 text-cyan-600" />
-                                <span className="font-medium text-slate-700 dark:text-slate-300">
-                                  {new Date(meeting.meetingDate).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
-                                </span>
-                              </div>
-                              {meeting.location && (
-                                <div className="flex items-center gap-3 text-sm">
-                                  <MapPin className="w-4 h-4 text-cyan-600" />
-                                  <span className="text-slate-600 dark:text-slate-400">{meeting.location}</span>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Feedback Box */}
-                            {(meeting.status === 'rejected' || meeting.status === 'pending') && meeting.rejectionReason && (
-                              <div className="mt-2 p-3 bg-red-50 border border-red-100 rounded-lg text-sm text-red-700">
-                                <div className="font-semibold flex items-center gap-1 mb-1">
-                                  <AlertCircle className="w-3 h-3" /> Faculty Feedback
-                                </div>
-                                {meeting.rejectionReason}
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Actions */}
-                          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                            {meeting.meetUrl && meeting.status === 'scheduled' && (
-                              <Button variant="outline" className="w-full border-cyan-200 text-cyan-700 hover:bg-cyan-50 group" asChild>
-                                <a href={meeting.meetUrl} target="_blank" rel="noopener noreferrer">
-                                  <Video className="w-4 h-4 mr-2 group-hover:scale-110 transition-transform" />
-                                  Join Meeting
-                                </a>
-                              </Button>
-                            )}
-
-                            {canSubmitLogs && (meeting.status === 'completed' || meeting.status === 'pending') && (!hasLog || canResubmit) && (
-                              <Button
-                                onClick={() => handleLogMeeting(meeting)}
-                                className={cn(
-                                  "w-full text-white",
-                                  canResubmit ? "bg-orange-500 hover:bg-orange-600" : "bg-emerald-600 hover:bg-emerald-700"
-                                )}
-                              >
-                                <FileText className="w-4 h-4 mr-2" />
-                                {canResubmit ? 'Resubmit Minutes' : 'Log Minutes'}
-                              </Button>
-                            )}
-
-                            {hasLog && !canResubmit && meeting.status !== 'approved' && (
-                              <div className="text-center w-full py-2 text-sm text-emerald-600 bg-emerald-50 rounded-lg font-medium">
-                                Minutes Submitted
-                              </div>
-                            )}
-                          </div>
-                        </CardContent>
-                      </Card>
-                    </motion.div>
-                  );
-                })}
+                {upcoming.map(renderMeetingCard)}
               </div>
             )}
           </TabsContent>
 
           <TabsContent value="past" className="focus-visible:outline-none">
-            {getPastMeetings().length === 0 ? (
-              <MeetingEmptyState
-                title="No Past Meetings"
-                description="Your history of approved meetings will appear here."
-                icon="clock"
-              />
+            {past.length === 0 ? (
+              <MeetingEmptyState title="No Past Meetings" description="Approved and cancelled meetings will appear here." icon="clock" />
             ) : (
-              <div className="space-y-4">
-                {getPastMeetings().map((meeting) => (
-                  <motion.div
-                    layout
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    key={meeting._id}
-                  >
-                    <Card className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
-                      <CardContent className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="flex items-center gap-4">
-                          <div className="h-12 w-12 rounded-full bg-cyan-100/50 text-cyan-600 flex items-center justify-center border border-cyan-100 shrink-0">
-                            <CheckCircle className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <h4 className="font-semibold text-slate-900 dark:text-slate-100">
-                              {meeting.projectId?.title || 'Project Meeting'}
-                            </h4>
-                            <div className="flex items-center gap-3 text-sm text-slate-500 mt-0.5">
-                              <span className="flex items-center gap-1">
-                                <Calendar className="w-3.5 h-3.5" />
-                                {new Date(meeting.meetingDate).toLocaleDateString()}
-                              </span>
-                              <span>•</span>
-                              <span className="flex items-center gap-1">
-                                <Users className="w-3.5 h-3.5" />
-                                {getPastMeetings().length} Participants
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-4">
-                          <Button variant="ghost" size="sm" onClick={() => handleLogMeeting(meeting)}>
-                            View Minutes
-                          </Button>
-                          <Badge variant="outline" className="border-green-200 bg-green-50 text-green-700">Approved</Badge>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </motion.div>
-                ))}
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {past.map(renderMeetingCard)}
               </div>
             )}
           </TabsContent>
         </AnimatePresence>
       </Tabs>
 
-
-      {/* SCHEDULE MODAL */}
+      {/* SCHEDULE (SUPERVISOR) MODAL */}
       <Dialog open={showScheduleModal} onOpenChange={setShowScheduleModal}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle className="text-xl">Schedule Meeting</DialogTitle>
-            <DialogDescription>Request a meeting with your faculty mentor.</DialogDescription>
+            <DialogDescription>Schedule a meeting with your faculty mentor.</DialogDescription>
           </DialogHeader>
-
           <form onSubmit={handleScheduleMeeting} className="space-y-6 py-2">
             <div className="space-y-2">
               <Label>Date & Time</Label>
@@ -538,48 +470,23 @@ export function MeetingsPage() {
                 placeholder="Pick date & time"
               />
             </div>
-
             <div className="space-y-2">
               <Label>Meeting Mode</Label>
               <div className="grid grid-cols-2 gap-4">
-                <div
-                  className={cn(
-                    "cursor-pointer border-2 rounded-xl p-4 flex flex-col items-center gap-2 transition-all hover:bg-slate-50 dark:hover:bg-slate-900/50",
-                    scheduleForm.mode === 'online'
-                      ? "border-cyan-500 bg-cyan-50/50 text-cyan-700 dark:bg-cyan-900/20 dark:text-cyan-400"
-                      : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
-                  )}
-                  onClick={() => setScheduleForm({ ...scheduleForm, mode: 'online' })}
-                >
-                  <Video className="w-6 h-6" />
-                  <span className="font-medium text-sm">Online Meeting</span>
+                <div className={cn("cursor-pointer border-2 rounded-xl p-4 flex flex-col items-center gap-2", scheduleForm.mode === 'online' ? "border-cyan-500 bg-cyan-50/50 text-cyan-700" : "border-slate-200 text-slate-600")} onClick={() => setScheduleForm({ ...scheduleForm, mode: 'online' })}>
+                  <Video className="w-6 h-6" /><span className="font-medium text-sm">Online Meeting</span>
                 </div>
-                <div
-                  className={cn(
-                    "cursor-pointer border-2 rounded-xl p-4 flex flex-col items-center gap-2 transition-all hover:bg-slate-50 dark:hover:bg-slate-900/50",
-                    scheduleForm.mode === 'in-person'
-                      ? "border-cyan-500 bg-cyan-50/50 text-cyan-700 dark:bg-cyan-900/20 dark:text-cyan-400"
-                      : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
-                  )}
-                  onClick={() => setScheduleForm({ ...scheduleForm, mode: 'in-person' })}
-                >
-                  <MapPin className="w-6 h-6" />
-                  <span className="font-medium text-sm">In-Person</span>
+                <div className={cn("cursor-pointer border-2 rounded-xl p-4 flex flex-col items-center gap-2", scheduleForm.mode === 'in-person' ? "border-cyan-500 bg-cyan-50/50 text-cyan-700" : "border-slate-200 text-slate-600")} onClick={() => setScheduleForm({ ...scheduleForm, mode: 'in-person' })}>
+                  <MapPin className="w-6 h-6" /><span className="font-medium text-sm">In-Person</span>
                 </div>
               </div>
             </div>
-
             {scheduleForm.mode === 'online' ? (
               <div className="space-y-2">
                 <Label>Meeting Link</Label>
                 <div className="relative">
                   <Link className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-                  <Input
-                    placeholder="https://meet.google.com/..."
-                    value={scheduleForm.meetUrl}
-                    onChange={(e) => setScheduleForm({ ...scheduleForm, meetUrl: e.target.value })}
-                    className="pl-9 focus-visible:ring-0 focus-visible:border-cyan-500 transition-colors"
-                  />
+                  <Input placeholder="https://meet.google.com/..." value={scheduleForm.meetUrl} onChange={(e) => setScheduleForm({ ...scheduleForm, meetUrl: e.target.value })} className="pl-9" />
                 </div>
               </div>
             ) : (
@@ -587,105 +494,128 @@ export function MeetingsPage() {
                 <Label>Location</Label>
                 <div className="relative">
                   <MapPin className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-                  <Input
-                    placeholder="e.g. Faculty Cabin, Lab..."
-                    value={scheduleForm.location}
-                    onChange={(e) => setScheduleForm({ ...scheduleForm, location: e.target.value })}
-                    required
-                    className="pl-9 focus-visible:ring-0 focus-visible:border-cyan-500 transition-colors"
-                  />
+                  <Input placeholder="e.g. Faculty Cabin, Lab..." value={scheduleForm.location} onChange={(e) => setScheduleForm({ ...scheduleForm, location: e.target.value })} required className="pl-9" />
                 </div>
               </div>
             )}
-
             <DialogFooter className="pt-2">
               <Button type="button" variant="ghost" onClick={() => setShowScheduleModal(false)}>Cancel</Button>
-              <Button
-                type="submit"
-                className="bg-cyan-600 hover:bg-cyan-700 text-white min-w-[150px]"
-                disabled={loading}
-              >
-                {loading ? (
-                  <>
-                    <Clock className="w-4 h-4 mr-2 animate-spin" />
-                    Sending Request...
-                  </>
-                ) : (
-                  <>
-                    <Plus className="w-4 h-4 mr-2" />
-                    Send Request
-                  </>
-                )}
+              <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 text-white min-w-[150px]" disabled={loading}>
+                {loading ? <><Clock className="w-4 h-4 mr-2 animate-spin" />Scheduling...</> : <><Plus className="w-4 h-4 mr-2" />Schedule</>}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-
-      {/* LOG MINUTES MODAL */}
-      <Dialog open={!!selectedMeeting} onOpenChange={(open) => !open && setSelectedMeeting(null)}>
-        <DialogContent className="sm:max-w-xl">
+      {/* SCHEDULE INTERNAL MODAL */}
+      <Dialog open={showInternalModal} onOpenChange={setShowInternalModal}>
+        <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>Log Meeting Minutes</DialogTitle>
+            <DialogTitle className="text-xl">Schedule Internal Meeting</DialogTitle>
+            <DialogDescription>Meet with your group members only — no minutes or attendance required.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleScheduleInternal} className="space-y-6 py-2">
+            <div className="space-y-2">
+              <Label>Date & Time</Label>
+              <MeetingDateTimePicker
+                value={internalForm.meetingDate ? new Date(internalForm.meetingDate) : undefined}
+                onChange={(date) => setInternalForm({ ...internalForm, meetingDate: format(date, "yyyy-MM-dd'T'HH:mm:ss") })}
+                placeholder="Pick date & time"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Meeting Link (optional)</Label>
+              <Input placeholder="https://meet.google.com/..." value={internalForm.meetUrl} onChange={(e) => setInternalForm({ ...internalForm, meetUrl: e.target.value, mode: 'online' })} />
+            </div>
+            <div className="space-y-2">
+              <Label>Or Location (optional)</Label>
+              <Input placeholder="e.g. Library, Common Room..." value={internalForm.location} onChange={(e) => setInternalForm({ ...internalForm, location: e.target.value, mode: 'in-person' })} />
+            </div>
+            <DialogFooter className="pt-2">
+              <Button type="button" variant="ghost" onClick={() => setShowInternalModal(false)}>Cancel</Button>
+              <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 text-white min-w-[150px]" disabled={loading}>
+                {loading ? 'Scheduling...' : 'Schedule'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* RESCHEDULE MODAL */}
+      <Dialog open={!!rescheduleMeeting} onOpenChange={(open) => !open && setRescheduleMeeting(null)}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Request Reschedule</DialogTitle>
+            <DialogDescription>The meeting stays at its original time unless your faculty approves this request.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label>Reason</Label>
+              <Textarea value={rescheduleReason} onChange={(e) => setRescheduleReason(e.target.value)} placeholder="Why do you need to reschedule?" maxLength={500} />
+            </div>
+            <div className="space-y-2">
+              <Label>Proposed Date & Time</Label>
+              <MeetingDateTimePicker value={rescheduleSlot} onChange={setRescheduleSlot} placeholder="Pick a new date & time" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setRescheduleMeeting(null)}>Cancel</Button>
+            <Button className="bg-cyan-600 hover:bg-cyan-700 text-white" onClick={submitReschedule} disabled={loading}>
+              {loading ? 'Sending...' : 'Send Request'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* MOM FORM MODAL */}
+      <Dialog open={!!momMeeting} onOpenChange={(open) => !open && setMomMeeting(null)}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Minutes of Meeting</DialogTitle>
             <DialogDescription>
-              Record the details of your meeting on {selectedMeeting && new Date(selectedMeeting.meetingDate).toLocaleDateString()}.
+              Attendance was recorded by your faculty. Fill in the fields below — a signed PDF is generated once your faculty approves.
             </DialogDescription>
           </DialogHeader>
-
-          {selectedMeeting && (
-            <div className="space-y-6 py-4">
-              <div className="space-y-3">
-                <Label className="text-base font-semibold">Attendees</Label>
-                <div className="grid grid-cols-2 gap-2 p-4 bg-slate-50 rounded-xl border border-slate-100">
-                  {groupMembers.length > 0 ? (
-                    groupMembers.map((member: any) => (
-                      <label key={member._id} className="flex items-center space-x-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          className="rounded border-gray-300 text-cyan-600 focus:ring-cyan-500"
-                          checked={logForm.attendees.includes(member._id)}
-                          onChange={() => handleAttendeeToggle(member._id)}
-                        />
-                        <span className="text-sm font-medium text-slate-700">{member.name}</span>
-                      </label>
-                    ))
-                  ) : (
-                    <label className="flex items-center space-x-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        className="rounded border-gray-300 text-cyan-600 focus:ring-cyan-500"
-                        checked={logForm.attendees.includes((user as any)?._id || (user as any)?.id || '')}
-                        onChange={() => handleAttendeeToggle((user as any)?._id || (user as any)?.id || '')}
-                      />
-                      <span className="text-sm font-medium text-slate-700">{user?.name} (You)</span>
-                    </label>
+          {momMeeting && (
+            <div className="space-y-6 py-4 max-h-[60vh] overflow-y-auto">
+              {momMeeting.attendees?.length > 0 && (
+                <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 text-sm">
+                  <div className="font-semibold text-slate-700 mb-1">Attendance (recorded by faculty)</div>
+                  {momMeeting.attendees.map((a: any) => (
+                    <div key={a.studentId?._id || a.studentId} className="flex justify-between text-slate-600">
+                      <span>{a.studentId?.name || 'Student'}</span>
+                      <span className={a.present ? 'text-emerald-600' : 'text-red-500'}>{a.present ? 'Present' : 'Absent'}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {momFields.map(field => (
+                <div key={field.key} className="space-y-1.5">
+                  <Label className="flex justify-between">
+                    <span>{field.label}{field.required && <span className="text-red-500"> *</span>}</span>
+                    {field.maxChars && <span className="text-xs text-slate-400">{(momValues[field.key] || '').length}/{field.maxChars}</span>}
+                  </Label>
+                  <Textarea
+                    value={momValues[field.key] || ''}
+                    onChange={(e) => setMomValues({ ...momValues, [field.key]: e.target.value })}
+                    maxLength={field.maxChars}
+                    className="min-h-[100px]"
+                  />
+                  {field.minChars && (momValues[field.key]?.length || 0) > 0 && (momValues[field.key]?.length || 0) < field.minChars && (
+                    <p className="text-xs text-amber-600">At least {field.minChars} characters required</p>
                   )}
                 </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label className="text-base font-semibold">Minutes (MOM)</Label>
-                <Textarea
-                  placeholder="Summary of discussion, action items, and next steps..."
-                  className="min-h-[200px] resize-none focus-visible:ring-cyan-500"
-                  value={logForm.minutesOfMeeting}
-                  onChange={(e) => setLogForm({ ...logForm, minutesOfMeeting: e.target.value })}
-                />
-              </div>
-
-              <DialogFooter>
-                <Button variant="ghost" onClick={() => setSelectedMeeting(null)}>Cancel</Button>
-                <Button
-                  className="bg-cyan-600 hover:bg-cyan-700 text-white"
-                  onClick={handleSubmitLog}
-                  disabled={loading}
-                >
-                  {loading ? 'Submitting...' : 'Submit Minutes'}
-                </Button>
-              </DialogFooter>
+              ))}
             </div>
           )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setMomMeeting(null)}>Cancel</Button>
+            <Button variant="outline" onClick={previewMom} disabled={loading}>Preview PDF</Button>
+            <Button className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={submitMom} disabled={loading}>
+              {loading ? 'Submitting...' : 'Submit for Review'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

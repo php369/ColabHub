@@ -16,7 +16,6 @@ import adminRoutes from './admin';
 import performanceRoutes from './performance';
 import healthRoutes from './health';
 import statusRoutes from './status';
-import meetingLogRoutes from './meetingLogs';
 import meetingRoutes from './meetings';
 import windowRoutes from './windows';
 import fileRoutes from './files';
@@ -27,6 +26,7 @@ import eligibilityRoutes from './eligibility';
 import feedbackRoutes from './feedback';
 import termRoutes from './terms';
 import applicationPhaseRoutes from './applicationPhase';
+import googleCalendarRoutes from './googleCalendar';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -104,9 +104,6 @@ export function setupRoutes(app: Express): void {
   // Status routes
   app.use(`${API_PREFIX}/status`, statusRoutes);
 
-  // Meeting log routes
-  app.use(`${API_PREFIX}/meeting-logs`, meetingLogRoutes);
-
   // Meeting routes
   app.use(`${API_PREFIX}/meetings`, meetingRoutes);
 
@@ -139,6 +136,9 @@ export function setupRoutes(app: Express): void {
   // Application-phase routes (P3 — split flow, marketplace, join/merge engine,
   // extension requests, application-phase meeting requests)
   app.use(`${API_PREFIX}/application-phase`, applicationPhaseRoutes);
+
+  // Google Calendar per-user connect flow (P4, D12)
+  app.use(`${API_PREFIX}/google-calendar`, googleCalendarRoutes);
 
   /**
    * @swagger
@@ -208,7 +208,7 @@ export function setupRoutes(app: Express): void {
         studentEvaluations: `${API_PREFIX}/student-evaluations`,
         users: `${API_PREFIX}/users`,
         admin: `${API_PREFIX}/admin`,
-        meetingLogs: `${API_PREFIX}/meeting-logs`,
+        meetings: `${API_PREFIX}/meetings`,
         performance: `${API_PREFIX}/performance`,
         debug: process.env.NODE_ENV === 'development' ? `${API_PREFIX}/debug` : undefined,
       }

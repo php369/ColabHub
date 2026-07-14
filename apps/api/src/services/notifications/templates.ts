@@ -138,3 +138,47 @@ registerSimple('meeting-request.confirmed',
 registerSimple('meeting-request.declined',
   d => `Meeting request declined`,
   d => `${d.facultyName} declined your meeting request.${d.note ? ` Note: ${d.note}` : ''}`);
+
+// ---------------------------------------------------------------------------
+// P4 — meeting lifecycle templates
+// ---------------------------------------------------------------------------
+
+registerSimple('meeting.scheduled',
+  () => `Meeting scheduled`,
+  d => `${d.facultyName} scheduled a meeting for ${d.meetingDate}.`);
+
+registerSimple('meeting.edited',
+  () => `Meeting updated`,
+  d => `Your meeting was rescheduled to ${d.meetingDate} by the faculty.`);
+
+registerSimple('meeting.cancelled',
+  () => `Meeting cancelled`,
+  d => `Your meeting was cancelled.${d.reason ? ` Reason: ${d.reason}` : ''}`);
+
+registerSimple('meeting.reschedule-requested',
+  () => `Reschedule request`,
+  d => `${d.requesterName} requested to reschedule to ${d.proposedSlot}. Reason: ${d.reason}`);
+
+registerSimple('meeting.reschedule-approved',
+  () => `Reschedule approved`,
+  d => `Your reschedule request was approved. New time: ${d.meetingDate}.${d.note ? ` Note: ${d.note}` : ''}`);
+
+registerSimple('meeting.reschedule-declined',
+  () => `Reschedule declined`,
+  d => `Your reschedule request was declined. The meeting stays at its original time.${d.note ? ` Note: ${d.note}` : ''}`);
+
+registerSimple('meeting.attendance-marked',
+  () => `Meeting attendance recorded`,
+  () => `Your faculty recorded attendance for the meeting. The group leader can now submit the MoM.`);
+
+registerSimple('meeting.mom-submitted',
+  () => `MoM submitted for review`,
+  () => `A minutes-of-meeting submission is waiting for your review.`);
+
+registerSimple('meeting.mom-approved',
+  () => `MoM approved`,
+  () => `Your minutes-of-meeting submission was approved and signed. The signed PDF and .tex are available on the meeting.`);
+
+registerSimple('meeting.mom-rejected',
+  () => `MoM needs changes`,
+  d => `Your minutes-of-meeting submission was rejected: ${d.reason}. You can resubmit.`);

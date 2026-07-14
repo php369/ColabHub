@@ -1,931 +1,302 @@
-import { Router } from 'express';
+import { Router, Request, Response } from 'express';
+import mongoose from 'mongoose';
 import { authenticate, authorize } from '../middleware/auth';
 import { MeetingLog } from '../models/MeetingLog';
 import { Group } from '../models/Group';
+import {
+  MeetingError,
+  scheduleSupervisorMeeting,
+  scheduleInternalMeeting,
+  editMeeting,
+  cancelMeeting,
+  endMeetingWithAttendance,
+  requestReschedule,
+  respondReschedule,
+  listRescheduleRequestsForFaculty,
+  getMomContext,
+  previewMom,
+  submitMom,
+  approveMom,
+  listMeetingsForFaculty,
+  listMeetingsForStudent,
+  getMeetingForUser,
+} from '../services/meetingService';
 import { logger } from '../utils/logger';
-import mongoose from 'mongoose';
 
 const router: Router = Router();
 
 /**
- * POST /api/meetings
- * Schedule a meeting
- * Accessible by: students, faculty, coordinator
+ * Meeting lifecycle routes (P4 rewrite). Thin — all state transitions live in
+ * meetingService.ts. Mounted at /api/v1/meetings.
  */
-router.post('/', authenticate, authorize('student', 'faculty', 'coordinator'), async (req, res) => {
-    try {
-        const { projectId, meetingDate, meetingLink, mode, location } = req.body;
 
-        // Validate user ID
-        if (!req.user?.id || !mongoose.Types.ObjectId.isValid(req.user.id)) {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'INVALID_USER_ID',
-                    message: 'Invalid user ID',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
+const STATUS_BY_CODE: Record<string, number> = {
+  MEETING_NOT_FOUND: 404, PROJECT_NOT_FOUND: 404, REQUEST_NOT_FOUND: 404,
+  NOT_AUTHORIZED: 403, NOT_GROUP_LEADER: 403,
+  NOT_EDITABLE: 409, ALREADY_ENDED: 409, NOT_RESCHEDULABLE: 409, REQUEST_PENDING: 409,
+  REQUEST_RESOLVED: 409, NOT_READY_FOR_MOM: 409, NOT_SUBMITTED: 409, NOT_SUPERVISOR_MEETING: 409,
+  MISSING_REQUIRED_FIELDS: 400, NO_ASSIGNEE: 400, NO_ASSIGNED_PROJECT: 400, NO_GROUP: 400,
+  ATTENDANCE_REQUIRED: 400, INCOMPLETE_ATTENDANCE: 400, SLOT_IN_PAST: 400, MEETING_IN_PAST: 400,
+  MOM_TEMPLATE_NOT_CONFIGURED: 400, MOM_FIELD_REQUIRED: 400, MOM_FIELD_TOO_SHORT: 400,
+  MOM_FIELD_TOO_LONG: 400, REJECTION_FEEDBACK_REQUIRED: 400,
+};
 
-        const userId = new mongoose.Types.ObjectId(req.user.id);
-        const userRole = req.user.role;
+function handleError(res: Response, error: unknown, fallbackCode: string) {
+  if (error instanceof MeetingError) {
+    const status = STATUS_BY_CODE[error.code] ?? 400;
+    return res.status(status).json({ success: false, error: { code: error.code, message: error.message } });
+  }
+  logger.error(`Meeting route error (${fallbackCode}):`, error);
+  return res.status(500).json({ success: false, error: { code: fallbackCode, message: 'Something went wrong' } });
+}
 
-        if (!meetingDate) {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'MISSING_REQUIRED_FIELDS',
-                    message: 'Meeting date is required',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
+// --- Scheduling -------------------------------------------------------------
 
-        // Log timezone conversion for debugging
-        const meetingDateObj = new Date(meetingDate);
-        logger.info('Meeting scheduling timezone conversion:', {
-            received: meetingDate,
-            parsedAsDate: meetingDateObj.toString(),
-            parsedAsUTC: meetingDateObj.toISOString(),
-            currentServerTime: new Date().toISOString(),
-            userRole,
-            userId: userId.toString()
-        });
+router.post('/', authenticate, authorize('student', 'faculty', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const { projectId, meetingDate, meetingLink, mode, location } = req.body;
+    if (!meetingDate) return res.status(400).json({ success: false, error: { code: 'MISSING_REQUIRED_FIELDS', message: 'Meeting date is required' } });
 
-        let projectIdToUse: mongoose.Types.ObjectId;
-        let facultyId: mongoose.Types.ObjectId;
+    const meeting = await scheduleSupervisorMeeting({
+      scheduledBy: new mongoose.Types.ObjectId(req.user!.id),
+      role: req.user!.role as 'student' | 'faculty' | 'coordinator',
+      projectId,
+      meetingDate: new Date(meetingDate),
+      mode: mode || 'online',
+      location,
+      meetUrl: meetingLink,
+    }, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
 
-        if (userRole === 'student') {
-            // For students, we need to find their project and faculty
-            const { Application } = await import('../models/Application');
-
-            logger.info('Student scheduling meeting:', {
-                userId: userId.toString(),
-                userRole
-            });
-
-            // Check if student is in a group
-            const group = await Group.findOne({ members: userId });
-
-            if (group) {
-                // User is in a group - all group members can schedule meetings
-                logger.info('Found group for student:', {
-                    groupId: group._id.toString(),
-                    assignedProjectId: group.assignedProjectId?.toString()
-                });
-
-                // Check if group has assigned project
-                if (!group.assignedProjectId) {
-                    return res.status(404).json({
-                        success: false,
-                        error: {
-                            code: 'NO_ASSIGNED_PROJECT',
-                            message: 'Group has no assigned project',
-                            timestamp: new Date().toISOString(),
-                        },
-                    });
-                }
-
-                projectIdToUse = group.assignedProjectId;
-            } else {
-                // Solo student
-                logger.info('No group found, checking solo application for student');
-
-                const application = await Application.findOne({
-                    studentId: userId,
-                    status: 'approved'
-                });
-
-                if (!application) {
-                    return res.status(404).json({
-                        success: false,
-                        error: {
-                            code: 'NO_APPROVED_APPLICATION',
-                            message: 'No approved application found',
-                            timestamp: new Date().toISOString(),
-                        },
-                    });
-                }
-
-                projectIdToUse = application.projectId;
-                logger.info('Found solo application:', {
-                    applicationId: application._id.toString(),
-                    projectId: application.projectId.toString()
-                });
-            }
-
-            // Get project to find faculty
-            const { Project } = await import('../models/Project');
-            const project = await Project.findById(projectIdToUse);
-
-            if (!project) {
-                return res.status(404).json({
-                    success: false,
-                    error: {
-                        code: 'PROJECT_NOT_FOUND',
-                        message: 'Project not found',
-                        timestamp: new Date().toISOString(),
-                    },
-                });
-            }
-
-            facultyId = project.facultyId;
-        } else {
-            // Faculty/coordinator scheduling
-            logger.info('Faculty scheduling meeting:', {
-                userId: userId.toString(),
-                userRole,
-                projectId
-            });
-
-            if (!projectId) {
-                return res.status(400).json({
-                    success: false,
-                    error: {
-                        code: 'MISSING_REQUIRED_FIELDS',
-                        message: 'Project ID is required',
-                        timestamp: new Date().toISOString(),
-                    },
-                });
-            }
-
-            // Validate projectId format
-            if (!mongoose.Types.ObjectId.isValid(projectId)) {
-                return res.status(400).json({
-                    success: false,
-                    error: {
-                        code: 'INVALID_PROJECT_ID',
-                        message: 'Invalid project ID format',
-                        timestamp: new Date().toISOString(),
-                    },
-                });
-            }
-
-            projectIdToUse = new mongoose.Types.ObjectId(projectId);
-
-            // Verify project exists and belongs to faculty
-            const { Project } = await import('../models/Project');
-            const project = await Project.findOne({
-                _id: projectIdToUse,
-                facultyId: userId,
-                status: 'assigned'
-            });
-
-            if (!project) {
-                return res.status(404).json({
-                    success: false,
-                    error: {
-                        code: 'PROJECT_NOT_FOUND',
-                        message: 'Project not found or not assigned to you',
-                        timestamp: new Date().toISOString(),
-                    },
-                });
-            }
-
-            facultyId = userId;
-        }
-
-        // Find the group or student assigned to this project
-        const group = await Group.findOne({ assignedProjectId: projectIdToUse });
-
-        let attendees: Array<{ studentId: mongoose.Types.ObjectId; present: boolean }> = [];
-        let groupId: mongoose.Types.ObjectId | undefined;
-        let studentId: mongoose.Types.ObjectId | undefined;
-
-        if (group) {
-            // Group project
-            groupId = group._id;
-            attendees = group.members.map((memberId: mongoose.Types.ObjectId) => ({
-                studentId: memberId,
-                present: false,
-            }));
-        } else {
-            // Solo project - find the student from application
-            const { Application } = await import('../models/Application');
-            const application = await Application.findOne({
-                projectId: projectIdToUse,
-                status: 'approved'
-            });
-
-            if (application && application.studentId) {
-                studentId = application.studentId;
-                attendees = [{
-                    studentId: studentId,
-                    present: false,
-                }];
-            } else {
-                return res.status(400).json({
-                    success: false,
-                    error: {
-                        code: 'NO_ASSIGNEE',
-                        message: 'Project has no assigned student or group',
-                        timestamp: new Date().toISOString(),
-                    },
-                });
-            }
-        }
-
-        // The project carries the term/track keys (P1)
-        const { Project: ProjectModel } = await import('../models/Project');
-        const meetingProject = await ProjectModel.findById(projectIdToUse).select('termId trackId');
-        if (!meetingProject) {
-            return res.status(404).json({
-                success: false,
-                error: {
-                    code: 'PROJECT_NOT_FOUND',
-                    message: 'Project not found',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        const meetingLog = new MeetingLog({
-            groupId,
-            studentId,
-            projectId: projectIdToUse,
-            termId: meetingProject.termId,
-            trackId: meetingProject.trackId,
-            facultyId: facultyId,
-            meetingDate: new Date(meetingDate),
-            startedAt: new Date(meetingDate),
-            meetUrl: meetingLink,
-            mode: mode || 'online',
-            location,
-            status: 'scheduled',
-            attendees,
-            minutesOfMeeting: '',
-            createdBy: userId,
-        });
-
-        logger.info('Creating meeting log with data:', {
-            groupId: groupId?.toString(),
-            studentId: studentId?.toString(),
-            projectId: projectIdToUse.toString(),
-            facultyId: facultyId.toString(),
-            createdBy: userId.toString(),
-            attendeesCount: attendees.length,
-            attendees: attendees.map(a => ({ studentId: a.studentId.toString(), present: a.present }))
-        });
-
-        await meetingLog.save();
-
-        logger.info(`Meeting scheduled by ${req.user!.email}:`, {
-            meetingId: meetingLog._id,
-            projectId: projectIdToUse,
-            groupId,
-            studentId,
-            date: meetingDate,
-            scheduledBy: userRole
-        });
-
-        res.status(201).json({
-            success: true,
-            data: meetingLog,
-            message: 'Meeting scheduled successfully',
-        });
-    } catch (error: any) {
-        logger.error('Error scheduling meeting:', {
-            error: error.message,
-            stack: error.stack,
-            userId: req.user?.id,
-            userRole: req.user?.role,
-            requestBody: req.body
-        });
-        res.status(500).json({
-            success: false,
-            error: {
-                code: 'SCHEDULE_MEETING_FAILED',
-                message: error.message || 'Failed to schedule meeting',
-                timestamp: new Date().toISOString(),
-            },
-        });
-    }
+    res.status(201).json({ success: true, data: meeting, message: 'Meeting scheduled successfully' });
+  } catch (error) {
+    handleError(res, error, 'SCHEDULE_MEETING_FAILED');
+  }
 });
 
-/**
- * GET /api/meetings/faculty
- * Get meetings for faculty
- * Accessible by: faculty, coordinator
- */
-router.get('/faculty', authenticate, authorize('faculty', 'coordinator'), async (req, res) => {
-    try {
-        const facultyId = new mongoose.Types.ObjectId(req.user!.id);
+router.post('/internal', authenticate, authorize('student'), async (req: Request, res: Response) => {
+  try {
+    const { meetingDate, meetingLink, mode, location } = req.body;
+    if (!meetingDate) return res.status(400).json({ success: false, error: { code: 'MISSING_REQUIRED_FIELDS', message: 'Meeting date is required' } });
 
-        const meetings = await MeetingLog.find({
-            facultyId,
-            status: { $in: ['scheduled', 'completed', 'approved'] },
-        })
-            .populate('groupId', 'groupCode members')
-            .populate('studentId', 'name email studentId')
-            .populate('projectId', 'title projectId')
-            .populate('attendees.studentId', 'name email studentId')
-            .sort({ meetingDate: -1 });
+    const meeting = await scheduleInternalMeeting({
+      createdBy: new mongoose.Types.ObjectId(req.user!.id),
+      meetingDate: new Date(meetingDate),
+      mode: mode || 'online',
+      location,
+      meetUrl: meetingLink,
+    }, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
 
-        res.json({
-            success: true,
-            data: meetings,
-            count: meetings.length,
-        });
-    } catch (error) {
-        logger.error('Error fetching faculty meetings:', error);
-        res.status(500).json({
-            success: false,
-            error: {
-                code: 'FETCH_MEETINGS_FAILED',
-                message: 'Failed to fetch meetings',
-                timestamp: new Date().toISOString(),
-            },
-        });
-    }
+    res.status(201).json({ success: true, data: meeting, message: 'Internal meeting scheduled successfully' });
+  } catch (error) {
+    handleError(res, error, 'SCHEDULE_INTERNAL_MEETING_FAILED');
+  }
 });
 
-/**
- * GET /api/meetings/logs/faculty
- * Get meeting logs for faculty to approve
- * Accessible by: faculty, coordinator
- */
-router.get('/logs/faculty', authenticate, authorize('faculty', 'coordinator'), async (req, res) => {
-    try {
-        const facultyId = new mongoose.Types.ObjectId(req.user!.id);
+// --- Listing ------------------------------------------------------------
 
-        const logs = await MeetingLog.find({
-            facultyId,
-            status: { $in: ['completed', 'pending', 'approved', 'rejected'] },
-            $or: [
-                { minutesOfMeeting: { $exists: true, $ne: '', $nin: [null, ''] } },
-                { mom: { $exists: true, $ne: '', $nin: [null, ''] } }
-            ], // Only logs with actual minutes submitted
-        })
-            .populate('groupId', 'groupCode')
-            .populate('studentId', 'name email')
-            .populate('attendees.studentId', 'name email studentId')
-            .sort({ createdAt: -1 });
-
-        res.json({
-            success: true,
-            data: logs,
-            count: logs.length,
-        });
-    } catch (error) {
-        logger.error('Error fetching meeting logs:', error);
-        res.status(500).json({
-            success: false,
-            error: {
-                code: 'FETCH_LOGS_FAILED',
-                message: 'Failed to fetch meeting logs',
-                timestamp: new Date().toISOString(),
-            },
-        });
-    }
+router.get('/faculty', authenticate, authorize('faculty', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const meetings = await listMeetingsForFaculty(new mongoose.Types.ObjectId(req.user!.id));
+    res.json({ success: true, data: meetings, count: meetings.length });
+  } catch (error) {
+    handleError(res, error, 'FETCH_MEETINGS_FAILED');
+  }
 });
 
-/**
- * PUT /api/meetings/logs/:id/approve
- * Approve or reject a meeting log
- * Accessible by: faculty, coordinator
- */
-router.put('/logs/:id/approve', authenticate, authorize('faculty', 'coordinator'), async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { approved, facultyNotes } = req.body;
-
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'INVALID_LOG_ID',
-                    message: 'Invalid meeting log ID',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        const log = await MeetingLog.findById(id);
-
-        if (!log) {
-            return res.status(404).json({
-                success: false,
-                error: {
-                    code: 'LOG_NOT_FOUND',
-                    message: 'Meeting log not found',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        // Verify faculty owns this meeting
-        if (log.facultyId.toString() !== req.user!.id) {
-            return res.status(403).json({
-                success: false,
-                error: {
-                    code: 'ACCESS_DENIED',
-                    message: 'You can only approve your own meeting logs',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        // Validate rejection requires feedback
-        if (!approved && (!facultyNotes || !facultyNotes.trim())) {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'REJECTION_FEEDBACK_REQUIRED',
-                    message: 'Feedback is required when rejecting a meeting log',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        logger.info('Approving meeting log:', {
-            logId: id,
-            currentStatus: log.status,
-            newStatus: approved ? 'approved' : 'pending', // Rejected logs go back to pending
-            facultyId: req.user!.id,
-            hasFeedback: !!facultyNotes
-        });
-
-        // Set status based on approval
-        if (approved) {
-            log.status = 'approved';
-        } else {
-            log.status = 'pending'; // Rejected logs go back to pending for resubmission
-        }
-
-        log.reviewedBy = new mongoose.Types.ObjectId(req.user!.id);
-        log.reviewedAt = new Date();
-
-        // Store feedback (required for rejection, optional for approval)
-        if (facultyNotes && facultyNotes.trim()) {
-            log.rejectionReason = facultyNotes.trim();
-        }
-
-        await log.save();
-
-        logger.info(`Meeting log ${approved ? 'approved' : 'rejected'} successfully by ${req.user!.email}:`, {
-            logId: id,
-            finalStatus: log.status
-        });
-
-        res.json({
-            success: true,
-            data: log,
-            message: `Meeting log ${approved ? 'approved' : 'rejected'} successfully`,
-        });
-    } catch (error: any) {
-        logger.error('Error approving meeting log:', error);
-        res.status(500).json({
-            success: false,
-            error: {
-                code: 'APPROVE_LOG_FAILED',
-                message: error.message || 'Failed to approve meeting log',
-                timestamp: new Date().toISOString(),
-            },
-        });
-    }
+router.get('/student', authenticate, authorize('student'), async (req: Request, res: Response) => {
+  try {
+    const meetings = await listMeetingsForStudent(new mongoose.Types.ObjectId(req.user!.id));
+    res.json({ success: true, data: meetings, count: meetings.length });
+  } catch (error) {
+    handleError(res, error, 'FETCH_MEETINGS_FAILED');
+  }
 });
 
-/**
- * GET /api/meetings/student
- * Get meetings for student
- * Accessible by: student
- */
-router.get('/student', authenticate, authorize('student'), async (req, res) => {
-    try {
-        const studentId = new mongoose.Types.ObjectId(req.user!.id);
-        const { Application } = await import('../models/Application');
+// --- Reschedule requests (declared before /:id so 'reschedule-requests' isn't parsed as an id) ---
 
-        // First, check if student is in a group
-        const group = await Group.findOne({ members: studentId });
-
-        let projectId: mongoose.Types.ObjectId | undefined;
-
-        if (group && group.assignedProjectId) {
-            // Student is in a group with an assigned project
-            projectId = group.assignedProjectId;
-        } else {
-            // Check for solo application
-            const application = await Application.findOne({
-                studentId,
-                status: 'approved'
-            });
-
-            if (application) {
-                projectId = application.projectId;
-            }
-        }
-
-        if (!projectId) {
-            return res.json({
-                success: true,
-                data: [],
-                count: 0,
-                message: 'No assigned project found. Apply for a project and wait for approval.'
-            });
-        }
-
-        // Get meetings for this project (include pending so students can resubmit)
-        const meetings = await MeetingLog.find({
-            projectId,
-            status: { $in: ['scheduled', 'completed', 'pending', 'approved', 'rejected'] },
-        })
-            .populate('facultyId', 'name email')
-            .populate('projectId', 'title projectId')
-            .populate('attendees.studentId', 'name email studentId')
-            .sort({ meetingDate: -1 });
-
-        res.json({
-            success: true,
-            data: meetings,
-            count: meetings.length,
-        });
-    } catch (error) {
-        logger.error('Error fetching student meetings:', error);
-        res.status(500).json({
-            success: false,
-            error: {
-                code: 'FETCH_MEETINGS_FAILED',
-                message: 'Failed to fetch meetings',
-                timestamp: new Date().toISOString(),
-            },
-        });
-    }
+router.get('/reschedule-requests/faculty', authenticate, authorize('faculty', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const requests = await listRescheduleRequestsForFaculty(req.user!.id, req.query.status as string | undefined);
+    res.json({ success: true, data: requests, count: requests.length });
+  } catch (error) {
+    handleError(res, error, 'FETCH_RESCHEDULE_REQUESTS_FAILED');
+  }
 });
 
-/**
- * POST /api/meetings/:id/log
- * Submit meeting log (minutes)
- * Accessible by: student (group leader only)
- */
-router.post('/:id/log', authenticate, authorize('student'), async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { participants, mom } = req.body;
-
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'INVALID_MEETING_ID',
-                    message: 'Invalid meeting ID',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        const meeting = await MeetingLog.findById(id);
-
-        if (!meeting) {
-            return res.status(404).json({
-                success: false,
-                error: {
-                    code: 'MEETING_NOT_FOUND',
-                    message: 'Meeting not found',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        // If group meeting, verify user is group leader
-        if (meeting.groupId) {
-            const group = await Group.findById(meeting.groupId);
-            if (!group || group.leaderId.toString() !== req.user!.id) {
-                return res.status(403).json({
-                    success: false,
-                    error: {
-                        code: 'NOT_GROUP_LEADER',
-                        message: 'Only group leader can submit meeting logs',
-                        timestamp: new Date().toISOString(),
-                    },
-                });
-            }
-        } else if (meeting.studentId) {
-            // For solo students, verify the meeting belongs to them
-            if (meeting.studentId.toString() !== req.user!.id) {
-                return res.status(403).json({
-                    success: false,
-                    error: {
-                        code: 'NOT_AUTHORIZED',
-                        message: 'You can only submit logs for your own meetings',
-                        timestamp: new Date().toISOString(),
-                    },
-                });
-            }
-        }
-
-        // Update attendees with presence information
-        if (participants && participants.length > 0) {
-            meeting.attendees = participants;
-        }
-
-        meeting.minutesOfMeeting = mom;
-
-        // Set status based on current state
-        if (meeting.status === 'pending') {
-            // Resubmission after rejection - set to completed for review
-            meeting.status = 'completed';
-            // Clear previous rejection reason since it's being resubmitted
-            meeting.rejectionReason = undefined;
-            meeting.reviewedBy = undefined;
-            meeting.reviewedAt = undefined;
-        } else {
-            // First submission
-            meeting.status = 'completed';
-        }
-
-        await meeting.save();
-
-        logger.info(`Meeting log ${meeting.status === 'completed' ? 'submitted' : 'resubmitted'} by ${req.user!.email}:`, {
-            meetingId: id,
-            previousStatus: meeting.status,
-            newStatus: 'completed'
-        });
-
-        res.json({
-            success: true,
-            data: meeting,
-            message: 'Meeting log submitted successfully',
-        });
-    } catch (error: any) {
-        logger.error('Error submitting meeting log:', error);
-        res.status(500).json({
-            success: false,
-            error: {
-                code: 'SUBMIT_LOG_FAILED',
-                message: error.message || 'Failed to submit meeting log',
-                timestamp: new Date().toISOString(),
-            },
-        });
-    }
+router.post('/reschedule-requests/:id/approve', authenticate, authorize('faculty', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const request = await respondReschedule(req.params.id, req.user!.id, 'approved', req.body?.note, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
+    res.json({ success: true, data: request });
+  } catch (error) {
+    handleError(res, error, 'RESCHEDULE_APPROVE_FAILED');
+  }
 });
 
-/**
- * PUT /api/meetings/logs/:id/grade
- * Grade a meeting log (out of 5)
- * Accessible by: faculty, coordinator
- */
-router.put('/logs/:id/grade', authenticate, authorize('faculty', 'coordinator'), async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { grade } = req.body;
-
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'INVALID_LOG_ID',
-                    message: 'Invalid meeting log ID',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        if (grade === undefined || grade < 0 || grade > 5) {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'INVALID_GRADE',
-                    message: 'Grade must be between 0 and 5',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        const log = await MeetingLog.findById(id);
-
-        if (!log) {
-            return res.status(404).json({
-                success: false,
-                error: {
-                    code: 'LOG_NOT_FOUND',
-                    message: 'Meeting log not found',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        // Verify faculty owns this meeting
-        if (log.facultyId.toString() !== req.user!.id) {
-            return res.status(403).json({
-                success: false,
-                error: {
-                    code: 'ACCESS_DENIED',
-                    message: 'You can only grade your own meeting logs',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        log.grade = grade;
-        await log.save();
-
-        logger.info(`Meeting log graded by ${req.user!.email}:`, {
-            logId: id,
-            grade,
-        });
-
-        res.json({
-            success: true,
-            data: log,
-            message: 'Meeting log graded successfully',
-        });
-    } catch (error: any) {
-        logger.error('Error grading meeting log:', error);
-        res.status(500).json({
-            success: false,
-            error: {
-                code: 'GRADE_LOG_FAILED',
-                message: error.message || 'Failed to grade meeting log',
-                timestamp: new Date().toISOString(),
-            },
-        });
-    }
+router.post('/reschedule-requests/:id/decline', authenticate, authorize('faculty', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const request = await respondReschedule(req.params.id, req.user!.id, 'declined', req.body?.note, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
+    res.json({ success: true, data: request });
+  } catch (error) {
+    handleError(res, error, 'RESCHEDULE_DECLINE_FAILED');
+  }
 });
 
-/**
- * PUT /api/meetings/:id/complete
- * Mark meeting as completed (faculty only)
- * Accessible by: faculty, coordinator
- */
-router.put('/:id/complete', authenticate, authorize('faculty', 'coordinator'), async (req, res) => {
-    try {
-        const { id } = req.params;
+// --- Legacy consumer: external evaluator log listing (kept for the P6-quarantined tab) ---
 
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'INVALID_MEETING_ID',
-                    message: 'Invalid meeting ID',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        const meeting = await MeetingLog.findById(id);
-
-        if (!meeting) {
-            return res.status(404).json({
-                success: false,
-                error: {
-                    code: 'MEETING_NOT_FOUND',
-                    message: 'Meeting not found',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        // Verify faculty owns this meeting
-        if (meeting.facultyId.toString() !== req.user!.id) {
-            return res.status(403).json({
-                success: false,
-                error: {
-                    code: 'ACCESS_DENIED',
-                    message: 'You can only complete your own meetings',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        // Check if meeting is already completed
-        if (meeting.status === 'completed') {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'MEETING_ALREADY_COMPLETED',
-                    message: 'Meeting is already marked as completed',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
-
-        // Update meeting status to completed and set end time
-        const currentTime = new Date();
-        meeting.status = 'completed';
-        meeting.endedAt = currentTime;
-
-        // Log timezone information for debugging
-        logger.info('Meeting completion timezone info:', {
-            meetingId: id,
-            startedAt: meeting.startedAt?.toISOString(),
-            endedAt: currentTime.toISOString(),
-            startedAtLocal: meeting.startedAt?.toString(),
-            endedAtLocal: currentTime.toString(),
-            timeDifference: meeting.startedAt ? (currentTime.getTime() - meeting.startedAt.getTime()) / (1000 * 60) : null // minutes
-        });
-
-        // Save the meeting
-        const savedMeeting = await meeting.save();
-
-        logger.info('Meeting status updated successfully:', {
-            meetingId: id,
-            newStatus: savedMeeting.status,
-            endedAt: savedMeeting.endedAt
-        });
-
-        logger.info(`Meeting marked as completed by ${req.user!.email}:`, {
-            meetingId: id,
-            facultyId: req.user!.id
-        });
-
-        res.json({
-            success: true,
-            data: savedMeeting,
-            message: 'Meeting marked as completed successfully',
-        });
-    } catch (error: any) {
-        logger.error('Error completing meeting:', {
-            error: error.message,
-            stack: error.stack,
-            meetingId: req.params.id,
-            facultyId: req.user?.id
-        });
-        res.status(500).json({
-            success: false,
-            error: {
-                code: 'COMPLETE_MEETING_FAILED',
-                message: error.message || 'Failed to complete meeting',
-                timestamp: new Date().toISOString(),
-            },
-        });
+router.get('/logs/project/:projectId', authenticate, authorize('faculty', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const { projectId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(projectId)) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_PROJECT_ID', message: 'Invalid project ID' } });
     }
+    const groups = await Group.find({ assignedProjectId: new mongoose.Types.ObjectId(projectId) }).select('_id');
+    const logs = await MeetingLog.find({
+      groupId: { $in: groups.map(g => g._id) },
+      status: 'approved',
+      minutesOfMeeting: { $exists: true, $ne: '', $nin: [null, ''] },
+    })
+      .populate('groupId', 'groupCode members')
+      .populate('facultyId', 'name email')
+      .sort({ meetingDate: -1 });
+
+    const formatted = logs.map(log => ({
+      _id: log._id,
+      date: log.meetingDate,
+      duration: log.endedAt && log.startedAt ? Math.round((log.endedAt.getTime() - log.startedAt.getTime()) / 60000) : 60,
+      summary: log.minutesOfMeeting || 'No summary available',
+      grade: log.grade,
+      groupCode: (log.groupId as any)?.groupCode,
+      createdAt: log.createdAt,
+    }));
+
+    res.json({ success: true, data: formatted, count: formatted.length });
+  } catch (error) {
+    handleError(res, error, 'FETCH_PROJECT_LOGS_FAILED');
+  }
 });
 
-/**
- * GET /api/meetings/logs/project/:projectId
- * Get meeting logs for a specific project (for external evaluators)
- * Accessible by: faculty, coordinator
- */
-router.get('/logs/project/:projectId', authenticate, authorize('faculty', 'coordinator'), async (req, res) => {
-    try {
-        const { projectId } = req.params;
+// --- Single meeting + lifecycle actions -------------------------------------
 
-        if (!mongoose.Types.ObjectId.isValid(projectId)) {
-            return res.status(400).json({
-                success: false,
-                error: {
-                    code: 'INVALID_PROJECT_ID',
-                    message: 'Invalid project ID',
-                    timestamp: new Date().toISOString(),
-                },
-            });
-        }
+router.get('/:id', authenticate, async (req: Request, res: Response) => {
+  try {
+    const meeting = await getMeetingForUser(req.params.id, req.user!.id);
+    res.json({ success: true, data: meeting });
+  } catch (error) {
+    handleError(res, error, 'FETCH_MEETING_FAILED');
+  }
+});
 
-        // Find groups associated with this project
-        const groups = await Group.find({
-            assignedProjectId: new mongoose.Types.ObjectId(projectId)
-        }).select('_id');
+router.put('/:id', authenticate, authorize('student', 'faculty', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const { meetingDate, mode, location, meetingLink } = req.body;
+    const meeting = await editMeeting(req.params.id, req.user!.id, {
+      meetingDate: meetingDate ? new Date(meetingDate) : undefined,
+      mode,
+      location,
+      meetUrl: meetingLink,
+    }, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
+    res.json({ success: true, data: meeting, message: 'Meeting updated successfully' });
+  } catch (error) {
+    handleError(res, error, 'EDIT_MEETING_FAILED');
+  }
+});
 
-        const groupIds = groups.map(g => g._id);
+router.post('/:id/cancel', authenticate, authorize('student', 'faculty', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const meeting = await cancelMeeting(req.params.id, req.user!.id, req.body?.reason, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
+    res.json({ success: true, data: meeting, message: 'Meeting cancelled' });
+  } catch (error) {
+    handleError(res, error, 'CANCEL_MEETING_FAILED');
+  }
+});
 
-        // Get meeting logs for these groups
-        const logs = await MeetingLog.find({
-            groupId: { $in: groupIds },
-            status: 'approved', // Only show approved logs to external evaluators
-            $or: [
-                { minutesOfMeeting: { $exists: true, $ne: '', $nin: [null, ''] } },
-                { mom: { $exists: true, $ne: '', $nin: [null, ''] } }
-            ]
-        })
-            .populate('groupId', 'groupCode members')
-            .populate('facultyId', 'name email')
-            .sort({ meetingDate: -1 });
+router.post('/:id/end', authenticate, authorize('faculty', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const { attendees } = req.body;
+    const meeting = await endMeetingWithAttendance(req.params.id, req.user!.id, attendees, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
+    res.json({ success: true, data: meeting, message: 'Meeting ended and attendance recorded' });
+  } catch (error) {
+    handleError(res, error, 'END_MEETING_FAILED');
+  }
+});
 
-        // Format the logs for external evaluators
-        const formattedLogs = logs.map(log => {
-            // Calculate duration from startedAt and endedAt if available
-            const duration = log.endedAt && log.startedAt
-                ? Math.round((log.endedAt.getTime() - log.startedAt.getTime()) / (1000 * 60))
-                : 60; // Default duration if not specified
-
-            return {
-                _id: log._id,
-                date: log.meetingDate,
-                duration,
-                summary: log.minutesOfMeeting || 'No summary available',
-                grade: log.grade,
-                groupCode: (log.groupId as any)?.groupCode,
-                createdAt: log.createdAt
-            };
-        });
-
-        res.json({
-            success: true,
-            data: formattedLogs,
-            count: formattedLogs.length,
-        });
-    } catch (error: any) {
-        logger.error('Error fetching project meeting logs:', error);
-        res.status(500).json({
-            success: false,
-            error: {
-                code: 'FETCH_PROJECT_LOGS_FAILED',
-                message: error.message || 'Failed to fetch project meeting logs',
-                timestamp: new Date().toISOString(),
-            },
-        });
+router.post('/:id/reschedule-requests', authenticate, authorize('student'), async (req: Request, res: Response) => {
+  try {
+    const { reason, proposedSlot } = req.body;
+    if (!reason || !proposedSlot?.start) {
+      return res.status(400).json({ success: false, error: { code: 'MISSING_REQUIRED_FIELDS', message: 'reason and proposedSlot.start are required' } });
     }
+    const request = await requestReschedule({
+      meetingId: req.params.id,
+      requestedBy: req.user!.id,
+      reason,
+      proposedSlot: { start: new Date(proposedSlot.start), end: proposedSlot.end ? new Date(proposedSlot.end) : undefined },
+    }, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
+    res.status(201).json({ success: true, data: request });
+  } catch (error) {
+    handleError(res, error, 'RESCHEDULE_REQUEST_FAILED');
+  }
+});
+
+// --- MoM pipeline (item 28) --------------------------------------------------
+
+router.get('/:id/mom', authenticate, authorize('student'), async (req: Request, res: Response) => {
+  try {
+    const { meeting, fields } = await getMomContext(req.params.id, req.user!.id);
+    res.json({ success: true, data: { meetingId: meeting._id, attendees: meeting.attendees, fields } });
+  } catch (error) {
+    handleError(res, error, 'FETCH_MOM_CONTEXT_FAILED');
+  }
+});
+
+router.post('/:id/mom/preview', authenticate, authorize('student'), async (req: Request, res: Response) => {
+  try {
+    const pdf = await previewMom(req.params.id, req.user!.id, req.body?.fieldValues ?? {});
+    res.setHeader('Content-Type', 'application/pdf');
+    res.send(pdf);
+  } catch (error) {
+    handleError(res, error, 'MOM_PREVIEW_FAILED');
+  }
+});
+
+router.post('/:id/mom/submit', authenticate, authorize('student'), async (req: Request, res: Response) => {
+  try {
+    const meeting = await submitMom(req.params.id, req.user!.id, req.body?.fieldValues ?? {}, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
+    res.json({ success: true, data: meeting, message: 'MoM submitted for faculty review' });
+  } catch (error) {
+    handleError(res, error, 'MOM_SUBMIT_FAILED');
+  }
+});
+
+router.post('/:id/mom/approve', authenticate, authorize('faculty', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const { approved, facultyNotes } = req.body;
+    const meeting = await approveMom(req.params.id, req.user!.id, !!approved, facultyNotes, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
+    res.json({ success: true, data: meeting, message: approved ? 'MoM approved and signed' : 'MoM rejected' });
+  } catch (error) {
+    handleError(res, error, 'MOM_APPROVE_FAILED');
+  }
+});
+
+// --- Grading (unchanged from pre-P4 behavior) -------------------------------
+
+router.put('/:id/grade', authenticate, authorize('faculty', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const { grade } = req.body;
+    if (grade === undefined || grade < 0 || grade > 5) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_GRADE', message: 'Grade must be between 0 and 5' } });
+    }
+    const log = await MeetingLog.findById(req.params.id);
+    if (!log) return res.status(404).json({ success: false, error: { code: 'LOG_NOT_FOUND', message: 'Meeting log not found' } });
+    if (log.facultyId?.toString() !== req.user!.id) {
+      return res.status(403).json({ success: false, error: { code: 'ACCESS_DENIED', message: 'You can only grade your own meetings' } });
+    }
+    log.grade = grade;
+    await log.save();
+    res.json({ success: true, data: log, message: 'Meeting graded successfully' });
+  } catch (error) {
+    handleError(res, error, 'GRADE_LOG_FAILED');
+  }
 });
 
 export default router;

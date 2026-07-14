@@ -44,6 +44,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const [designation, setDesignation] = useState('');
     const [facultyId, setFacultyId] = useState('');
     const [dateOfJoining, setDateOfJoining] = useState<string | null>(null);
+    const [cabinLocation, setCabinLocation] = useState('');
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -131,6 +132,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                 profileData.designation = designation;
                 profileData.facultyId = facultyId.trim();
                 profileData.dateOfJoining = dateOfJoining;
+                if (cabinLocation.trim()) profileData.cabinLocation = cabinLocation.trim();
             }
 
             const updatedUser = await userService.updateProfile(profileData);
@@ -246,6 +248,17 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                 placeholder="Your Employee ID"
                                                 className={`h-12 rounded-2xl bg-slate-50/50 ${errors.facultyId ? 'border-red-500' : 'border-slate-200'}`}
                                             />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label className="text-sm font-bold text-slate-700 ml-1">Cabin / Office Location</Label>
+                                            <Input
+                                                value={cabinLocation}
+                                                onChange={(e) => setCabinLocation(e.target.value)}
+                                                placeholder="e.g. Block C, Room 204 (optional)"
+                                                maxLength={200}
+                                                className="h-12 rounded-2xl bg-slate-50/50 border-slate-200"
+                                            />
+                                            <p className="text-[10px] text-slate-400 ml-1">Shown to students — you can change this anytime from Settings.</p>
                                         </div>
                                     </>
                                 )}

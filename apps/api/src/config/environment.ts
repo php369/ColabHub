@@ -29,6 +29,11 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().min(1, 'Google Client ID is required'),
   GOOGLE_CLIENT_SECRET: z.string().min(1, 'Google Client Secret is required'),
   GOOGLE_REDIRECT_URI: z.string().url('Invalid Google Redirect URI'),
+  // P4 (D12): per-user Calendar OAuth consent, separate from the login flow above.
+  // Optional — defaults to `${FRONTEND_URL}/dashboard/settings/calendar/callback`.
+  // Requires the Calendar API to be enabled and this redirect URI registered in
+  // Google Cloud Console.
+  GOOGLE_CALENDAR_REDIRECT_URI: z.string().url().optional(),
 
   // Supabase
   SUPABASE_URL: z.string().min(1, 'Supabase URL is required'),
@@ -106,6 +111,7 @@ export const {
   GOOGLE_CLIENT_ID,
   GOOGLE_CLIENT_SECRET,
   GOOGLE_REDIRECT_URI,
+  GOOGLE_CALENDAR_REDIRECT_URI,
   SUPABASE_URL,
   SUPABASE_SERVICE_ROLE_KEY,
   SUPABASE_ANON_KEY,

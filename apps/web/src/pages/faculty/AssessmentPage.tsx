@@ -381,8 +381,8 @@ export function FacultyAssessmentPage() {
             ? log.projectId.title
             : 'Unknown Project';
 
-          // Only include logs with minutes and approved/completed status
-          if ((log.minutesOfMeeting || log.mom) && (log.status === 'approved' || log.status === 'completed')) {
+          // Only include logs with minutes and approved/awaiting-review status
+          if ((log.minutesOfMeeting || log.mom) && (log.status === 'approved' || log.status === 'mom-submitted')) {
             if (!logsByProject[projectId]) {
               logsByProject[projectId] = [];
             }

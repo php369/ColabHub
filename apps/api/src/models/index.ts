@@ -21,6 +21,8 @@ export { Notification } from './Notification';
 export { JoinRequest } from './JoinRequest';
 export { GroupSizeExtensionRequest } from './GroupSizeExtensionRequest';
 export { MeetingRequest } from './MeetingRequest';
+export { RescheduleRequest } from './RescheduleRequest';
+export { GoogleCalendarToken } from './GoogleCalendarToken';
 
 // Export types separately
 export type { IUser, UserRole } from './User';
@@ -36,7 +38,7 @@ export type { IApplication } from './Application';
 export type { IWindow } from './Window';
 export type { IStudentEvaluation } from './StudentEvaluation';
 export type { IAssessment } from './Assessment';
-export type { IMeetingLog } from './MeetingLog';
+export type { IMeetingLog, MeetingType, MeetingStatus } from './MeetingLog';
 export type { ISubmission } from './Submission';
 export type { IFeedback } from './Feedback';
 export type { ISystemConfig } from './SystemConfig';
@@ -45,6 +47,8 @@ export type { INotification } from './Notification';
 export type { IJoinRequest, IJoinConsent, JoinRequestKind, ConsentRole } from './JoinRequest';
 export type { IGroupSizeExtensionRequest } from './GroupSizeExtensionRequest';
 export type { IMeetingRequest, IProposedSlot } from './MeetingRequest';
+export type { IRescheduleRequest } from './RescheduleRequest';
+export type { IGoogleCalendarToken } from './GoogleCalendarToken';
 
 // Re-export mongoose types for convenience
 export { Types as MongooseTypes } from 'mongoose';

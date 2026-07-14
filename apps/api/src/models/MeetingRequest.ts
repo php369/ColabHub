@@ -30,6 +30,8 @@ export interface IMeetingRequest extends Document {
   confirmedSlotIndex?: number;
   facultyNote?: string;
   respondedAt?: Date;
+  /** Set by P4 when confirmation could resolve a project, bridging into the full meeting lifecycle */
+  resultingMeetingId?: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -65,6 +67,7 @@ const MeetingRequestSchema = new Schema<IMeetingRequest>({
   confirmedSlotIndex: { type: Number, min: 0 },
   facultyNote: { type: String, trim: true, maxlength: 500 },
   respondedAt: { type: Date },
+  resultingMeetingId: { type: Schema.Types.ObjectId, ref: 'MeetingLog' },
 }, {
   timestamps: true,
   toJSON: {

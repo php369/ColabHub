@@ -1,12 +1,16 @@
 import { Router, Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { authenticate } from '../middleware/auth';
+import multer from 'multer';
+import { authenticate, authorize } from '../middleware/auth';
 import { asyncHandler } from '../middleware/errorHandler';
 import { User } from '../models/User';
 import { Group } from '../models/Group';
+import { StorageService } from '../services/storageService';
+import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
 
 const router: Router = Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } });
 
 /**
  * GET /api/users
@@ -141,7 +145,8 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
         studentId,
         facultyId,
         department,
-        gender
+        gender,
+        cabinLocation
     } = req.body;
     let updates: any = {};
 
@@ -163,6 +168,8 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
     if (facultyId !== undefined) updates.facultyId = facultyId.trim();
     if (department !== undefined) updates.department = department.trim();
     if (gender !== undefined) updates.gender = gender;
+    // P4 (item 18): faculty cabin/office location, editable from onboarding and the faculty meetings page
+    if (cabinLocation !== undefined) updates.cabinLocation = cabinLocation.trim();
 
     if (Object.keys(updates).length === 0) {
         return res.status(400).json({
@@ -215,6 +222,8 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
                     mobileNumber: user.mobileNumber,
                     specialisation: user.specialisation,
                     gender: user.gender,
+                    cabinLocation: user.cabinLocation,
+                    signatureUrl: user.signatureUrl,
                 }
             },
         });
@@ -229,6 +238,26 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
             },
         });
     }
+}));
+
+/**
+ * POST /api/users/me/signature
+ * Faculty digital signature image, reused on every MoM approval (P4, item 28).
+ */
+router.post('/me/signature', authenticate, authorize('faculty', 'coordinator'), upload.single('file'), asyncHandler(async (req: Request, res: Response) => {
+    if (!req.file) {
+        return res.status(400).json({ success: false, error: { code: 'FILE_REQUIRED', message: 'A signature image is required' } });
+    }
+    if (!/^image\/(png|jpeg)$/.test(req.file.mimetype)) {
+        return res.status(400).json({ success: false, error: { code: 'INVALID_FILE_TYPE', message: 'Signature must be a PNG or JPEG image' } });
+    }
+
+    const uploadResult = await StorageService.uploadFile(req.file.buffer, req.file.originalname, 'signatures', req.file.mimetype);
+    const user = await User.findByIdAndUpdate(req.user!.id, { $set: { signatureUrl: uploadResult.url } }, { new: true }).select('-googleId -__v');
+
+    await audit({ req, action: 'user.signature-upload', entity: 'User', entityId: req.user!.id });
+
+    res.json({ success: true, data: { signatureUrl: user?.signatureUrl }, message: 'Signature uploaded successfully' });
 }));
 
 /**

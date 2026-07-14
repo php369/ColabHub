@@ -22,5 +22,7 @@ export const STORAGE_BUCKET = 'reports';
 export const STORAGE_FOLDERS = {
   SOLO_SUBMISSIONS: 'submissions',
   GROUP_SUBMISSIONS: 'group_submissions',
-  TRACK_TEMPLATES: 'track_templates'
+  TRACK_TEMPLATES: 'track_templates',
+  MOM_DOCUMENTS: 'mom_documents',
+  SIGNATURES: 'signatures'
 } as const;

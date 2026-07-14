@@ -14,7 +14,7 @@ behaviors demonstrated).
 | P1 | Core domain remodel | DONE | 2026-07-13 | 2af79b4 |
 | P2 | Config-driven windows, wizards & term lifecycle | DONE | 2026-07-14 | 2ebddf6 |
 | P3 | Application phase overhaul | DONE | 2026-07-14 | d88a649 |
-| P4 | Meetings & MoM system | NOT STARTED | — | — |
+| P4 | Meetings & MoM system | DONE | 2026-07-14 | (uncommitted) |
 | P5 | Submissions & grading, DOM-driven | NOT STARTED | — | — |
 | P6 | External evaluation engine | NOT STARTED | — | — |
 | P7 | Carry-forward + project continuity | NOT STARTED | — | — |
@@ -225,3 +225,105 @@ Evidence (every claim below is asserted by `apps/api/src/__tests__/p3/applicatio
 - ⚠️ Same caveat as P2: no browser-automation tool in this session, so the E2E walkthrough is
   service-level (jest, real in-memory Mongo) plus compile-level verification of the UI — not a
   clicked-through browser session.
+
+### P4 — Meetings & MoM system (2026-07-14)
+
+Evidence (every claim below is asserted by `apps/api/src/__tests__/p4/meetings.test.ts` — 10 tests,
+part of the **74/74-green** API suite — unless noted as a code-path reference):
+
+- **Faculty-controlled lifecycle (item 27):** `services/meetingService.ts` — `editMeeting`/
+  `cancelMeeting` reject non-owners (`NOT_AUTHORIZED`) and reject once the meeting has left
+  `scheduled` (`NOT_EDITABLE`); jest verifies both the happy path and both rejections, plus that
+  cancel deletes any synced calendar events. Internal meetings (item 11) use the same gate but
+  scope ownership to the student who created them, since there is no faculty on that meeting type
+  (`MeetingLog.facultyId` is now optional, enforced type-conditionally by a new pre-save hook).
+- **Attendance split from MoM (item 12):** new `POST /meetings/:id/end` (faculty-only,
+  `endMeetingWithAttendance`) requires attendance covering every original attendee
+  (`INCOMPLETE_ATTENDANCE` otherwise) and is the only path that sets `attendees`/
+  `attendanceMarkedBy`/`attendanceMarkedAt` — jest asserts a student calling it gets
+  `NOT_AUTHORIZED`. The old `POST /meetings/:id/log` (which let the leader edit attendance
+  alongside minutes) is gone; MoM submission (`submitMom`) never touches `attendees`. Status
+  machine cleaned up: `scheduled → ended → mom-submitted → approved`, with
+  `rejected → mom-submitted` on resubmit and `scheduled → cancelled` — replacing the old
+  `MeetingLog.status` overload where `'completed'` ambiguously meant both "ended" and "MoM
+  submitted, pending review" (`routes/control.ts`'s meeting-completion-rate stat updated for the
+  new enum as a straggler fix).
+- **Reschedule requests (item 10):** new `RescheduleRequest` model + `requestReschedule`/
+  `respondReschedule` — jest verifies the meeting's `meetingDate` is untouched both while a
+  request is pending and after a decline, and only moves on `approved`; a second pending request
+  is blocked (`REQUEST_PENDING`) and past/expired slots are rejected.
+- **Internal student-only meetings (item 11):** `MeetingLog.type: 'supervisor' | 'internal'`;
+  `scheduleInternalMeeting` requires no faculty; jest asserts `endMeetingWithAttendance` and
+  `getMomContext` both reject internal meetings with `NOT_SUPERVISOR_MEETING` — no MoM/attendance
+  surface exists for this type, confirmed at the service layer (not just hidden in the UI).
+- **Faculty `cabinLocation` UI (item 18):** field existed on `User` since P1 but was read-only
+  everywhere; `PATCH /api/v1/users/me` now accepts it (`routes/users.ts`), wired to an editable
+  control on `FacultyMeetingsPage.tsx` and an optional field in `UserOnboardingModal.tsx`
+  (explicitly not part of the onboarding "locked after submission" set — editable anytime after).
+- **Google Calendar per-user OAuth (item 26, D12):** `services/googleCalendarService.ts` —
+  separate consent flow from the login OAuth in `googleAuth.ts` (distinct scope
+  `calendar.events`, `prompt=consent` to guarantee a refresh token, HMAC-signed `state` for
+  CSRF/integrity, double-checked against the authenticated caller at exchange time). Follows this
+  repo's existing login-callback shape (`AuthCallbackPage.tsx` pattern): Google redirects the
+  *frontend* (`CalendarCallbackPage.tsx` at `/dashboard/settings/calendar/callback`), which calls
+  the new authenticated `POST /api/v1/google-calendar/exchange` — not a backend redirect handler.
+  Tokens encrypted at rest (`utils/crypto.ts`, AES-256-GCM keyed off `JWT_SECRET`, no new required
+  env var). Event create/update/delete (`createEventForParticipants` etc.) are wired into
+  schedule/edit/cancel/reschedule-approve and are entirely best-effort — `googleapis` (already an
+  unused dependency since P0/P1) is now used; no connected-token doc means a silent no-op, and API
+  failures are caught and logged, never surfaced to the meeting flow. New `SettingsPage.tsx`
+  (`/dashboard/settings`) exposes connect/disconnect + status.
+- **LaTeX MoM pipeline (item 28, D13):** `services/texCompileService.ts` — `escapeLatex` (single-
+  pass character-class escape; a chained-`.replace()` version was caught and fixed during test
+  writing because it re-escaped its own inserted braces, verified via a live pdflatex compile),
+  `renderTemplate` (`{{field}}` mail-merge), `compileLatex` (execFile, `shell:false`, no
+  `-shell-escape`, `tectonic` primary / `pdflatex` fallback — confirmed on this machine via a
+  smoke test and exercised for real in every jest MoM test, ~1–4s per real compile). Full pipeline:
+  admin's `.tex` template + field spec (P2 stub) → `GET /meetings/:id/mom` (leader-only, gated on
+  attendance being marked) → `POST .../mom/preview` (live PDF preview, no persistence) →
+  `POST .../mom/submit` (validates required/min/max chars from the field spec, uploads PDF+tex to
+  Supabase `mom_documents`, sets `momFields`/`momPdfUrl`/`momTexUrl`) →
+  `POST .../mom/approve` (faculty; reject requires feedback and allows resubmission; approve
+  recompiles with the faculty's stored signature image embedded via `\includegraphics` — tested
+  with a real embedded PNG — or a typed "Digitally approved by..." fallback when no signature is
+  on file, producing `momSignedPdfUrl`/`momSignedTexUrl`). Injection hardening verified with a
+  live pdflatex compile of a field containing `\end{document}`, `\input{...}`, `%`, `&`, `#`, `$`
+  — the escaped output compiles cleanly rather than corrupting the document. `POST
+  /users/me/signature` (faculty, PNG/JPEG, 2MB cap) lets faculty upload their signature once,
+  surfaced on the new Settings page. `apps/api/Dockerfile` adds `tectonic` for production; **not
+  switched on** — `render.yaml` documents that the live Render service still deploys via the Node
+  buildpack (`env: node`) and needs a deliberate, separately-verified switch to `env: docker`
+  before the compile pipeline works in production (it silently falls back to nothing and fails at
+  runtime today, same as it would have with no engine at all — this is a known, documented gap,
+  not a regression).
+- **MeetingRequest → MeetingLog bridge:** `meetingRequestService.respondMeetingRequest` now calls
+  `createMeetingFromConfirmedRequest` on confirmation, resolving a project from the request, its
+  group, or the student's approved application; jest covers both the successful bridge
+  (`resultingMeetingId` set, `MeetingLog.meetingRequestId` back-reference) and the case where no
+  project can yet be resolved (request made before assignment) — confirms without throwing and
+  leaves `resultingMeetingId` unset.
+- **Dead code removed:** the unused parallel `/api/v1/meeting-logs` route + `meetingLogService.ts`
+  (confirmed via repo-wide grep to have zero frontend callers before deletion, per this phase's
+  own research) are deleted rather than left alongside the rewritten `meetings.ts`.
+- **Frontend:** `apps/web/src/pages/student/MeetingsPage.tsx` and
+  `.../faculty/MeetingsPage.tsx` rewritten against the new endpoints/status machine (internal
+  meetings section, reschedule dialog, template-driven MoM form with live preview, faculty
+  attendance modal, edit/cancel, MoM review/approve with signature). Two pre-existing grading
+  views (`AssessmentPage.tsx`, `AssessmentsPage.tsx`) had a one-line status-filter fix for the
+  `'completed'` → `'ended'/'mom-submitted'` rename (their own status checks, not otherwise part of
+  this phase's scope).
+- **Builds/tests:** API `tsc -p tsconfig.build.json` green; web `pnpm --filter web build:check`
+  (real tsc + vite build) green; API jest **74/74** (64 pre-existing + 10 new P4, including two
+  real LaTeX compiles per full-cycle test).
+- ⚠️ No browser-automation tool in this session (same caveat as P2/P3) — verified via full
+  TypeScript compilation of both apps, the automated test suite (including live `pdflatex`
+  compiles, not mocked), and direct reading of the route/service code against the phase's own
+  verification scenario. The Google Calendar OAuth flow specifically could **not** be exercised
+  live (needs real Google Cloud Console credentials + a browser) — verified by code review only;
+  flagging this explicitly since it's the piece with the least test coverage in this phase.
+- ⚠️ Known gap carried forward: the production Supabase project referenced in `apps/api/.env`
+  (`dozoduzjinggmduldtpc.supabase.co`) did not resolve via DNS from this session's environment
+  (NXDOMAIN, while `supabase.co` itself and other hosts resolved fine) — file uploads (MoM PDFs,
+  templates, signatures) could not be live-tested against real storage; P4's tests mock
+  `StorageService` for this reason. Worth the user confirming this project is still the intended
+  one before relying on uploads in production.

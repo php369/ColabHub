@@ -1,4 +1,11 @@
 services:
+  # P4 (D13): the MoM LaTeX pipeline needs a tectonic binary, which this Node
+  # buildpack doesn't provide — see Dockerfile for the Docker image that has
+  # it. Switching `env: node` -> `env: docker` (dockerfilePath: ./Dockerfile)
+  # is a manual, deliberate production deploy change — test on a preview
+  # service first. Until that switch happens, MoM compilation will fail at
+  # runtime in production (texCompileService has no local pdflatex/tectonic
+  # to fall back to on Render's current Node image).
   - type: web
     name: srm-portal-api
     env: node

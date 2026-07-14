@@ -32,6 +32,8 @@ export interface IUser extends Document {
   isExternalEvaluator?: boolean; // Legacy external-evaluator flag; retired by the P6 panel engine
   /** Faculty cabin/office location, shown to students (P4 wires the UI) */
   cabinLocation?: string;
+  /** Faculty digital signature image (Supabase URL), attached to approved MoM PDFs (D13/item 28) */
+  signatureUrl?: string;
 
   lastSeen: Date;
   createdAt: Date;
@@ -148,6 +150,11 @@ const UserSchema = new Schema<IUser>({
     type: String,
     trim: true,
     maxlength: 200
+  },
+  signatureUrl: {
+    type: String,
+    trim: true,
+    maxlength: 2000
   },
 
   lastSeen: {

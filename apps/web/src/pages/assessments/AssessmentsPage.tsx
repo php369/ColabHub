@@ -50,9 +50,9 @@ export const AssessmentsPage: React.FC = () => {
     try {
       const response = await api.get('/meetings/student');
       if (response.success && response.data) {
-        // Filter only approved/completed meetings with logs
+        // Filter only approved/awaiting-review meetings with logs
         const logsWithMinutes = (response.data as any[]).filter(
-          m => (m.status === 'approved' || m.status === 'completed') && (m.minutesOfMeeting || m.mom)
+          m => (m.status === 'approved' || m.status === 'mom-submitted') && (m.minutesOfMeeting || m.mom)
         );
         setMeetingLogs(logsWithMinutes);
       }

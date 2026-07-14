@@ -114,6 +114,15 @@ export async function respondMeetingRequest(input: {
   request.respondedAt = new Date();
   await request.save();
 
+  if (input.action === 'confirmed') {
+    // P4: bridge into the full meeting lifecycle when a project can be resolved
+    // (e.g. request raised after project assignment). Best-effort — a request
+    // raised during marketplace browsing, before any project exists, simply
+    // has no resulting meeting yet.
+    const { createMeetingFromConfirmedRequest } = await import('./meetingService');
+    await createMeetingFromConfirmedRequest(request);
+  }
+
   await audit({
     actor: actor ?? { userId: input.facultyId },
     action: `meeting-request.${input.action}`,

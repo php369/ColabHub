@@ -41,6 +41,8 @@ const FacultyApplicationsPage = lazy(() => import('./pages/faculty/ApplicationsP
 const FacultyAssessmentPage = lazy(() => import('./pages/faculty/AssessmentPage').then(m => ({ default: m.FacultyAssessmentPage })));
 const FacultyMeetingsPage = lazy(() => import('./pages/faculty/MeetingsPage').then(m => ({ default: m.FacultyMeetingsPage })));
 const EligibilityUpload = lazy(() => import('./pages/admin/EligibilityUpload').then(m => ({ default: m.EligibilityUpload })));
+const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
+const CalendarCallbackPage = lazy(() => import('./pages/settings/CalendarCallbackPage').then(m => ({ default: m.CalendarCallbackPage })));
 const AdminTermPlan = lazy(() => import('./pages/admin/TermPlan').then(m => ({ default: m.AdminTermPlan })));
 
 const MasterControlPage = lazy(() => import('./pages/admin/MasterControlPage').then(m => ({ default: m.MasterControlPage })));
@@ -110,6 +112,8 @@ function App() {
                                   <Route path="/submissions" element={<SubmissionsPage />} />
                                   <Route path="/submissions/:id" element={<SubmissionDetailPage />} />
                                   <Route path="/help" element={<HelpSupportPage />} />
+                                  <Route path="/settings" element={<SettingsPage />} />
+                                  <Route path="/settings/calendar/callback" element={<CalendarCallbackPage />} />
                                   <Route path="/application" element={
                                     <AuthGuard requiredRole="student">
                                       <ApplicationPage />

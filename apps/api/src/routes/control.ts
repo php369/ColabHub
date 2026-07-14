@@ -431,7 +431,8 @@ router.get('/stats', authenticate, isCoordinatorOrAdmin, async (req: Request, re
       StudentEvaluation.countDocuments({ ...query, isPublished: true }),
       // Meeting stats
       query.trackId ? MeetingLog.countDocuments({ trackId: query.trackId }) : MeetingLog.countDocuments({}),
-      query.trackId ? MeetingLog.countDocuments({ trackId: query.trackId, status: { $in: ['completed', 'approved'] } }) : MeetingLog.countDocuments({ status: { $in: ['completed', 'approved'] } }),
+      // P4 status machine: 'ended'/'mom-submitted'/'approved'/'rejected' all mean the meeting took place
+      query.trackId ? MeetingLog.countDocuments({ trackId: query.trackId, status: { $in: ['ended', 'mom-submitted', 'approved', 'rejected'] } }) : MeetingLog.countDocuments({ status: { $in: ['ended', 'mom-submitted', 'approved', 'rejected'] } }),
       // Upcoming deadlines (next 14 days)
       Window.find({
         ...query,
