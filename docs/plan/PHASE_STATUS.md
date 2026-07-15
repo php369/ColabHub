@@ -18,7 +18,7 @@ behaviors demonstrated).
 | P5 | Submissions & grading, DOM-driven | DONE | 2026-07-14 | 8b4fe9e |
 | P5R | LaTeX removal & manual-upload MoM/reports (D20) | DONE | 2026-07-15 | 7fadb60 |
 | P5L | Legal pages, OAuth production prep & dynamic dates (D21) | DONE | 2026-07-15 | 7fadb60 |
-| P6 | External evaluation engine | DONE | 2026-07-15 | — |
+| P6 | External evaluation engine | DONE | 2026-07-15 | fa0e778 |
 | P7 | Carry-forward + project continuity | NOT STARTED | — | — |
 | P8 | Audit UI, analytics, exports, view-only, notifications | NOT STARTED | — | — |
 | P9 | UX polish & production hardening | NOT STARTED | — | — |
