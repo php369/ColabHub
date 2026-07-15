@@ -4,6 +4,7 @@ import { Enrollment } from '../models/Enrollment';
 import { authenticate } from '../middleware/auth';
 import { facultyGuard } from '../middleware/rbac';
 import { getProjectLineageRaw, toLineageNodes } from '../services/carryForwardService';
+import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import { z } from 'zod';
@@ -970,6 +971,11 @@ router.post('/:id/approve', authenticate, facultyGuard(true), async (req: Reques
     project.status = 'published';
     await project.save();
 
+    await audit({
+      action: 'project.approve', entity: 'Project', entityId: project._id,
+      before: { status: 'pending' }, after: { status: 'published' }, req,
+    });
+
     logger.info(`Project approved by coordinator ${req.user!.email}:`, {
       projectId: project._id,
       title: project.title,
@@ -1074,6 +1080,11 @@ router.post('/:id/reject', authenticate, facultyGuard(true), async (req: Request
     // Update status to archived (rejected projects are archived)
     project.status = 'archived';
     await project.save();
+
+    await audit({
+      action: 'project.reject', entity: 'Project', entityId: project._id,
+      before: { status: 'pending' }, after: { status: 'archived', reason: reason || undefined }, req,
+    });
 
     logger.info(`Project rejected by coordinator ${req.user!.email}:`, {
       projectId: project._id,
@@ -1187,6 +1198,11 @@ router.post('/bulk-approve', authenticate, facultyGuard(true), async (req: Reque
       { status: 'published' }
     );
 
+    await audit({
+      action: 'project.bulk-approve', entity: 'Project',
+      before: { status: 'pending' }, after: { status: 'published', projectIds: projects.map(p => p._id.toString()) }, req,
+    });
+
     logger.info(`Bulk approval completed by coordinator ${req.user!.email}:`, {
       approvedCount: result.modifiedCount,
       requestedCount: projectIds.length,
@@ -1296,6 +1312,11 @@ router.delete('/:id', authenticate, facultyGuard(), async (req: Request, res: Re
     }
 
     await Project.findByIdAndDelete(id);
+
+    await audit({
+      action: 'project.delete', entity: 'Project', entityId: id,
+      before: { title: project.title, status: project.status }, req,
+    });
 
     logger.info(`Project deleted by ${req.user!.email}:`, {
       projectId: id,

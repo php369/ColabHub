@@ -2,6 +2,7 @@ import { Request } from 'express';
 import mongoose from 'mongoose';
 import { AuditLog } from '../models/AuditLog';
 import { logger } from '../utils/logger';
+import { markAudited } from '../middleware/auditContext';
 
 /**
  * audit() — the single write path for AuditLog (standing rule: every DB mutation
@@ -31,6 +32,11 @@ export interface AuditParams {
 }
 
 export async function audit(params: AuditParams): Promise<void> {
+  // Marks the request as "explicitly audited" for the safety-net middleware
+  // (middleware/auditSafetyNet.ts) regardless of whether the write below
+  // succeeds — the developer's intent to audit is what the net cares about.
+  markAudited();
+
   try {
     const { req } = params;
 
@@ -60,4 +66,68 @@ export async function audit(params: AuditParams): Promise<void> {
     // Auditing must never take down the mutation it documents.
     logger.error(`Audit write failed for action=${params.action} entity=${params.entity}:`, error);
   }
+}
+
+export interface AuditLogFilters {
+  actorUserId?: string;
+  actorEmail?: string;
+  entity?: string;
+  action?: string;
+  termId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  limit?: number;
+  skip?: number;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildAuditQuery(filters: AuditLogFilters): Record<string, unknown> {
+  const query: Record<string, unknown> = {};
+  if (filters.actorUserId) query['actor.userId'] = filters.actorUserId;
+  if (filters.actorEmail) query['actor.email'] = new RegExp(escapeRegExp(filters.actorEmail), 'i');
+  if (filters.entity) query.entity = filters.entity;
+  if (filters.action) query.action = new RegExp(escapeRegExp(filters.action), 'i');
+  if (filters.termId) query.termId = filters.termId;
+  if (filters.dateFrom || filters.dateTo) {
+    const range: Record<string, Date> = {};
+    if (filters.dateFrom) range.$gte = new Date(filters.dateFrom);
+    if (filters.dateTo) range.$lte = new Date(filters.dateTo);
+    query.createdAt = range;
+  }
+  return query;
+}
+
+/** Master Control audit viewer's data source (Phase 8): filter + paginate AuditLog. */
+export async function listAuditLogs(filters: AuditLogFilters) {
+  const query = buildAuditQuery(filters);
+  const limit = Math.min(Math.max(filters.limit ?? 50, 1), 200);
+  const skip = Math.max(filters.skip ?? 0, 0);
+
+  const [logs, total] = await Promise.all([
+    AuditLog.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    AuditLog.countDocuments(query),
+  ]);
+
+  return { logs, total, limit, skip };
+}
+
+/** Same filters as listAuditLogs, unpaginated, for CSV export (capped to avoid unbounded scans). */
+export async function listAuditLogsForExport(filters: Omit<AuditLogFilters, 'limit' | 'skip'>) {
+  const query = buildAuditQuery(filters);
+  return AuditLog.find(query).sort({ createdAt: -1 }).limit(10_000).lean();
+}
+
+/**
+ * Distinct entity/action values for the viewer's filter dropdowns — cheap
+ * because `entity` and `action` are both indexed.
+ */
+export async function getAuditFacets() {
+  const [entities, actions] = await Promise.all([
+    AuditLog.distinct('entity'),
+    AuditLog.distinct('action'),
+  ]);
+  return { entities: entities.sort(), actions: actions.sort() };
 }

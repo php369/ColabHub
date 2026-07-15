@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
     Table,
     TableBody,
@@ -13,58 +13,105 @@ import { apiClient } from '@/utils/api';
 import {
     FileText,
     Search,
-    Filter,
     Download,
     ShieldAlert,
     UserCog,
     Database,
-    Layers
+    ChevronDown,
+    ChevronRight,
+    ChevronLeft,
+    Loader2
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { ActivityLog } from '@/types';
+
+interface AuditLogEntry {
+    _id: string;
+    actor: { userId?: string; email?: string; role?: string; kind: 'user' | 'system' };
+    action: string;
+    entity: string;
+    entityId?: string;
+    before?: unknown;
+    after?: unknown;
+    termId?: string;
+    createdAt: string;
+}
 
 interface AuditLogsProps {
     searchQuery: string;
 }
 
+const PAGE_SIZE = 25;
+
+const getActionIcon = (action: string) => {
+    if (action.startsWith('unaudited.')) return <ShieldAlert className="w-4 h-4 text-amber-500" />;
+    if (action.startsWith('user.') || action.includes('role')) return <UserCog className="w-4 h-4 text-blue-500" />;
+    if (action.includes('system') || action.includes('config')) return <ShieldAlert className="w-4 h-4 text-rose-500" />;
+    return <Database className="w-4 h-4 text-emerald-500" />;
+};
+
 const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
-    const [logs, setLogs] = useState<ActivityLog[]>([]);
+    const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+    const [total, setTotal] = useState(0);
+    const [skip, setSkip] = useState(0);
     const [loading, setLoading] = useState(true);
-    const [localSearch, setLocalSearch] = useState('');
+    const [expandedId, setExpandedId] = useState<string | null>(null);
+
+    const [entityFilter, setEntityFilter] = useState('');
+    const [actionFilter, setActionFilter] = useState('');
+    const [dateFrom, setDateFrom] = useState('');
+    const [dateTo, setDateTo] = useState('');
+    const [facets, setFacets] = useState<{ entities: string[]; actions: string[] }>({ entities: [], actions: [] });
 
     useEffect(() => {
-        // Simulation of fetching logs
-        const fetchLogs = async () => {
-            setLoading(true);
-            try {
-                // Try real endpoint first
-                const res = await apiClient.get<ActivityLog[]>('/audit');
-                setLogs(res.data || []);
-            } catch (err) {
-                console.error("Failed to fetch logs", err);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchLogs();
+        apiClient.get<{ entities: string[]; actions: string[] }>('/audit/facets')
+            .then((res) => { if (res.data) setFacets(res.data); })
+            .catch(() => undefined);
     }, []);
 
-    const filteredLogs = logs.filter(log => {
-        const query = (searchQuery || localSearch).toLowerCase();
-        return (
-            log.action.toLowerCase().includes(query) ||
-            log.userName.toLowerCase().includes(query) ||
-            log.resource.toLowerCase().includes(query)
-        );
-    });
+    const fetchLogs = useCallback(async () => {
+        setLoading(true);
+        try {
+            const res = await apiClient.get<{ logs: AuditLogEntry[]; total: number }>('/audit', {
+                actorEmail: searchQuery || undefined,
+                entity: entityFilter || undefined,
+                action: actionFilter || undefined,
+                dateFrom: dateFrom || undefined,
+                dateTo: dateTo || undefined,
+                limit: PAGE_SIZE,
+                skip,
+            });
+            setLogs(res.data?.logs || []);
+            setTotal(res.data?.total || 0);
+        } catch (err) {
+            console.error('Failed to fetch audit logs', err);
+        } finally {
+            setLoading(false);
+        }
+    }, [searchQuery, entityFilter, actionFilter, dateFrom, dateTo, skip]);
 
-    const getActionIcon = (action: string) => {
-        if (action.includes('USER')) return <UserCog className="w-4 h-4 text-blue-500" />;
-        if (action.includes('PROJECT')) return <Database className="w-4 h-4 text-emerald-500" />;
-        if (action.includes('BACKUP') || action.includes('SYSTEM')) return <ShieldAlert className="w-4 h-4 text-rose-500" />;
-        return <FileText className="w-4 h-4 text-slate-500" />;
+    useEffect(() => { fetchLogs(); }, [fetchLogs]);
+    useEffect(() => { setSkip(0); }, [searchQuery, entityFilter, actionFilter, dateFrom, dateTo]);
+
+    const exportCsv = () => {
+        const params = new URLSearchParams();
+        if (searchQuery) params.set('actorEmail', searchQuery);
+        if (entityFilter) params.set('entity', entityFilter);
+        if (actionFilter) params.set('action', actionFilter);
+        if (dateFrom) params.set('dateFrom', dateFrom);
+        if (dateTo) params.set('dateTo', dateTo);
+        apiClient.get<Response>(`/audit/export.csv?${params.toString()}`).then(async (res) => {
+            const blob = await (res.data as unknown as Response).blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }).catch(() => undefined);
     };
+
+    const page = Math.floor(skip / PAGE_SIZE) + 1;
+    const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
     return (
         <div className="space-y-6">
@@ -72,77 +119,147 @@ const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
                 <div className="flex items-center gap-2">
                     <h2 className="text-xl font-bold text-slate-800">System Audit Logs</h2>
                     <Badge variant="secondary" className="bg-slate-100 text-slate-600">
-                        {logs.length} Events
+                        {total} Events
                     </Badge>
                 </div>
 
-                <div className="flex items-center gap-3">
-                    <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                        <Input
-                            placeholder="Search logs..."
-                            value={localSearch}
-                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLocalSearch(e.target.value)}
-                            className="pl-9 w-64 h-10 bg-white"
-                        />
-                    </div>
-                    <Button variant="outline" className="gap-2">
-                        <Download className="w-4 h-4" /> Export CSV
-                    </Button>
+                <Button variant="outline" className="gap-2" onClick={exportCsv}>
+                    <Download className="w-4 h-4" /> Export CSV
+                </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+                <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Input
+                        placeholder="Action contains..."
+                        value={actionFilter}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setActionFilter(e.target.value)}
+                        className="pl-9 w-56 h-10 bg-white"
+                    />
                 </div>
+                <select
+                    value={entityFilter}
+                    onChange={(e) => setEntityFilter(e.target.value)}
+                    className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700"
+                >
+                    <option value="">All entities</option>
+                    {facets.entities.map((e) => <option key={e} value={e}>{e}</option>)}
+                </select>
+                <Input
+                    type="date"
+                    value={dateFrom}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDateFrom(e.target.value)}
+                    className="w-40 h-10 bg-white"
+                />
+                <span className="text-slate-400 text-sm">to</span>
+                <Input
+                    type="date"
+                    value={dateTo}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDateTo(e.target.value)}
+                    className="w-40 h-10 bg-white"
+                />
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
                 <Table>
                     <TableHeader className="bg-slate-50/50">
                         <TableRow>
-                            <TableHead>Event</TableHead>
-                            <TableHead>User</TableHead>
-                            <TableHead>Resource</TableHead>
-                            <TableHead>IP Address</TableHead>
+                            <TableHead className="w-8" />
+                            <TableHead>Action</TableHead>
+                            <TableHead>Actor</TableHead>
+                            <TableHead>Entity</TableHead>
                             <TableHead className="text-right">Timestamp</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {loading ? (
                             <TableRow>
-                                <TableCell colSpan={5} className="h-48 text-center text-slate-400">Loading logs...</TableCell>
+                                <TableCell colSpan={5} className="h-48 text-center text-slate-400">
+                                    <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
+                                    Loading logs...
+                                </TableCell>
                             </TableRow>
-                        ) : filteredLogs.length === 0 ? (
+                        ) : logs.length === 0 ? (
                             <TableRow>
                                 <TableCell colSpan={5} className="h-48 text-center text-slate-400">No logs found.</TableCell>
                             </TableRow>
                         ) : (
-                            filteredLogs.map((log) => (
-                                <TableRow key={log.id} className="group hover:bg-slate-50/50">
-                                    <TableCell>
-                                        <div className="flex items-center gap-3">
-                                            <div className="p-2 bg-slate-100 rounded-lg group-hover:bg-white transition-colors">
-                                                {getActionIcon(log.action)}
-                                            </div>
-                                            <span className="font-mono text-xs font-bold text-slate-600">{log.action}</span>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="font-medium text-slate-900">{log.userName}</div>
-                                        <div className="text-xs text-slate-400">ID: {log.userId}</div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <Badge variant="outline" className="bg-slate-50 text-slate-600 border-slate-200">
-                                            {log.resource}
-                                        </Badge>
-                                    </TableCell>
-                                    <TableCell className="text-xs font-mono text-slate-500">
-                                        {log.ipAddress || '-'}
-                                    </TableCell>
-                                    <TableCell className="text-right text-sm text-slate-500">
-                                        {new Date(log.timestamp).toLocaleString()}
-                                    </TableCell>
-                                </TableRow>
-                            ))
+                            logs.map((log) => {
+                                const expanded = expandedId === log._id;
+                                const hasDiff = log.before !== undefined || log.after !== undefined;
+                                return (
+                                    <React.Fragment key={log._id}>
+                                        <TableRow
+                                            className={`group hover:bg-slate-50/50 ${hasDiff ? 'cursor-pointer' : ''}`}
+                                            onClick={() => hasDiff && setExpandedId(expanded ? null : log._id)}
+                                        >
+                                            <TableCell>
+                                                {hasDiff && (expanded ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />)}
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="flex items-center gap-3">
+                                                    <div className="p-2 bg-slate-100 rounded-lg group-hover:bg-white transition-colors">
+                                                        {getActionIcon(log.action)}
+                                                    </div>
+                                                    <span className="font-mono text-xs font-bold text-slate-600">{log.action}</span>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="font-medium text-slate-900">
+                                                    {log.actor?.kind === 'system' ? 'System' : (log.actor?.email || 'Unknown')}
+                                                </div>
+                                                {log.actor?.role && <div className="text-xs text-slate-400 capitalize">{log.actor.role}</div>}
+                                            </TableCell>
+                                            <TableCell>
+                                                <Badge variant="outline" className="bg-slate-50 text-slate-600 border-slate-200">
+                                                    {log.entity}{log.entityId ? ` · ${log.entityId.slice(-6)}` : ''}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell className="text-right text-sm text-slate-500">
+                                                {new Date(log.createdAt).toLocaleString()}
+                                            </TableCell>
+                                        </TableRow>
+                                        {expanded && (
+                                            <TableRow>
+                                                <TableCell colSpan={5} className="bg-slate-50/70">
+                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-2">
+                                                        <div>
+                                                            <div className="text-xs font-bold text-slate-400 uppercase mb-1">Before</div>
+                                                            <pre className="text-xs bg-white border border-slate-200 rounded-lg p-3 overflow-auto max-h-64">
+                                                                {log.before !== undefined ? JSON.stringify(log.before, null, 2) : '—'}
+                                                            </pre>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-xs font-bold text-slate-400 uppercase mb-1">After</div>
+                                                            <pre className="text-xs bg-white border border-slate-200 rounded-lg p-3 overflow-auto max-h-64">
+                                                                {log.after !== undefined ? JSON.stringify(log.after, null, 2) : '—'}
+                                                            </pre>
+                                                        </div>
+                                                    </div>
+                                                </TableCell>
+                                            </TableRow>
+                                        )}
+                                    </React.Fragment>
+                                );
+                            })
                         )}
                     </TableBody>
                 </Table>
+
+                {!loading && total > PAGE_SIZE && (
+                    <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100">
+                        <span className="text-xs text-slate-400">Page {page} of {pageCount}</span>
+                        <div className="flex gap-2">
+                            <Button variant="outline" size="sm" disabled={skip === 0} onClick={() => setSkip(Math.max(0, skip - PAGE_SIZE))}>
+                                <ChevronLeft className="w-4 h-4" />
+                            </Button>
+                            <Button variant="outline" size="sm" disabled={skip + PAGE_SIZE >= total} onClick={() => setSkip(skip + PAGE_SIZE)}>
+                                <ChevronRight className="w-4 h-4" />
+                            </Button>
+                        </div>
+                    </div>
+                )}
             </div>
         </div>
     );

@@ -75,18 +75,6 @@ export interface SocialLink {
 
 // Admin and Management types
 
-export interface ActivityLog {
-  id: string;
-  userId: string;
-  userName: string;
-  action: string;
-  resource: string;
-  timestamp: string;
-  details?: any;
-  ipAddress?: string;
-  userAgent?: string;
-}
-
 
 export interface UserManagementFilter {
   role?: User['role'][];
