@@ -89,6 +89,8 @@ const projectTypeSchema = z.object({
   code: z.string().regex(/^[A-Za-z0-9_-]+$/).max(20),
   label: z.string().min(1).max(100),
   active: z.boolean().optional(),
+  /** Succession rank for carry-forward (P7, D6/D7) — e.g. IDP=1, UROP=2, Capstone=3. */
+  order: z.number().int().min(0).optional(),
 }).strict();
 
 function handleTermPlanError(res: Response, error: unknown): boolean {

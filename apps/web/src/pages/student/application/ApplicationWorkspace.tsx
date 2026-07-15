@@ -21,7 +21,13 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
   state: PhaseState;
   windowOpen: boolean;
 }) {
-  const accepted = state.applications.find(a => a.status === 'approved');
+  // "Accepted" isn't always an Application record — a faculty-pick or a P7
+  // carry-forward approval creates the group+project directly, with no
+  // Application ever created. state.group.assignedProjectId is the reliable
+  // signal either way.
+  const acceptedApplication = state.applications.find(a => a.status === 'approved');
+  const acceptedProject = acceptedApplication?.projectId ?? state.group?.assignedProjectId ?? null;
+  const accepted = !!acceptedProject;
   const [tab, setTab] = useState<Tab>(accepted ? 'applications' : 'marketplace');
 
   const tabs: Array<{ key: Tab; label: string; icon: any; show: boolean; count?: number }> = [
@@ -33,14 +39,14 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
 
   return (
     <div className="space-y-6">
-      {accepted && (
+      {accepted && acceptedProject && (
         <GlassCard className="border-emerald-300/60 p-4">
           <div className="flex items-center gap-3">
             <CheckCircle className="h-6 w-6 text-emerald-500" />
             <div>
-              <p className="font-semibold">You're in! Your application was accepted.</p>
+              <p className="font-semibold">You're in!{acceptedApplication ? ' Your application was accepted.' : ''}</p>
               <p className="text-sm text-muted-foreground">
-                Project ID <span className="font-mono">{accepted.projectId.projectId}</span> · {accepted.projectId.title}
+                Project ID <span className="font-mono">{acceptedProject.projectId}</span> · {acceptedProject.title}
               </p>
             </div>
           </div>

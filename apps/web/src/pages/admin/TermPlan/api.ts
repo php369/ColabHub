@@ -36,9 +36,9 @@ export interface TrackInput {
 
 export const termPlanApi = {
   listProjectTypes: () => apiClient.get<ProjectTypeDTO[]>('/terms/project-types'),
-  createProjectType: (data: { code: string; label: string; active?: boolean }) =>
+  createProjectType: (data: { code: string; label: string; active?: boolean; order?: number }) =>
     apiClient.post<ProjectTypeDTO>('/terms/project-types', data),
-  updateProjectType: (id: string, data: Partial<{ code: string; label: string; active: boolean }>) =>
+  updateProjectType: (id: string, data: Partial<{ code: string; label: string; active: boolean; order: number }>) =>
     apiClient.patch<ProjectTypeDTO>(`/terms/project-types/${id}`, data),
 
   listTerms: (status?: 'draft' | 'active' | 'archived') =>

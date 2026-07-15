@@ -11,6 +11,13 @@ export interface IProjectType extends Document {
   /** Display label, e.g. "Undergraduate Research Opportunities Programme" */
   label: string;
   active: boolean;
+  /**
+   * Optional succession rank for carry-forward (P7, D6/D7) — e.g. IDP=1, UROP=2,
+   * Capstone=3. When unset, no admin ordering has been configured and the
+   * carry-forward project-type-sequence check is skipped entirely (permissive
+   * default — never hardcode an institution's progression in code).
+   */
+  order?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -37,6 +44,10 @@ const ProjectTypeSchema = new Schema<IProjectType>({
   active: {
     type: Boolean,
     default: true,
+  },
+  order: {
+    type: Number,
+    min: 0,
   },
 }, {
   timestamps: true,

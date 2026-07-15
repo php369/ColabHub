@@ -23,7 +23,7 @@ export function useProjectTypes() {
     refresh();
   }, [refresh]);
 
-  const createProjectType = useCallback(async (data: { code: string; label: string; active?: boolean }) => {
+  const createProjectType = useCallback(async (data: { code: string; label: string; active?: boolean; order?: number }) => {
     const res = await termPlanApi.createProjectType(data);
     await refresh();
     return res.data as ProjectTypeDTO;

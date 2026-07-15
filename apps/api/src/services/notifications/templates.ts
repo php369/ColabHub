@@ -207,3 +207,27 @@ registerSimple('panel.duty-removed',
 registerSimple('panel.published-student',
   () => `External evaluation scheduled`,
   d => `Your external evaluation is scheduled on ${d.date} (${d.slot}) before Panel ${d.panelNumber}. Panel details are on your home page.`);
+
+// ---------------------------------------------------------------------------
+// P7 — carry-forward & project continuity templates (D6/D7)
+// ---------------------------------------------------------------------------
+
+registerSimple('carry-forward.received',
+  d => `Continuation request: ${d.projectTitle}`,
+  d => `${d.requesterName} wants to continue "${d.projectTitle}" as a ${d.targetTypeLabel} project in ${d.termLabel}. Review it on your applications page.`);
+
+registerSimple('carry-forward.member-notified',
+  d => `Continuation requested: ${d.projectTitle}`,
+  d => `${d.requesterName} asked to continue "${d.projectTitle}" (which you worked on) into ${d.termLabel}. You'll be notified once ${d.facultyName} decides.`);
+
+registerSimple('carry-forward.approved',
+  d => `Carry-forward approved: ${d.projectTitle}`,
+  d => `${d.facultyName} approved your continuation request. Your new project ID is ${d.projectCode}.`);
+
+registerSimple('carry-forward.declined',
+  d => `Carry-forward declined: ${d.projectTitle}`,
+  d => `${d.facultyName} declined your continuation request${d.reason ? ` — ${d.reason}` : '.'} You've been returned to the normal application flow.`);
+
+registerSimple('carry-forward.member-dropped',
+  d => `Not carried forward: ${d.projectTitle}`,
+  d => `"${d.projectTitle}" was carried forward into ${d.termLabel} without you — you weren't eligible (${d.reason}). You can still join a group through the normal application flow.`);

@@ -26,6 +26,7 @@ export { GoogleCalendarToken } from './GoogleCalendarToken';
 export { Panel } from './Panel';
 export { PanelAssignment } from './PanelAssignment';
 export { ExternalMark } from './ExternalMark';
+export { CarryForwardRequest } from './CarryForwardRequest';
 
 // Export types separately
 export type { IUser, UserRole } from './User';
@@ -55,6 +56,7 @@ export type { IGoogleCalendarToken } from './GoogleCalendarToken';
 export type { IPanel, IPanelMember } from './Panel';
 export type { IPanelAssignment, PanelSlot } from './PanelAssignment';
 export type { IExternalMark } from './ExternalMark';
+export type { ICarryForwardRequest, ICarryForwardMemberSnapshot } from './CarryForwardRequest';
 
 // Re-export mongoose types for convenience
 export { Types as MongooseTypes } from 'mongoose';

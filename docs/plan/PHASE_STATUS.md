@@ -19,7 +19,7 @@ behaviors demonstrated).
 | P5R | LaTeX removal & manual-upload MoM/reports (D20) | DONE | 2026-07-15 | 7fadb60 |
 | P5L | Legal pages, OAuth production prep & dynamic dates (D21) | DONE | 2026-07-15 | 7fadb60 |
 | P6 | External evaluation engine | DONE | 2026-07-15 | fa0e778 |
-| P7 | Carry-forward + project continuity | NOT STARTED | — | — |
+| P7 | Carry-forward + project continuity | DONE | 2026-07-15 | pending |
 | P8 | Audit UI, analytics, exports, view-only, notifications | NOT STARTED | — | — |
 | P9 | UX polish & production hardening | NOT STARTED | — | — |
 
@@ -650,3 +650,125 @@ Evidence (every claim below is asserted by `apps/api/src/__tests__/p6/externalEv
   manual verification happens against Render/Vercel after commits). Verified via full TypeScript
   compilation of both apps, the automated suite above, and direct reading of the route/service
   code against the phase's verification criteria.
+
+### P7 — Carry-forward + project continuity (2026-07-15, D6/D7)
+
+Evidence (every claim below is asserted by `apps/api/src/__tests__/p7/carryForward.test.ts` — 14
+tests, part of the API suite — unless noted as a code-path reference). Plan was validated with the
+Fable 5 advisor before implementation (three schema changes: new `CarryForwardRequest` model,
+`Project.parentProjectId`, `ProjectType.order`); the advisor caught two real correctness holes in
+the first draft (solo/non-leader source derivation, a duplicate-request race across former
+members) that were folded into the design below before any code was written.
+
+- **"Completed project" derivation (no dedicated status field exists anywhere in the schema —
+  `Project.status` never reaches `'archived'` and `Enrollment.status:'completed'` is dead code):**
+  `listEligibleSourceProjects` (`services/carryForwardService.ts`) queries `Enrollment` directly —
+  `{userId, projectId: {$exists:true}, termId: {$in: archivedTermIds}}` — not `Group`, specifically
+  because a solo-accepted project never gets a `Group` document (`acceptApplication`'s solo branch
+  sets `assignedTo`/`Enrollment.projectId` with no group at all). jest proves this catches both a
+  completed group project *and* a completed solo project, and that a project in a still-active term
+  is correctly rejected (`PROJECT_NOT_COMPLETED`).
+- **Any former member may request, not just the original leader (D7):** the requester becomes the
+  new group's leader — jest verifies a non-leader original member successfully requests and leads
+  the resulting group, covering the case where the original leader has since left/graduated.
+- **New `CarryForwardRequest` model** (`models/CarryForwardRequest.ts`): `sourceProjectId/
+  sourceTermId/sourceTrackId/sourceGroupId?` (group id absent for solo sources),
+  `requestedById`, target `termId/trackId` (target term derived server-side from the track, never
+  from the client), `facultyId` (defaulted to the source project's supervisor, not leader-chosen),
+  `status: pending|approved|declined|cancelled`, a `memberSnapshot[]` eligibility snapshot (display
+  data — the decision recomputes fresh), indexed for the faculty inbox, the student's own pending
+  lookup, and a duplicate-source guard.
+- **Duplicate guards (advisor-caught gap):** two different former members cannot both carry the
+  same source project into the same target track — a second request against
+  `(sourceProjectId, trackId)` while one is `pending`/`approved` is rejected `DUPLICATE_REQUEST`;
+  a requester's second concurrent request on the same track is rejected `PENDING_REQUEST_EXISTS`.
+  Both jest-verified.
+- **Requester-eligibility race (advisor-caught gap):** if the requester commits to a path elsewhere
+  on the target track while their carry-forward request is still pending, approval fails
+  `REQUESTER_NO_LONGER_ELIGIBLE` instead of silently overwriting their enrollment — jest reproduces
+  the race directly (mutate the enrollment mid-flight, then attempt approval).
+- **Approve flow** (mirrors `applicationService.acceptApplication`'s ID-generation/group-promotion
+  shape): re-validates faculty quota and project-type sequence, recomputes member eligibility fresh
+  from the stored roster (not the stale request-time snapshot), generates the official D14 project
+  ID via the existing `projectIdService`, creates a **new** `Project`
+  (`parentProjectId: sourceProjectId`, `status:'assigned'`, capacity from the *target* track's
+  rules) and a **new** `Group` (new `generateGroupCode()`, next sequential `groupNumber`,
+  members = only the still-eligible subset), updates `Enrollment` for every carried member
+  (`groupId/projectId/facultyId/applicationPath:'group'`) — all in one service call, all audited in
+  a single `carry-forward.approve` row (before/after) with `after` carrying the resulting
+  project/group ids. jest asserts the full arc: DB state, zero `StudentEvaluation`/`Submission`
+  documents reference the new project (nothing but title/brief/description/lineage carried, per
+  D6), and both directions of the lineage chain resolve.
+- **Faculty quota (D6, first real enforcement of `maxGroupsPerFaculty` anywhere in the codebase):**
+  the field previously only fed a read-only marketplace display count; carry-forward's approve path
+  is the first hard `FACULTY_QUOTA_FULL` gate, checked via the same aggregate pattern
+  `marketplaceService.ts` already used for the display count. jest-verified at zero remaining
+  capacity.
+- **Faculty-left check:** since `User` has no soft-delete/active flag anywhere in the schema, "left"
+  is detected the only way this schema allows — `role !== 'faculty'` — checked both at request
+  creation and at decision time; jest demotes a faculty's role mid-flow and asserts `FACULTY_LEFT`
+  fires at request creation.
+- **Project-type sequence (D6/D7 "logically follows a past project"):** new optional
+  `ProjectType.order` field (admin-settable via the existing `POST/PATCH /terms/project-types`
+  routes and the "create a new project type" flow in `AddTrackModal.tsx`; seed data now carries
+  `IDP=1, UROP=2, CAPSTONE=3`) — the check is permissive by default (skipped entirely when either
+  side's `order` is unset, never a hardcoded institution progression per D1/D3) and rejects only
+  `target.order < source.order` (repeating the same type, e.g. UROP→UROP, is allowed — nothing in
+  D6/D7 forbids it). jest constructs a real UROP→IDP "backwards" attempt and asserts
+  `PROJECT_TYPE_SEQUENCE_INVALID`.
+- **Over-cap eligible roster:** if the still-eligible subset of the original group exceeds the
+  *target* track's `groupRules.maxSize`, approval fails `GROUP_TOO_LARGE` rather than silently
+  creating an over-cap group the P3 join/merge engine can't handle — jest-verified. Under-cap is
+  fine by construction (D7: vacancies fill via the existing join flow).
+- **Decline flow:** requires a reason (min 5 chars, enforced both by zod on the route and the UI's
+  disabled-submit state); makes **no** Group/Project/Enrollment mutation at all — since nothing was
+  ever created pre-approval, the requester's `Enrollment.applicationPath` stays unset, so
+  `PathChoice.tsx` naturally re-renders the normal solo/group choice with zero extra frontend
+  state. jest asserts the enrollment is untouched after decline and that the audit/notification
+  rows exist.
+- **Cancel:** requester-only, pending-only, audited as `carry-forward.cancel` — jest also asserts a
+  non-requester cannot cancel someone else's request (`NOT_YOUR_REQUEST`).
+- **Audit coverage (phase's own criterion — "audit rows exist for every step"):** all four actions
+  (`carry-forward.request`, `.approve`, `.decline`, `.cancel`) write a row; jest asserts each
+  action's `AuditLog` count directly rather than just checking the mutation succeeded.
+- **Notifications:** `carry-forward.received` (faculty), `carry-forward.member-notified` (other
+  original members, sent at request time — their application path can be pre-empted by a decision
+  they didn't initiate), `carry-forward.approved`/`.declined`/`.member-dropped` — all registered via
+  the existing `registerSimple` template convention, all fired through the P0 notification service
+  (log-only without Resend credentials), never blocking the mutation (`.catch(() => undefined)` at
+  every call site per the existing codebase convention).
+- **Lineage (visible on project views, both directions):** `GET /projects/:id/lineage`
+  (`routes/projects.ts`) walks `Project.parentProjectId` both up *and* down (bounded 10 hops,
+  visited-set-guarded against cycles) so the chain renders identically whether opened from the
+  original archived project or a later continuation — jest asserts both directions resolve to the
+  same ordered chain. Authorization: admin/view-only, any faculty who supervised a node in the
+  chain, or any student ever enrolled against a node in the chain (checked via `Enrollment.exists`
+  against the full chain's project ids, not just the requested one). Surfaced via a shared
+  `components/common/ProjectLineage.tsx` breadcrumb on the student's accepted-project view
+  (`MyApplications.tsx`) and the faculty project-details modal
+  (`faculty/components/ProjectDetailsModal.tsx`); the admin archived-term browser has no
+  per-track project listing yet to attach it to (confirmed by reading
+  `ArchiveTermDetailPage.tsx` — it lists tracks only, per P2's own documented scope cut, "Group/
+  Project/marks-by-term isn't wired until Enrollment-based P3 flows exist") — a real, narrow scope
+  boundary, not an oversight, flagged here rather than silently skipped.
+- **Real pre-existing frontend gap fixed along the way (not previously part of any phase's scope):**
+  `ApplicationWorkspace.tsx`/`MyApplications.tsx`'s "accepted project" view was derived solely from
+  `Application` records, which a faculty-pick (P3) or now carry-forward approval never creates
+  (the group+project are created directly). Confirmed by reading `joinRequestService.ts`'s
+  `faculty-pick` case before this phase — the same blind spot already existed for that path. Fixed
+  by falling back to `state.group?.assignedProjectId` when no `Application` record matches, so both
+  paths now render correctly; `AcceptedProjectView` takes a `project` prop directly instead of an
+  `application` wrapper.
+- **Builds/tests:** API `tsc -p tsconfig.build.json` green; web `pnpm --filter web build:check`
+  (real tsc + vite build) green; new `__tests__/p7/carryForward.test.ts` **14/14 passed**. Full API
+  suite run alongside: only the pre-existing, already-documented `RESEND_API_KEY` sandbox condition
+  (P5/P5R evidence — a real key present in this environment's `.env` causes `sendNotification` to
+  attempt a live Resend call instead of staying log-only) surfaced, in `p0/foundation.test.ts`'s
+  notification tests — unrelated to any P7 code path, not a regression.
+- ⚠️ No live browser click-through this session (same standing caveat since P5 — the user verifies
+  manually against Render/Vercel after commits). Verified instead via full TypeScript compilation
+  of both apps, the new automated suite (in-memory Mongo, real DB writes — not mocked), and direct
+  reading of the full diff against the phase's own item list and verification criteria.
+- ⚠️ Known scope boundary, not a gap: the admin "past-term browser" has no project-listing surface
+  to hang a lineage view on yet (see above) — this is P2's own documented scope cut, not something
+  P7 was expected to build a new admin project browser for.

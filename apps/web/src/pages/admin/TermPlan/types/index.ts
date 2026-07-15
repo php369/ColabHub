@@ -7,6 +7,8 @@ export interface ProjectTypeDTO {
   code: string;
   label: string;
   active: boolean;
+  /** Succession rank for carry-forward (P7, D6/D7) — e.g. IDP=1, UROP=2, Capstone=3. Unset = no ordering configured. */
+  order?: number;
   createdAt?: string;
   updatedAt?: string;
 }

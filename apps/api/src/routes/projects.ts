@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { Project } from '../models/Project';
+import { Enrollment } from '../models/Enrollment';
 import { authenticate } from '../middleware/auth';
 import { facultyGuard } from '../middleware/rbac';
+import { getProjectLineageRaw, toLineageNodes } from '../services/carryForwardService';
 import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import { z } from 'zod';
@@ -1313,6 +1315,58 @@ router.delete('/:id', authenticate, facultyGuard(), async (req: Request, res: Re
         code: 'DELETE_PROJECT_ERROR',
         message: 'Failed to delete project'
       }
+    });
+  }
+});
+
+/**
+ * Project lineage (P7, D6/D7) — walks Project.parentProjectId both up and down
+ * (bounded, visited-set-guarded) so both an old completed project and a
+ * carried-forward continuation render the same chain. Visible to: admin/
+ * view-only, faculty who supervised any project in the chain, or a student
+ * who was ever enrolled against any project in the chain.
+ */
+router.get('/:id/lineage', authenticate, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_PROJECT_ID', message: 'Invalid project ID format' }
+      });
+    }
+
+    const chain = await getProjectLineageRaw(id);
+    if (chain.length === 0) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'PROJECT_NOT_FOUND', message: 'Project not found' }
+      });
+    }
+
+    const role = req.user!.role;
+    let authorized = role === 'admin' || role === 'view-only';
+    if (!authorized) {
+      authorized = chain.some(p => p.facultyId.toString() === req.user!.id);
+    }
+    if (!authorized) {
+      const chainIds = chain.map(p => p._id);
+      const enrolled = await Enrollment.exists({ userId: req.user!.id, projectId: { $in: chainIds } });
+      authorized = !!enrolled;
+    }
+    if (!authorized) {
+      return res.status(403).json({
+        success: false,
+        error: { code: 'ACCESS_DENIED', message: 'You cannot view this project\'s lineage' }
+      });
+    }
+
+    res.json({ success: true, data: toLineageNodes(chain, id) });
+  } catch (error) {
+    logger.error('Error fetching project lineage:', error);
+    res.status(500).json({
+      success: false,
+      error: { code: 'FETCH_LINEAGE_ERROR', message: 'Failed to fetch project lineage' }
     });
   }
 });

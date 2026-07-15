@@ -40,10 +40,11 @@ const SEED_ADMINS = [
   { name: 'Poojan Patel', email: 'patelpoojan308@gmail.com', department: 'Administration' },
 ];
 
+// order = succession rank for carry-forward (P7, D6/D7): IDP → UROP → Capstone.
 const SEED_PROJECT_TYPES = [
-  { code: 'IDP', label: 'Interdisciplinary Design Project' },
-  { code: 'UROP', label: 'Undergraduate Research Opportunities Programme' },
-  { code: 'CAPSTONE', label: 'Capstone Project' },
+  { code: 'IDP', label: 'Interdisciplinary Design Project', order: 1 },
+  { code: 'UROP', label: 'Undergraduate Research Opportunities Programme', order: 2 },
+  { code: 'CAPSTONE', label: 'Capstone Project', order: 3 },
 ];
 
 const SEED_TERM = {

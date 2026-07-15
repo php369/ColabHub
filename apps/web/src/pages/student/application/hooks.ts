@@ -8,6 +8,8 @@ import type {
   JoinRequestInfo,
   MeetingRequestInfo,
   StudentLookupResult,
+  EligibleSourceProjectInfo,
+  CarryForwardRequestInfo,
 } from './types';
 
 /**
@@ -24,6 +26,8 @@ const PHASE_KEYS = {
   joinOutgoing: (trackId?: string) => ['application-phase', 'join-requests', 'outgoing', trackId] as const,
   meetings: (trackId?: string) => ['application-phase', 'meeting-requests', trackId] as const,
   windows: (trackId: string) => ['windows', trackId] as const,
+  eligibleSourceProjects: ['application-phase', 'carry-forward', 'eligible-projects'] as const,
+  myCarryForward: (trackId: string) => ['application-phase', 'carry-forward', 'mine', trackId] as const,
 };
 
 export function useMyEnrollments() {
@@ -307,4 +311,62 @@ export function useGroupActions(trackId: string | undefined) {
   });
 
   return { createGroup, joinByCode, leaveGroup };
+}
+
+// ---------------------------------------------------------------------------
+// P7 — carry-forward + project continuity (D6/D7)
+// ---------------------------------------------------------------------------
+
+export function useEligibleSourceProjects() {
+  return useQuery({
+    queryKey: PHASE_KEYS.eligibleSourceProjects,
+    queryFn: async () => {
+      const res = await api.get<EligibleSourceProjectInfo[]>('/application-phase/carry-forward/eligible-projects');
+      return res.success ? (res.data ?? []) : [];
+    },
+  });
+}
+
+export function useMyCarryForward(trackId: string | undefined) {
+  return useQuery({
+    queryKey: PHASE_KEYS.myCarryForward(trackId ?? ''),
+    enabled: !!trackId,
+    queryFn: async () => {
+      const res = await api.get<CarryForwardRequestInfo | null>('/application-phase/carry-forward/mine', { trackId });
+      if (!res.success) throw new Error(res.error?.message || 'Failed to load carry-forward request');
+      return res.data ?? null;
+    },
+  });
+}
+
+export function useCreateCarryForward(trackId: string | undefined) {
+  const invalidate = usePhaseInvalidator();
+  return useMutation({
+    mutationFn: async (sourceProjectId: string) => {
+      const res = await api.post('/application-phase/carry-forward', { trackId, sourceProjectId });
+      if (!res.success) throw new Error(res.error?.message || 'Failed to send carry-forward request');
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success('Carry-forward request sent to the faculty');
+      invalidate();
+    },
+    onError: (e) => toastError(e, 'Failed to send carry-forward request'),
+  });
+}
+
+export function useCancelCarryForward() {
+  const invalidate = usePhaseInvalidator();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const res = await api.post(`/application-phase/carry-forward/${id}/cancel`);
+      if (!res.success) throw new Error(res.error?.message || 'Failed to cancel request');
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success('Carry-forward request cancelled');
+      invalidate();
+    },
+    onError: (e) => toastError(e, 'Failed to cancel request'),
+  });
 }

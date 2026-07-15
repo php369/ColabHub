@@ -4,6 +4,7 @@ import { GlassCard } from '../../../components/ui/GlassCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { ConfirmationModal } from '../../../components/ui/ConfirmationModal';
+import { ProjectLineage } from '../../../components/common/ProjectLineage';
 import { useRevokeApplication } from './hooks';
 import type { ApplicationInfo, PhaseState } from './types';
 
@@ -29,12 +30,16 @@ export function MyApplications({ state, windowOpen }: {
   const [revoking, setRevoking] = useState<ApplicationInfo | null>(null);
   const [showHistory, setShowHistory] = useState(false);
 
-  const accepted = state.applications.find(a => a.status === 'approved');
+  const acceptedApplication = state.applications.find(a => a.status === 'approved');
+  // A faculty-pick or P7 carry-forward approval creates the group+project
+  // directly with no Application record — fall back to the group's assigned
+  // project so the "accepted" view still renders.
+  const acceptedProject = acceptedApplication?.projectId ?? state.group?.assignedProjectId ?? null;
   const pending = state.applications.filter(a => a.status === 'pending');
   const history = state.applications.filter(a => a.status === 'rejected' || a.status === 'released');
 
-  if (accepted) {
-    return <AcceptedProjectView application={accepted} state={state} />;
+  if (acceptedProject) {
+    return <AcceptedProjectView project={acceptedProject} state={state} />;
   }
 
   return (
@@ -123,8 +128,10 @@ export function MyApplications({ state, windowOpen }: {
 }
 
 /** Item 9 — the full project view after acceptance. */
-function AcceptedProjectView({ application, state }: { application: ApplicationInfo; state: PhaseState }) {
-  const project = application.projectId;
+function AcceptedProjectView({ project, state }: {
+  project: { _id: string; projectId: string; title: string; brief?: string; facultyName?: string };
+  state: PhaseState;
+}) {
   const group = state.group;
   const faculty = group?.assignedFacultyId;
 
@@ -139,6 +146,8 @@ function AcceptedProjectView({ application, state }: { application: ApplicationI
       </div>
 
       {project.brief && <p className="mt-4 text-sm text-muted-foreground">{project.brief}</p>}
+
+      <ProjectLineage projectId={project._id} />
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <div className="rounded-lg border border-border p-4">

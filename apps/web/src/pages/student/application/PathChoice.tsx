@@ -1,14 +1,20 @@
 import { useState } from 'react';
-import { User, Users, Lock } from 'lucide-react';
+import { User, Users, Lock, History, X } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
+import { Badge } from '../../../components/ui/Badge';
+import { Button } from '../../../components/ui/Button';
 import { ConfirmationModal } from '../../../components/ui/ConfirmationModal';
 import { cn } from '../../../lib/utils';
-import { useChoosePath } from './hooks';
+import { useChoosePath, useEligibleSourceProjects, useMyCarryForward, useCancelCarryForward } from './hooks';
 import type { GroupRules } from './types';
+import { CarryForwardPicker } from './CarryForwardPicker';
 
 /**
- * Step 1 of the split flow: pick solo or group. The choice locks on the
- * enrollment (server-enforced); the UI says so up front.
+ * Step 1 of the split flow: pick solo, group, or continue a past project
+ * (P7 carry-forward, D6/D7). The choice locks on the enrollment
+ * (server-enforced); the UI says so up front. A pending carry-forward request
+ * pre-empts the solo/group cards entirely — the leader is committed until the
+ * faculty decides (or they cancel).
  */
 export function PathChoice({ trackId, groupRules, windowOpen }: {
   trackId: string;
@@ -17,7 +23,38 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
 }) {
   const choosePath = useChoosePath(trackId);
   const [pending, setPending] = useState<'solo' | 'group' | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const allowSolo = groupRules?.allowSolo ?? true;
+
+  const { data: eligibleProjects } = useEligibleSourceProjects();
+  const { data: myCarryForward } = useMyCarryForward(trackId);
+  const cancelCarryForward = useCancelCarryForward();
+  const hasEligibleProjects = (eligibleProjects?.length ?? 0) > 0;
+
+  if (myCarryForward) {
+    const sourceProject = typeof myCarryForward.sourceProjectId === 'object' ? myCarryForward.sourceProjectId : null;
+    return (
+      <GlassCard className="p-8 text-center">
+        <History className="mx-auto mb-3 h-8 w-8 text-primary" />
+        <h2 className="text-xl font-semibold">Continuation request pending</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          You asked to continue {sourceProject ? `"${sourceProject.title}"` : 'a past project'} into this track.
+          The faculty hasn't decided yet — you'll be notified either way.
+        </p>
+        <Badge variant="warning" className="mt-3">Pending faculty decision</Badge>
+        <div className="mt-5">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={cancelCarryForward.isPending}
+            onClick={() => cancelCarryForward.mutate(myCarryForward._id)}
+          >
+            <X className="mr-1 h-4 w-4" /> Cancel request
+          </Button>
+        </div>
+      </GlassCard>
+    );
+  }
 
   return (
     <GlassCard className="p-8">
@@ -29,7 +66,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={cn('grid gap-4', hasEligibleProjects ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
         <button
           type="button"
           disabled={!windowOpen || !allowSolo}
@@ -66,6 +103,24 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
               : 'Create a group or join one with its code.'}
           </p>
         </button>
+
+        {hasEligibleProjects && (
+          <button
+            type="button"
+            disabled={!windowOpen}
+            onClick={() => setPickerOpen(true)}
+            className={cn(
+              'rounded-xl border border-border p-6 text-left transition hover:border-primary hover:shadow-md',
+              !windowOpen && 'cursor-not-allowed opacity-50'
+            )}
+          >
+            <History className="mb-3 h-8 w-8 text-primary" />
+            <h3 className="font-semibold">Continue a past project</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Carry forward a completed project from an earlier term. The receiving faculty must approve.
+            </p>
+          </button>
+        )}
       </div>
 
       {!windowOpen && (
@@ -87,6 +142,13 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
         }
         confirmText={pending === 'solo' ? 'Lock in solo' : 'Lock in group'}
         type="warning"
+      />
+
+      <CarryForwardPicker
+        isOpen={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        trackId={trackId}
+        projects={eligibleProjects ?? []}
       />
     </GlassCard>
   );

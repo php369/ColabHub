@@ -22,6 +22,7 @@ export function AddTrackModal({ isOpen, onClose, existingProjectTypeIds, onAdd }
   const [creatingNew, setCreatingNew] = useState(false);
   const [newCode, setNewCode] = useState('');
   const [newLabel, setNewLabel] = useState('');
+  const [newOrder, setNewOrder] = useState('');
 
   const available = projectTypes.filter((pt) => !existingProjectTypeIds.includes(pt._id));
 
@@ -30,6 +31,7 @@ export function AddTrackModal({ isOpen, onClose, existingProjectTypeIds, onAdd }
     setCreatingNew(false);
     setNewCode('');
     setNewLabel('');
+    setNewOrder('');
     onClose();
   };
 
@@ -40,12 +42,18 @@ export function AddTrackModal({ isOpen, onClose, existingProjectTypeIds, onAdd }
     }
     setSubmitting(true);
     try {
-      const created: ProjectTypeDTO = await createProjectType({ code: newCode.trim().toUpperCase(), label: newLabel.trim(), active: true });
+      const created: ProjectTypeDTO = await createProjectType({
+        code: newCode.trim().toUpperCase(),
+        label: newLabel.trim(),
+        active: true,
+        order: newOrder.trim() ? Number(newOrder) : undefined,
+      });
       toast.success(`Project type "${created.code}" created`);
       setSelected(created._id);
       setCreatingNew(false);
       setNewCode('');
       setNewLabel('');
+      setNewOrder('');
     } catch (err: any) {
       toast.error(err.message || 'Failed to create project type');
     } finally {
@@ -133,6 +141,21 @@ export function AddTrackModal({ isOpen, onClose, existingProjectTypeIds, onAdd }
                 value={newLabel}
                 onChange={(e) => setNewLabel(e.target.value)}
               />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="ptOrder">Succession order (optional)</Label>
+              <Input
+                id="ptOrder"
+                type="number"
+                min={0}
+                placeholder='e.g. "1" for IDP, "2" for UROP, "3" for Capstone'
+                value={newOrder}
+                onChange={(e) => setNewOrder(e.target.value)}
+              />
+              <p className="text-xs text-slate-500">
+                Used by carry-forward (P7) to check a continuation moves to a later-stage project type.
+                Leave blank to skip that check for this type.
+              </p>
             </div>
             <div className="flex justify-between pt-2">
               <button type="button" className="text-sm text-slate-500 underline underline-offset-2" onClick={() => setCreatingNew(false)}>

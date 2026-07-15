@@ -29,6 +29,14 @@ import {
   listMeetingRequestsForStudent,
 } from '../services/meetingRequestService';
 import { getMarketplace } from '../services/marketplaceService';
+import {
+  listEligibleSourceProjects,
+  createCarryForwardRequest,
+  getMyPendingCarryForward,
+  cancelCarryForwardRequest,
+  listIncomingCarryForwardRequests,
+  decideCarryForwardRequest,
+} from '../services/carryForwardService';
 import { logger } from '../utils/logger';
 
 const router: Router = express.Router();
@@ -48,12 +56,19 @@ function handlePhaseError(res: Response, error: unknown, fallbackCode: string): 
       'PATH_ALREADY_CHOSEN', 'ALREADY_IN_GROUP', 'TARGET_IN_GROUP', 'GROUP_FULL',
       'DUPLICATE_REQUEST', 'REQUEST_RESOLVED', 'STATE_CHANGED', 'ALREADY_ASSIGNED',
       'SOURCE_ASSIGNED', 'TARGET_ASSIGNED', 'NOT_AN_EXTENSION',
+      // P7 — carry-forward
+      'PENDING_REQUEST_EXISTS', 'FACULTY_QUOTA_FULL', 'GROUP_TOO_LARGE',
+      'REQUESTER_NO_LONGER_ELIGIBLE', 'PROJECT_TYPE_SEQUENCE_INVALID', 'PROJECT_NOT_COMPLETED',
+      'FACULTY_LEFT',
     ];
     const notFoundCodes = [
       'TRACK_NOT_FOUND', 'GROUP_NOT_FOUND', 'PROJECT_NOT_FOUND', 'REQUEST_NOT_FOUND',
       'FACULTY_NOT_FOUND',
     ];
-    const forbiddenCodes = ['NOT_ENROLLED', 'NOT_LEADER', 'NOT_INITIATOR', 'NOT_YOUR_REQUEST', 'NO_CONSENT_PENDING'];
+    const forbiddenCodes = [
+      'NOT_ENROLLED', 'NOT_LEADER', 'NOT_INITIATOR', 'NOT_YOUR_REQUEST', 'NO_CONSENT_PENDING',
+      'NOT_A_MEMBER',
+    ];
 
     const status = conflictCodes.includes(error.code) ? 409
       : notFoundCodes.includes(error.code) ? 404
@@ -429,6 +444,87 @@ router.post('/meeting-requests/:id/cancel', authenticate, authorize('student'), 
     res.json({ success: true, data: request, message: 'Meeting request cancelled' });
   } catch (error) {
     handlePhaseError(res, error, 'CANCEL_MEETING_REQUEST_FAILED');
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Carry-forward + project continuity (P7, D6/D7)
+// ---------------------------------------------------------------------------
+
+router.get('/carry-forward/eligible-projects', authenticate, authorize('student'), async (req, res) => {
+  try {
+    const projects = await listEligibleSourceProjects(userId(req));
+    res.json({ success: true, data: projects });
+  } catch (error) {
+    handlePhaseError(res, error, 'GET_ELIGIBLE_PROJECTS_FAILED');
+  }
+});
+
+router.get('/carry-forward/mine', authenticate, authorize('student'), async (req, res) => {
+  try {
+    const { trackId } = z.object({ trackId: objectId }).parse(req.query);
+    const request = await getMyPendingCarryForward(userId(req), trackId);
+    res.json({ success: true, data: request });
+  } catch (error) {
+    handlePhaseError(res, error, 'GET_CARRY_FORWARD_FAILED');
+  }
+});
+
+router.post('/carry-forward', authenticate, authorize('student'), requireApplicationWindow, async (req, res) => {
+  try {
+    const input = z.object({
+      sourceProjectId: objectId,
+      trackId: objectId,
+    }).parse(req.body);
+    const request = await createCarryForwardRequest(
+      { requestedById: userId(req), ...input } as Parameters<typeof createCarryForwardRequest>[0]
+    );
+    res.status(201).json({ success: true, data: request, message: 'Carry-forward request sent to the faculty' });
+  } catch (error) {
+    handlePhaseError(res, error, 'CREATE_CARRY_FORWARD_FAILED');
+  }
+});
+
+router.post('/carry-forward/:id/cancel', authenticate, authorize('student'), async (req, res) => {
+  try {
+    const request = await cancelCarryForwardRequest(req.params.id, userId(req));
+    res.json({ success: true, data: request, message: 'Carry-forward request cancelled' });
+  } catch (error) {
+    handlePhaseError(res, error, 'CANCEL_CARRY_FORWARD_FAILED');
+  }
+});
+
+router.get('/carry-forward/incoming', authenticate, authorize('faculty', 'coordinator'), async (req, res) => {
+  try {
+    const { status } = z.object({
+      status: z.enum(['pending', 'approved', 'declined', 'cancelled']).optional(),
+    }).parse(req.query);
+    const requests = await listIncomingCarryForwardRequests(userId(req), status);
+    res.json({ success: true, data: requests });
+  } catch (error) {
+    handlePhaseError(res, error, 'GET_INCOMING_CARRY_FORWARD_FAILED');
+  }
+});
+
+router.post('/carry-forward/:id/approve', authenticate, authorize('faculty', 'coordinator'), async (req, res) => {
+  try {
+    const { note } = z.object({ note: z.string().max(1000).optional() }).parse(req.body);
+    const result = await decideCarryForwardRequest(req.params.id, userId(req), 'approved', note);
+    res.json({ success: true, data: result.request, message: 'Carry-forward approved — the group and project are live' });
+  } catch (error) {
+    handlePhaseError(res, error, 'DECIDE_CARRY_FORWARD_FAILED');
+  }
+});
+
+router.post('/carry-forward/:id/decline', authenticate, authorize('faculty', 'coordinator'), async (req, res) => {
+  try {
+    const { note } = z.object({
+      note: z.string().min(5, 'Give the student a reason (at least 5 characters)').max(1000),
+    }).parse(req.body);
+    const result = await decideCarryForwardRequest(req.params.id, userId(req), 'declined', note);
+    res.json({ success: true, data: result.request, message: 'Carry-forward declined' });
+  } catch (error) {
+    handlePhaseError(res, error, 'DECIDE_CARRY_FORWARD_FAILED');
   }
 });
 

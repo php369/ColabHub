@@ -158,6 +158,33 @@ export interface StudentLookupResult extends PersonRef {
   inGroup: boolean;
 }
 
+// P7 — carry-forward + project continuity (D6/D7)
+
+export interface EligibleSourceProjectInfo {
+  sourceProjectId: string;
+  sourceTermId: string;
+  sourceTrackId: string;
+  sourceGroupId?: string;
+  project: { projectId: string; title: string; brief: string; department: string };
+  term: { academicYear: string; name: string };
+}
+
+export interface CarryForwardMemberSnapshot {
+  userId: string;
+  eligible: boolean;
+  reason?: string;
+}
+
+export interface CarryForwardRequestInfo {
+  _id: string;
+  status: 'pending' | 'approved' | 'declined' | 'cancelled';
+  sourceProjectId: { _id: string; projectId: string; title: string; brief?: string } | string;
+  facultyId: PersonRef | string;
+  memberSnapshot: CarryForwardMemberSnapshot[];
+  decisionReason?: string;
+  createdAt: string;
+}
+
 export const KIND_LABELS: Record<JoinRequestInfo['kind'], string> = {
   'team-up': 'Team-up request',
   'join-group': 'Join request',

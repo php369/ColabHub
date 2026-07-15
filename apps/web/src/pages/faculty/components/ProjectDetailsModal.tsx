@@ -7,6 +7,7 @@ import {
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Building2, Calendar, Code, Clock } from 'lucide-react';
+import { ProjectLineage } from '../../../components/common/ProjectLineage';
 import { Project } from '../types';
 
 interface ProjectDetailsModalProps {
@@ -78,6 +79,8 @@ export function ProjectDetailsModal({ project, open, onOpenChange }: ProjectDeta
                             {project.brief}
                         </div>
                     </div>
+
+                    <ProjectLineage projectId={project._id} />
 
                     {/* Footer */}
                     <div className="pt-4 flex justify-end">

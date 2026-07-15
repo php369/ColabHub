@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Users, User as UserIcon, Search, CheckCircle, XCircle, GraduationCap,
-  FileText, CalendarClock, Maximize2, UserPlus,
+  FileText, CalendarClock, Maximize2, UserPlus, History,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
@@ -19,6 +19,7 @@ import { DashboardPageSkeleton } from '../../../components/common/DashboardSkele
 import { cn } from '../../../lib/utils';
 import { MeetingInbox } from './MeetingInbox';
 import { ExtensionRequestsPanel } from './ExtensionRequestsPanel';
+import { CarryForwardPanel } from './CarryForwardPanel';
 
 /**
  * P3 faculty triage (item 5, faculty side): search/sort/filter over incoming
@@ -57,7 +58,7 @@ interface FacultyProject {
   trackId: string;
 }
 
-type Tab = 'applications' | 'meetings' | 'extensions';
+type Tab = 'applications' | 'meetings' | 'extensions' | 'carry-forward';
 
 export function FacultyApplicationsPage() {
   const queryClient = useQueryClient();
@@ -125,6 +126,7 @@ export function FacultyApplicationsPage() {
     { key: 'applications', label: 'Applications', icon: FileText },
     { key: 'meetings', label: 'Meeting requests', icon: CalendarClock },
     { key: 'extensions', label: 'Size extensions', icon: Maximize2 },
+    { key: 'carry-forward', label: 'Carry-forward', icon: History },
   ];
 
   return (
@@ -152,6 +154,7 @@ export function FacultyApplicationsPage() {
 
       {tab === 'meetings' && <MeetingInbox />}
       {tab === 'extensions' && <ExtensionRequestsPanel myProjects={myProjects ?? []} />}
+      {tab === 'carry-forward' && <CarryForwardPanel />}
 
       {tab === 'applications' && (
         <>
