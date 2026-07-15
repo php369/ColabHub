@@ -178,6 +178,48 @@ function getTokenExpirationTime(timeString: string): number {
   return parseInt(value, 10) * units[unit];
 }
 
+export interface SseTokenPayload {
+  userId: string;
+  type: 'sse';
+  iat?: number;
+  exp?: number;
+}
+
+/**
+ * Short-lived, purpose-typed token for the SSE notification stream (P8,
+ * D23). EventSource can't set an Authorization header, so the stream is
+ * authenticated via a query-param token instead — scoped narrowly (a
+ * distinct `type: 'sse'` claim, a different audience, and a 60s expiry) so a
+ * leaked query string (Render request logs) only grants "open this user's
+ * notification stream," never general API access. Verified only by
+ * verifySseToken(), never accepted by the normal authenticate middleware.
+ */
+export function generateSseToken(userId: string): string {
+  return jwt.sign({ userId, type: 'sse' }, config.JWT_SECRET, {
+    expiresIn: '60s',
+    issuer: 'srm-portal-api',
+    audience: 'srm-portal-sse',
+  });
+}
+
+export function verifySseToken(token: string): SseTokenPayload {
+  try {
+    const payload = jwt.verify(token, config.JWT_SECRET, {
+      issuer: 'srm-portal-api',
+      audience: 'srm-portal-sse',
+    }) as SseTokenPayload;
+    if (payload.type !== 'sse') {
+      throw new Error('Invalid token type');
+    }
+    return payload;
+  } catch (error) {
+    if (error instanceof jwt.TokenExpiredError) {
+      throw new Error('SSE token expired');
+    }
+    throw new Error('Invalid SSE token');
+  }
+}
+
 /**
  * Check if token is about to expire (within 5 minutes)
  * @param payload - JWT payload with exp claim

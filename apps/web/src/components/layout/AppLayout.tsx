@@ -10,6 +10,7 @@ import { useUserRefresh } from '../../hooks/useUserRefresh';
 import { MenuIcon } from '../ui/Icons';
 import { PageLoader } from '../common/PageLoader';
 import { FeedbackWidget } from '../feedback/FeedbackWidget';
+import { NotificationBell } from '../notifications/NotificationBell';
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -110,6 +111,7 @@ export function AppLayout({ children }: AppLayoutProps) {
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <NotificationBell />
               <button
                 onClick={() => document.dispatchEvent(new CustomEvent('open-mobile-sidebar'))}
                 className="p-2 text-slate-600 hover:bg-slate-100 rounded-full transition-colors"
@@ -117,6 +119,13 @@ export function AppLayout({ children }: AppLayoutProps) {
                 <MenuIcon className="w-6 h-6" />
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Desktop notification bell — floats top-right of the viewport */}
+        {!isMobile && (
+          <div className="fixed top-6 right-6 z-40">
+            <NotificationBell />
           </div>
         )}
 

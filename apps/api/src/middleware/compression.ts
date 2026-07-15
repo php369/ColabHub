@@ -16,6 +16,12 @@ export const compressionMiddleware = compression({
       return false;
     }
 
+    // SSE streams must not be buffered by compression (P8) — it would hold
+    // heartbeats/nudges until the buffer fills instead of flushing them.
+    if (req.path.endsWith('/notifications/stream')) {
+      return false;
+    }
+
     // Use compression filter
     return compression.filter(req, res);
   },

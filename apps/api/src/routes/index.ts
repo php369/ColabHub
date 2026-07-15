@@ -33,6 +33,7 @@ import auditRoutes from './audit';
 import exportRoutes from './exports';
 import analyticsRoutes from './analytics';
 import viewOnlyRoutes from './viewOnly';
+import notificationRoutes from './notifications';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -163,6 +164,9 @@ export function setupRoutes(app: Express): void {
 
   // View-only institute-wide overview (P8, D11)
   app.use(`${API_PREFIX}/view-only`, viewOnlyRoutes);
+
+  // Notification center + SSE stream (P8, D23)
+  app.use(`${API_PREFIX}/notifications`, notificationRoutes);
 
   /**
    * @swagger

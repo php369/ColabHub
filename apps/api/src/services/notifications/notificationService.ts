@@ -4,6 +4,7 @@ import { logger } from '../../utils/logger';
 import { getEmailAdapter } from './emailAdapter';
 import { renderTemplate, TemplateData } from './templates';
 import { getEffectiveSystemConfig } from '../systemConfigService';
+import { publishNudge } from './notificationBus';
 
 /**
  * Notification service (D17). The only entry point features use to notify
@@ -75,6 +76,7 @@ export async function sendNotification(params: SendNotificationParams): Promise<
         sentAt: new Date(),
       });
       result.notifications.push(doc);
+      publishNudge(doc.userId!.toString());
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       logger.error(`In-app notification failed (${params.templateKey}): ${message}`);
