@@ -21,10 +21,17 @@ import { logger } from '../utils/logger';
 
 export interface JobDefinition {
   name: string;
-  /** Standard 5-field cron expression. Only minute-interval forms
-   *  (`*\/N * * * *`) are supported by the setInterval fallback below —
-   *  every job registered here today is that shape. */
+  /** Standard 5-field cron expression, used when node-cron is available. */
   schedule: string;
+  /**
+   * How often the setInterval fallback runs this job if node-cron itself
+   * fails to load/schedule (a rare, defensive path — real deploys use
+   * node-cron). Required for anything that isn't a `*\/N * * * *` minute
+   * repeat, since the fallback can't parse arbitrary cron syntax: without
+   * this, a daily job would silently run every 5 minutes under the
+   * fallback instead of once a day.
+   */
+  fallbackIntervalMs?: number;
   run: () => Promise<void>;
 }
 
@@ -42,11 +49,13 @@ const jobs: JobDefinition[] = [
   {
     name: 'notification-retention-purge',
     schedule: '0 3 * * *', // daily, 3am
+    fallbackIntervalMs: 24 * 60 * 60 * 1000,
     run: async () => { await purgeExpiredNotifications(); },
   },
   {
     name: 'notification-digest',
     schedule: '0 8 * * *', // daily, 8am
+    fallbackIntervalMs: 24 * 60 * 60 * 1000,
     run: async () => {
       const result = await runDigestJob();
       if (result.usersDigested > 0) {
@@ -57,6 +66,7 @@ const jobs: JobDefinition[] = [
   {
     name: 'deadline-reminders',
     schedule: '0 */6 * * *', // every 6 hours — safe to run often, dedupe-guarded per (student, window)
+    fallbackIntervalMs: 6 * 60 * 60 * 1000,
     run: async () => {
       const result = await runDeadlineReminders();
       if (result.remindersSent > 0) {
@@ -77,8 +87,9 @@ let cronTasks: Array<{ destroy?: () => void; stop?: () => void }> = [];
 let intervalTimers: NodeJS.Timeout[] = [];
 let mode: SchedulerMode = null;
 
-function intervalMsFromCron(schedule: string): number {
-  const match = schedule.match(/^\*\/(\d+) \* \* \* \*$/);
+function fallbackIntervalFor(job: JobDefinition): number {
+  if (job.fallbackIntervalMs) return job.fallbackIntervalMs;
+  const match = job.schedule.match(/^\*\/(\d+) \* \* \* \*$/);
   return match ? parseInt(match[1], 10) * 60 * 1000 : 5 * 60 * 1000;
 }
 
@@ -110,7 +121,7 @@ export function initializeJobs(): void {
     logger.info(`Worker jobs initialized via node-cron (${jobs.length} job${jobs.length === 1 ? '' : 's'})`);
   } catch (error) {
     logger.error('node-cron initialization failed, falling back to setInterval:', error);
-    intervalTimers = jobs.map((job) => setInterval(() => { void runSafely(job); }, intervalMsFromCron(job.schedule)));
+    intervalTimers = jobs.map((job) => setInterval(() => { void runSafely(job); }, fallbackIntervalFor(job)));
     mode = 'interval';
     logger.info(`Worker jobs initialized via setInterval fallback (${jobs.length} job${jobs.length === 1 ? '' : 's'})`);
   }

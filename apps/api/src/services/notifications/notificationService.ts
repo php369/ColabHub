@@ -47,11 +47,14 @@ async function resolveChannels(templateKey: string, requested: Array<'in-app' | 
 
 /**
  * D19 digest batching: a template's email can be routed to the daily
- * digest job (worker/notificationJobs.ts's runDigestJob) instead of
- * dispatching immediately. sendNotification still creates the Notification
- * row (status 'pending') so the digest job has something to pick up and the
- * notification center's list still shows it — it just skips the adapter
- * call, leaving the row 'pending' until the digest job sends and closes it.
+ * digest job (notifications/digestService.ts's runDigestJob) instead of
+ * dispatching immediately. Digest-mode rows are created with status
+ * 'digest-pending', never plain 'pending' — that distinction is load-
+ * bearing: the immediate path below also passes through 'pending' between
+ * `create()` and the adapter call, and if digest rows shared that status
+ * the digest job's claim query could race an in-flight immediate send for
+ * the same row (double-send). Keeping the two statuses disjoint makes that
+ * impossible by construction rather than by timing.
  */
 async function getEmailMode(templateKey: string): Promise<'immediate' | 'digest'> {
   const config = await getEffectiveSystemConfig();
@@ -105,6 +108,8 @@ export async function sendNotification(params: SendNotificationParams): Promise<
         throw new Error('email notification requires email or a userId with an email');
       }
 
+      const emailMode = await getEmailMode(params.templateKey);
+
       doc = await Notification.create({
         userId: params.userId,
         email: to,
@@ -113,12 +118,11 @@ export async function sendNotification(params: SendNotificationParams): Promise<
         subject: rendered.subject,
         body: rendered.text,
         data: params.data,
-        status: 'pending',
+        status: emailMode === 'digest' ? 'digest-pending' : 'pending',
       });
 
-      const emailMode = await getEmailMode(params.templateKey);
       if (emailMode === 'digest') {
-        // Left 'pending' on purpose — runDigestJob batches and dispatches it later.
+        // runDigestJob batches and dispatches it later; never touched here.
         result.notifications.push(doc);
       } else {
         const adapter = getEmailAdapter();

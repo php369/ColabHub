@@ -13,7 +13,17 @@ export interface INotification extends Document {
   subject?: string;
   body: string;
   data?: unknown;
-  status: 'pending' | 'sent' | 'failed' | 'logged';
+  /**
+   * 'digest-pending'/'digest-claimed' exist only for email-channel rows
+   * routed to the daily digest (D19 emailMode). They're a distinct pair
+   * from 'pending' specifically so the digest job's claim query can never
+   * pick up an immediate-mode row that's mid-dispatch (both would otherwise
+   * sit at 'pending' between create() and the adapter call, and the digest
+   * job would race the immediate send for the same row).
+   */
+  status: 'pending' | 'sent' | 'failed' | 'logged' | 'digest-pending' | 'digest-claimed';
+  /** Set only while status is 'digest-claimed' — identifies which digest run claimed this row. */
+  claimToken?: string;
   error?: string;
   sentAt?: Date;
   readAt?: Date;
@@ -31,10 +41,11 @@ const NotificationSchema = new Schema<INotification>({
   data: { type: Schema.Types.Mixed },
   status: {
     type: String,
-    enum: ['pending', 'sent', 'failed', 'logged'],
+    enum: ['pending', 'sent', 'failed', 'logged', 'digest-pending', 'digest-claimed'],
     required: true,
     default: 'pending',
   },
+  claimToken: { type: String, maxlength: 100 },
   error: { type: String, maxlength: 2000 },
   sentAt: { type: Date },
   readAt: { type: Date },

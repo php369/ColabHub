@@ -108,7 +108,7 @@ describe('P8 Wave F — notification ops', () => {
       await sendNotification({ userId: user._id, templateKey: 'system.test', data: { marker: '1' } });
       await sendNotification({ userId: user._id, templateKey: 'system.test', data: { marker: '2' } });
 
-      const pendingBefore = await Notification.countDocuments({ userId: user._id, channel: 'email', status: 'pending' });
+      const pendingBefore = await Notification.countDocuments({ userId: user._id, channel: 'email', status: 'digest-pending' });
       expect(pendingBefore).toBe(2); // digest mode: not dispatched immediately
 
       const result = await runDigestJob();
@@ -127,10 +127,32 @@ describe('P8 Wave F — notification ops', () => {
       const user = await makeUser();
       await sendNotification({ userId: user._id, templateKey: 'system.test', data: {} });
       const row = await Notification.findOne({ userId: user._id, channel: 'email' });
-      expect(row!.status).not.toBe('pending');
+      expect(row!.status).not.toBe('digest-pending');
 
       const result = await runDigestJob();
       expect(result.usersDigested).toBe(0);
+    });
+
+    it('never claims an immediate-mode row mid-dispatch, even if it is transiently "pending" at the same moment a digest row exists (advisor-caught race)', async () => {
+      const doc = await SystemConfig.findOne({ key: 'system' });
+      doc!.notificationChannels = [{ templateKey: 'system.test', inApp: true, email: true, emailMode: 'digest' }];
+      await doc!.save();
+      invalidateSystemConfigCache();
+
+      const user = await makeUser();
+      await sendNotification({ userId: user._id, templateKey: 'system.test', data: { marker: 'digest' } });
+
+      // Simulate an immediate-mode send from a different (unmigrated) template
+      // caught mid-dispatch — status 'pending', not 'digest-pending'.
+      const strandedImmediate = await Notification.create({
+        userId: user._id, email: user.email, channel: 'email', templateKey: 'other.immediate',
+        body: 'in flight', status: 'pending',
+      });
+
+      await runDigestJob();
+
+      const stranded = await Notification.findById(strandedImmediate._id);
+      expect(stranded!.status).toBe('pending'); // untouched — the digest job never matches plain 'pending'
     });
   });
 

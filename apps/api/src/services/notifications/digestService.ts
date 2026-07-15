@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Notification } from '../../models/Notification';
 import { User } from '../../models/User';
 import { renderTemplate } from './templates';
@@ -6,22 +7,34 @@ import { logger } from '../../utils/logger';
 
 /**
  * Daily digest batching (D19). Picks up every email-channel Notification
- * row still 'pending' (sendNotification() deliberately leaves digest-mode
- * templates in that state instead of dispatching immediately) and sends at
+ * row sendNotification() left at 'digest-pending' (a status disjoint from
+ * the immediate path's transient 'pending', specifically so this job can
+ * never race an in-flight immediate send for the same row) and sends at
  * most one email per user containing all of them.
  *
- * Idempotent by construction: a row only gets picked up while status is
- * 'pending', and this job is the only thing that ever changes a digest
- * row's status — so a crashed/rerun job just re-queries whatever is still
- * pending and never re-sends an already-dispatched item. No separate
- * "already processed" bookkeeping needed.
+ * Claiming is atomic: a single updateMany flips 'digest-pending' rows to
+ * 'digest-claimed' tagged with this run's token *before* any sending
+ * happens, and only rows this call actually flipped (matched by token) are
+ * processed. Two overlapping runs — a slow cron tick plus a retry, or two
+ * API instances both running initializeJobs() — can each match the update
+ * filter, but MongoDB applies each document's update exactly once, so a
+ * given row is claimed by only one of them; the loser's claim step matches
+ * zero of that row and simply has less to send. No row is ever sent twice
+ * and none is dropped.
  */
 export async function runDigestJob(): Promise<{ usersDigested: number; itemsSent: number; itemsFailed: number }> {
-  const pending = await Notification.find({ channel: 'email', status: 'pending' }).sort({ createdAt: 1 });
-  if (pending.length === 0) return { usersDigested: 0, itemsSent: 0, itemsFailed: 0 };
+  const claimToken = new mongoose.Types.ObjectId().toString();
 
-  const byUser = new Map<string, typeof pending>();
-  for (const row of pending) {
+  const claim = await Notification.updateMany(
+    { channel: 'email', status: 'digest-pending' },
+    { $set: { status: 'digest-claimed', claimToken } }
+  );
+  if (!claim.modifiedCount) return { usersDigested: 0, itemsSent: 0, itemsFailed: 0 };
+
+  const claimed = await Notification.find({ status: 'digest-claimed', claimToken }).sort({ createdAt: 1 });
+
+  const byUser = new Map<string, typeof claimed>();
+  for (const row of claimed) {
     if (!row.userId) continue;
     const key = row.userId.toString();
     const list = byUser.get(key) ?? [];
