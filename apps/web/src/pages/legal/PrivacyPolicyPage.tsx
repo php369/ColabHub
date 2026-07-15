@@ -1,117 +1,201 @@
 import { LegalPageLayout, LegalSection } from './LegalPageLayout';
 import { useInstituteInfo } from './useInstituteInfo';
 
-const LAST_UPDATED = 'July 14, 2026';
+const LAST_UPDATED = 'July 16, 2026';
+const CONTACT_EMAIL = 'hello@poojanhp.com';
 
 export function PrivacyPolicyPage() {
-  const { instituteName, supportEmail } = useInstituteInfo();
-  const contact = supportEmail || 'your institution’s project coordinator';
+  const { instituteName } = useInstituteInfo();
 
   return (
     <LegalPageLayout title="Privacy Policy" lastUpdated={LAST_UPDATED}>
       <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-        This portal is operated by {instituteName} to manage student projects, mentorship, and
-        assessment. This page explains what data we collect, why, where it lives, and how you can
-        exercise your rights over it.
+        This portal is operated and maintained by Poojan Patel for participating educational
+        institutions, including {instituteName}. This Privacy Policy explains what information we
+        collect, how we use it, where it is stored, and the choices available to users.
       </p>
 
-      <LegalSection heading="1. Information we receive from Google Sign-In">
+      <LegalSection heading="1. Google Sign-In">
         <p>
-          When you sign in with Google, we receive your <strong>name</strong>, <strong>email
-          address</strong>, and <strong>profile picture</strong> from Google's OAuth service. We use
-          this to create and identify your account, match you against your institution's eligibility
-          records, and personalize the portal. We never receive your Google password.
+          When you sign in with Google, we receive your name, email address, profile information,
+          and Google account identifier. We use this information to authenticate you, create or
+          identify your portal account, determine eligibility, assign the appropriate role, and
+          provide portal functionality. We do not receive your Google password.
+        </p>
+        <p>
+          Google Sign-In uses OAuth 2.0. By continuing through Google's consent screen, you
+          authorize the portal to receive the information described above for authentication and
+          account management.
         </p>
       </LegalSection>
 
-      <LegalSection heading="2. Google Calendar access (optional)">
+      <LegalSection heading="2. Optional Google Calendar access">
         <p>
-          If you choose to connect Google Calendar from Settings, a separate consent screen asks for
-          permission to create, update, and delete calendar events for meetings scheduled through the
-          portal. This scope is used <strong>only</strong> for portal meetings — we never read, list,
-          or modify any other event on your calendar. You can disconnect this access at any time from
-          Settings, or by revoking it directly in your Google Account permissions.
+          Google Calendar access is optional and requires a separate OAuth consent process. The
+          portal requests the{' '}
+          <code>https://www.googleapis.com/auth/calendar.events</code> scope only when you choose
+          to connect your calendar.
+        </p>
+        <p>
+          This permission allows the portal to create, update, and delete calendar events created
+          for meetings scheduled through the portal. The portal does not read or list unrelated
+          calendar events, use Google Calendar data for advertising, analytics, or profiling, sell
+          Google data, or share Google data except as necessary to provide the calendar service you
+          requested.
+        </p>
+        <p>
+          Each user connects their own calendar through Google's OAuth 2.0 authorization-code flow.
+          The portal does not use service accounts or domain-wide delegation. The Google OAuth
+          client secret is stored only on the backend.
+        </p>
+        <p>
+          To disconnect Calendar, use the Calendar settings in the portal. The portal then deletes
+          the stored Calendar OAuth credentials associated with your account. You may also revoke
+          the portal's access from your Google Account security settings. Revoking access through
+          Google may invalidate the authorization immediately.
+        </p>
+        <p>
+          Our use and transfer of information received from Google APIs adheres to the Google API
+          Services User Data Policy, including the Limited Use requirements.
         </p>
       </LegalSection>
 
-      <LegalSection heading="3. Other information we collect">
+      <LegalSection heading="3. Information we collect">
         <ul className="list-disc pl-5 space-y-2">
-          <li>Academic details relevant to your project: department, batch year, group membership, and project assignments.</li>
-          <li>Content you submit: project reports, presentations, GitHub links, minutes-of-meeting PDFs, and remarks.</li>
-          <li>Meeting records: schedules, attendance, and reschedule requests.</li>
-          <li>Grades and evaluation data entered by faculty.</li>
-          <li>A faculty signature image, if you are faculty and choose to upload one for MoM approvals.</li>
+          <li>Account information such as name, email address, role, and institution eligibility.</li>
+          <li>Academic information such as department, batch, enrollment, group, and project details.</li>
+          <li>Submitted content such as reports, presentations, links, remarks, and meeting documents.</li>
+          <li>Meeting schedules, attendance, reschedule requests, and portal-created Calendar event references.</li>
+          <li>Grades, assessments, evaluations, and related academic records.</li>
+          <li>Uploaded faculty signature images where applicable.</li>
+          <li>Technical, security, audit, and diagnostic information needed to operate the portal.</li>
         </ul>
       </LegalSection>
 
-      <LegalSection heading="4. Where your data lives">
+      <LegalSection heading="4. How we use information">
         <p>
-          Structured data (accounts, projects, grades, meeting records) is stored in MongoDB Atlas.
-          Uploaded files (reports, MoM PDFs, signatures) are stored with our storage provider
-          (currently Supabase Storage). Both are hosted on cloud infrastructure with access restricted
-          to the portal's backend service.
+          We use information to authenticate users, manage eligibility and access permissions,
+          administer projects and assessments, coordinate meetings, synchronize portal-created
+          meetings with connected calendars, send transactional notifications, maintain security,
+          investigate misuse, produce audit records, and satisfy institutional record-keeping
+          requirements.
+        </p>
+        <p>
+          Google user data is never sold, never used for advertising, never used for profiling, and
+          never shared except as required to provide the requested service.
         </p>
       </LegalSection>
 
-      <LegalSection heading="5. Sessions and cookies">
+      <LegalSection heading="5. Where information is stored">
         <p>
-          We use signed JSON Web Tokens (JWTs) to keep you signed in, stored in your browser as a
-          short-lived access token plus a longer-lived refresh token. We do not use third-party
-          advertising or tracking cookies.
+          Structured information, including account records, project data, academic records,
+          meeting data, audit records, and encrypted Calendar credentials, is stored in MongoDB
+          Atlas.
+        </p>
+        <p>
+          Uploaded files, including reports, meeting documents, and signature images, are stored in
+          Cloudflare R2. Access to stored files is controlled through the portal's backend rather
+          than being directly exposed to unauthorized users.
         </p>
       </LegalSection>
 
-      <LegalSection heading="6. Notification emails">
+      <LegalSection heading="6. OAuth credential storage">
         <p>
-          We send email notifications for actionable or deadline-critical events (e.g. application
-          decisions, meeting changes, grade releases). Low-priority updates are batched or shown
-          in-app only. You are not sent marketing email of any kind.
+          Google Calendar access and refresh tokens are stored in MongoDB only after encryption.
+          The portal uses authenticated encryption with AES-256-GCM, with the encryption key
+          derived from the server-side JWT secret. Refresh credentials are retained only while the
+          Calendar connection remains active and are deleted when the connection is disconnected.
         </p>
       </LegalSection>
 
-      <LegalSection heading="7. Audit logging">
+      <LegalSection heading="7. Sessions, tokens, and cookies">
         <p>
-          Every change made through the portal (grading, application decisions, group changes, and
-          more) is recorded in an internal audit log — actor, action, and timestamp — visible to
-          administrators, so accountability is traceable across the whole system.
+          The portal uses signed JSON Web Tokens for authentication. Access and refresh tokens are
+          stored by the web application in browser storage and sent to the backend using
+          authorization headers. The application does not currently use authentication cookies or
+          advertising cookies.
+        </p>
+        <p>
+          Browser storage may also contain functional session preferences needed to maintain a
+          user's selected session. Users should protect access to their devices and browsers.
         </p>
       </LegalSection>
 
-      <LegalSection heading="8. Retention">
+      <LegalSection heading="8. Security">
         <p>
-          Academic records (projects, grades, meeting minutes) are retained for the duration of your
-          enrollment and afterward as part of your institution's academic record-keeping, viewable by
-          administrators in the archived-term browser. Account data is retained while your account is
-          active; contact us to request deletion of data that is not otherwise required for academic
-          record-keeping.
+          We use HTTPS for network communications, authenticated backend access, role-based
+          authorization, least-privilege access controls, signed authentication tokens, encrypted
+          storage for sensitive OAuth credentials, input validation, and backend audit logging.
+          Access to MongoDB Atlas, Cloudflare R2, and other administrative systems is restricted to
+          authorized backend or operational personnel.
+        </p>
+        <p>
+          No method of transmission or storage is completely secure. We therefore cannot guarantee
+          absolute security, but we maintain reasonable technical and organizational safeguards
+          appropriate to the portal's operation.
         </p>
       </LegalSection>
 
-      <LegalSection heading="9. Third parties we share data with">
-        <p>We rely on the following subprocessors, solely to operate the portal:</p>
+      <LegalSection heading="9. Transactional emails and notifications">
+        <p>
+          The portal may send transactional emails for actionable or deadline-related events, such
+          as application decisions, meeting changes, reminders, and grade releases. Depending on
+          the deployment configuration, email delivery may be provided by Resend. The portal does
+          not send marketing emails.
+        </p>
+      </LegalSection>
+
+      <LegalSection heading="10. Audit logging">
+        <p>
+          Security-relevant and administrative actions are recorded in internal audit logs. These
+          records may include the acting account, action, affected entity, timestamp, and relevant
+          before-and-after information. Audit logs are used for accountability, troubleshooting,
+          security investigations, and institutional administration.
+        </p>
+      </LegalSection>
+
+      <LegalSection heading="11. Retention">
+        <p>
+          Academic records, including projects, submissions, evaluations, grades, and meeting
+          records, may be retained according to the participating institution's academic and
+          record-keeping requirements.
+        </p>
+        <p>
+          Account data is retained while the account is active or while it is needed to provide
+          the service, maintain security, or satisfy legitimate institutional requirements.
+          Google Calendar OAuth credentials are deleted from the portal when Calendar is
+          disconnected. Users may request deletion of personal information where legally
+          permissible and where deletion does not conflict with academic, legal, security, or
+          contractual requirements.
+        </p>
+      </LegalSection>
+
+      <LegalSection heading="12. Service providers">
+        <p>We may use the following service providers to operate the portal:</p>
         <ul className="list-disc pl-5 space-y-2">
-          <li><strong>Google</strong> — authentication and, if you opt in, Calendar sync.</li>
-          <li><strong>Vercel</strong> — hosting the web application.</li>
-          <li><strong>Render</strong> — hosting the backend API.</li>
-          <li><strong>MongoDB Atlas</strong> — database hosting.</li>
-          <li><strong>Supabase</strong> — file storage.</li>
-          <li><strong>Resend</strong> — transactional email delivery.</li>
+          <li><strong>Google</strong> for authentication and optional Calendar integration.</li>
+          <li><strong>Vercel</strong> for web application hosting.</li>
+          <li><strong>Render</strong> for backend API hosting.</li>
+          <li><strong>MongoDB Atlas</strong> for database hosting.</li>
+          <li><strong>Cloudflare R2</strong> for uploaded file storage.</li>
+          <li><strong>Resend</strong>, where enabled, for transactional email delivery.</li>
         </ul>
-        <p>We do not sell your data, and we do not share it with anyone else.</p>
       </LegalSection>
 
-      <LegalSection heading="10. Your rights and contact">
+      <LegalSection heading="13. User rights and contact">
         <p>
-          You may request access to, correction of, or deletion of your personal data, subject to
-          academic record-keeping requirements. To exercise these rights or ask a question about this
-          policy, contact{' '}
-          {supportEmail ? (
-            <a href={`mailto:${supportEmail}`} className="underline hover:text-slate-900 dark:hover:text-white">
-              {supportEmail}
-            </a>
-          ) : (
-            contact
-          )}
+          Subject to applicable law and institutional requirements, users may request access to,
+          correction of, or deletion of their personal information. Requests should include enough
+          information for us to verify the request and identify the relevant account or records.
+        </p>
+        <p>
+          Questions, privacy requests, and concerns may be sent to{' '}
+          <a
+            href={`mailto:${CONTACT_EMAIL}`}
+            className="underline hover:text-slate-900 dark:hover:text-white"
+          >
+            {CONTACT_EMAIL}
+          </a>
           .
         </p>
       </LegalSection>
