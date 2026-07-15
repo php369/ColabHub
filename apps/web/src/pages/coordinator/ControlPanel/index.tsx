@@ -12,6 +12,7 @@ import { IndividualWindowWizardPage } from './IndividualWindowWizardPage';
 import { PanelsPage } from './PanelsPage';
 import { ExtensionApprovalsPage } from './ExtensionApprovalsPage';
 import { ExportsPage } from './ExportsPage';
+import { AnalyticsPage } from './AnalyticsPage';
 
 export function ControlPanel() {
   const location = useLocation();
@@ -45,6 +46,8 @@ export function ControlPanel() {
       crumbs.push({ label: 'Size Extensions', path: `${basePath}/extensions` });
     } else if (location.pathname.includes('/exports')) {
       crumbs.push({ label: 'Exports', path: `${basePath}/exports` });
+    } else if (location.pathname.includes('/analytics')) {
+      crumbs.push({ label: 'Analytics', path: `${basePath}/analytics` });
     }
 
     // Don't link to the current page's breadcrumb
@@ -73,6 +76,7 @@ export function ControlPanel() {
           <Route path="panels" element={<PanelsPage />} />
           <Route path="extensions" element={<ExtensionApprovalsPage />} />
           <Route path="exports" element={<ExportsPage />} />
+          <Route path="analytics" element={<AnalyticsPage />} />
         </Routes>
       </div>
     </div>

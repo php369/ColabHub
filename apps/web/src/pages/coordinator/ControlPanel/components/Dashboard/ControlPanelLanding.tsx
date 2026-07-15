@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Maximize2, Download } from 'lucide-react';
+import { Maximize2, Download, BarChart3 } from 'lucide-react';
 import { CalendarIcon, UserCheckIcon, ChevronRightIcon } from '../../../../../components/ui/Icons';
 import { Window } from '../../types';
 
@@ -11,6 +11,8 @@ interface ControlPanelLandingProps {
     onManageExtensions?: () => void;
     /** P8: roster + marks CSV/XLSX exports */
     onManageExports?: () => void;
+    /** P8: performance/mark-distribution/term-comparison analytics */
+    onManageAnalytics?: () => void;
     windows: Window[];
 }
 
@@ -19,6 +21,7 @@ export function ControlPanelLanding({
     onManagePanels,
     onManageExtensions,
     onManageExports,
+    onManageAnalytics,
     windows
 }: ControlPanelLandingProps) {
 
@@ -203,6 +206,43 @@ export function ControlPanelLanding({
                                     <span className="text-sm font-medium text-text">Download Data</span>
                                 </div>
                                 <div className="p-2 bg-background rounded-full group-hover:bg-amber-600 group-hover:text-white transition-all text-textSecondary">
+                                    <ChevronRightIcon className="w-5 h-5" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Analytics Card (P8) */}
+                {onManageAnalytics && (
+                    <div
+                        onClick={onManageAnalytics}
+                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-sky-500/30 transition-all duration-200 overflow-hidden"
+                    >
+                        <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
+                            <BarChart3 className="w-32 h-32 text-sky-600" />
+                        </div>
+
+                        <div className="relative z-10">
+                            <div className="flex items-center justify-between mb-4">
+                                <div className="p-3 bg-sky-50 rounded-lg group-hover:bg-sky-100 dark:bg-sky-900/20 dark:group-hover:bg-sky-900/30 transition-colors">
+                                    <BarChart3 className="w-8 h-8 text-sky-600 dark:text-sky-400" />
+                                </div>
+                            </div>
+
+                            <h3 className="text-xl font-bold text-text mb-2 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                                Analytics
+                            </h3>
+                            <p className="text-textSecondary text-sm mb-6 max-w-xs">
+                                Faculty/student performance, mark distributions, term-over-term trends.
+                            </p>
+
+                            <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
+                                <div className="flex flex-col">
+                                    <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
+                                    <span className="text-sm font-medium text-text">View Analytics</span>
+                                </div>
+                                <div className="p-2 bg-background rounded-full group-hover:bg-sky-600 group-hover:text-white transition-all text-textSecondary">
                                     <ChevronRightIcon className="w-5 h-5" />
                                 </div>
                             </div>

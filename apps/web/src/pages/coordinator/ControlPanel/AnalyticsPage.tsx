@@ -1,0 +1,299 @@
+import { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { BarChart3, Users, GraduationCap, TrendingUp } from 'lucide-react';
+import { api } from '../../../utils/api';
+import { useTermTracks } from './hooks/useTermTracks';
+
+/**
+ * P8 admin analytics: per-faculty/per-student performance, mark-distribution
+ * histogram + Gaussian overlay, term-over-term comparison. Charts are plain
+ * SVG (no new chart-library dependency) built to the dataviz skill's spec:
+ * one shared axis, fixed categorical hue order, hairline gridlines, a legend
+ * whenever two series are on the same plot.
+ */
+
+interface FacultyRow {
+  facultyId: string; name: string; studentsAssigned: number;
+  meetingsScheduled: number; meetingsCompleted: number; offlineMeetings: number;
+  momSubmitted: number; evaluationsComplete: number; evaluationsPublished: number; gradingProgressPct: number;
+}
+interface StudentRow {
+  studentId: string; name: string; regNo: string; groupCode?: string;
+  meetingsAttended: number; momMeetings: number; evaluationPublished: boolean; total: number | null;
+}
+interface MarkDistribution {
+  componentKey: string; componentName: string; count: number; mean: number; stddev: number;
+  min: number; max: number;
+  bins: Array<{ rangeStart: number; rangeEnd: number; count: number }>;
+  gaussian: Array<{ x: number; y: number }>;
+}
+interface TermComparisonRow {
+  termId: string; academicYear: string; name: string; status: string;
+  trackId: string; studentCount: number; avgTotal: number; publishedPct: number;
+}
+
+const SERIES_1 = 'var(--az-series-1)'; // actual distribution
+const SERIES_2 = 'var(--az-series-2)'; // normal-curve overlay
+
+function DistributionChart({ dist }: { dist: MarkDistribution }) {
+  const width = 640, height = 260, padL = 40, padR = 16, padT = 16, padB = 32;
+  const plotW = width - padL - padR, plotH = height - padT - padB;
+
+  const maxBinCount = Math.max(1, ...dist.bins.map(b => b.count));
+  // Rescale the Gaussian density to the same "count" units as the histogram
+  // bins (expected count per bin = density * binWidth * N) so both series
+  // share one y-axis — never a second scale on the same plot.
+  const binWidth = dist.bins[0] ? dist.bins[0].rangeEnd - dist.bins[0].rangeStart : 1;
+  const scaledGaussian = dist.gaussian.map(p => ({ x: p.x, y: p.y * binWidth * dist.count }));
+  const maxY = Math.max(maxBinCount, ...scaledGaussian.map(p => p.y), 1);
+
+  const xMax = dist.bins.length ? dist.bins[dist.bins.length - 1].rangeEnd : 1;
+  const xScale = (x: number) => padL + (x / xMax) * plotW;
+  const yScale = (y: number) => padT + plotH - (y / maxY) * plotH;
+
+  const gaussianPath = scaledGaussian.length
+    ? scaledGaussian.map((p, i) => `${i === 0 ? 'M' : 'L'}${xScale(p.x)},${yScale(p.y)}`).join(' ')
+    : '';
+
+  const gridLines = [0, 0.25, 0.5, 0.75, 1].map(f => Math.round(maxY * f));
+
+  return (
+    <div className="az-viz-root" style={{
+      // @ts-expect-error CSS custom properties
+      '--az-surface-1': '#fcfcfb', '--az-text-primary': '#0b0b0b', '--az-text-secondary': '#52514e',
+      '--az-muted': '#898781', '--az-grid': '#e1e0d9', '--az-series-1': '#2a78d6', '--az-series-2': '#008300',
+    }}>
+      <div className="flex items-center gap-4 mb-2 text-xs">
+        <span className="flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded-sm" style={{ background: SERIES_1 }} /> Actual distribution</span>
+        <span className="flex items-center gap-1.5"><span className="inline-block w-3 h-0.5" style={{ background: SERIES_2 }} /> Normal curve</span>
+      </div>
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto">
+        {gridLines.map((g, i) => (
+          <line key={i} x1={padL} x2={width - padR} y1={yScale(g)} y2={yScale(g)} stroke="var(--az-grid)" strokeWidth={1} />
+        ))}
+        {gridLines.map((g, i) => (
+          <text key={i} x={padL - 8} y={yScale(g) + 4} textAnchor="end" fontSize={11} fill="var(--az-muted)">{g}</text>
+        ))}
+        {dist.bins.map((b, i) => {
+          const x0 = xScale(b.rangeStart), x1 = xScale(b.rangeEnd);
+          const barW = Math.max(0, x1 - x0 - 2); // 2px surface gap between bars
+          const y = yScale(b.count);
+          return (
+            <g key={i}>
+              <rect x={x0 + 1} y={y} width={barW} height={Math.max(0, padT + plotH - y)} rx={2} fill={SERIES_1}>
+                <title>{`${b.rangeStart}–${b.rangeEnd}: ${b.count} student${b.count === 1 ? '' : 's'}`}</title>
+              </rect>
+            </g>
+          );
+        })}
+        {gaussianPath && <path d={gaussianPath} fill="none" stroke={SERIES_2} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
+        <line x1={padL} x2={width - padR} y1={padT + plotH} y2={padT + plotH} stroke="var(--az-muted)" strokeWidth={1} />
+        {dist.bins.map((b, i) => (
+          <text key={i} x={(xScale(b.rangeStart) + xScale(b.rangeEnd)) / 2} y={height - padB + 16} textAnchor="middle" fontSize={10} fill="var(--az-muted)">
+            {b.rangeStart}
+          </text>
+        ))}
+      </svg>
+      <div className="flex gap-6 text-xs text-slate-500 mt-1">
+        <span>n = {dist.count}</span>
+        <span>mean = {dist.mean}</span>
+        <span>std dev = {dist.stddev}</span>
+        <span>range = {dist.min}–{dist.max}</span>
+      </div>
+    </div>
+  );
+}
+
+function TermComparisonChart({ rows }: { rows: TermComparisonRow[] }) {
+  if (rows.length === 0) return null;
+  const width = 640, height = 220, padL = 48, padR = 16, padT = 16, padB = 40;
+  const plotW = width - padL - padR, plotH = height - padT - padB;
+  const maxAvg = Math.max(1, ...rows.map(r => r.avgTotal));
+  const bandW = plotW / rows.length;
+
+  return (
+    <div>
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto">
+        {[0, 0.5, 1].map((f, i) => (
+          <line key={i} x1={padL} x2={width - padR} y1={padT + plotH * (1 - f)} y2={padT + plotH * (1 - f)} stroke="#e1e0d9" strokeWidth={1} />
+        ))}
+        {rows.map((r, i) => {
+          const barW = Math.min(28, bandW - 16);
+          const x = padL + bandW * i + (bandW - barW) / 2;
+          const h = (r.avgTotal / maxAvg) * plotH;
+          const y = padT + plotH - h;
+          return (
+            <g key={r.termId}>
+              <rect x={x} y={y} width={barW} height={h} rx={4} fill="#2a78d6">
+                <title>{`${r.academicYear} ${r.name}: avg ${r.avgTotal}, ${r.publishedPct}% published, ${r.studentCount} students`}</title>
+              </rect>
+              <text x={x + barW / 2} y={y - 6} textAnchor="middle" fontSize={11} fill="#0b0b0b">{r.avgTotal}</text>
+              <text x={x + barW / 2} y={height - padB + 16} textAnchor="middle" fontSize={10} fill="#898781">{r.academicYear}</text>
+            </g>
+          );
+        })}
+        <line x1={padL} x2={width - padR} y1={padT + plotH} y2={padT + plotH} stroke="#c3c2b7" strokeWidth={1} />
+      </svg>
+    </div>
+  );
+}
+
+export function AnalyticsPage() {
+  const { trackOptions, fetchActiveTermTracks } = useTermTracks();
+  const [selectedTrackId, setSelectedTrackId] = useState('');
+  const [facultyRows, setFacultyRows] = useState<FacultyRow[]>([]);
+  const [studentRows, setStudentRows] = useState<StudentRow[]>([]);
+  const [selectedComponent, setSelectedComponent] = useState('');
+  const [distribution, setDistribution] = useState<MarkDistribution | null>(null);
+  const [termComparison, setTermComparison] = useState<TermComparisonRow[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => { fetchActiveTermTracks(); }, [fetchActiveTermTracks]);
+
+  useEffect(() => {
+    if (!selectedTrackId && trackOptions.length > 0) setSelectedTrackId(trackOptions[0].track._id);
+  }, [trackOptions, selectedTrackId]);
+
+  const selectedOption = trackOptions.find(o => o.track._id === selectedTrackId);
+  const components = useMemo(() => selectedOption?.track.dom.components ?? [], [selectedOption]);
+
+  useEffect(() => {
+    if (components.length > 0 && !components.some(c => c.key === selectedComponent)) {
+      setSelectedComponent(components[0].key);
+    }
+  }, [components, selectedComponent]);
+
+  useEffect(() => {
+    if (!selectedTrackId) return;
+    setLoading(true);
+    Promise.all([
+      api.get<FacultyRow[]>(`/analytics/tracks/${selectedTrackId}/faculty-performance`),
+      api.get<StudentRow[]>(`/analytics/tracks/${selectedTrackId}/student-performance`),
+    ]).then(([f, s]) => {
+      setFacultyRows(f.data ?? []);
+      setStudentRows(s.data ?? []);
+    }).catch((e) => toast.error(e.message || 'Failed to load analytics'))
+      .finally(() => setLoading(false));
+  }, [selectedTrackId]);
+
+  useEffect(() => {
+    if (!selectedTrackId || !selectedComponent) return;
+    api.get<MarkDistribution>(`/analytics/tracks/${selectedTrackId}/mark-distribution`, { componentKey: selectedComponent })
+      .then((r) => setDistribution(r.data ?? null))
+      .catch((e) => toast.error(e.message || 'Failed to load mark distribution'));
+  }, [selectedTrackId, selectedComponent]);
+
+  useEffect(() => {
+    if (!selectedOption) return;
+    api.get<TermComparisonRow[]>(`/analytics/project-types/${selectedOption.projectType._id}/term-comparison`)
+      .then((r) => setTermComparison(r.data ?? []))
+      .catch(() => setTermComparison([]));
+  }, [selectedOption]);
+
+  return (
+    <div className="space-y-8 max-w-5xl">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-800">Analytics</h1>
+        <p className="text-slate-500 text-sm mt-1">Performance, mark distributions, and term-over-term comparisons.</p>
+      </div>
+
+      <div className="space-y-2 max-w-md">
+        <label className="text-sm font-semibold text-slate-600">Track</label>
+        <select
+          value={selectedTrackId} onChange={(e) => setSelectedTrackId(e.target.value)}
+          className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700"
+        >
+          {trackOptions.length === 0 && <option value="">No finalized tracks</option>}
+          {trackOptions.map((opt) => <option key={opt.track._id} value={opt.track._id}>{opt.label}</option>)}
+        </select>
+      </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="flex items-center gap-2 text-slate-700 font-bold"><Users className="w-5 h-5" /> Faculty Performance</div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-slate-400 text-xs uppercase">
+                <th className="py-2 pr-4">Faculty</th>
+                <th className="py-2 pr-4">Students</th>
+                <th className="py-2 pr-4">Meetings</th>
+                <th className="py-2 pr-4">Offline</th>
+                <th className="py-2 pr-4">MoM Submitted</th>
+                <th className="py-2 pr-4">Grading Progress</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={6} className="py-8 text-center text-slate-400">Loading...</td></tr>
+              ) : facultyRows.length === 0 ? (
+                <tr><td colSpan={6} className="py-8 text-center text-slate-400">No data for this track yet.</td></tr>
+              ) : facultyRows.map((r) => (
+                <tr key={r.facultyId} className="border-t border-slate-100">
+                  <td className="py-2 pr-4 font-medium text-slate-800">{r.name}</td>
+                  <td className="py-2 pr-4">{r.studentsAssigned}</td>
+                  <td className="py-2 pr-4">{r.meetingsCompleted}/{r.meetingsScheduled}</td>
+                  <td className="py-2 pr-4">{r.offlineMeetings}</td>
+                  <td className="py-2 pr-4">{r.momSubmitted}</td>
+                  <td className="py-2 pr-4">{r.gradingProgressPct}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="flex items-center gap-2 text-slate-700 font-bold"><GraduationCap className="w-5 h-5" /> Student Performance</div>
+        <div className="overflow-x-auto max-h-96 overflow-y-auto">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-white">
+              <tr className="text-left text-slate-400 text-xs uppercase">
+                <th className="py-2 pr-4">Student</th>
+                <th className="py-2 pr-4">Reg No</th>
+                <th className="py-2 pr-4">Group</th>
+                <th className="py-2 pr-4">Meetings Attended</th>
+                <th className="py-2 pr-4">MoM Uploaded</th>
+                <th className="py-2 pr-4">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {studentRows.length === 0 ? (
+                <tr><td colSpan={6} className="py-8 text-center text-slate-400">No data for this track yet.</td></tr>
+              ) : studentRows.map((r) => (
+                <tr key={r.studentId} className="border-t border-slate-100">
+                  <td className="py-2 pr-4 font-medium text-slate-800">{r.name}</td>
+                  <td className="py-2 pr-4">{r.regNo}</td>
+                  <td className="py-2 pr-4">{r.groupCode ?? '—'}</td>
+                  <td className="py-2 pr-4">{r.meetingsAttended}</td>
+                  <td className="py-2 pr-4">{r.momMeetings}</td>
+                  <td className="py-2 pr-4">{r.total ?? '—'}{r.total !== null && !r.evaluationPublished ? ' (unpublished)' : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-slate-700 font-bold"><BarChart3 className="w-5 h-5" /> Mark Distribution</div>
+          <select
+            value={selectedComponent} onChange={(e) => setSelectedComponent(e.target.value)}
+            className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700"
+          >
+            {components.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+          </select>
+        </div>
+        {distribution ? <DistributionChart dist={distribution} /> : <p className="text-slate-400 text-sm">Select a component to see its distribution.</p>}
+      </section>
+
+      {termComparison.length > 1 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+          <div className="flex items-center gap-2 text-slate-700 font-bold"><TrendingUp className="w-5 h-5" /> Term-over-Term ({selectedOption?.projectType.label})</div>
+          <p className="text-xs text-slate-500">Average total marks per term, across active and archived terms of this project type.</p>
+          <TermComparisonChart rows={termComparison} />
+        </section>
+      )}
+    </div>
+  );
+}

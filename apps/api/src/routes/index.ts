@@ -31,6 +31,7 @@ import publicRoutes from './public';
 import panelRoutes from './panels';
 import auditRoutes from './audit';
 import exportRoutes from './exports';
+import analyticsRoutes from './analytics';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -155,6 +156,9 @@ export function setupRoutes(app: Express): void {
 
   // Export framework — roster + marks, CSV/XLSX (P8)
   app.use(`${API_PREFIX}/exports`, exportRoutes);
+
+  // Admin analytics — performance, mark distributions, term comparisons (P8)
+  app.use(`${API_PREFIX}/analytics`, analyticsRoutes);
 
   /**
    * @swagger
