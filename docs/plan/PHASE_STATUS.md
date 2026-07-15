@@ -20,7 +20,7 @@ behaviors demonstrated).
 | P5L | Legal pages, OAuth production prep & dynamic dates (D21) | DONE | 2026-07-15 | 7fadb60 |
 | P6 | External evaluation engine | DONE | 2026-07-15 | fa0e778 |
 | P7 | Carry-forward + project continuity | DONE | 2026-07-15 | 9665955 |
-| P8 | Audit UI, analytics, exports, view-only, notifications | NOT STARTED | — | — |
+| P8 | Audit UI, analytics, exports, view-only, notifications | DONE | 2026-07-16 | 29e6efc |
 | P9A | UX polish (D26) | NOT STARTED | — | — |
 | QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26) | NOT STARTED | — | — |
 | P9B | Production hardening & paid infra (D26) | NOT STARTED | — | — |
@@ -774,3 +774,188 @@ members) that were folded into the design below before any code was written.
 - ⚠️ Known scope boundary, not a gap: the admin "past-term browser" has no project-listing surface
   to hang a lineage view on yet (see above) — this is P2's own documented scope cut, not something
   P7 was expected to build a new admin project browser for.
+
+### P8 — Audit UI, analytics, exports, view-only, notifications (2026-07-16, D11/D19/D23/D24/D25)
+
+The largest phase to date — six waves, each its own commit, plus a worker/cron consolidation and a
+follow-up commit fixing two real gaps the Fable 5 advisor found in pre-DONE review. Plan validated
+with the advisor before implementation (corrected: recharts isn't a dependency — built plain SVG
+charts instead; two duplicate legacy cron services needed consolidating before new jobs could land;
+npm's `xlsx` package is frozen/advisory-flagged — used `exceljs`; the original SSE/Redis design had
+a duplicate-delivery bug, fixed with nudge-only payloads + per-instance dedup; SSE query-token
+pitfalls around EventSource's native retry). Full API suite **150/150** passing at phase end
+(`__tests__/p8/*.test.ts`, 8 files, 53 P8-specific tests), both builds green throughout.
+
+**Wave A — audit viewer + safety net (`aae90ac`, item 33):**
+- Extracted `app.ts` (`createApp()`) out of `index.ts` so tests can mount the *real* Express route
+  graph via supertest instead of hand-rolled mini-apps — this became the foundation every later
+  wave's HTTP-level tests (and Wave D's guard test) reused.
+- `GET /api/v1/audit` (admin-only, filter by actor/entity/action/term/date, paginated, before/after
+  diffs) + `/facets` + `/export.csv`; rewrote the legacy `SystemAuditLogsModule.tsx` (previously
+  calling a nonexistent endpoint against a mock shape) against the real `AuditLog` document.
+- `auditSafetyNet` middleware: AsyncLocalStorage-tracked per-request flag, flipped by `audit()`
+  itself; any mutating request that succeeds without an explicit `audit()` call gets a generic
+  `unaudited.<method>` fallback row instead of going untracked.
+- Coverage sweep found a real gap: `projects.ts`'s approve/reject/bulk-approve/delete routes
+  mutated `Project` with no `audit()` call anywhere — fixed with explicit before/after rows.
+  Broader gaps in `assessmentService`/`groupService`/`submissionService`/`windowService` remain
+  covered only by the safety net's generic rows, not rich diffs — flagged, not silently left.
+
+**Wave B — export framework (`6ee2c55`, D-nothing-specific — item "exports"):**
+- `exportService.ts`: `buildRosterRows()` (Enrollment-driven) and `buildMarksExport()` — columns
+  are exactly the track's DOM components in DOM order, never hardcoded labels. `GET /api/v1/exports/
+  {roster,marks}/:trackId/{csv,xlsx}`, coordinator + admin. New `ExportsPage.tsx` under the existing
+  `ControlPanel` route tree (live at both `/dashboard/control/exports` and `/dashboard/admin/
+  control/exports`).
+- Test proves the DOM-driven claim with a deliberately non-classic DOM (Review-1/Review-2/Panel
+  Review) surfacing those exact names in CSV headers and a real round-tripped XLSX workbook.
+
+**Wave C — admin analytics (`96ed54a`, item "admin analytics"):**
+- `analyticsService.ts`: `getFacultyPerformance`/`getStudentPerformance` (meetings scheduled/
+  completed, offline count, MoM submissions, grading progress — all track-scoped via Enrollment/
+  MeetingLog/StudentEvaluation), `getMarkDistribution` (histogram bins + Gaussian overlay, real
+  server-computed mean/stddev, optionally faculty-scoped), `getTermComparison` (avg total + publish
+  rate across every term of a project type, active or archived).
+- New `AnalyticsPage.tsx`: faculty/student tables + a distribution chart + a term-comparison chart,
+  both plain SVG built to the `dataviz` skill's procedure (one shared y-axis — the Gaussian density
+  is rescaled to expected-count units rather than a second scale — validated categorical slots 1/2,
+  hairline gridlines, a legend for the two-series chart).
+- Tests assert real numbers against hand-computed scenarios (mean 15/stddev 5 for a {10,20} score
+  set; grading-progress percentage; term averages across an archived + a draft term), not "it runs."
+
+**Wave D — view-only institute-wide dashboard (`7fb6bb1`, D11):**
+- `viewOnlyGuard.test.ts`: mounts the real app + every real router, enumerates the actual Express
+  route table (robust to multi-line route declarations — no text/regex parsing of route files),
+  fires every non-GET route as a view-only actor, asserts 401/403 unless the route is in a
+  documented allowlist. Found two real gaps: `PATCH /users/me` and `PUT /users/name` had no role
+  gate at all (any authenticated role could edit its own profile) — fixed, view-only now explicitly
+  blocked even from its own profile fields (D11: zero write ability, no self-scoped carve-out for
+  fields that don't semantically apply to the role). One gap found and consciously left as data-
+  model-safe-not-gate-safe: P3's join-request accept/decline/cancel routes have no role gate,
+  relying on service-layer consent-party checks a view-only account can never satisfy (no
+  Enrollment/Group ever exists for that role) — flagged in the allowlist comment, not silently
+  relied upon.
+- Widened specific *read* endpoints to include `'view-only'`: `GET /groups`, `GET /control/
+  {stats,users/stats}` (via a new read-only `isCoordinatorAdminOrViewOnly`, never applied to
+  control.ts's mutating routes), all four Wave C analytics routes.
+- New `GET /api/v1/view-only/overview` (`viewOnlyOverviewService.ts`): real institute-wide counts
+  (users by role, projects by status, groups, active windows, evaluation publish rate, active term +
+  finalized tracks) — not the stale placeholder-zero stats in `adminService.getSystemStats`.
+- New `ViewOnlyDashboard.tsx` wired into `DashboardPage.tsx`'s existing per-role switch: overview
+  stat cards plus the same `AnalyticsPage` component coordinators use, reused as-is (renders nothing
+  mutating, backend now allows the role). Sidebar nav entry added (Home + Settings).
+- ⚠️ Post-review fix (`29e6efc`): the guard test's own `MOUNTS` array had already gone stale by the
+  time Wave E shipped (missing the new `notifications` router) — the Fable 5 advisor caught this by
+  reading the diffs directly, not by trusting the test's "checked > 50" sanity assertion. Fixed by
+  adding the missing routers plus a new completeness test that parses `routes/index.ts`'s own source
+  for every `API_PREFIX` mount and fails if `MOUNTS` doesn't cover it — this class of drift can't
+  recur silently now.
+
+**Worker/cron consolidation (`8dfd3bc`, D25 groundwork, prerequisite for Wave F):**
+- The two P0-era scheduler services (`schedulerService.ts`'s node-cron, `simpleSchedulerService.ts`'s
+  setInterval fallback) were duplicate implementations of the exact same one job (window status
+  updates) — consolidated into `worker/jobs.ts` (a `registerJob()` registry, one `initializeJobs()`/
+  `shutdownJobs()` pair trying node-cron then falling back to setInterval) before Wave F's three new
+  jobs needed a home, per D25's "one module boundary." New `worker.ts`: standalone entrypoint (inert
+  scaffolding, not referenced by any start script or `render.yaml` — activating it as a second
+  Render instance in 9B is a deploy-config change, not a refactor). Both legacy files deleted.
+
+**Notification channel matrix (`44d9fa7`, D19, shipped independent of Wave E per the advisor's
+sequencing note — it doesn't depend on Redis/SSE):**
+- `SystemConfig.notificationChannels`: an **array** of `{templateKey, inApp, email}` rows, not a
+  Mongoose Map — template keys are dotted (`application.accepted`), and Mongoose Map keys become
+  literal BSON field names, which MongoDB forbids from containing `.`. Caught by a real cast failure
+  while writing the test, not by inspection.
+- `sendNotification()`'s channel resolution: a caller-passed `channels` is a *constraint*,
+  intersected with the matrix, never overridden by it — every ~30 existing P3-P7 call site that
+  hardcodes its own channels list is still affected by an admin edit, not bypassed by one. A
+  template absent from the matrix is unaffected (today's behavior, both channels).
+- `GET/PUT /api/v1/admin/notification-channels` (admin, audited); `listTemplateKeys()` (new export
+  off the template registry) drives both the UI and the PUT's unknown-key validation so neither can
+  fall out of sync with the actual set of registered templates. New `NotificationChannelsPage.tsx`.
+
+**Wave E — notification center + realtime SSE (`7ae349a`, D23/D24):**
+- `config/redis.ts`: lazy, degrade-gracefully Redis access (Render Key Value free tier) — separate
+  publisher/subscriber clients (ioredis can't run other commands on a subscribed connection); every
+  caller treats a `null` return as "unavailable now, use the in-process path."
+- `notificationBus.ts`: publishes a **nudge** (no payload), never the notification itself — Mongo
+  stays the source of truth, so duplicate/out-of-order delivery is harmless and a dropped message
+  self-heals on the next nudge or on reconnect's unread-fetch. Always publishes to a local
+  `EventEmitter` first (the only path exercisable in this sandbox — no `REDIS_URL` here, confirmed
+  by the advisor to be the *same* code path production would run, not a divergent untested one);
+  when Redis is configured the same event also carries a per-process `instanceId`, and the
+  subscriber drops any message tagged with its own id, so a multi-instance deployment never
+  double-delivers to a client on the originating instance.
+- `notificationCenterService.ts`: the read side P0-P7 never built — list (paginated, in-app rows
+  only), unread-count, mark-read (verified self-scoped: another user's row is provably untouched),
+  mark-all-read, clear-all.
+- `GET/PATCH/DELETE /api/v1/notifications*` + `GET /notifications/stream` (SSE): heartbeat every
+  25s; `compression` middleware explicitly excludes the stream path (would otherwise buffer nudges
+  behind its own buffer). Stream auth is a purpose-typed, 60s-lived token (`generateSseToken`/
+  `verifySseToken`, distinct `aud`/`type` claim, never accepted by the normal `authenticate`
+  middleware) minted via an authenticated `POST /stream-token` — EventSource can't set an
+  Authorization header, so the token rides the query string, scoped narrowly so a leaked query
+  string (Render logs) only grants stream access, nothing else.
+- Frontend `useNotificationStream`: treats EventSource's `onerror` as "close, mint a fresh token,
+  reconnect" rather than trusting the browser's native retry, which would replay a now-expired
+  token forever. `NotificationBell` (header dropdown, unread badge, mark-read/mark-all) + full
+  paginated `NotificationsPage`; deep links resolve by templateKey prefix + role.
+- Tests include a real raw-socket SSE integration test (Node's `http.get` against a live
+  `app.listen()`) asserting an actual heartbeat and a nudge event arrive — not just a 200 response.
+
+**Wave F — TTL retention, digest batching, deadline reminders, mail counter (`80fd8b8`, D19/D23):**
+- `retentionService.purgeExpiredNotifications()`: read>readDays or any row older than allDays
+  deleted (default 90/180, admin-configurable). Caught a real Mongoose gotcha writing the test:
+  the timestamps plugin re-stamps `createdAt`/`updatedAt` on every `save()`/`updateOne()` that goes
+  through Mongoose, so backdating a doc for a TTL test has to go through the raw driver collection.
+- `deadlineReminderService.runDeadlineReminders()`: for submission windows closing within 48h,
+  reminds enrolled students (solo via `Submission`, group via `Submission`-with-`groupId` or
+  `GroupSubmission`) who haven't submitted — dedupes per (student, window) via a prior
+  `reminder.deadline` Notification carrying that `windowId`.
+- `emailVolumeService` + `GET /admin/email-volume`: monthly + current-month sent/logged email
+  counts, surfaced as a stat card on `NotificationChannelsPage` (Resend quota watch).
+- Digest batching (D19): `SystemConfig.notificationChannels` rows gained an optional `emailMode`
+  (`'immediate' | 'digest'`); `digestService.runDigestJob()` batches at most one email per user daily.
+- ⚠️ Post-review fix (`29e6efc`): the advisor found the digest job's original claim query
+  (`status:'pending'`) could race the immediate-send path, which also transiently holds `'pending'`
+  between `Notification.create()` and the adapter call — an overlapping digest run (or a second
+  instance once 9B ships a worker process) could have claimed and sent a row mid-immediate-dispatch.
+  Fixed by giving digest-routed rows a disjoint status (`'digest-pending'` → atomically claimed as
+  `'digest-claimed'` with a per-run token before any sending) so the two paths can't collide by
+  construction, not by timing — with a regression test proving an in-flight immediate-mode `'pending'`
+  row is untouched by a concurrent digest run. Also fixed the setInterval fallback silently running
+  the new daily/6-hourly jobs every 5 minutes (its interval-derivation only understood `*/N * * * *`)
+  by adding an explicit `fallbackIntervalMs` per job.
+- All three jobs registered in `worker/jobs.ts` alongside `window-status-update`.
+
+**Builds/tests:** API `tsc -p tsconfig.build.json` green throughout every commit; web `pnpm --filter
+web build:check` (real tsc + vite build) green throughout; API jest **150/150** at phase end (was
+120 at end of P7 + worker consolidation; +53 new P8-specific tests across 8 files, with a handful of
+earlier-phase test counts shifting from intermediate commits along the way — 150 is the final, real
+number from the last full run).
+
+**Advisor consultations (Fable 5), per this repo's model usage policy:**
+1. Plan validation before implementation — caught the recharts/xlsx/duplicate-scheduler/SSE-dedup/
+   SSE-token issues listed above, all incorporated before writing code.
+2. Pre-DONE evidence review — given all 7 commit hashes and asked to verify claims against the real
+   diffs, not summaries. Found the two real gaps documented above (digest race, `MOUNTS` drift);
+   verified as sound: the audit safety net's AsyncLocalStorage propagation, the SSE/Redis fallback
+   being genuinely non-divergent from the production path, and the deadline-reminder dedup logic
+   (flagged one low-impact asymmetry: a render/lookup failure with no Notification row created means
+   that student gets retried with an error log every 6 hours rather than permanently suppressed —
+   acceptable, not fixed, since the alternative — a `'failed'` row permanently suppressing a
+   legitimate reminder — is worse).
+
+**Known gaps carried forward, not silently left:**
+- Audit coverage: `assessmentService`, `groupService`, `submissionService`, `windowService` still
+  have no explicit `audit()` calls with real diffs — only the Wave A safety net's generic fallback
+  rows cover their mutations. A future phase or follow-up should retrofit explicit audit calls to
+  these, same as `projects.ts` got in this phase.
+- No live browser click-through this session (standing caveat since P5 — the user verifies manually
+  against Render/Vercel after commits). Verified instead via full TypeScript compilation of both
+  apps, the automated suite (in-memory Mongo, real DB writes, a real raw-socket SSE test — not
+  mocked), and direct reading of the diffs against the phase's own verification criteria.
+- Redis itself was never exercised live in this sandbox (no `REDIS_URL`, no external network) — only
+  the in-process fallback path is test-covered directly; the Redis-configured path (instanceId
+  dedup, psubscribe) is verified by code review and the advisor's review, not a live integration run
+  against a real Redis instance. Worth a manual smoke test once `REDIS_URL` is set in Render (P9B).
