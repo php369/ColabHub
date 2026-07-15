@@ -11,7 +11,7 @@ import { validateOAuthConfig } from './config/environment';
 import { connectDatabase } from './config/database';
 import { logger } from './utils/logger';
 import { createApp } from './app';
-import { SchedulerService } from './services/schedulerService';
+import { initializeJobs, shutdownJobs } from './worker/jobs';
 import { monitoring } from './utils/monitoring';
 
 async function startServer() {
@@ -27,15 +27,8 @@ async function startServer() {
     // Start system monitoring
     monitoring.startSystemMonitoring(60000); // Every minute
 
-    // Initialize scheduler service for automatic tasks
-    try {
-      SchedulerService.initialize();
-    } catch (error) {
-      logger.error('Failed to initialize SchedulerService, using fallback:', error);
-      // Fallback to simple interval-based scheduling
-      const { SimpleSchedulerService } = await import('./services/simpleSchedulerService');
-      SimpleSchedulerService.initialize();
-    }
+    // Background jobs (D25) — runs in-process until a worker instance is split off (9B)
+    initializeJobs();
 
     // Start server - following Render's recommended pattern
     const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3001;
@@ -69,21 +62,13 @@ async function startServer() {
     // Graceful shutdown
     process.on('SIGTERM', () => {
       logger.info('SIGTERM received, shutting down gracefully');
-      try {
-        SchedulerService.shutdown();
-      } catch (error) {
-        logger.warn('Error shutting down SchedulerService:', error);
-      }
+      shutdownJobs();
       process.exit(0);
     });
 
     process.on('SIGINT', () => {
       logger.info('SIGINT received, shutting down gracefully');
-      try {
-        SchedulerService.shutdown();
-      } catch (error) {
-        logger.warn('Error shutting down SchedulerService:', error);
-      }
+      shutdownJobs();
       process.exit(0);
     });
 

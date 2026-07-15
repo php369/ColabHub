@@ -388,8 +388,8 @@ router.post('/windows/update-statuses', authenticate, isCoordinatorOrAdmin, asyn
  */
 router.get('/scheduler/status', authenticate, isCoordinatorOrAdmin, async (_req: Request, res: Response) => {
   try {
-    const { SchedulerService } = await import('../services/schedulerService');
-    const status = SchedulerService.getStatus();
+    const { getJobsStatus } = await import('../worker/jobs');
+    const status = getJobsStatus();
 
     res.json({
       success: true,
