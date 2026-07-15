@@ -10,12 +10,10 @@ import {
 import { AuthVisual } from '../../components/auth/AuthVisual';
 import { ChevronLeftIcon } from '../../components/ui/Icons';
 import { sessionManager } from '../../utils/session';
-import { useInstituteInfo } from '../legal/useInstituteInfo';
 
 export function LoginPage() {
   const { isAuthenticated } = useAuth();
-  const { instituteShortName, instituteName } = useInstituteInfo();
-
+  const CONTACT_EMAIL = 'hello@poojanhp.com';
   const [rememberMe, setRememberMe] = useState(true);
 
   useEffect(() => {
@@ -125,7 +123,7 @@ export function LoginPage() {
             </div>
 
             <h1 className="text-3xl font-bold text-slate-800 mb-3 tracking-tight">
-              Welcome back
+              Welcome
             </h1>
             <p className="text-slate-500 text-lg">
               Sign in to manage your projects
@@ -182,12 +180,15 @@ export function LoginPage() {
 
         {/* Footer - Moved outside card to prevent clipping */}
         <div className="mt-8 w-full max-w-md mx-auto">
-          <div className="flex flex-wrap gap-x-4 gap-y-2 justify-center text-xs text-slate-400 font-medium text-center">
-            <Link to="/privacy" className="hover:text-slate-600 transition-colors">Privacy Policy</Link>
-            <span className="text-slate-300 hidden sm:inline">•</span>
-            <Link to="/terms" className="hover:text-slate-600 transition-colors">Terms of Service</Link>
-            <span className="text-slate-300 hidden sm:inline">•</span>
-            <span>© {new Date().getFullYear()} {instituteShortName || instituteName}</span>
+          <div className="text-xs text-slate-400 font-medium text-center">
+            <div className="flex items-center justify-center gap-x-3 whitespace-nowrap">
+              <Link to="/privacy" className="hover:text-slate-600 transition-colors">Privacy Policy</Link>
+              <span className="text-slate-300">•</span>
+              <Link to="/terms" className="hover:text-slate-600 transition-colors">Terms of Service</Link>
+              <span className="text-slate-300">•</span>
+              <a href={'mailto:' + CONTACT_EMAIL} className="hover:text-slate-700 transition-colors">Contact</a>
+            </div>
+            <div className="mt-2">© {new Date().getFullYear()} Poojan Patel</div>
           </div>
         </div>
       </div>

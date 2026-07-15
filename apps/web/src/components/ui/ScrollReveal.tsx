@@ -12,6 +12,8 @@ interface ScrollRevealProps {
     // Optional Framer Motion specific props
     once?: boolean;
     amount?: UseInViewOptions['amount'];
+    /** Start visible elements immediately instead of waiting for the observer's first pass. */
+    initiallyInView?: boolean;
     // Legacy mapping
     direction?: 'up' | 'down' | 'left' | 'right' | 'none';
     fullWidth?: boolean;
@@ -26,6 +28,7 @@ export function ScrollReveal({
     className = "",
     once = true,
     amount = 0.1,
+    initiallyInView = false,
     direction = 'up',
     fullWidth = false
 }: ScrollRevealProps) {
@@ -33,7 +36,12 @@ export function ScrollReveal({
     const viewAmount = threshold !== undefined ? threshold : amount;
     // Slight negative margin so the animation starts when the element is
     // just entering the viewport — giving the user time to appreciate the reveal.
-    const isInView = useInView(ref, { once, amount: viewAmount, margin: "0px 0px -20px 0px" });
+    const isInView = useInView(ref, {
+        once,
+        amount: viewAmount,
+        margin: "0px 0px -20px 0px",
+        initial: initiallyInView,
+    });
 
     const getVariants = () => {
         // 20px travel distance — perceptible over the longer 0.7s duration

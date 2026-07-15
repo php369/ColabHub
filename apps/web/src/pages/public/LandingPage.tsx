@@ -6,11 +6,10 @@ import { ScrollReveal as Reveal } from '../../components/ui/ScrollReveal';
 import TiltedCard from '../../components/ui/TiltedCard';
 import { Button, Badge } from '../../components/ui';
 import { getAcademicYear } from '../../utils/academicYear';
-import { useInstituteInfo } from '../legal/useInstituteInfo';
 
 export function LandingPage() {
   const { isAuthenticated, isLoading } = useAuth();
-  const { instituteShortName, instituteName } = useInstituteInfo();
+  const CONTACT_EMAIL = 'hello@poojanhp.com';
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col overflow-x-hidden relative" style={{ willChange: 'scroll-position' }}>
@@ -63,7 +62,7 @@ export function LandingPage() {
             Academic Year {getAcademicYear()}
           </Badge>
 
-          <Reveal duration={1.2} direction="up" fullWidth>
+          <Reveal duration={1.2} direction="up" initiallyInView fullWidth>
             <h1 className="text-5xl sm:text-6xl md:text-7xl font-bold tracking-tight text-slate-900 mb-8 leading-[1.1] dark:text-white">
               Excellence in
               {/*
@@ -88,13 +87,13 @@ export function LandingPage() {
             </h1>
           </Reveal>
 
-          <Reveal duration={1.1} delay={0.3} direction="up" fullWidth>
+          <Reveal duration={1.1} direction="up" initiallyInView fullWidth>
             <p className="text-xl md:text-2xl text-slate-600 mb-12 max-w-3xl mx-auto leading-relaxed font-light dark:text-slate-400">
-              A unified platform for IDP, UROP, and Capstone projects, fostering innovation and collaboration across SRM University-AP.
+              A unified platform for managing academic projects, research, mentorship, evaluations, and institutional collaboration.
             </p>
           </Reveal>
 
-          <Reveal duration={1.0} delay={0.6} direction="up" fullWidth>
+          <Reveal duration={1.0} direction="up" initiallyInView fullWidth>
             <div className="flex flex-col sm:flex-row gap-8 justify-center items-center mb-12 relative z-30">
               <Link
                 to={isAuthenticated ? ROUTES.DASHBOARD : ROUTES.LOGIN}
@@ -127,32 +126,32 @@ export function LandingPage() {
               {
                 icon: BookOpen,
                 title: 'Academic Projects',
-                desc: 'Streamlined submission and approval workflow for UROP, IDP, and Capstone projects.'
+                desc: 'Manage project lifecycles from proposal to final evaluation.'
               },
               {
                 icon: Users,
                 title: 'Team Formation',
-                desc: 'Find teammates and faculty guides with our integrated collaboration tools.'
+                desc: 'Create teams, invite members, and collaborate efficiently.'
+              },
+              {
+                icon: Globe,
+                title: 'Faculty Mentorship',
+                desc: 'Connect students with supervisors, schedule meetings, and track progress.'
+              },
+              {
+                icon: Users,
+                title: 'Meetings & Reviews',
+                desc: 'Schedule reviews, maintain meeting minutes, approvals, and action items.'
+              },
+              {
+                icon: BookOpen,
+                title: 'Assessments & Evaluation',
+                desc: 'Rubrics, grading, reviewer assignments, approvals, and academic decisions.'
               },
               {
                 icon: Globe,
                 title: 'Research Repository',
-                desc: 'Access a centralized archive of past research papers and project reports.'
-              },
-              {
-                icon: Users,
-                title: 'Faculty Mentorship',
-                desc: 'Connect with expert faculty members to guide your research journey.'
-              },
-              {
-                icon: BookOpen,
-                title: 'Grant Management',
-                desc: 'Track and manage research grants and funding opportunities efficiently.'
-              },
-              {
-                icon: Globe,
-                title: 'Global Exposure',
-                desc: 'Showcase your research to a global audience through our open access portal.'
+                desc: 'Store reports, presentations, and project documentation.'
               }
             ].map((feature, i) => (
               <Reveal key={i} delay={i * 0.09} duration={0.8} direction="up" className="h-full">
@@ -208,7 +207,9 @@ export function LandingPage() {
             <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
             <Link to="/terms" className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors">Terms of Service</Link>
             <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
-            <span>© {new Date().getFullYear()} {instituteShortName || instituteName}</span>
+            <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors">Contact</a>
+            <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
+            <span>© {new Date().getFullYear()} Poojan Patel</span>
           </div>
         </footer>
 
