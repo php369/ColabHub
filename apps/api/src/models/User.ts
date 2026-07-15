@@ -29,7 +29,6 @@ export interface IUser extends Document {
   isCoordinator?: boolean; // For faculty members (coordinator is also a faculty)
   /** D10: when set, coordinator powers are scoped to this project type; unset = global */
   coordinatorProjectTypeId?: mongoose.Types.ObjectId;
-  isExternalEvaluator?: boolean; // Legacy external-evaluator flag; retired by the P6 panel engine
   /** Faculty cabin/office location, shown to students (P4 wires the UI) */
   cabinLocation?: string;
   /** Faculty digital signature image (Supabase URL), attached to approved MoM PDFs (D13/item 28) */
@@ -141,10 +140,6 @@ const UserSchema = new Schema<IUser>({
   coordinatorProjectTypeId: {
     type: Schema.Types.ObjectId,
     ref: 'ProjectType'
-  },
-  isExternalEvaluator: {
-    type: Boolean,
-    default: false
   },
   cabinLocation: {
     type: String,

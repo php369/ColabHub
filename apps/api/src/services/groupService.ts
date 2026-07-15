@@ -281,8 +281,7 @@ export async function getGroupById(
     return await Group.findById(groupId)
       .populate('leaderId', 'name email studentId')
       .populate('members', 'name email studentId')
-      .populate('assignedFacultyId', 'name email facultyId')
-      .populate('externalEvaluatorId', 'name email facultyId');
+      .populate('assignedFacultyId', 'name email facultyId');
   } catch (error) {
     logger.error('Error getting group:', error);
     return null;
@@ -327,7 +326,6 @@ export async function getUserGroup(
       .populate('leaderId', 'name email studentId')
       .populate('members', 'name email studentId')
       .populate('assignedFacultyId', 'name email facultyId')
-      .populate('externalEvaluatorId', 'name email facultyId')
       .populate('draftProjects', 'title brief facultyName department');
 
     return group;

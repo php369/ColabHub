@@ -45,7 +45,7 @@ const reportDateRangeSchema = z.object({
 });
 
 // Eligibility and Faculty Roster endpoints removed - collections dropped from database
-// Authorization now based on User model fields: role, isCoordinator, isExternalEvaluator, department
+// Authorization now based on User model fields: role, isCoordinator, department
 
 const systemConfigUpdateSchema = z.object({
   instituteName: z.string().min(1).max(200).optional(),
@@ -365,7 +365,6 @@ router.post('/users/add', authenticate, authorize('admin'), asyncHandler(async (
       email: normalizedEmail,
       role,
       isCoordinator: role === 'faculty' ? (isCoordinator ?? false) : false,
-      isExternalEvaluator: false,
     });
 
     logger.info(`Admin ${adminId} created new user ${normalizedEmail} with role ${role}`);

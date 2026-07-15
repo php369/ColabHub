@@ -98,27 +98,8 @@ export class EvaluationService {
     return (response.data as any)?.data;
   }
 
-  /**
-   * Update external evaluation score
-   */
-  static async updateExternalScore(
-    groupId: string,
-    conductScore: number
-  ): Promise<Evaluation> {
-    const response = await api.put('/student-evaluations/external/score', {
-      groupId,
-      conductScore
-    });
-    return (response.data as any)?.data;
-  }
-
-  /**
-   * Get evaluations assigned to external faculty
-   */
-  static async getExternalEvaluatorAssignments(facultyId: string): Promise<Evaluation[]> {
-    const response = await api.get(`/student-evaluations/external-assignments/${facultyId}`);
-    return (response.data as any)?.data || [];
-  }
+  // Legacy updateExternalScore removed in P6 — external marks are entered by
+  // panelists via PUT /panels/marks and averaged server-side (D8).
 
   /**
    * Bulk publish/unpublish evaluations (coordinator only)

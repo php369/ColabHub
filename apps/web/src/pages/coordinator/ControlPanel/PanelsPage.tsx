@@ -1,0 +1,652 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
+import { toast } from 'sonner';
+import {
+  Users, CalendarDays, Download, Send, RefreshCw, Repeat,
+  AlertTriangle, ShieldCheck, X, Plus, Trash2,
+} from 'lucide-react';
+import { api } from '../../../utils/api';
+import { Button } from '../../../components/ui/Button';
+import { ConfirmationModal } from '../../../components/ui/ConfirmationModal';
+import { PanelsSkeleton } from './components/LoadingSkeletons';
+import { useTermTracks } from './hooks/useTermTracks';
+import { TrackOption } from './types';
+
+/**
+ * P6 — external evaluation panel management (coordinator/admin).
+ * Form tier-based panels → auto-assign groups/solos with date+slot scheduling →
+ * review/swap/move → publish to students → export CSVs. Post-publish edits are
+ * admin-only (the backend enforces it; the UI surfaces the failures clearly).
+ */
+
+interface PanelMember {
+  facultyId: {
+    _id: string; name?: string; email?: string; facultyId?: string;
+    department?: string; designation?: string;
+  };
+  seat: 1 | 2 | 3;
+}
+
+interface PanelDoc {
+  _id: string;
+  panelNumber: number;
+  department?: string;
+  status: 'draft' | 'published';
+  members: PanelMember[];
+}
+
+interface AssignmentDoc {
+  _id: string;
+  panelId: string;
+  projectId?: { _id: string; title?: string; projectId?: string };
+  groupId?: { _id: string; groupCode?: string; groupName?: string } | null;
+  studentIds: Array<{ _id: string; name?: string; studentId?: string }>;
+  supervisorFacultyId?: { _id: string; name?: string; department?: string };
+  date: string;
+  slot: 'forenoon' | 'afternoon';
+  order: number;
+}
+
+interface Overview {
+  panels: PanelDoc[];
+  assignments: AssignmentDoc[];
+  unitCount: number;
+}
+
+interface FacultyOption {
+  _id: string; name?: string; email?: string; department?: string; designation?: string;
+}
+
+const SEAT_LABELS: Record<number, string> = { 1: 'Senior tier', 2: 'Mid tier', 3: 'Junior tier' };
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+export function PanelsPage() {
+  const { trackOptions, fetchActiveTermTracks, loading: tracksLoading } = useTermTracks();
+  const [selectedTrackId, setSelectedTrackId] = useState<string>('');
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [conflicts, setConflicts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  // Modals
+  const [showFormConfirm, setShowFormConfirm] = useState(false);
+  const [showReformConfirm, setShowReformConfirm] = useState(false);
+  const [showAssignModal, setShowAssignModal] = useState(false);
+  const [showPublishConfirm, setShowPublishConfirm] = useState(false);
+  const [swapTarget, setSwapTarget] = useState<{ panel: PanelDoc; member: PanelMember } | null>(null);
+  const [moveTarget, setMoveTarget] = useState<AssignmentDoc | null>(null);
+
+  // Only tracks whose DOM actually has an external component can run panels
+  const externalTracks = useMemo(
+    () => trackOptions.filter(o => o.track.dom.components.some(c => c.kind === 'external')),
+    [trackOptions]
+  );
+  const selectedOption: TrackOption | undefined = externalTracks.find(o => o.track._id === selectedTrackId);
+  const isPublished = (overview?.panels ?? []).some(p => p.status === 'published');
+
+  useEffect(() => { fetchActiveTermTracks(); }, [fetchActiveTermTracks]);
+
+  useEffect(() => {
+    if (!selectedTrackId && externalTracks.length > 0) {
+      setSelectedTrackId(externalTracks[0].track._id);
+    }
+  }, [externalTracks, selectedTrackId]);
+
+  const loadOverview = useCallback(async () => {
+    if (!selectedTrackId) return;
+    setLoading(true);
+    try {
+      const [overviewRes, conflictsRes] = await Promise.all([
+        api.get<Overview>(`/panels/tracks/${selectedTrackId}`),
+        api.get<any[]>(`/panels/tracks/${selectedTrackId}/conflicts`),
+      ]);
+      if (overviewRes.success) setOverview(overviewRes.data ?? null);
+      if (conflictsRes.success) setConflicts(conflictsRes.data ?? []);
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to load panels');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedTrackId]);
+
+  useEffect(() => { loadOverview(); }, [loadOverview]);
+
+  const runAction = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+      await loadOverview();
+    } catch (error: any) {
+      toast.error(error.message || 'Action failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const formPanels = (force: boolean) => runAction(async () => {
+    const res = await api.post(`/panels/tracks/${selectedTrackId}/form`, { force });
+    if (res.success) toast.success(res.message || 'Panels formed');
+  });
+
+  const publish = () => runAction(async () => {
+    const res = await api.post(`/panels/tracks/${selectedTrackId}/publish`, {});
+    if (res.success) toast.success(res.message || 'Panels published — students can now see their assignments');
+  });
+
+  const downloadCsv = async (kind: 'panels' | 'assignments') => {
+    try {
+      const res = await api.get<Response>(`/panels/tracks/${selectedTrackId}/export`, { kind });
+      const blob = await (res.data as unknown as Response).blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `panel-${kind}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (error: any) {
+      toast.error(error.message || 'Export failed');
+    }
+  };
+
+  const panelById = useMemo(
+    () => new Map((overview?.panels ?? []).map(p => [p._id, p])),
+    [overview]
+  );
+
+  if (tracksLoading && trackOptions.length === 0) return <PanelsSkeleton />;
+
+  return (
+    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 bg-purple-50 dark:bg-purple-900/20 rounded-xl">
+            <Users className="w-6 h-6 text-purple-600 dark:text-purple-400" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-text">Evaluation Panels</h1>
+            <p className="text-sm text-textSecondary">
+              Tier-based 3-faculty panels for external evaluation — form, assign, publish.
+            </p>
+          </div>
+        </div>
+
+        <select
+          value={selectedTrackId}
+          onChange={e => setSelectedTrackId(e.target.value)}
+          className="px-3 py-2 rounded-lg border border-border bg-surface text-text text-sm min-w-[240px]"
+        >
+          {externalTracks.length === 0 && <option value="">No external-evaluation tracks</option>}
+          {externalTracks.map(o => (
+            <option key={o.track._id} value={o.track._id}>{o.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {externalTracks.length === 0 ? (
+        <div className="p-10 text-center rounded-xl border border-border bg-surface text-textSecondary">
+          No finalized track in the active term has an external component in its DOM.
+        </div>
+      ) : loading || !overview ? (
+        <PanelsSkeleton />
+      ) : (
+        <>
+          {/* Self-evaluation conflict banner — must always be empty */}
+          {conflicts.length > 0 && (
+            <div className="flex items-center gap-3 p-4 rounded-xl border border-red-300 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-400">
+              <AlertTriangle className="w-5 h-5 flex-shrink-0" />
+              <p className="text-sm font-medium">
+                {conflicts.length} assignment(s) have their supervisor sitting on the assigned panel — move them immediately.
+              </p>
+            </div>
+          )}
+
+          {/* Status + actions */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 rounded-xl border border-border bg-surface">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+              <span className="text-textSecondary">
+                Panels: <b className="text-text">{overview.panels.length}</b>
+              </span>
+              <span className="text-textSecondary">
+                Assigned units: <b className="text-text">{overview.assignments.length}</b> / {overview.unitCount}
+              </span>
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
+                isPublished
+                  ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+                  : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
+              }`}>
+                {isPublished ? <><ShieldCheck className="w-3.5 h-3.5" /> Published</> : 'Draft'}
+              </span>
+              {isPublished && (
+                <span className="text-xs text-textSecondary">Post-publish edits are admin-only and audited.</span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline" size="sm" disabled={busy}
+                onClick={() => overview.panels.length > 0 ? setShowReformConfirm(true) : setShowFormConfirm(true)}
+              >
+                <Repeat className="w-4 h-4 mr-1.5" />
+                {overview.panels.length > 0 ? 'Re-form panels' : 'Form panels'}
+              </Button>
+              <Button
+                variant="outline" size="sm" disabled={busy || overview.panels.length === 0}
+                onClick={() => setShowAssignModal(true)}
+              >
+                <CalendarDays className="w-4 h-4 mr-1.5" /> Auto-assign
+              </Button>
+              <Button
+                size="sm" disabled={busy || overview.assignments.length === 0 || isPublished}
+                onClick={() => setShowPublishConfirm(true)}
+              >
+                <Send className="w-4 h-4 mr-1.5" /> Publish to students
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => downloadCsv('panels')} disabled={overview.panels.length === 0}>
+                <Download className="w-4 h-4 mr-1.5" /> Panels CSV
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => downloadCsv('assignments')} disabled={overview.assignments.length === 0}>
+                <Download className="w-4 h-4 mr-1.5" /> Schedule CSV
+              </Button>
+              <Button variant="ghost" size="icon" onClick={loadOverview} title="Refresh">
+                <RefreshCw className="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
+
+          {/* Panels grid */}
+          {overview.panels.length === 0 ? (
+            <div className="p-10 text-center rounded-xl border border-dashed border-border text-textSecondary">
+              No panels yet. Formation orders eligible faculty by designation and seniority,
+              splits them into three tiers, and takes one member from each tier per panel.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {overview.panels.map(panel => (
+                <div key={panel._id} className="rounded-xl border border-border bg-surface p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-text">Panel {panel.panelNumber}</h3>
+                    <div className="flex items-center gap-2">
+                      {panel.department && (
+                        <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400">
+                          {panel.department}
+                        </span>
+                      )}
+                      <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
+                        panel.status === 'published'
+                          ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+                          : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
+                      }`}>
+                        {panel.status}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    {[...panel.members].sort((a, b) => a.seat - b.seat).map(member => (
+                      <div key={`${panel._id}-${member.seat}`} className="flex items-center justify-between p-2 rounded-lg bg-background border border-border/60">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-text truncate">{member.facultyId?.name ?? 'Unknown'}</p>
+                          <p className="text-xs text-textSecondary truncate">
+                            {SEAT_LABELS[member.seat]}
+                            {member.facultyId?.designation ? ` · ${member.facultyId.designation}` : ''}
+                          </p>
+                        </div>
+                        <Button
+                          variant="ghost" size="sm" className="text-xs flex-shrink-0"
+                          onClick={() => setSwapTarget({ panel, member })}
+                        >
+                          Swap
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-xs text-textSecondary">
+                    {overview.assignments.filter(a => a.panelId === panel._id).length} assigned unit(s)
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Assignments schedule */}
+          {overview.assignments.length > 0 && (
+            <div className="rounded-xl border border-border bg-surface overflow-hidden">
+              <div className="px-4 py-3 border-b border-border">
+                <h3 className="font-semibold text-text">Evaluation schedule</h3>
+                <p className="text-xs text-textSecondary">~20 minutes per unit; students see date and slot only after publishing.</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm min-w-[760px]">
+                  <thead>
+                    <tr className="text-left text-xs uppercase tracking-wider text-textSecondary border-b border-border">
+                      <th className="px-4 py-2">Date</th>
+                      <th className="px-4 py-2">Slot</th>
+                      <th className="px-4 py-2">#</th>
+                      <th className="px-4 py-2">Panel</th>
+                      <th className="px-4 py-2">Project</th>
+                      <th className="px-4 py-2">Group / students</th>
+                      <th className="px-4 py-2">Supervisor</th>
+                      <th className="px-4 py-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {overview.assignments.map(a => (
+                      <tr key={a._id} className="border-b border-border/50 hover:bg-background/60">
+                        <td className="px-4 py-2 whitespace-nowrap text-text">{formatDate(a.date)}</td>
+                        <td className="px-4 py-2 capitalize text-text">{a.slot}</td>
+                        <td className="px-4 py-2 text-textSecondary">{a.order}</td>
+                        <td className="px-4 py-2 text-text">Panel {panelById.get(a.panelId)?.panelNumber ?? '?'}</td>
+                        <td className="px-4 py-2 max-w-[220px]">
+                          <p className="text-text truncate">{a.projectId?.title ?? '—'}</p>
+                          <p className="text-xs text-textSecondary font-mono truncate">{a.projectId?.projectId ?? ''}</p>
+                        </td>
+                        <td className="px-4 py-2 max-w-[220px]">
+                          <p className="text-text truncate">
+                            {a.groupId?.groupCode ? `Group ${a.groupId.groupCode}` : 'Solo'}
+                          </p>
+                          <p className="text-xs text-textSecondary truncate">
+                            {a.studentIds.map(s => s.name).filter(Boolean).join(', ')}
+                          </p>
+                        </td>
+                        <td className="px-4 py-2 text-textSecondary max-w-[160px] truncate">
+                          {a.supervisorFacultyId?.name ?? '—'}
+                        </td>
+                        <td className="px-4 py-2 text-right">
+                          <Button variant="ghost" size="sm" className="text-xs" onClick={() => setMoveTarget(a)}>
+                            Move
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Confirmations */}
+      <ConfirmationModal
+        isOpen={showFormConfirm}
+        onClose={() => setShowFormConfirm(false)}
+        onConfirm={() => { setShowFormConfirm(false); formPanels(false); }}
+        title="Form evaluation panels"
+        message={`Form tier-based panels for ${selectedOption?.label ?? 'this track'}?`}
+        details="Eligible faculty are ordered by designation rank and date of joining, split into three equal tiers, and each panel takes one member from each tier."
+        confirmText="Form panels"
+        cancelText="Cancel"
+        type="info"
+      />
+      <ConfirmationModal
+        isOpen={showReformConfirm}
+        onClose={() => setShowReformConfirm(false)}
+        onConfirm={() => { setShowReformConfirm(false); formPanels(true); }}
+        title="Re-form panels"
+        message="This deletes the existing panels AND their assignments, then re-forms from the current faculty pool."
+        details="Blocked once panels are published or any external mark exists. This action is audited."
+        confirmText="Wipe and re-form"
+        cancelText="Cancel"
+        type="warning"
+      />
+      <ConfirmationModal
+        isOpen={showPublishConfirm}
+        onClose={() => setShowPublishConfirm(false)}
+        onConfirm={() => { setShowPublishConfirm(false); publish(); }}
+        title="Publish to students"
+        message={`Publish panel assignments for ${selectedOption?.label ?? 'this track'}?`}
+        details="Students will see their panel, date and slot on their home page. After publishing, only an admin can modify panels or assignments."
+        confirmText="Publish"
+        cancelText="Cancel"
+        type="warning"
+      />
+
+      {showAssignModal && selectedTrackId && (
+        <AssignModal
+          trackId={selectedTrackId}
+          unitCount={overview?.unitCount ?? 0}
+          panelCount={overview?.panels.length ?? 0}
+          onClose={() => setShowAssignModal(false)}
+          onDone={() => { setShowAssignModal(false); loadOverview(); }}
+        />
+      )}
+      {swapTarget && (
+        <SwapModal
+          target={swapTarget}
+          onClose={() => setSwapTarget(null)}
+          onDone={() => { setSwapTarget(null); loadOverview(); }}
+        />
+      )}
+      {moveTarget && overview && (
+        <MoveModal
+          assignment={moveTarget}
+          panels={overview.panels}
+          onClose={() => setMoveTarget(null)}
+          onDone={() => { setMoveTarget(null); loadOverview(); }}
+        />
+      )}
+    </motion.div>
+  );
+}
+
+/** Shared overlay wrapper for the three small form modals. */
+function ModalShell({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+      <div
+        className="w-full max-w-md rounded-xl bg-surface border border-border shadow-xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="font-semibold text-text">{title}</h3>
+          <button onClick={onClose} className="p-1 rounded-md text-textSecondary hover:bg-background">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function AssignModal({ trackId, unitCount, panelCount, onClose, onDone }: {
+  trackId: string; unitCount: number; panelCount: number;
+  onClose: () => void; onDone: () => void;
+}) {
+  const [dates, setDates] = useState<string[]>(['']);
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    const valid = dates.filter(Boolean);
+    if (valid.length === 0) {
+      toast.error('Add at least one evaluation date');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await api.post(`/panels/tracks/${trackId}/assign`, { dates: valid });
+      if (res.success) {
+        toast.success(res.message || 'Assignments created');
+        onDone();
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Auto-assignment failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ModalShell title="Auto-assign groups to panels" onClose={onClose}>
+      <p className="text-sm text-textSecondary">
+        {unitCount} unit(s) will be distributed equally and randomly across {panelCount} panel(s) —
+        a panelist never evaluates their own supervised group. Each date gives a forenoon and an
+        afternoon slot at ~20 minutes per unit. Re-running replaces existing assignments.
+      </p>
+      <div className="space-y-2">
+        {dates.map((d, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <input
+              type="date"
+              value={d}
+              onChange={e => setDates(prev => prev.map((v, j) => j === i ? e.target.value : v))}
+              className="flex-1 px-3 py-2 rounded-lg border border-border bg-background text-text text-sm"
+            />
+            {dates.length > 1 && (
+              <button
+                onClick={() => setDates(prev => prev.filter((_, j) => j !== i))}
+                className="p-2 rounded-md text-red-500 hover:bg-red-500/10"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        ))}
+        <Button variant="ghost" size="sm" onClick={() => setDates(prev => [...prev, ''])}>
+          <Plus className="w-4 h-4 mr-1" /> Add date
+        </Button>
+      </div>
+      <div className="flex justify-end gap-2 pt-2">
+        <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+        <Button size="sm" onClick={submit} disabled={saving}>
+          {saving ? 'Assigning…' : 'Run auto-assignment'}
+        </Button>
+      </div>
+    </ModalShell>
+  );
+}
+
+function SwapModal({ target, onClose, onDone }: {
+  target: { panel: PanelDoc; member: PanelMember };
+  onClose: () => void; onDone: () => void;
+}) {
+  const [faculty, setFaculty] = useState<FacultyOption[]>([]);
+  const [replacementId, setReplacementId] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api.get<{ users: FacultyOption[] & Array<{ role?: string }> }>('/users')
+      .then(res => {
+        const users = (res.data as any)?.users ?? [];
+        const memberIds = new Set(target.panel.members.map(m => m.facultyId._id));
+        setFaculty(users.filter((u: any) => u.role === 'faculty' && !memberIds.has(u._id)));
+      })
+      .catch(() => toast.error('Failed to load faculty list'));
+  }, [target]);
+
+  const submit = async () => {
+    if (!replacementId) return;
+    setSaving(true);
+    try {
+      const res = await api.patch(`/panels/${target.panel._id}/members`, {
+        oldFacultyId: target.member.facultyId._id,
+        newFacultyId: replacementId,
+      });
+      if (res.success) {
+        toast.success('Panel member swapped');
+        onDone();
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Swap failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ModalShell title={`Swap panelist — Panel ${target.panel.panelNumber}`} onClose={onClose}>
+      <p className="text-sm text-textSecondary">
+        Replacing <b className="text-text">{target.member.facultyId?.name}</b> ({SEAT_LABELS[target.member.seat]}).
+        The replacement must not supervise any project assigned to this panel.
+        {target.panel.status === 'published' && ' This panel is published — only an admin can perform this swap.'}
+      </p>
+      <select
+        value={replacementId}
+        onChange={e => setReplacementId(e.target.value)}
+        className="w-full px-3 py-2 rounded-lg border border-border bg-background text-text text-sm"
+      >
+        <option value="">Select replacement faculty…</option>
+        {faculty.map(f => (
+          <option key={f._id} value={f._id}>
+            {f.name} {f.department ? `— ${f.department}` : ''} {f.designation ? `(${f.designation})` : ''}
+          </option>
+        ))}
+      </select>
+      <div className="flex justify-end gap-2 pt-2">
+        <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+        <Button size="sm" onClick={submit} disabled={saving || !replacementId}>
+          {saving ? 'Swapping…' : 'Swap member'}
+        </Button>
+      </div>
+    </ModalShell>
+  );
+}
+
+function MoveModal({ assignment, panels, onClose, onDone }: {
+  assignment: AssignmentDoc; panels: PanelDoc[];
+  onClose: () => void; onDone: () => void;
+}) {
+  const [panelId, setPanelId] = useState(assignment.panelId);
+  const [date, setDate] = useState(assignment.date.slice(0, 10));
+  const [slot, setSlot] = useState<'forenoon' | 'afternoon'>(assignment.slot);
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      const res = await api.patch(`/panels/assignments/${assignment._id}`, { panelId, date, slot });
+      if (res.success) {
+        toast.success('Assignment moved');
+        onDone();
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Move failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ModalShell title="Move assignment" onClose={onClose}>
+      <p className="text-sm text-textSecondary">
+        {assignment.groupId?.groupCode ? `Group ${assignment.groupId.groupCode}` : 'Solo student'} —
+        {' '}{assignment.projectId?.title ?? 'project'}. The supervisor cannot sit on the target panel.
+      </p>
+      <div className="space-y-3">
+        <select
+          value={panelId}
+          onChange={e => setPanelId(e.target.value)}
+          className="w-full px-3 py-2 rounded-lg border border-border bg-background text-text text-sm"
+        >
+          {panels.map(p => (
+            <option key={p._id} value={p._id}>
+              Panel {p.panelNumber}{p.department ? ` — ${p.department}` : ''}
+            </option>
+          ))}
+        </select>
+        <div className="flex gap-2">
+          <input
+            type="date" value={date} onChange={e => setDate(e.target.value)}
+            className="flex-1 px-3 py-2 rounded-lg border border-border bg-background text-text text-sm"
+          />
+          <select
+            value={slot} onChange={e => setSlot(e.target.value as 'forenoon' | 'afternoon')}
+            className="px-3 py-2 rounded-lg border border-border bg-background text-text text-sm"
+          >
+            <option value="forenoon">Forenoon</option>
+            <option value="afternoon">Afternoon</option>
+          </select>
+        </div>
+      </div>
+      <div className="flex justify-end gap-2 pt-2">
+        <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+        <Button size="sm" onClick={submit} disabled={saving}>
+          {saving ? 'Moving…' : 'Move'}
+        </Button>
+      </div>
+    </ModalShell>
+  );
+}

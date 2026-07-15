@@ -28,6 +28,7 @@ import termRoutes from './terms';
 import applicationPhaseRoutes from './applicationPhase';
 import googleCalendarRoutes from './googleCalendar';
 import publicRoutes from './public';
+import panelRoutes from './panels';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -143,6 +144,9 @@ export function setupRoutes(app: Express): void {
 
   // Google Calendar per-user connect flow (P4, D12)
   app.use(`${API_PREFIX}/google-calendar`, googleCalendarRoutes);
+
+  // External evaluation panels (P6, D8/D9)
+  app.use(`${API_PREFIX}/panels`, panelRoutes);
 
   /**
    * @swagger

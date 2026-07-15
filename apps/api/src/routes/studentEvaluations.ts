@@ -239,48 +239,8 @@ router.get(
   }
 );
 
-/**
- * GET /api/student-evaluations/external-assignments/:facultyId
- * Get evaluations assigned to external faculty (legacy — replaced by P6 panels)
- */
-router.get(
-  '/external-assignments/:facultyId',
-  authenticate,
-  rbacGuard('faculty', 'coordinator', 'admin'),
-  async (req, res) => {
-    try {
-      const { facultyId } = req.params;
-
-      if (!mongoose.Types.ObjectId.isValid(facultyId)) {
-        return res.status(400).json({ success: false, message: 'Invalid faculty ID' });
-      }
-
-      // Faculty can only view their own assignments, coordinators/admins can view any
-      if (req.user!.role === 'faculty' && req.user!.id !== facultyId) {
-        return res.status(403).json({
-          success: false,
-          message: 'Can only view your own external evaluator assignments'
-        });
-      }
-
-      const assignments = await StudentEvaluationService.getExternalEvaluatorAssignmentsForFaculty(
-        new mongoose.Types.ObjectId(facultyId)
-      );
-
-      res.json({
-        success: true,
-        data: assignments,
-        message: assignments.length > 0
-          ? `Found ${assignments.length} external evaluator assignments`
-          : 'You have not been assigned as an external evaluator for any projects yet.'
-      });
-
-    } catch (error) {
-      logger.error('Error getting external evaluator assignments:', error);
-      res.status(500).json({ success: false, message: 'Failed to get external evaluator assignments' });
-    }
-  }
-);
+// Legacy /external-assignments/:facultyId removed in P6 — external duties are
+// served by GET /api/v1/panels/my-duties (tier-based panel engine, D8).
 
 /**
  * PUT /api/student-evaluations/publish

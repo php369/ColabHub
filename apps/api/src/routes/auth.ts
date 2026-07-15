@@ -298,7 +298,6 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
           role: authResult.role, // Return the actual role including coordinator
           department: user.department,
           isCoordinator: user.isCoordinator,
-          isExternalEvaluator: user.isExternalEvaluator,
           specialisation: user.specialisation,
           departmentOther: user.departmentOther,
           specialisationOther: user.specialisationOther,
@@ -475,7 +474,6 @@ router.get('/me', asyncHandler(async (req: Request, res: Response) => {
           role: authResult.role, // Use current role from authorization check
           department: user.department,
           isCoordinator: user.isCoordinator,
-          isExternalEvaluator: user.isExternalEvaluator,
           specialisation: user.specialisation,
           departmentOther: user.departmentOther,
           specialisationOther: user.specialisationOther,
@@ -903,7 +901,6 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
           role: authResult.role, // Return the actual role including coordinator
           department: user.department,
           isCoordinator: user.isCoordinator,
-          isExternalEvaluator: user.isExternalEvaluator,
           specialisation: user.specialisation,
           departmentOther: user.departmentOther,
           specialisationOther: user.specialisationOther,

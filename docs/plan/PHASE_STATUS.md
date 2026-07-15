@@ -18,7 +18,7 @@ behaviors demonstrated).
 | P5 | Submissions & grading, DOM-driven | DONE | 2026-07-14 | 8b4fe9e |
 | P5R | LaTeX removal & manual-upload MoM/reports (D20) | DONE | 2026-07-15 | 7fadb60 |
 | P5L | Legal pages, OAuth production prep & dynamic dates (D21) | DONE | 2026-07-15 | 7fadb60 |
-| P6 | External evaluation engine | NOT STARTED | — | — |
+| P6 | External evaluation engine | DONE | 2026-07-15 | — |
 | P7 | Carry-forward + project continuity | NOT STARTED | — | — |
 | P8 | Audit UI, analytics, exports, view-only, notifications | NOT STARTED | — | — |
 | P9 | UX polish & production hardening | NOT STARTED | — | — |
@@ -576,3 +576,77 @@ Evidence:
 - ⚠️ Known gap carried forward from P4/P5: real file uploads (MoM PDFs, report PDFs) remain
   untestable end-to-end in this sandbox (Supabase DNS) — same root cause, `StorageService` mocked
   in tests as before. Not a new gap.
+
+### P6 — External evaluation engine (2026-07-15, D8/D9)
+
+Evidence (every claim below is asserted by `apps/api/src/__tests__/p6/externalEvaluation.test.ts`
+— 8 tests running the phase's own ~30-faculty/~40-unit verification scenario, part of the
+**83/83-green** API suite — unless noted as a code-path reference):
+
+- **New models** `Panel.ts` (3 members exactly, distinct faculty, tier seats 1/2/3 enforced by a
+  pre-validate hook; draft→published status gates student visibility), `PanelAssignment.ts` (one
+  per project per track, date + forenoon/afternoon slot + order — no exact clock times anywhere),
+  `ExternalMark.ts` (unique per assignment×student×panelist×component), all exported from
+  `models/index.ts`.
+- **Tier-based formation (D9):** `panelService.formPanels` orders the eligible pool by designation
+  rank **read from the User schema's own enum order** (no hardcoded institution list) then
+  `dateOfJoining`, splits into 3 equal contiguous tiers, panel i = member i of each tier — jest
+  asserts all 10 panels from a 30-faculty pool have seat 1/2/3 exactly matching pool[i]/
+  pool[10+i]/pool[20+i]. `panelConfig.mode: 'custom'` uses the configured departments;
+  `'same-as-project'` buckets by the supervising faculty's department and keeps panels
+  departmental. <3 eligible faculty and internal-only tracks are rejected with typed errors;
+  re-forming requires `force` and is blocked outright once published or marked.
+- **Auto-assignment:** 38 groups + 2 solos distributed as exactly 4 units/panel (equal), random
+  placement to the least-loaded conflict-free panel; the phase's hard constraint is asserted
+  **programmatically** — `findSelfEvaluationConflicts(trackId)` returns `[]` (also exposed as
+  `GET /panels/tracks/:id/conflicts` with a red banner in the coordinator UI). Scheduling packs
+  each panel's units into date × forenoon/afternoon at ~20 min/unit (order 1–9 per 180-min slot,
+  jest-verified) and refuses with `INSUFFICIENT_CAPACITY` naming the math when dates can't fit.
+- **Faculty notification discipline:** `panel.duty-assigned` template carries panel number +
+  date/slot schedule **only** — jest asserts 30 in-app notifications with `Panel N` present and no
+  student names; the faculty duties endpoint returns schedule always but attaches group/student
+  rosters only once published.
+- **Marks (D8):** `PUT /panels/marks` → `enterMark` validates panelist membership, student
+  membership, external-kind component and DOM range, then re-averages all marks present into the
+  student's `StudentEvaluation` external component on every write (conduct = mean, convert = DOM
+  formula) — jest runs 80/90/70 → conduct 80, convert 40 (100→50 weight), totalExternal 40, with
+  running averages after each entry; entry pre-publish, by non-panelists, out-of-range, or on
+  internal components all rejected. `getAssignmentMarks` returns all 3 panelists' marks +
+  per-student averages for the near-realtime sync view (10s polling in `PanelDutiesPage`).
+  The legacy path is closed: `updateComponentScore` now rejects external components for
+  faculty/coordinator ("entered by evaluation panels") — admin override only; two pre-existing
+  P1/P5 tests that seeded external marks as 'faculty' were updated to the admin path accordingly.
+- **Publish gate + admin-only edits:** jest asserts `getStudentPanelView` is `null` pre-publish
+  and returns panel number/3 panelists/date/slot post-publish; post-publish `swapPanelist`/
+  `moveAssignment` reject coordinators (`ADMIN_ONLY_POST_PUBLISH`) and succeed for admin, with
+  the no-self-evaluation constraint still hard on both tools even for admin
+  (`SELF_EVALUATION_CONFLICT`); audit rows verified for form/auto-assign/publish/swap/move
+  (`panel.*` actions), marks audited as `external-mark.enter`.
+- **Exports:** `GET /panels/tracks/:id/export?kind=panels|assignments` builds CSV server-side
+  (proper quoting, no new dependency) — jest checks headers and row counts; coordinator UI has
+  both download buttons.
+- **Legacy retirement:** `isExternalEvaluator` (User model/roleService/auth middleware/auth/users/
+  admin/control routes/adminService) and `externalEvaluatorId` (Group + Submission models,
+  indexes, populates, `gradeExternalSubmission`, `getExternalEvaluatorSubmissions`,
+  `getExternalEvaluatorAssignmentsForFaculty` + its `/external-assignments` route,
+  `assignExternalEvaluatorRole`/`removeExternalEvaluatorRole`) are deleted — repo-wide grep
+  returns only explanatory comments. Frontend: the quarantined `ExternalEvaluators/` tab (5
+  files), `useExternalEvaluators.ts`, faculty `ExternalEvaluatorTab.tsx` (confirmed zero callers
+  before deletion) and the legacy evaluationService external methods are gone; `control/users/
+  stats` now counts distinct Panel members instead of the deleted User flag.
+- **Frontend (responsive per D22):** coordinator `ControlPanel/PanelsPage.tsx` (track picker
+  filtered to external-DOM tracks, form/re-form with typed confirms, auto-assign date-list modal,
+  publish confirm, swap/move modals, conflict banner, CSV exports) routed at `control/panels`
+  replacing `external-evaluators`, with the landing card updated; faculty
+  `PanelDutiesPage.tsx` at `/dashboard/faculty/panels` (+ sidebar entries for faculty and
+  coordinator) with the marks sheet polling co-panelist entries every 10s; student
+  `StudentPanelCard.tsx` on the home dashboard renders nothing until `/panels/my-assignment`
+  returns a published assignment, then shows panelists + date + slot.
+- **Builds/tests:** API `tsc -p tsconfig.build.json` green; web `pnpm --filter web build:check`
+  (tsc + vite) green; API jest **83/83** (75 pre-existing + 8 new P6), run with `RESEND_API_KEY`
+  blanked per the documented pre-existing sandbox condition (P5/P5R evidence) — notifications
+  exercised log-only/in-app, as designed.
+- ⚠️ No live browser click-through this session (per the user's preference established in P5 —
+  manual verification happens against Render/Vercel after commits). Verified via full TypeScript
+  compilation of both apps, the automated suite above, and direct reading of the route/service
+  code against the phase's verification criteria.

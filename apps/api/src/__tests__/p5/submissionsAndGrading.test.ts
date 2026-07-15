@@ -254,7 +254,8 @@ describe('P5 submissions & grading, DOM-driven', () => {
     await makeAssignedSoloProject(faculty, student, track);
 
     await StudentEvaluationService.updateComponentScore(student._id, null, 'review-1', 20, faculty._id, 'faculty');
-    await StudentEvaluationService.updateComponentScore(student._id, null, 'panel-review', 80, faculty._id, 'faculty');
+    // External components are panel-owned since P6 — seeded via the admin override
+    await StudentEvaluationService.updateComponentScore(student._id, null, 'panel-review', 80, faculty._id, 'admin');
     const evaluation = await StudentEvaluation.findOne({ studentId: student._id });
     evaluation!.isPublished = true;
     await evaluation!.save();

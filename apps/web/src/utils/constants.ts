@@ -98,6 +98,7 @@ export const ROLE_NAVIGATION = {
     { label: 'Applications', path: '/dashboard/faculty/applications', icon: 'Users', color: '#14B8A6' },
     { label: 'Assessment', path: '/dashboard/faculty/assessment', icon: 'Award', color: '#F59E0B' },
     { label: 'Meetings', path: '/dashboard/faculty/meetings', icon: 'Calendar', color: '#06B6D4' },
+    { label: 'Panel Duties', path: '/dashboard/faculty/panels', icon: 'UserCheck', color: '#9333EA' },
     { label: 'Settings', path: ROUTES.SETTINGS, icon: 'Settings', color: '#64748B' },
   ],
   coordinator: [
@@ -106,6 +107,7 @@ export const ROLE_NAVIGATION = {
     { label: 'Applications', path: '/dashboard/faculty/applications', icon: 'Users', color: '#14B8A6' },
     { label: 'Assessment', path: '/dashboard/faculty/assessment', icon: 'Award', color: '#F59E0B' },
     { label: 'Meetings', path: '/dashboard/faculty/meetings', icon: 'Calendar', color: '#06B6D4' },
+    { label: 'Panel Duties', path: '/dashboard/faculty/panels', icon: 'UserCheck', color: '#9333EA' },
     { label: 'Control Panel', path: '/dashboard/control', icon: 'Settings', color: '#DC2626' },
     { label: 'Settings', path: ROUTES.SETTINGS, icon: 'Settings', color: '#64748B' },
   ],

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../utils/api';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
+import { StudentPanelCard } from './StudentPanelCard';
 
 interface StudentDashboardProps {
     user: any;
@@ -62,7 +63,8 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
 
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
-            {/* Quick Actions Removed */}
+            {/* External evaluation panel (P6) — renders nothing until published */}
+            <StudentPanelCard />
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Group Info or Solo Info */}

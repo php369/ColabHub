@@ -15,7 +15,6 @@ declare global {
         role: EffectiveRole;
         isGroupLeader?: boolean;
         isCoordinator?: boolean;
-        isExternalEvaluator?: boolean;
       };
     }
   }
@@ -70,7 +69,6 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
       role: (roleInfo?.effectiveRole || user.role) as EffectiveRole,
       isGroupLeader: roleInfo?.isGroupLeader || false,
       isCoordinator: roleInfo?.isCoordinator || false,
-      isExternalEvaluator: roleInfo?.isExternalEvaluator || false,
     };
 
     next();
@@ -235,7 +233,6 @@ export const optionalAuth = async (req: Request, _res: Response, next: NextFunct
         role: (roleInfo?.effectiveRole || user.role) as EffectiveRole,
         isGroupLeader: roleInfo?.isGroupLeader || false,
         isCoordinator: roleInfo?.isCoordinator || false,
-        isExternalEvaluator: roleInfo?.isExternalEvaluator || false,
       };
     }
 

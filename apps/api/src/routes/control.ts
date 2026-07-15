@@ -10,6 +10,7 @@ import { WindowService } from '../services/windowService';
 import { StudentEvaluationService } from '../services/studentEvaluationService';
 import { StudentEvaluation } from '../models/StudentEvaluation';
 import { MeetingLog } from '../models/MeetingLog';
+import { Panel } from '../models/Panel';
 import mongoose from 'mongoose';
 
 const router: Router = Router();
@@ -548,7 +549,8 @@ router.get('/users/stats', authenticate, isCoordinatorOrAdmin, async (_req: Requ
       User.countDocuments({ role: 'student' }),
       User.countDocuments({ role: 'faculty' }),
       User.countDocuments({ isCoordinator: true }),
-      User.countDocuments({ isExternalEvaluator: true }),
+      // Panelists (P6): distinct faculty currently sitting on any evaluation panel
+      Panel.distinct('members.facultyId').then(ids => ids.length),
       User.countDocuments({ role: 'admin' })
     ]);
 

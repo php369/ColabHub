@@ -76,7 +76,6 @@ export async function updateUserRole(
 
     // Reset faculty-specific flags if moving to a non-faculty role
     if (finalRole === 'student' || finalRole === 'view-only') {
-      user.isExternalEvaluator = false;
       user.coordinatorProjectTypeId = undefined;
       // We keep facultyId if it exists as it might be useful for historical tracking,
       // but role-based access will now block faculty features.
@@ -128,7 +127,7 @@ export async function deleteUser(userId: string, adminId: string): Promise<void>
 }
 
 // Eligibility and Faculty Roster functions removed - collections dropped from database
-// Authorization now based on User model fields: role, isCoordinator, isExternalEvaluator, department
+// Authorization now based on User model fields: role, isCoordinator, department
 
 /**
  * Get system statistics
@@ -240,4 +239,4 @@ export async function generateReports(
 }
 
 // All eligibility and faculty roster functions removed
-// Authorization is now based on User model fields: role, isCoordinator, isExternalEvaluator, department
+// Authorization is now based on User model fields: role, isCoordinator, department

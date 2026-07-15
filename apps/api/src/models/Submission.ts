@@ -20,7 +20,6 @@ export interface ISubmission extends Document {
   submittedAt: Date;
   isFrozen: boolean;
   facultyId: mongoose.Types.ObjectId;
-  externalEvaluatorId?: mongoose.Types.ObjectId; // For external assessment
   facultyGrade?: number; // Out of 100
   externalGrade?: number; // Out of 100
   finalGrade?: number; // Combined grade
@@ -122,10 +121,6 @@ const SubmissionSchema = new Schema<ISubmission>({
     ref: 'User',
     required: true
   },
-  externalEvaluatorId: {
-    type: Schema.Types.ObjectId,
-    ref: 'User'
-  },
   facultyGrade: {
     type: Number,
     min: 0,
@@ -188,7 +183,6 @@ SubmissionSchema.index({ groupId: 1, componentKey: 1 }); // Group submissions by
 SubmissionSchema.index({ studentId: 1, componentKey: 1 }); // Student submissions by component
 SubmissionSchema.index({ termId: 1, trackId: 1 }); // Submissions by term/track
 SubmissionSchema.index({ facultyId: 1, isGraded: 1 }); // Faculty grading queue
-SubmissionSchema.index({ externalEvaluatorId: 1 }); // External evaluator queue
 SubmissionSchema.index({ projectId: 1 }); // Project submissions
 SubmissionSchema.index({ submittedAt: -1 }); // Recent submissions
 

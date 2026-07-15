@@ -21,7 +21,6 @@ export interface IGroup extends Document {
   maxSizeOverride?: number;
   assignedProjectId?: mongoose.Types.ObjectId;
   assignedFacultyId?: mongoose.Types.ObjectId;
-  externalEvaluatorId?: mongoose.Types.ObjectId;
   // Aliases for compatibility
   projectId?: mongoose.Types.ObjectId;
   facultyId?: mongoose.Types.ObjectId;
@@ -111,10 +110,6 @@ const GroupSchema = new Schema<IGroup>({
     ref: 'Project'
   },
   assignedFacultyId: {
-    type: Schema.Types.ObjectId,
-    ref: 'User'
-  },
-  externalEvaluatorId: {
     type: Schema.Types.ObjectId,
     ref: 'User'
   },

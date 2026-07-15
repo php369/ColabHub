@@ -72,7 +72,7 @@ router.get('/', authenticate, asyncHandler(async (req: Request, res: Response) =
     }
 }));
 
-// Eligibility endpoint removed - authorization now based on User model fields (role, isCoordinator, isExternalEvaluator)
+// Eligibility endpoint removed - authorization now based on User model fields (role, isCoordinator)
 
 /**
  * GET /api/users/profile
@@ -105,7 +105,6 @@ router.get('/profile', authenticate, asyncHandler(async (req: Request, res: Resp
                 studentId: user.studentId,
                 facultyId: user.facultyId,
                 isCoordinator: user.isCoordinator,
-                isExternalEvaluator: user.isExternalEvaluator,
                 lastSeen: user.lastSeen,
                 createdAt: user.createdAt,
             },
@@ -215,7 +214,6 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
                     studentId: user.studentId,
                     facultyId: user.facultyId,
                     isCoordinator: user.isCoordinator,
-                    isExternalEvaluator: user.isExternalEvaluator,
                     initial: user.initial,
                     designation: user.designation,
                     dateOfJoining: user.dateOfJoining,

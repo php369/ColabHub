@@ -5,18 +5,17 @@ import { Window } from '../../types';
 
 interface ControlPanelLandingProps {
     onManageWindows: () => void;
-    onManageExternalEvaluators: () => void;
+    /** P6: tier-based external evaluation panels */
+    onManagePanels: () => void;
     /** P3: group-size extension approvals */
     onManageExtensions?: () => void;
-    isExternalEvaluatorsEnabled: boolean;
     windows: Window[];
 }
 
 export function ControlPanelLanding({
     onManageWindows,
-    onManageExternalEvaluators,
+    onManagePanels,
     onManageExtensions,
-    isExternalEvaluatorsEnabled,
     windows
 }: ControlPanelLandingProps) {
 
@@ -99,14 +98,10 @@ export function ControlPanelLanding({
                     </div>
                 </div>
 
-                {/* External Evaluators Card */}
+                {/* Evaluation Panels Card (P6) */}
                 <div
-                    onClick={isExternalEvaluatorsEnabled ? onManageExternalEvaluators : undefined}
-                    className={`group relative bg-surface rounded-xl shadow-sm border border-border p-6 transition-all duration-200 overflow-hidden
-            ${isExternalEvaluatorsEnabled
-                            ? 'cursor-pointer hover:shadow-md hover:border-purple-500/30'
-                            : 'opacity-60 cursor-not-allowed bg-background'
-                        }`}
+                    onClick={onManagePanels}
+                    className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-purple-500/30 transition-all duration-200 overflow-hidden"
                 >
                     <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
                         <UserCheckIcon className="w-32 h-32 text-purple-600" />
@@ -114,42 +109,26 @@ export function ControlPanelLanding({
 
                     <div className="relative z-10">
                         <div className="flex items-center justify-between mb-4">
-                            <div className={`p-3 rounded-lg transition-colors ${isExternalEvaluatorsEnabled ? 'bg-purple-50 group-hover:bg-purple-100 dark:bg-purple-900/20 dark:group-hover:bg-purple-900/30' : 'bg-muted'}`}>
-                                <UserCheckIcon className={`w-8 h-8 ${isExternalEvaluatorsEnabled ? 'text-purple-600 dark:text-purple-400' : 'text-textSecondary'}`} />
+                            <div className="p-3 rounded-lg transition-colors bg-purple-50 group-hover:bg-purple-100 dark:bg-purple-900/20 dark:group-hover:bg-purple-900/30">
+                                <UserCheckIcon className="w-8 h-8 text-purple-600 dark:text-purple-400" />
                             </div>
-                            {!isExternalEvaluatorsEnabled && (
-                                <span className="px-3 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-xs font-bold uppercase tracking-wider rounded-full">
-                                    Locked
-                                </span>
-                            )}
                         </div>
 
-                        <h3 className={`text-xl font-bold mb-2 transition-colors ${isExternalEvaluatorsEnabled ? 'text-text group-hover:text-purple-600 dark:group-hover:text-purple-400' : 'text-textSecondary'}`}>
-                            External Evaluators
+                        <h3 className="text-xl font-bold mb-2 transition-colors text-text group-hover:text-purple-600 dark:group-hover:text-purple-400">
+                            Evaluation Panels
                         </h3>
                         <p className="text-textSecondary text-sm mb-6 max-w-xs">
-                            Assign external faculty for final project evaluations and manage allocations.
+                            Form tier-based external evaluation panels, auto-assign groups, and publish schedules.
                         </p>
 
                         <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
                             <div className="flex flex-col">
-                                {isExternalEvaluatorsEnabled ? (
-                                    <>
-                                        <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
-                                        <span className="text-sm font-medium text-text">Assign Evaluators</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Prerequisite</span>
-                                        <span className="text-sm font-medium text-textSecondary">Application Ends</span>
-                                    </>
-                                )}
+                                <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
+                                <span className="text-sm font-medium text-text">Manage Panels</span>
                             </div>
-                            {isExternalEvaluatorsEnabled && (
-                                <div className="p-2 bg-background rounded-full group-hover:bg-purple-600 group-hover:text-white transition-all text-textSecondary">
-                                    <ChevronRightIcon className="w-5 h-5" />
-                                </div>
-                            )}
+                            <div className="p-2 bg-background rounded-full group-hover:bg-purple-600 group-hover:text-white transition-all text-textSecondary">
+                                <ChevronRightIcon className="w-5 h-5" />
+                            </div>
                         </div>
                     </div>
                 </div>

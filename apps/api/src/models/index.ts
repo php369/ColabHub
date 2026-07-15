@@ -23,6 +23,9 @@ export { GroupSizeExtensionRequest } from './GroupSizeExtensionRequest';
 export { MeetingRequest } from './MeetingRequest';
 export { RescheduleRequest } from './RescheduleRequest';
 export { GoogleCalendarToken } from './GoogleCalendarToken';
+export { Panel } from './Panel';
+export { PanelAssignment } from './PanelAssignment';
+export { ExternalMark } from './ExternalMark';
 
 // Export types separately
 export type { IUser, UserRole } from './User';
@@ -49,6 +52,9 @@ export type { IGroupSizeExtensionRequest } from './GroupSizeExtensionRequest';
 export type { IMeetingRequest, IProposedSlot } from './MeetingRequest';
 export type { IRescheduleRequest } from './RescheduleRequest';
 export type { IGoogleCalendarToken } from './GoogleCalendarToken';
+export type { IPanel, IPanelMember } from './Panel';
+export type { IPanelAssignment, PanelSlot } from './PanelAssignment';
+export type { IExternalMark } from './ExternalMark';
 
 // Re-export mongoose types for convenience
 export { Types as MongooseTypes } from 'mongoose';

@@ -68,9 +68,8 @@ export function ControlPanelHome() {
             <ControlPanelLanding
                 windows={windows}
                 onManageWindows={() => navigate('windows')}
-                onManageExternalEvaluators={() => navigate('external-evaluators')}
+                onManagePanels={() => navigate('panels')}
                 onManageExtensions={() => navigate('extensions')}
-                isExternalEvaluatorsEnabled={true}
             />
 
             {/* Grade Release Confirmation Modal */}

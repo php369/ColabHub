@@ -9,7 +9,7 @@ import { ControlPanelHome } from './ControlPanelHome';
 import { ManageWindowsPage } from './ManageWindowsPage';
 import { SemesterPlanWizardPage } from './SemesterPlanWizardPage';
 import { IndividualWindowWizardPage } from './IndividualWindowWizardPage';
-import { ExternalEvaluatorsTab } from './components/ExternalEvaluators/ExternalEvaluatorsTab';
+import { PanelsPage } from './PanelsPage';
 import { ExtensionApprovalsPage } from './ExtensionApprovalsPage';
 
 export function ControlPanel() {
@@ -38,8 +38,8 @@ export function ControlPanel() {
         { label: 'Manage Windows', path: `${basePath}/windows` },
         { label: 'Create Window', path: `${basePath}/individual` }
       );
-    } else if (location.pathname.includes('/external-evaluators')) {
-      crumbs.push({ label: 'External Evaluators', path: `${basePath}/external-evaluators` });
+    } else if (location.pathname.includes('/panels')) {
+      crumbs.push({ label: 'Evaluation Panels', path: `${basePath}/panels` });
     } else if (location.pathname.includes('/extensions')) {
       crumbs.push({ label: 'Size Extensions', path: `${basePath}/extensions` });
     }
@@ -67,7 +67,7 @@ export function ControlPanel() {
           <Route path="windows" element={<ManageWindowsPage />} />
           <Route path="wizard" element={<SemesterPlanWizardPage />} />
           <Route path="individual" element={<IndividualWindowWizardPage />} />
-          <Route path="external-evaluators" element={<ExternalEvaluatorsTab />} />
+          <Route path="panels" element={<PanelsPage />} />
           <Route path="extensions" element={<ExtensionApprovalsPage />} />
         </Routes>
       </div>

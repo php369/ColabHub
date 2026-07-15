@@ -190,3 +190,20 @@ registerSimple('meeting.mom-rejected',
 registerSimple('submission.report-submitted',
   d => `New submission: ${d.componentName}`,
   d => `A student report for "${d.componentName}" was submitted and is ready for grading.`);
+
+// ---------------------------------------------------------------------------
+// P6 — external evaluation panel templates
+// ---------------------------------------------------------------------------
+
+// Deliberately carries panel + date/slot only — no student list, no exact times.
+registerSimple('panel.duty-assigned',
+  d => `External evaluation duty: Panel ${d.panelNumber}`,
+  d => `You have been assigned to external evaluation Panel ${d.panelNumber}${d.department ? ` (${d.department})` : ''}. Schedule: ${d.schedule}. Details are available on your dashboard.`);
+
+registerSimple('panel.duty-removed',
+  d => `Removed from Panel ${d.panelNumber}`,
+  d => `You are no longer a member of external evaluation Panel ${d.panelNumber}.`);
+
+registerSimple('panel.published-student',
+  () => `External evaluation scheduled`,
+  d => `Your external evaluation is scheduled on ${d.date} (${d.slot}) before Panel ${d.panelNumber}. Panel details are on your home page.`);

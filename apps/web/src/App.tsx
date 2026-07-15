@@ -40,6 +40,7 @@ const FacultyProjectsPage = lazy(() => import('./pages/faculty/ProjectsPage').th
 const FacultyApplicationsPage = lazy(() => import('./pages/faculty/ApplicationsPage').then(m => ({ default: m.FacultyApplicationsPage })));
 const FacultyAssessmentPage = lazy(() => import('./pages/faculty/AssessmentPage').then(m => ({ default: m.FacultyAssessmentPage })));
 const FacultyMeetingsPage = lazy(() => import('./pages/faculty/MeetingsPage').then(m => ({ default: m.FacultyMeetingsPage })));
+const PanelDutiesPage = lazy(() => import('./pages/faculty/PanelDutiesPage').then(m => ({ default: m.PanelDutiesPage })));
 const EligibilityUpload = lazy(() => import('./pages/admin/EligibilityUpload').then(m => ({ default: m.EligibilityUpload })));
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const CalendarCallbackPage = lazy(() => import('./pages/settings/CalendarCallbackPage').then(m => ({ default: m.CalendarCallbackPage })));
@@ -166,6 +167,11 @@ function App() {
                                   <Route path="/faculty/meetings" element={
                                     <AuthGuard requiredRole={['faculty', 'coordinator']}>
                                       <FacultyMeetingsPage />
+                                    </AuthGuard>
+                                  } />
+                                  <Route path="/faculty/panels" element={
+                                    <AuthGuard requiredRole={['faculty', 'coordinator']}>
+                                      <PanelDutiesPage />
                                     </AuthGuard>
                                   } />
 

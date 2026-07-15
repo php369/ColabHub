@@ -317,9 +317,10 @@ describe('P1 core domain remodel', () => {
       );
       expect(evaluation.totalInternal).toBe(22.5);
 
-      // External: 80/100 → 40 (kind: external)
+      // External: 80/100 → 40 (kind: external). Since P6 external marks are
+      // owned by the panel engine; only the admin override enters them here.
       evaluation = await StudentEvaluationService.updateComponentScore(
-        student._id, group._id, 'external', 80, faculty._id, 'faculty'
+        student._id, group._id, 'external', 80, faculty._id, 'admin'
       );
       expect(evaluation.totalExternal).toBe(40);
       expect(evaluation.total).toBe(62.5);

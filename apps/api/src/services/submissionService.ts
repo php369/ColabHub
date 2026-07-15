@@ -394,7 +394,6 @@ export class SubmissionService {
       .populate('studentId')
       .populate('projectId')
       .populate('facultyId')
-      .populate('externalEvaluatorId')
       .populate('submittedBy');
   }
 
@@ -405,7 +404,6 @@ export class SubmissionService {
     return await Submission.find({ groupId })
       .populate('projectId')
       .populate('facultyId')
-      .populate('externalEvaluatorId')
       .sort({ submittedAt: -1 });
   }
 
@@ -416,7 +414,6 @@ export class SubmissionService {
     return await Submission.find({ studentId })
       .populate('projectId')
       .populate('facultyId')
-      .populate('externalEvaluatorId')
       .sort({ submittedAt: -1 });
   }
 
@@ -428,22 +425,6 @@ export class SubmissionService {
       .populate('groupId')
       .populate('studentId')
       .populate('projectId')
-      .populate('submittedBy')
-      .sort({ submittedAt: -1 });
-  }
-
-  /**
-   * Get submissions for external evaluator
-   */
-  static async getExternalEvaluatorSubmissions(evaluatorId: string): Promise<ISubmission[]> {
-    return await Submission.find({
-      externalEvaluatorId: evaluatorId,
-      componentKind: 'external'
-    })
-      .populate('groupId')
-      .populate('studentId')
-      .populate('projectId')
-      .populate('facultyId')
       .populate('submittedBy')
       .sort({ submittedAt: -1 });
   }
@@ -476,37 +457,8 @@ export class SubmissionService {
     return submission;
   }
 
-  /**
-   * Grade a submission (external evaluator)
-   */
-  static async gradeExternalSubmission(
-    submissionId: string,
-    evaluatorId: string,
-    grade: number
-  ): Promise<ISubmission> {
-    const submission = await Submission.findById(submissionId);
-
-    if (!submission) {
-      throw new Error('Submission not found');
-    }
-
-    if (submission.componentKind !== 'external') {
-      throw new Error('External grading only allowed for external assessment components');
-    }
-
-    if (submission.externalEvaluatorId?.toString() !== evaluatorId) {
-      throw new Error('Unauthorized to grade this submission');
-    }
-
-    if (grade < 0 || grade > 100) {
-      throw new Error('Grade must be between 0 and 100');
-    }
-
-    submission.externalGrade = grade;
-    await submission.save();
-
-    return submission;
-  }
+  // Legacy gradeExternalSubmission removed in P6 — external marks are entered
+  // by panelists via panelService.enterMark and averaged into StudentEvaluation.
 
   /**
    * Release grades for a track (coordinator only)
@@ -586,7 +538,6 @@ export class SubmissionService {
       })
         .populate('projectId')
         .populate('facultyId')
-        .populate('externalEvaluatorId')
         .sort({ submittedAt: -1 });
 
       // Transform solo submissions to consistent format

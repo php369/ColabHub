@@ -91,6 +91,12 @@ export class StudentEvaluationService {
       throw new Error(`Assessment component "${componentKey}" not found in this track's DOM`);
     }
 
+    // External components are owned by the P6 panel engine (3 panelist marks,
+    // auto-averaged). Only admin may override them through this path.
+    if (component.kind === 'external' && requesterRole !== 'admin') {
+      throw new Error('External marks are entered by evaluation panels, not through internal grading');
+    }
+
     // Only the assigned faculty (or coordinator/admin) may grade
     const isPrivileged = requesterRole === 'coordinator' || requesterRole === 'admin';
     if (!isPrivileged && assignedFacultyId && assignedFacultyId.toString() !== facultyId.toString()) {
@@ -327,25 +333,6 @@ export class StudentEvaluationService {
       return results;
     } catch (error) {
       logger.error('Error getting student own evaluation:', error);
-      return [];
-    }
-  }
-
-  /**
-   * Legacy external-evaluator assignments (single evaluator per group).
-   * The P6 panel engine replaces this entirely.
-   */
-  static async getExternalEvaluatorAssignmentsForFaculty(
-    facultyId: mongoose.Types.ObjectId
-  ): Promise<any[]> {
-    try {
-      const groups = await Group.find({ externalEvaluatorId: facultyId })
-        .populate('members', 'name email studentId')
-        .populate('assignedProjectId', 'title projectId')
-        .populate('assignedFacultyId', 'name email');
-      return groups;
-    } catch (error) {
-      logger.error('Error getting external evaluator assignments:', error);
       return [];
     }
   }
