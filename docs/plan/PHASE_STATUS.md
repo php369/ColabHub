@@ -21,7 +21,15 @@ behaviors demonstrated).
 | P6 | External evaluation engine | DONE | 2026-07-15 | fa0e778 |
 | P7 | Carry-forward + project continuity | DONE | 2026-07-15 | 9665955 |
 | P8 | Audit UI, analytics, exports, view-only, notifications | DONE | 2026-07-16 | 29e6efc |
-| P9A | UX polish (D26) | NOT STARTED | — | — |
+| P9A | UX polish (D26) — decomposed into 9A.1–9A.8, see [P9A_PLAN.md](P9A_PLAN.md) | NOT STARTED | — | — |
+| P9A.1 | State-layer foundation (TanStack Query core) | NOT STARTED | — | — |
+| P9A.2 | Session & form safety (item 7) | NOT STARTED | — | — |
+| P9A.3 | Shared UI kit: empty states, shadcn convergence, responsive shell | NOT STARTED | — | — |
+| P9A.4 | Student home rebuild (item 19) | NOT STARTED | — | — |
+| P9A.5 | Faculty home rebuild (item 20) | NOT STARTED | — | — |
+| P9A.6 | Surface sweep I: student + faculty + shared pages | NOT STARTED | — | — |
+| P9A.7 | Surface sweep II: coordinator + admin + view-only pages | NOT STARTED | — | — |
+| P9A.8 | Final polish + phase-level verification (item 34) | NOT STARTED | — | — |
 | QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26) | NOT STARTED | — | — |
 | P9B | Production hardening & paid infra (D26) | NOT STARTED | — | — |
 

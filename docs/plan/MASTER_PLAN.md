@@ -382,6 +382,12 @@ and the stream keeps working (via fallback + backfill-on-reconnect) with Redis s
 ### Phase 9A — UX polish (D26)
 **Objective:** items 7, 19, 20, 34, empty states, Apple-fast UX. Runs on existing infra — no
 purchases here (D16 as amended). Ends at the **manual QA gate** below.
+
+> **Execution decomposition (2026-07-16):** 9A is executed as eight sub-phases **9A.1–9A.8** —
+> see [P9A_PLAN.md](P9A_PLAN.md) (current-state analysis + per-sub-phase tasks/verification).
+> "Execute phase 9A.n" follows the standard protocol against that document; the parent P9A row
+> in PHASE_STATUS.md goes `DONE` only when 9A.8's phase-level verification (this section's
+> Verify block) passes.
 - **State layer:** TanStack Query across the app — cache, prefetch on hover/route-intent, optimistic
   updates with rollback, skeletons replace spinners everywhere, instant (<100ms) interaction feedback.
 - **Session & form safety (item 7):** background refresh must never clobber in-progress form input
