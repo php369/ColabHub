@@ -11,6 +11,7 @@ import { SemesterPlanWizardPage } from './SemesterPlanWizardPage';
 import { IndividualWindowWizardPage } from './IndividualWindowWizardPage';
 import { PanelsPage } from './PanelsPage';
 import { ExtensionApprovalsPage } from './ExtensionApprovalsPage';
+import { ExportsPage } from './ExportsPage';
 
 export function ControlPanel() {
   const location = useLocation();
@@ -42,6 +43,8 @@ export function ControlPanel() {
       crumbs.push({ label: 'Evaluation Panels', path: `${basePath}/panels` });
     } else if (location.pathname.includes('/extensions')) {
       crumbs.push({ label: 'Size Extensions', path: `${basePath}/extensions` });
+    } else if (location.pathname.includes('/exports')) {
+      crumbs.push({ label: 'Exports', path: `${basePath}/exports` });
     }
 
     // Don't link to the current page's breadcrumb
@@ -69,6 +72,7 @@ export function ControlPanel() {
           <Route path="individual" element={<IndividualWindowWizardPage />} />
           <Route path="panels" element={<PanelsPage />} />
           <Route path="extensions" element={<ExtensionApprovalsPage />} />
+          <Route path="exports" element={<ExportsPage />} />
         </Routes>
       </div>
     </div>

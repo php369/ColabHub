@@ -30,6 +30,7 @@ import googleCalendarRoutes from './googleCalendar';
 import publicRoutes from './public';
 import panelRoutes from './panels';
 import auditRoutes from './audit';
+import exportRoutes from './exports';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -151,6 +152,9 @@ export function setupRoutes(app: Express): void {
 
   // Master Control audit viewer (P8, item 33)
   app.use(`${API_PREFIX}/audit`, auditRoutes);
+
+  // Export framework — roster + marks, CSV/XLSX (P8)
+  app.use(`${API_PREFIX}/exports`, exportRoutes);
 
   /**
    * @swagger

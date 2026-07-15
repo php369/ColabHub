@@ -70,6 +70,7 @@ export function ControlPanelHome() {
                 onManageWindows={() => navigate('windows')}
                 onManagePanels={() => navigate('panels')}
                 onManageExtensions={() => navigate('extensions')}
+                onManageExports={() => navigate('exports')}
             />
 
             {/* Grade Release Confirmation Modal */}

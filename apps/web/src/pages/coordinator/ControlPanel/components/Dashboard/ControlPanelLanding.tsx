@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Maximize2 } from 'lucide-react';
+import { Maximize2, Download } from 'lucide-react';
 import { CalendarIcon, UserCheckIcon, ChevronRightIcon } from '../../../../../components/ui/Icons';
 import { Window } from '../../types';
 
@@ -9,6 +9,8 @@ interface ControlPanelLandingProps {
     onManagePanels: () => void;
     /** P3: group-size extension approvals */
     onManageExtensions?: () => void;
+    /** P8: roster + marks CSV/XLSX exports */
+    onManageExports?: () => void;
     windows: Window[];
 }
 
@@ -16,6 +18,7 @@ export function ControlPanelLanding({
     onManageWindows,
     onManagePanels,
     onManageExtensions,
+    onManageExports,
     windows
 }: ControlPanelLandingProps) {
 
@@ -163,6 +166,43 @@ export function ControlPanelLanding({
                                     <span className="text-sm font-medium text-text">Review Requests</span>
                                 </div>
                                 <div className="p-2 bg-background rounded-full group-hover:bg-emerald-600 group-hover:text-white transition-all text-textSecondary">
+                                    <ChevronRightIcon className="w-5 h-5" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Exports Card (P8) */}
+                {onManageExports && (
+                    <div
+                        onClick={onManageExports}
+                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-amber-500/30 transition-all duration-200 overflow-hidden"
+                    >
+                        <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
+                            <Download className="w-32 h-32 text-amber-600" />
+                        </div>
+
+                        <div className="relative z-10">
+                            <div className="flex items-center justify-between mb-4">
+                                <div className="p-3 bg-amber-50 rounded-lg group-hover:bg-amber-100 dark:bg-amber-900/20 dark:group-hover:bg-amber-900/30 transition-colors">
+                                    <Download className="w-8 h-8 text-amber-600 dark:text-amber-400" />
+                                </div>
+                            </div>
+
+                            <h3 className="text-xl font-bold text-text mb-2 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                                Exports
+                            </h3>
+                            <p className="text-textSecondary text-sm mb-6 max-w-xs">
+                                Download rosters and DOM-driven grade sheets as CSV or XLSX.
+                            </p>
+
+                            <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
+                                <div className="flex flex-col">
+                                    <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
+                                    <span className="text-sm font-medium text-text">Download Data</span>
+                                </div>
+                                <div className="p-2 bg-background rounded-full group-hover:bg-amber-600 group-hover:text-white transition-all text-textSecondary">
                                     <ChevronRightIcon className="w-5 h-5" />
                                 </div>
                             </div>
