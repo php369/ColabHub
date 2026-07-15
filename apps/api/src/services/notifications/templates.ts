@@ -26,6 +26,11 @@ export function hasTemplate(key: string): boolean {
   return templates.has(key);
 }
 
+/** Every registered template key — drives the D19 channel-matrix admin UI (P8). */
+export function listTemplateKeys(): string[] {
+  return [...templates.keys()].sort();
+}
+
 export function renderTemplate(key: string, data: TemplateData): RenderedTemplate {
   const renderer = templates.get(key);
   if (!renderer) {

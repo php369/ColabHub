@@ -27,6 +27,15 @@ export interface ISystemConfig extends Document {
    */
   researchAreas: string[];
   featureToggles: Map<string, boolean>;
+  /**
+   * Per-event-type channel matrix (D19) — one row per notification template
+   * key (services/notifications/templates.ts). An array, not a Mongoose Map:
+   * template keys are dotted ('application.accepted', 'meeting.mom-approved'),
+   * and Mongoose Map keys become literal BSON field names, which MongoDB
+   * forbids from containing '.'. A key absent here uses the default (both
+   * channels), so unmigrated event hooks are unaffected.
+   */
+  notificationChannels: Array<{ templateKey: string; inApp: boolean; email: boolean }>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -103,6 +112,20 @@ const SystemConfigSchema = new Schema<ISystemConfig>({
     type: Map,
     of: Boolean,
     default: {},
+  },
+  notificationChannels: {
+    type: [{
+      templateKey: { type: String, required: true, trim: true, maxlength: 100 },
+      inApp: { type: Boolean, required: true },
+      email: { type: Boolean, required: true },
+      _id: false,
+    }],
+    default: [],
+    validate: {
+      validator: (rows: Array<{ templateKey: string }>) =>
+        new Set(rows.map(r => r.templateKey)).size === rows.length,
+      message: 'notificationChannels must not contain duplicate template keys',
+    },
   },
 }, {
   timestamps: true,

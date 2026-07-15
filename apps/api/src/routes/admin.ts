@@ -15,6 +15,7 @@ import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import { User } from '../models/User';
 import { SystemConfig } from '../models/SystemConfig';
+import { listTemplateKeys } from '../services/notifications/templates';
 import {
   getEffectiveSystemConfig,
   invalidateSystemConfigCache,
@@ -117,6 +118,87 @@ router.put('/system-config', authenticate, authorize('admin'), asyncHandler(asyn
 
   logger.info(`SystemConfig updated by ${req.user!.email}`);
   res.json({ success: true, data: doc.toJSON() });
+}));
+
+const notificationChannelsSchema = z.object({
+  channels: z.record(z.object({ inApp: z.boolean(), email: z.boolean() })),
+}).strict();
+
+/**
+ * GET /admin/notification-channels
+ * Every registered template key + its current channel rule (D19). A key
+ * absent from SystemConfig defaults to {inApp:true, email:true} — matching
+ * sendNotification's own fallback when a template has no matrix entry.
+ */
+router.get('/notification-channels', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
+  const config = await getEffectiveSystemConfig();
+  const keys = listTemplateKeys();
+  const channels = Object.fromEntries(
+    keys.map((key) => [key, config.notificationChannels[key] ?? { inApp: true, email: true }])
+  );
+  res.json({ success: true, data: { channels } });
+}));
+
+/**
+ * PUT /admin/notification-channels
+ * Replaces the whole matrix (the admin UI always sends the full set of
+ * known template keys, so a partial PATCH semantic isn't needed here).
+ */
+router.put('/notification-channels', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const parsed = notificationChannelsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid channel matrix',
+        details: parsed.error.errors.map(e => ({ field: e.path.join('.'), message: e.message })),
+      },
+    });
+  }
+
+  const knownKeys = new Set(listTemplateKeys());
+  const unknownKeys = Object.keys(parsed.data.channels).filter((k) => !knownKeys.has(k));
+  if (unknownKeys.length > 0) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'UNKNOWN_TEMPLATE_KEY', message: 'Unknown notification template key(s)', details: unknownKeys },
+    });
+  }
+
+  let doc = await SystemConfig.findOne({ key: 'system' });
+  const before = doc ? doc.notificationChannels : null;
+
+  if (!doc) {
+    const effective = await getEffectiveSystemConfig();
+    doc = new SystemConfig({
+      instituteName: effective.instituteName,
+      instituteShortName: effective.instituteShortName,
+      allowedEmailDomains: effective.allowedEmailDomains,
+      allowlistEmails: effective.allowlistEmails,
+      projectIdPatternDefault: effective.projectIdPatternDefault,
+    });
+  }
+
+  doc.notificationChannels = Object.entries(parsed.data.channels).map(([templateKey, rule]) => ({
+    templateKey, inApp: rule.inApp, email: rule.email,
+  }));
+  await doc.save();
+  invalidateSystemConfigCache();
+
+  const rowsToRecord = (rows: typeof doc.notificationChannels) =>
+    Object.fromEntries(rows.map((r) => [r.templateKey, { inApp: r.inApp, email: r.email }]));
+
+  await audit({
+    req,
+    action: 'system-config.notification-channels-update',
+    entity: 'SystemConfig',
+    entityId: doc._id as any,
+    before: before ? rowsToRecord(before) : null,
+    after: rowsToRecord(doc.notificationChannels),
+  });
+
+  res.json({ success: true, data: { channels: rowsToRecord(doc.notificationChannels) } });
 }));
 
 /**

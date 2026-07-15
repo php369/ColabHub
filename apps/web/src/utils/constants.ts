@@ -117,6 +117,7 @@ export const ROLE_NAVIGATION = {
     { label: 'Term Plan', path: '/dashboard/admin/terms', icon: 'CalendarRange', color: '#0EA5E9' },
     { label: 'Feedback', path: '/dashboard/admin/feedback', icon: 'MessageSquare', color: '#8B5CF6' },
     { label: 'Control Panel', path: '/dashboard/admin/control', icon: 'Settings', color: '#DC2626' },
+    { label: 'Notifications', path: '/dashboard/admin/notification-channels', icon: 'Bell', color: '#F59E0B' },
     { label: 'Master Control', path: '/dashboard/admin/system', icon: 'Shield', color: '#154259' },
   ],
   'view-only': [

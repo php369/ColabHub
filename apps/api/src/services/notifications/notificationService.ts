@@ -3,6 +3,7 @@ import { Notification, INotification } from '../../models/Notification';
 import { logger } from '../../utils/logger';
 import { getEmailAdapter } from './emailAdapter';
 import { renderTemplate, TemplateData } from './templates';
+import { getEffectiveSystemConfig } from '../systemConfigService';
 
 /**
  * Notification service (D17). The only entry point features use to notify
@@ -26,8 +27,26 @@ export interface SendNotificationResult {
   errors: string[];
 }
 
+/**
+ * D19 channel matrix: a caller-passed `channels` is a *constraint*, not an
+ * override — SystemConfig.notificationChannels[templateKey], when present,
+ * is intersected with whatever the caller requested. This is deliberate:
+ * every P3-P7 call site already hardcodes its own `channels`, and if the
+ * matrix were only consulted as a fallback default, admin edits to it would
+ * silently do nothing for every event already migrated to an explicit list.
+ * A template key absent from the matrix is unaffected (both channels, as
+ * before) — the matrix only ever narrows, never widens, what a call site asked for.
+ */
+async function resolveChannels(templateKey: string, requested: Array<'in-app' | 'email'>): Promise<Array<'in-app' | 'email'>> {
+  const config = await getEffectiveSystemConfig();
+  const rule = config.notificationChannels[templateKey];
+  if (!rule) return requested;
+  return requested.filter((c) => (c === 'in-app' ? rule.inApp : rule.email));
+}
+
 export async function sendNotification(params: SendNotificationParams): Promise<SendNotificationResult> {
-  const channels = params.channels ?? ['in-app', 'email'];
+  const requestedChannels = params.channels ?? ['in-app', 'email'];
+  const channels = await resolveChannels(params.templateKey, requestedChannels);
   const result: SendNotificationResult = { notifications: [], errors: [] };
 
   let rendered;

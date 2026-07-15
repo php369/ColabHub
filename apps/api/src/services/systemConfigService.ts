@@ -64,6 +64,7 @@ export interface EffectiveSystemConfig {
   projectIdPatternDefault: string;
   researchAreas: string[];
   featureToggles: Record<string, boolean>;
+  notificationChannels: Record<string, { inApp: boolean; email: boolean }>;
   /** false when serving BOOTSTRAP_DEFAULTS because no document exists yet */
   persisted: boolean;
 }
@@ -99,6 +100,7 @@ export async function getEffectiveSystemConfig(): Promise<EffectiveSystemConfig>
       ...BOOTSTRAP_DEFAULTS,
       defaultMinCharLimits: {},
       featureToggles: {},
+      notificationChannels: {},
       persisted: false,
     };
   }
@@ -114,6 +116,9 @@ export async function getEffectiveSystemConfig(): Promise<EffectiveSystemConfig>
     projectIdPatternDefault: doc.projectIdPatternDefault,
     researchAreas: doc.researchAreas?.length ? doc.researchAreas : DEFAULT_RESEARCH_AREAS,
     featureToggles: Object.fromEntries(doc.featureToggles ?? new Map()),
+    notificationChannels: Object.fromEntries(
+      (doc.notificationChannels ?? []).map((r) => [r.templateKey, { inApp: r.inApp, email: r.email }])
+    ),
     persisted: true,
   };
 }

@@ -50,6 +50,7 @@ const TermsOfServicePage = lazy(() => import('./pages/legal/TermsOfServicePage')
 
 const MasterControlPage = lazy(() => import('./pages/admin/MasterControlPage').then(m => ({ default: m.MasterControlPage })));
 const FeedbackPage = lazy(() => import('./pages/admin/FeedbackPage').then(m => ({ default: m.FeedbackPage })));
+const NotificationChannelsPage = lazy(() => import('./pages/admin/NotificationChannelsPage').then(m => ({ default: m.NotificationChannelsPage })));
 
 // Layout
 import { AppLayout } from './components/layout/AppLayout';
@@ -207,6 +208,11 @@ function App() {
                                   <Route path="/admin/control/*" element={
                                     <AuthGuard requiredRole="admin">
                                       <ControlPanel />
+                                    </AuthGuard>
+                                  } />
+                                  <Route path="/admin/notification-channels" element={
+                                    <AuthGuard requiredRole="admin">
+                                      <NotificationChannelsPage />
                                     </AuthGuard>
                                   } />
 

@@ -22,7 +22,8 @@ import {
   XIcon,
   ShieldIcon,
   MessageSquareIcon,
-  UserCheckIcon
+  UserCheckIcon,
+  BellIcon
 } from '../ui/Icons';
 
 // Icon components for navigation
@@ -43,6 +44,7 @@ const IconComponents = {
   Shield: ShieldIcon,
   MessageSquare: MessageSquareIcon,
   UserCheck: UserCheckIcon,
+  Bell: BellIcon,
 };
 
 const GlassSurface = ({
