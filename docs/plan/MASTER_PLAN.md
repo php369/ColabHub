@@ -341,7 +341,7 @@ admin-only post-publish edit enforced.
 → faculty approves → group+project live in B with lineage link, zero marks/submissions copied;
 decline path lands the group in the normal marketplace; audit rows exist for every step.
 
-### Phase 8 — Audit UI, analytics, exports, view-only, notifications
+### Phase 8 — Audit UI (there exist old audit ui in the admin master control page), analytics, exports, view-only, notifications
 **Objective:** items 32, 33, exports, performance dashboards, full email wiring.
 - **Audit coverage sweep (item 33):** every mutating route writes AuditLog (P0 helper); add a
   middleware/plugin safety net for stragglers. Master Control audit viewer: filter by
