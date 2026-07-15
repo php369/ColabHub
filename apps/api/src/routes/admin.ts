@@ -16,6 +16,7 @@ import mongoose from 'mongoose';
 import { User } from '../models/User';
 import { SystemConfig } from '../models/SystemConfig';
 import { listTemplateKeys } from '../services/notifications/templates';
+import { getMonthlyEmailVolume, getCurrentMonthEmailCount } from '../services/notifications/emailVolumeService';
 import {
   getEffectiveSystemConfig,
   invalidateSystemConfigCache,
@@ -60,6 +61,10 @@ const systemConfigUpdateSchema = z.object({
   defaultMinCharLimits: z.record(z.number().int().min(0).max(100000)).optional(),
   projectIdPatternDefault: z.string().min(1).max(100).optional(),
   featureToggles: z.record(z.boolean()).optional(),
+  notificationRetention: z.object({
+    readDays: z.number().int().min(1).max(3650),
+    allDays: z.number().int().min(1).max(3650),
+  }).optional(),
 }).strict();
 
 /**
@@ -121,7 +126,11 @@ router.put('/system-config', authenticate, authorize('admin'), asyncHandler(asyn
 }));
 
 const notificationChannelsSchema = z.object({
-  channels: z.record(z.object({ inApp: z.boolean(), email: z.boolean() })),
+  channels: z.record(z.object({
+    inApp: z.boolean(),
+    email: z.boolean(),
+    emailMode: z.enum(['immediate', 'digest']).optional(),
+  })),
 }).strict();
 
 /**
@@ -181,13 +190,13 @@ router.put('/notification-channels', authenticate, authorize('admin'), asyncHand
   }
 
   doc.notificationChannels = Object.entries(parsed.data.channels).map(([templateKey, rule]) => ({
-    templateKey, inApp: rule.inApp, email: rule.email,
+    templateKey, inApp: rule.inApp, email: rule.email, emailMode: rule.emailMode,
   }));
   await doc.save();
   invalidateSystemConfigCache();
 
   const rowsToRecord = (rows: typeof doc.notificationChannels) =>
-    Object.fromEntries(rows.map((r) => [r.templateKey, { inApp: r.inApp, email: r.email }]));
+    Object.fromEntries(rows.map((r) => [r.templateKey, { inApp: r.inApp, email: r.email, emailMode: r.emailMode }]));
 
   await audit({
     req,
@@ -199,6 +208,19 @@ router.put('/notification-channels', authenticate, authorize('admin'), asyncHand
   });
 
   res.json({ success: true, data: { channels: rowsToRecord(doc.notificationChannels) } });
+}));
+
+/**
+ * GET /admin/email-volume
+ * Sent-mail counter (D19) — monthly history + current-month count, so
+ * admin can watch volume against the Resend quota from Master Control.
+ */
+router.get('/email-volume', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
+  const [monthly, currentMonth] = await Promise.all([
+    getMonthlyEmailVolume(),
+    getCurrentMonthEmailCount(),
+  ]);
+  res.json({ success: true, data: { monthly, currentMonth } });
 }));
 
 /**

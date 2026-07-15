@@ -35,7 +35,9 @@ export interface ISystemConfig extends Document {
    * forbids from containing '.'. A key absent here uses the default (both
    * channels), so unmigrated event hooks are unaffected.
    */
-  notificationChannels: Array<{ templateKey: string; inApp: boolean; email: boolean }>;
+  notificationChannels: Array<{ templateKey: string; inApp: boolean; email: boolean; emailMode?: 'immediate' | 'digest' }>;
+  /** TTL retention for the Notification collection (D23), admin-configurable. */
+  notificationRetention: { readDays: number; allDays: number };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -118,6 +120,7 @@ const SystemConfigSchema = new Schema<ISystemConfig>({
       templateKey: { type: String, required: true, trim: true, maxlength: 100 },
       inApp: { type: Boolean, required: true },
       email: { type: Boolean, required: true },
+      emailMode: { type: String, enum: ['immediate', 'digest'] },
       _id: false,
     }],
     default: [],
@@ -126,6 +129,10 @@ const SystemConfigSchema = new Schema<ISystemConfig>({
         new Set(rows.map(r => r.templateKey)).size === rows.length,
       message: 'notificationChannels must not contain duplicate template keys',
     },
+  },
+  notificationRetention: {
+    readDays: { type: Number, default: 90, min: 1, max: 3650 },
+    allDays: { type: Number, default: 180, min: 1, max: 3650 },
   },
 }, {
   timestamps: true,

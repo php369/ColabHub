@@ -1,4 +1,7 @@
 import { WindowService } from '../services/windowService';
+import { purgeExpiredNotifications } from '../services/notifications/retentionService';
+import { runDigestJob } from '../services/notifications/digestService';
+import { runDeadlineReminders } from '../services/deadlineReminderService';
 import { logger } from '../utils/logger';
 
 /**
@@ -33,6 +36,31 @@ const jobs: JobDefinition[] = [
       const result = await WindowService.updateWindowStatuses();
       if (result.updated > 0) {
         logger.info(`Scheduled update: updated ${result.updated} window statuses`);
+      }
+    },
+  },
+  {
+    name: 'notification-retention-purge',
+    schedule: '0 3 * * *', // daily, 3am
+    run: async () => { await purgeExpiredNotifications(); },
+  },
+  {
+    name: 'notification-digest',
+    schedule: '0 8 * * *', // daily, 8am
+    run: async () => {
+      const result = await runDigestJob();
+      if (result.usersDigested > 0) {
+        logger.info(`Notification digest: ${result.usersDigested} user(s), ${result.itemsSent} sent, ${result.itemsFailed} failed`);
+      }
+    },
+  },
+  {
+    name: 'deadline-reminders',
+    schedule: '0 */6 * * *', // every 6 hours — safe to run often, dedupe-guarded per (student, window)
+    run: async () => {
+      const result = await runDeadlineReminders();
+      if (result.remindersSent > 0) {
+        logger.info(`Deadline reminders: ${result.remindersSent} sent`);
       }
     },
   },

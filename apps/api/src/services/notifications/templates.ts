@@ -236,3 +236,26 @@ registerSimple('carry-forward.declined',
 registerSimple('carry-forward.member-dropped',
   d => `Not carried forward: ${d.projectTitle}`,
   d => `"${d.projectTitle}" was carried forward into ${d.termLabel} without you — you weren't eligible (${d.reason}). You can still join a group through the normal application flow.`);
+
+// ---------------------------------------------------------------------------
+// P8 — notification system: digest batching (D19) and deadline reminders
+// ---------------------------------------------------------------------------
+
+/** Batches every pending digest-mode email row for one user into one message (worker/notificationJobs.ts). */
+registerTemplate('digest.daily', (data) => {
+  const count = Number(data.count ?? 0);
+  const items = String(data.items ?? '');
+  const subject = `Daily digest: ${count} update${count === 1 ? '' : 's'}`;
+  return {
+    subject,
+    text: items,
+    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto">`
+      + `<p>${count} update${count === 1 ? '' : 's'} from your portal:</p>`
+      + `<pre style="white-space:pre-wrap;font-family:sans-serif">${escapeHtml(items)}</pre>`
+      + `</div>`,
+  };
+});
+
+registerSimple('reminder.deadline',
+  d => `Deadline reminder: ${d.componentName}`,
+  d => `You haven't submitted "${d.componentName}" yet. The window closes ${d.deadline}. Submit from your dashboard before it closes.`);

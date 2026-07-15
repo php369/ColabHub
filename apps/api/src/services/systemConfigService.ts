@@ -64,10 +64,13 @@ export interface EffectiveSystemConfig {
   projectIdPatternDefault: string;
   researchAreas: string[];
   featureToggles: Record<string, boolean>;
-  notificationChannels: Record<string, { inApp: boolean; email: boolean }>;
+  notificationChannels: Record<string, { inApp: boolean; email: boolean; emailMode?: 'immediate' | 'digest' }>;
+  notificationRetention: { readDays: number; allDays: number };
   /** false when serving BOOTSTRAP_DEFAULTS because no document exists yet */
   persisted: boolean;
 }
+
+export const DEFAULT_NOTIFICATION_RETENTION = { readDays: 90, allDays: 180 };
 
 export function invalidateSystemConfigCache(): void {
   cachedConfig = null;
@@ -101,6 +104,7 @@ export async function getEffectiveSystemConfig(): Promise<EffectiveSystemConfig>
       defaultMinCharLimits: {},
       featureToggles: {},
       notificationChannels: {},
+      notificationRetention: DEFAULT_NOTIFICATION_RETENTION,
       persisted: false,
     };
   }
@@ -117,8 +121,9 @@ export async function getEffectiveSystemConfig(): Promise<EffectiveSystemConfig>
     researchAreas: doc.researchAreas?.length ? doc.researchAreas : DEFAULT_RESEARCH_AREAS,
     featureToggles: Object.fromEntries(doc.featureToggles ?? new Map()),
     notificationChannels: Object.fromEntries(
-      (doc.notificationChannels ?? []).map((r) => [r.templateKey, { inApp: r.inApp, email: r.email }])
+      (doc.notificationChannels ?? []).map((r) => [r.templateKey, { inApp: r.inApp, email: r.email, emailMode: r.emailMode }])
     ),
+    notificationRetention: doc.notificationRetention ?? DEFAULT_NOTIFICATION_RETENTION,
     persisted: true,
   };
 }

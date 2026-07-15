@@ -45,6 +45,19 @@ async function resolveChannels(templateKey: string, requested: Array<'in-app' | 
   return requested.filter((c) => (c === 'in-app' ? rule.inApp : rule.email));
 }
 
+/**
+ * D19 digest batching: a template's email can be routed to the daily
+ * digest job (worker/notificationJobs.ts's runDigestJob) instead of
+ * dispatching immediately. sendNotification still creates the Notification
+ * row (status 'pending') so the digest job has something to pick up and the
+ * notification center's list still shows it — it just skips the adapter
+ * call, leaving the row 'pending' until the digest job sends and closes it.
+ */
+async function getEmailMode(templateKey: string): Promise<'immediate' | 'digest'> {
+  const config = await getEffectiveSystemConfig();
+  return config.notificationChannels[templateKey]?.emailMode ?? 'immediate';
+}
+
 export async function sendNotification(params: SendNotificationParams): Promise<SendNotificationResult> {
   const requestedChannels = params.channels ?? ['in-app', 'email'];
   const channels = await resolveChannels(params.templateKey, requestedChannels);
@@ -103,18 +116,24 @@ export async function sendNotification(params: SendNotificationParams): Promise<
         status: 'pending',
       });
 
-      const adapter = getEmailAdapter();
-      const sendResult = await adapter.send({
-        to,
-        subject: rendered.subject,
-        html: rendered.html,
-        text: rendered.text,
-      });
+      const emailMode = await getEmailMode(params.templateKey);
+      if (emailMode === 'digest') {
+        // Left 'pending' on purpose — runDigestJob batches and dispatches it later.
+        result.notifications.push(doc);
+      } else {
+        const adapter = getEmailAdapter();
+        const sendResult = await adapter.send({
+          to,
+          subject: rendered.subject,
+          html: rendered.html,
+          text: rendered.text,
+        });
 
-      doc.status = sendResult.loggedOnly ? 'logged' : 'sent';
-      doc.sentAt = new Date();
-      await doc.save();
-      result.notifications.push(doc);
+        doc.status = sendResult.loggedOnly ? 'logged' : 'sent';
+        doc.sentAt = new Date();
+        await doc.save();
+        result.notifications.push(doc);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       logger.error(`Email notification failed (${params.templateKey}): ${message}`);
