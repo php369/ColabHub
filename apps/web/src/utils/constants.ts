@@ -119,6 +119,10 @@ export const ROLE_NAVIGATION = {
     { label: 'Control Panel', path: '/dashboard/admin/control', icon: 'Settings', color: '#DC2626' },
     { label: 'Master Control', path: '/dashboard/admin/system', icon: 'Shield', color: '#154259' },
   ],
+  'view-only': [
+    { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: '#2563EB' },
+    { label: 'Settings', path: ROUTES.SETTINGS, icon: 'Settings', color: '#64748B' },
+  ],
 
 } as const;
 

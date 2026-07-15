@@ -32,7 +32,7 @@ function handleError(res: Response, error: unknown) {
   throw error;
 }
 
-router.get('/tracks/:trackId/faculty-performance', authenticate, rbacGuard('coordinator', 'admin'), asyncHandler(async (req: Request, res: Response) => {
+router.get('/tracks/:trackId/faculty-performance', authenticate, rbacGuard('coordinator', 'admin', 'view-only'), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   try {
     const data = await getFacultyPerformance(req.params.trackId);
@@ -42,13 +42,13 @@ router.get('/tracks/:trackId/faculty-performance', authenticate, rbacGuard('coor
   }
 }));
 
-router.get('/tracks/:trackId/student-performance', authenticate, rbacGuard('coordinator', 'admin'), asyncHandler(async (req: Request, res: Response) => {
+router.get('/tracks/:trackId/student-performance', authenticate, rbacGuard('coordinator', 'admin', 'view-only'), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   const data = await getStudentPerformance(req.params.trackId);
   res.json({ success: true, data });
 }));
 
-router.get('/tracks/:trackId/mark-distribution', authenticate, rbacGuard('coordinator', 'admin'), asyncHandler(async (req: Request, res: Response) => {
+router.get('/tracks/:trackId/mark-distribution', authenticate, rbacGuard('coordinator', 'admin', 'view-only'), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   const { componentKey, facultyId } = req.query;
   if (typeof componentKey !== 'string' || !componentKey) {
@@ -62,7 +62,7 @@ router.get('/tracks/:trackId/mark-distribution', authenticate, rbacGuard('coordi
   }
 }));
 
-router.get('/project-types/:projectTypeId/term-comparison', authenticate, rbacGuard('coordinator', 'admin'), asyncHandler(async (req: Request, res: Response) => {
+router.get('/project-types/:projectTypeId/term-comparison', authenticate, rbacGuard('coordinator', 'admin', 'view-only'), asyncHandler(async (req: Request, res: Response) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.projectTypeId)) {
     return res.status(400).json({ success: false, error: { code: 'INVALID_PROJECT_TYPE_ID', message: 'Invalid project type ID' } });
   }

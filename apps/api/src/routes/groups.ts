@@ -776,7 +776,7 @@ router.get('/code/:code', authenticate, authorize('student'), async (req, res) =
  * Get all groups (filtered by project type)
  * Accessible by: faculty, coordinator, admin
  */
-router.get('/', authenticate, authorize('faculty', 'coordinator', 'admin'), async (req, res) => {
+router.get('/', authenticate, authorize('faculty', 'coordinator', 'admin', 'view-only'), async (req, res) => {
   try {
     const { trackId } = req.query;
 

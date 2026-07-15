@@ -27,6 +27,18 @@ const isCoordinatorOrAdmin = (req: Request, res: Response, next: Function) => {
 };
 
 /**
+ * Read-only variant for the two stats endpoints the view-only institute-wide
+ * dashboard (D11, P8) also needs — never applied to a mutating route.
+ */
+const isCoordinatorAdminOrViewOnly = (req: Request, res: Response, next: Function) => {
+  if (req.user!.role === 'admin' || req.user!.role === 'view-only' || req.user!.isCoordinator) {
+    next();
+  } else {
+    res.status(403).json({ message: 'Only coordinators, admins, and view-only accounts can access this resource' });
+  }
+};
+
+/**
  * @route   GET /api/v1/control/windows
  * @desc    Get all windows
  * @access  Private (Coordinator, Admin)
@@ -400,7 +412,7 @@ router.get('/scheduler/status', authenticate, isCoordinatorOrAdmin, async (_req:
  * @desc    Get dashboard statistics
  * @access  Private (Coordinator, Admin)
  */
-router.get('/stats', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
+router.get('/stats', authenticate, isCoordinatorAdminOrViewOnly, async (req: Request, res: Response) => {
   try {
     const { trackId } = req.query;
     const query: any = trackId ? { trackId } : {};
@@ -535,7 +547,7 @@ router.get('/stats', authenticate, isCoordinatorOrAdmin, async (req: Request, re
  * @desc    Get user statistics
  * @access  Private (Coordinator, Admin)
  */
-router.get('/users/stats', authenticate, isCoordinatorOrAdmin, async (_req: Request, res: Response) => {
+router.get('/users/stats', authenticate, isCoordinatorAdminOrViewOnly, async (_req: Request, res: Response) => {
   try {
     const [
       totalUsers,

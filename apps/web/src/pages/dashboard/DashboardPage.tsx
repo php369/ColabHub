@@ -45,6 +45,7 @@ import { StudentDashboard } from './StudentDashboard';
 import { FacultyDashboard } from './FacultyDashboard';
 import { CoordinatorDashboard } from './CoordinatorDashboard';
 import { AdminDashboard } from './AdminDashboard';
+import { ViewOnlyDashboard } from './ViewOnlyDashboard';
 import { ScrollReveal as Reveal } from '../../components/ui/ScrollReveal';
 
 
@@ -217,6 +218,7 @@ export function DashboardPage() {
         {user?.role === 'faculty' && <FacultyDashboard />}
         {user?.role === 'coordinator' && <CoordinatorDashboard />}
         {user?.role === 'admin' && <AdminDashboard />}
+        {user?.role === 'view-only' && <ViewOnlyDashboard />}
       </div>
     </div>
   );

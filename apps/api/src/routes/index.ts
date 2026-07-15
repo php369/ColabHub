@@ -32,6 +32,7 @@ import panelRoutes from './panels';
 import auditRoutes from './audit';
 import exportRoutes from './exports';
 import analyticsRoutes from './analytics';
+import viewOnlyRoutes from './viewOnly';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -159,6 +160,9 @@ export function setupRoutes(app: Express): void {
 
   // Admin analytics — performance, mark distributions, term comparisons (P8)
   app.use(`${API_PREFIX}/analytics`, analyticsRoutes);
+
+  // View-only institute-wide overview (P8, D11)
+  app.use(`${API_PREFIX}/view-only`, viewOnlyRoutes);
 
   /**
    * @swagger

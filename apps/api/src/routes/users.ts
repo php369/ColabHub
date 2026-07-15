@@ -129,6 +129,15 @@ router.get('/profile', authenticate, asyncHandler(async (req: Request, res: Resp
  * Update current user's profile
  */
 router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Response) => {
+    // View-only (D11) is a zero-write role — including its own profile
+    // fields, which don't semantically apply to it (department/designation/
+    // studentId/facultyId belong to the roles it observes, not itself).
+    if (req.user!.role === 'view-only') {
+        return res.status(403).json({
+            success: false,
+            error: { code: 'VIEW_ONLY_READ_ONLY', message: 'View-only accounts cannot modify profile data' },
+        });
+    }
     const userId = req.user!.id;
     const { 
         name, 
@@ -263,6 +272,12 @@ router.post('/me/signature', authenticate, authorize('faculty', 'coordinator'), 
  * Update user's display name
  */
 router.put('/name', authenticate, asyncHandler(async (req: Request, res: Response) => {
+    if (req.user!.role === 'view-only') {
+        return res.status(403).json({
+            success: false,
+            error: { code: 'VIEW_ONLY_READ_ONLY', message: 'View-only accounts cannot modify profile data' },
+        });
+    }
     const userId = req.user!.id;
     const { name } = req.body;
 
