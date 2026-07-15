@@ -45,8 +45,8 @@ export function PrivacyPolicyPage() {
         </p>
         <p>
           Each user connects their own calendar through Google's OAuth 2.0 authorization-code flow.
-          The portal does not use service accounts or domain-wide delegation. The Google OAuth
-          client secret is stored only on the backend.
+          The portal does not use service accounts or domain-wide delegation. Google OAuth client
+          credentials are stored only on the backend.
         </p>
         <p>
           To disconnect Calendar, use the Calendar settings in the portal. The portal then deletes
@@ -101,10 +101,10 @@ export function PrivacyPolicyPage() {
 
       <LegalSection heading="6. OAuth credential storage">
         <p>
-          Google Calendar access and refresh tokens are stored in MongoDB only after encryption.
-          The portal uses authenticated encryption with AES-256-GCM, with the encryption key
-          derived from the server-side JWT secret. Refresh credentials are retained only while the
-          Calendar connection remains active and are deleted when the connection is disconnected.
+          Google Calendar access and refresh tokens are stored in MongoDB only after
+          industry-standard authenticated encryption using server-side encryption keys. Refresh
+          credentials are retained only while the Calendar connection remains active and are
+          deleted when the connection is disconnected.
         </p>
       </LegalSection>
 
@@ -156,19 +156,20 @@ export function PrivacyPolicyPage() {
 
       <LegalSection heading="11. Retention">
         <p>
-          Academic records, including projects, submissions, evaluations, grades, and meeting
-          records, may be retained according to the participating institution's academic and
-          record-keeping requirements.
+          Academic records, including projects, submissions, evaluations, grades, and meeting records,
+          may be retained according to the participating institution's academic and record-keeping
+          requirements.
         </p>
+
         <p>
-          Account data is retained while the account is active or while it is needed to provide
-          the service, maintain security, or satisfy legitimate institutional requirements.
-          Google Calendar OAuth credentials are deleted from the portal when Calendar is
-          disconnected. Users may request deletion of personal information where legally
-          permissible and where deletion does not conflict with academic, legal, security, or
-          contractual requirements.
+          Account data is retained while the account is active or while it is needed to provide the
+          service, maintain security, or satisfy legitimate institutional requirements. Stored Google
+          Calendar OAuth access and refresh credentials associated with Calendar synchronization are
+          deleted from the portal when the Calendar connection is disconnected. Users may request
+          deletion of personal information where legally permissible and where deletion does not
+          conflict with academic, legal, security, or contractual requirements.
         </p>
-      </LegalSection>
+</LegalSection>
 
       <LegalSection heading="12. Service providers">
         <p>We may use the following service providers to operate the portal:</p>
@@ -198,6 +199,7 @@ export function PrivacyPolicyPage() {
           </a>
           .
         </p>
+        <p>Response target: within a reasonable time.</p>
       </LegalSection>
     </LegalPageLayout>
   );

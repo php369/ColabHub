@@ -37,7 +37,10 @@ export function TermsOfServicePage() {
       </LegalSection>
 
       <LegalSection heading="2. Acceptable use">
-        <p>You agree to use the portal lawfully and only for its intended academic and administrative purposes. You must not:</p>
+        <p>
+          You agree to use the portal lawfully and only for its intended academic and administrative
+          purposes. You must not:
+        </p>
         <ul className="list-disc pl-5 space-y-2">
           <li>Share your account or authenticate on behalf of another person.</li>
           <li>Access accounts, records, projects, or files without authorization.</li>
@@ -92,14 +95,9 @@ export function TermsOfServicePage() {
 
       <LegalSection heading="6. Availability and maintenance">
         <p>
-          We work to maintain reliable access to the portal, but the service may be unavailable or
-          degraded because of maintenance, upgrades, outages, security incidents, third-party
-          service failures, network conditions, or events outside our reasonable control.
-        </p>
-        <p>
-          We may modify, suspend, or discontinue features when reasonably necessary for maintenance,
-          security, legal compliance, or service improvements. We may provide advance notice where
-          practical.
+          Planned maintenance may temporarily interrupt service availability. The portal may also
+          be unavailable or degraded due to upgrades, security incidents, third-party service
+          failures, network conditions, or events outside our reasonable control.
         </p>
       </LegalSection>
 
@@ -123,10 +121,10 @@ export function TermsOfServicePage() {
           for every purpose.
         </p>
         <p>
-          To the extent permitted by law, Poojan Patel will not be liable for indirect,
-          incidental, special, consequential, exemplary, or punitive losses arising from use of,
-          or inability to use, the portal. Nothing in these Terms excludes liability that cannot
-          legally be excluded or limited.
+          To the extent permitted by law, Poojan Patel will not be liable for indirect, incidental,
+          special, consequential, exemplary, or punitive losses arising from use of, or inability
+          to use, the portal. Nothing in these Terms excludes liability that cannot legally be
+          excluded or limited.
         </p>
       </LegalSection>
 
@@ -158,6 +156,7 @@ export function TermsOfServicePage() {
           </a>
           .
         </p>
+        <p>Response target: within a reasonable time.</p>
       </LegalSection>
     </LegalPageLayout>
   );
