@@ -398,6 +398,7 @@ purchases here (D16 as amended). Ends at the **manual QA gate** below.
   page scroll anywhere; documented viewport test matrix per role (student/faculty/coordinator/
   admin/view-only).
 - General UI/UX pass (item 34) across the redesigned surfaces.
+- While you make UI/UX changes, for all of the previous phases P0-P8, wherever a new component has been added, make use of shadcn styled componets there, like drop down menu, etc for consistency.
 
 **Verify:** builds + tests green; form survives a background refresh + inactivity cycle without
 data loss; responsive test matrix passes at 360/768/1024/1440px for every role with zero
