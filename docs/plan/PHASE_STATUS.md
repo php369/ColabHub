@@ -21,7 +21,9 @@ behaviors demonstrated).
 | P6 | External evaluation engine | DONE | 2026-07-15 | fa0e778 |
 | P7 | Carry-forward + project continuity | DONE | 2026-07-15 | 9665955 |
 | P8 | Audit UI, analytics, exports, view-only, notifications | NOT STARTED | — | — |
-| P9 | UX polish & production hardening | NOT STARTED | — | — |
+| P9A | UX polish (D26) | NOT STARTED | — | — |
+| QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26) | NOT STARTED | — | — |
+| P9B | Production hardening & paid infra (D26) | NOT STARTED | — | — |
 
 ---
 

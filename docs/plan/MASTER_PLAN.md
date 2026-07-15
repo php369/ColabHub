@@ -42,13 +42,17 @@ configurable, auditable, production-ready product deployable per-university (sin
 | D13 | ~~True LaTeX under the hood for MoM + report pipelines~~ **REVERSED 2026-07-14 by D20** after P5: server-side TeX was judged not worth the CPU load, infra cost, and deploy complexity. The pipelines built in P4/P5 are dismantled in **Phase 5R**. |
 | D14 | **Project ID = admin-defined token pattern**, default `{TYPE}_{BATCHYEAR}_{FACULTYID}_{SEQ}` → e.g. `CAPSTONE_2022_20125_1`. SEQ = nth group joining that faculty for that type in that term. |
 | D15 | **JWT secret rotation is Phase 0** (signed prod JWTs were committed in `apps/api/tokens.txt`; never rotated). |
-| D16 | **Infra purchases: latest at Phase 9 START** (load tests must run on production infra), earlier at owner's discretion — buying early is harmless, it just costs extra months. Plans locked 2026-07-14 (see [Capacity & infrastructure plan](#capacity--infrastructure-plan-2026-07-14)): Render Standard (API; optional second Standard as worker), Atlas M10, Vercel Pro, Cloudflare R2, Resend Pro (~$125/mo at 3k users after LaTeX removal). Exception: the Google OAuth production path is settled by **D21** (personal External app) and executed in **Phase 5L** — free, but submit verification early since review takes ~1 week. |
+| D16 | **Infra purchases: latest at Phase 9 START** — *amended by D26 (2026-07-15): purchase point is now **Phase 9B start*** (load tests must run on production infra), earlier at owner's discretion — buying early is harmless, it just costs extra months. Plans locked 2026-07-14 (see [Capacity & infrastructure plan](#capacity--infrastructure-plan-2026-07-14)): Render Standard (API; optional second Standard as worker), Atlas M10, Vercel Pro, Cloudflare R2, Resend Pro (~$125/mo at 3k users after LaTeX removal). Exception: the Google OAuth production path is settled by **D21** (personal External app) and executed in **Phase 5L** — free, but submit verification early since review takes ~1 week. |
 | D17 | **Resend email**: build the notification service abstraction early (log-only mode); wire real credentials when provided. All features add their email hooks as they're built. |
 | D18 | **Cloudflare R2 replaces Supabase Storage** (decided 2026-07-14). Zero egress fees vs Supabase's 250 GB cap + $0.09/GB — grading/panel sweeps make egress the dominant storage cost. R2 is S3-compatible: swap the driver inside `storageService.ts`, move to **presigned URLs** (upload + time-limited download) so file bytes stop transiting Render. Migration lands in P9; Supabase remains until cutover. |
 | D19 | **Email budget policy** (decided 2026-07-14): email is for *actionable or deadline-critical* events only; everything else is in-app-only. Per-event-type channel matrix (in-app / email / both) lives in `SystemConfig`, admin-editable. Low-priority events batch into at most one daily digest per user. Deadline reminders go only to users who haven't submitted. Target: stay within Resend Pro 50k/mo at 3k users. |
 | D20 | **MoM and reports are manual PDF uploads** (decided 2026-07-14, reverses D13). No server-side document generation, no admin-configured `.tex`/field-spec templates, no TeX runtime. Leader/solo student uploads the MoM PDF; students upload the report PDF (existing type/size validation applies). Faculty MoM approval is recorded digitally (approver + timestamp + audit row); the faculty **signature image** is stamped onto the uploaded PDF with `pdf-lib` (pure-JS, milliseconds — preserves the "signed MoM returned to the group" feature from item 28 without LaTeX). Executed as **Phase 5R**. |
 | D21 | **Personal (External) Google OAuth app** (decided 2026-07-14; closes the Internal-vs-External question from D16). Poojan's own Cloud project, consent screen published to Production; Google verification submitted for the sensitive `calendar.events` scope (free, ~1 week). This keeps D2's `patelpoojan308@gmail.com` admin allowlist working (an Internal app would have blocked non-SRM accounts). Requires publicly accessible Privacy Policy + Terms of Service pages on the app's domain — built in **Phase 5L**. |
 | D22 | **Fully responsive portal** (decided 2026-07-14): every page must work on phones, tablets, laptops, and desktops. Standing rule for all new UI from now on; a full retrofit audit of P0–P5-era pages runs in P9 (see its responsive task). |
+| D23 | **In-app notification center + SSE realtime delivery** (decided 2026-07-15). Notifications get first-class UI in P8: header bell icon with unread badge, dropdown panel (recent ~15), full paginated notifications page, mark-read / mark-all-read / clear-all, deep links to the source entity. Delivery: `GET /api/v1/notifications/stream` (SSE) fanned out via Redis pub/sub; **MongoDB stays the source of truth** — clients fetch unread on connect/reconnect, so missed pub/sub events (Redis restart) cost nothing. Retention: TTL-based purge (read > 90 days, all > 180 days; admin-configurable) keeps the collection well under 1 GB at any scale — M10 is unaffected (~400 B/doc, ≈0.5 GB/yr at 3k users even without purge). In-app and email are separate channels; the D19 matrix decides per event which fire. |
+| D24 | **Redis adopted from P8** (decided 2026-07-15): Render Key Value **free** instance (25 MB, ephemeral, same region as the API), env var `REDIS_URL`. Scope: SSE pub/sub fan-out (P8), then shared rate limiting + cross-instance hot-read cache (P9B). Explicitly **not** used for: notification storage (ephemeral + 25 MB) or the scheduler leader lock — the lock stays a MongoDB `findOneAndUpdate` TTL lock (atomic + persistent; a Redis restart losing the lock could double-run cron jobs). The 60s in-process role cache (readiness item 1) also stays in-process — local memory beats a network hop; Redis caching is only for data needing cross-instance consistency. Every Redis-backed feature must degrade gracefully to an in-process fallback when Redis is down: Redis is an accelerator, never a source of truth. |
+| D25 | **Worker instance is deploy-ready but evidence-gated** (decided 2026-07-15). P8/P9 build a separate worker entrypoint (`worker.ts`: node-cron jobs, email/digest dispatch, export generation — behind one module boundary, publishing completion events to Redis pub/sub). Launch at 3k with **one** Render Standard (API); post-LaTeX the heavy work (async email, admin exports, ms-level pdf-lib stamping) doesn't justify a second instance up front, and idle SSE connections are cheap. Flip the worker on as a second Standard ($25/mo) if 9B load tests show contention (API p95 > 400 ms during job runs) — a Render-dashboard action, not a refactor. Becomes recommended regardless at 10k. |
+| D26 | **Phase 9 split: 9A (UX polish) → manual QA gate → 9B (production hardening & infra)** (decided 2026-07-15). After 9A the owner manually tests every feature end-to-end; bugs found are fixed as 9A follow-ups before 9B starts. Amends D16: **paid infra purchase moves to 9B start** (9A + QA run on existing infra; the free Redis instance arrives with P8 at $0). One accepted re-test: uploads move to R2 presigned URLs in 9B, so upload flows get a short second manual pass after that cutover. |
 
 ---
 
@@ -354,6 +358,16 @@ decline path lands the group in the normal marketplace; audit rows exist for eve
 - **Notifications complete (D17):** wire Resend credentials; email + in-app coverage for every
   event hook accumulated in P3–P7 (application status, meeting changes, MoM approval, publish
   events, carry-forward decisions…); user notification preferences; university-email targeting.
+- **Notification center UI + realtime delivery (D23/D24):** the read side that P0–P7 never built —
+  `GET/PATCH /api/v1/notifications` (list, unread count, mark-read, mark-all-read, clear), header
+  bell icon with unread badge, dropdown panel (recent ~15), full paginated page with deep links to
+  the source entity. Realtime push via `GET /api/v1/notifications/stream` (SSE: heartbeat comment
+  every ~25–30 s so proxies keep the stream open; auth via cookie or short-lived token param since
+  EventSource can't set headers; unread-fetch on connect/reconnect so missed events backfill from
+  Mongo). Fan-out through Redis pub/sub (`REDIS_URL`, Render Key Value free — created now at $0)
+  with an in-process EventEmitter fallback when Redis is unreachable. TTL retention per D23
+  (read > 90 d, all > 180 d, admin-configurable). Worker entrypoint groundwork per D25: crons +
+  email dispatch behind one module boundary (`worker.ts`-ready), publishing events to Redis.
 - **Email budget enforcement (D19):** per-event-type channel matrix in SystemConfig (admin UI);
   daily digest batching for low-priority events; deadline reminders target non-submitters only;
   a sent-mail counter surfaced in Master Control so admin sees monthly volume vs the Resend quota.
@@ -361,10 +375,13 @@ decline path lands the group in the normal marketplace; audit rows exist for eve
 **Verify:** random mutating endpoints all produce audit rows with correct diffs; export of a
 custom-DOM track yields correctly-named columns in CSV and XLSX; view-only user can see everything
 and write nothing (verified against guarded endpoints); one real email delivered end-to-end via
-Resend (or log-only proof if credentials still pending).
+Resend (or log-only proof if credentials still pending); notification center: a triggered event
+appears in the bell dropdown without a page reload (SSE), unread badge decrements on mark-read,
+and the stream keeps working (via fallback + backfill-on-reconnect) with Redis stopped.
 
-### Phase 9 — UX polish & production hardening
-**Objective:** items 7, 19, 20, 34, empty states, Apple-fast UX, 10k-user readiness, paid infra.
+### Phase 9A — UX polish (D26)
+**Objective:** items 7, 19, 20, 34, empty states, Apple-fast UX. Runs on existing infra — no
+purchases here (D16 as amended). Ends at the **manual QA gate** below.
 - **State layer:** TanStack Query across the app — cache, prefetch on hover/route-intent, optimistic
   updates with rollback, skeletons replace spinners everywhere, instant (<100ms) interaction feedback.
 - **Session & form safety (item 7):** background refresh must never clobber in-progress form input
@@ -381,6 +398,20 @@ Resend (or log-only proof if credentials still pending).
   page scroll anywhere; documented viewport test matrix per role (student/faculty/coordinator/
   admin/view-only).
 - General UI/UX pass (item 34) across the redesigned surfaces.
+
+**Verify:** builds + tests green; form survives a background refresh + inactivity cycle without
+data loss; responsive test matrix passes at 360/768/1024/1440px for every role with zero
+horizontal page scroll; Lighthouse/UX spot checks on the rebuilt home pages.
+
+**Manual QA gate (D26):** after 9A is `DONE`, the owner manually tests every feature end-to-end
+(all roles, all flows P0–P8) on the deployed app. Bugs found are logged, fixed, and verified as
+**9A follow-up commits** — Phase 9B does not start until the owner signs off. Record the sign-off
+date in PHASE_STATUS.md.
+
+### Phase 9B — Production hardening & paid infra (D26)
+**Objective:** 10k-user readiness, load-tested performance, storage migration, paid infra.
+**Purchase point (D16 as amended):** buy the paid plans at 9B start — load tests must run on
+production infra.
 - **Readiness sweep (carried over from the 2026-05-11 audits — re-verified still present on
   2026-07-14; details in [Capacity & infrastructure plan](#capacity--infrastructure-plan-2026-07-14)):**
   1. **Auth-path DB amplification:** `authenticate` still fires 4–5 Mongo queries per request
@@ -404,25 +435,35 @@ Resend (or log-only proof if credentials still pending).
      uptime monitoring at it.
   9. ~~TeX compile queue~~ **Dropped** — LaTeX removed in Phase 5R (D20). Residual check: confirm
      `pdf-lib` signature stamping stays under ~100 ms/doc (it does; no queue needed).
-  10. **Scheduler single-run guard:** node-cron fires per instance; before running ≥2 API
-      instances, add a leader lock (Mongo `findOneAndUpdate` TTL lock is fine; Redis when adopted).
+  10. **Scheduler single-run guard:** node-cron fires per instance; before running ≥2 instances
+      (API or worker), add a leader lock — MongoDB `findOneAndUpdate` TTL lock **per D24** (stays
+      Mongo even with Redis adopted: the free Redis is ephemeral, and a lock lost on restart could
+      double-run jobs). Jobs live behind the `worker.ts` module boundary (D25) so activating the
+      worker instance is a deploy action, not a refactor.
   11. **Staging environment:** free-tier Render service + Vercel preview as a smoke-test gate for
       production deploys.
   12. **Google OAuth Internal app** under SRM Workspace (removes the 100-user Testing-mode cap and
       Calendar-scope verification) — free, but chase IT early (D16).
-- **Hardening:** load test at realistic peaks (window-deadline bursts, upload bursts) with
-  k6/artillery at 3k and 10k profiles; index audit vs. real query shapes; rate limits tuned;
-  DB backup/restore runbook; uptime monitoring.
+- **Redis-backed shared state (D24):** move rate limiting from the in-process
+  `middleware/userRateLimit.ts` store to Redis (shared across instances, survives deploys within
+  TTL windows; in-process fallback when Redis is down); add a Redis hot-read cache **only** where
+  cross-instance consistency matters — the 60s in-process role cache from sweep item 1 stays
+  in-process. Verify SSE fan-out (built in P8) still degrades cleanly with Redis stopped.
+- **Hardening:** load test at realistic peaks (window-deadline bursts, upload bursts, SSE
+  connection counts at peak concurrency) with k6/artillery at 3k and 10k profiles; index audit
+  vs. real query shapes; rate limits tuned; DB backup/restore runbook; uptime monitoring.
 - **Storage migration to R2 (D18):** S3-compatible driver in `storageService` (presigned PUT/GET),
   copy existing objects, flip config, keep Supabase read-fallback for one term, then decommission.
-- **Paid infra migration (D16):** per the [Capacity & infrastructure plan](#capacity--infrastructure-plan-2026-07-14)
-  — Render Standard ×2 (API + worker), Atlas M10, Vercel Pro, R2, Resend Pro; migrate, re-run load
-  tests on production infra, cutover checklist, rollback plan.
+- **Paid infra migration (D16 as amended, D25):** per the [Capacity & infrastructure plan](#capacity--infrastructure-plan-2026-07-14)
+  — Render Standard ×1 (API; worker as a second Standard only if load tests trigger D25), Atlas
+  M10, Vercel Pro, R2, Resend Pro, Redis stays on the free Key Value instance; migrate, re-run
+  load tests on production infra, cutover checklist, rollback plan.
 
-**Verify:** load-test report meeting agreed thresholds (p95 latency under deadline-burst scenario);
-form survives a background refresh + inactivity cycle without data loss; Lighthouse/UX spot checks;
-responsive test matrix passes at 360/768/1024/1440px for every role with zero horizontal page
-scroll; monitoring dashboards live; production deployment serving on paid tier.
+**Verify:** load-test report meeting agreed thresholds (p95 latency under deadline-burst scenario,
+SSE stable at peak connection count); rate limiting + SSE verified functional with Redis stopped
+(fallback path) and restarted; monitoring dashboards live; production deployment serving on paid
+tier; short manual re-pass on upload/download flows post-R2 cutover (D26); D25 worker decision
+recorded with the load-test evidence.
 
 ---
 
@@ -466,12 +507,13 @@ refactor's new workloads (TeX compilation, audit-log writes, notification dispat
 - Deadline peaks: 1,000–1,800 concurrent, 600–1,200 req/s, 2–4k Mongo ops/s → M20 + 2 API
   instances + shared state in Redis (rate limits, cache, scheduler leader lock) become mandatory.
 
-### Plans to purchase — 3k launch (buy at P9 start)
+### Plans to purchase — 3k launch (buy at P9**B** start — D16 as amended by D26)
 
 | Service | Plan | $/mo | Notes |
 |---|---|---:|---|
 | Render — API | Standard (1 vCPU / 2 GB) | 25 | Always-on; region Singapore. With LaTeX gone (P5R), one Standard instance carries 3k comfortably after the P9 readiness sweep. |
-| Render — worker | *optional* Standard | (25) | Was mandatory for TeX; now optional. Exports/email digests are light enough to run in-process at 3k. Add it (or upgrade API to Pro) only if load tests show contention. Becomes recommended again at 10k. |
+| Render — worker | *optional* Standard | (25) | Was mandatory for TeX; now optional. Exports/email digests are light enough to run in-process at 3k. **D25:** code ships worker-ready (`worker.ts` entrypoint); activate as a second Standard only if 9B load tests show contention (API p95 > 400 ms during job runs). Becomes recommended again at 10k. |
+| Render — Redis | Key Value **free** (25 MB) | 0 | Same region as the API. SSE pub/sub + shared rate limits/cache only (D24); ephemeral — never a source of truth, notification storage stays in Mongo. Created at P8, before the paid purchases. Env var `REDIS_URL`. |
 | MongoDB Atlas | M10 (AWS Mumbai) | 57 | Continuous backup incl.; audit-log volume is negligible (~1 KB/write). |
 | Vercel | Pro | 20 | ToS (commercial use) + 1 TB bandwidth. |
 | Cloudflare R2 | pay-as-you-go | ~1–3 | ~30–60 GB/semester stored; **$0 egress** (the whole point — grading/panel sweeps re-download every file several times). |
