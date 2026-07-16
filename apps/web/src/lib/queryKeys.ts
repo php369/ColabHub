@@ -138,6 +138,12 @@ export const queryKeys = {
     all: ['public'] as const,
     instituteInfo: () => ['public', 'institute-info'] as const,
   },
+
+  /** Per-user settings (P9A.6): Google Calendar connection, faculty signature. */
+  settings: {
+    all: ['settings'] as const,
+    calendarStatus: () => ['settings', 'calendar-status'] as const,
+  },
 } as const;
 
 /**

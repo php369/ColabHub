@@ -1,90 +1,72 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarDays, CheckCircle2, Loader2, PenTool, UploadCloud, Unlink } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../utils/api';
+import { queryKeys, staleTimes } from '../../lib/queryKeys';
+import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent } from '../../components/ui/Card';
 
+/** P9A.6: data layer migrated to TanStack Query (was raw useEffect+api.*). */
 export function SettingsPage() {
   const { user, updateUser } = useAuth();
   const [searchParams] = useSearchParams();
-  const [calendarConnected, setCalendarConnected] = useState<boolean | null>(null);
-  const [connecting, setConnecting] = useState(false);
-  const [uploadingSignature, setUploadingSignature] = useState(false);
   const signatureInputRef = useRef<HTMLInputElement>(null);
   const isFaculty = user?.role === 'faculty' || user?.role === 'coordinator';
 
+  const calendarStatusQuery = useApiQuery<{ connected: boolean }>(
+    queryKeys.settings.calendarStatus(),
+    () => api.get('/google-calendar/status'),
+    { staleTime: staleTimes.standard }
+  );
+  const calendarConnected = calendarStatusQuery.data?.connected ?? null;
+
   useEffect(() => {
-    fetchCalendarStatus();
     const calendarParam = searchParams.get('calendar');
     if (calendarParam === 'connected') toast.success('Google Calendar connected');
     if (calendarParam === 'error') toast.error('Failed to connect Google Calendar');
     if (calendarParam === 'denied') toast('Google Calendar connection was cancelled');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const fetchCalendarStatus = async () => {
-    try {
-      const response = await api.get('/google-calendar/status');
-      if (response.success) setCalendarConnected((response.data as any)?.connected ?? false);
-    } catch {
-      setCalendarConnected(false);
+  const connectCalendar = useApiMutation<{ url: string }, void>(
+    () => api.get('/google-calendar/connect'),
+    {
+      onSuccess: (data) => {
+        if (data?.url) window.location.href = data.url;
+        else toast.error('Failed to start Google Calendar connection');
+      },
     }
-  };
+  );
 
-  const connectCalendar = async () => {
-    setConnecting(true);
-    try {
-      const response = await api.get('/google-calendar/connect');
-      if (response.success && (response.data as any)?.url) {
-        window.location.href = (response.data as any).url;
-      } else {
-        toast.error('Failed to start Google Calendar connection');
-        setConnecting(false);
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to start Google Calendar connection');
-      setConnecting(false);
+  const disconnectCalendar = useApiMutation<unknown, void>(
+    () => api.delete('/google-calendar/disconnect'),
+    { successMessage: 'Google Calendar disconnected', invalidates: [queryKeys.settings.calendarStatus()] }
+  );
+
+  const uploadSignature = useApiMutation<{ signatureUrl?: string }, FormData>(
+    (fd) => api.post('/users/me/signature', fd),
+    {
+      successMessage: 'Signature uploaded — it will be attached to every MoM you approve',
+      onSuccess: (data) => updateUser({ signatureUrl: data?.signatureUrl }),
+      onSettled: () => {
+        if (signatureInputRef.current) signatureInputRef.current.value = '';
+      },
     }
-  };
+  );
 
-  const disconnectCalendar = async () => {
-    try {
-      const response = await api.delete('/google-calendar/disconnect');
-      if (response.success) {
-        toast.success('Google Calendar disconnected');
-        setCalendarConnected(false);
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to disconnect Google Calendar');
-    }
-  };
-
-  const handleSignatureChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSignatureChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!/^image\/(png|jpeg)$/.test(file.type)) {
       toast.error('Signature must be a PNG or JPEG image');
       return;
     }
-    setUploadingSignature(true);
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const response = await api.post('/users/me/signature', formData);
-      if (response.success) {
-        updateUser({ signatureUrl: (response.data as any)?.signatureUrl });
-        toast.success('Signature uploaded — it will be attached to every MoM you approve');
-      } else {
-        toast.error(response.error?.message || 'Failed to upload signature');
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to upload signature');
-    } finally {
-      setUploadingSignature(false);
-      if (signatureInputRef.current) signatureInputRef.current.value = '';
-    }
+    const formData = new FormData();
+    formData.append('file', file);
+    uploadSignature.mutate(formData);
   };
 
   return (
@@ -112,12 +94,12 @@ export function SettingsPage() {
             </div>
           </div>
           {calendarConnected ? (
-            <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50" onClick={disconnectCalendar}>
+            <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => disconnectCalendar.mutate()}>
               <Unlink className="w-4 h-4 mr-2" /> Disconnect
             </Button>
           ) : (
-            <Button className="bg-cyan-600 hover:bg-cyan-700 text-white" onClick={connectCalendar} disabled={connecting || calendarConnected === null}>
-              {connecting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-2" />}
+            <Button className="bg-cyan-600 hover:bg-cyan-700 text-white" onClick={() => connectCalendar.mutate()} disabled={connectCalendar.isPending || calendarConnected === null}>
+              {connectCalendar.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-2" />}
               Connect
             </Button>
           )}
@@ -143,8 +125,8 @@ export function SettingsPage() {
             </div>
             <div>
               <input ref={signatureInputRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={handleSignatureChange} />
-              <Button variant="outline" onClick={() => signatureInputRef.current?.click()} disabled={uploadingSignature}>
-                {uploadingSignature ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <UploadCloud className="w-4 h-4 mr-2" />}
+              <Button variant="outline" onClick={() => signatureInputRef.current?.click()} disabled={uploadSignature.isPending}>
+                {uploadSignature.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <UploadCloud className="w-4 h-4 mr-2" />}
                 {user?.signatureUrl ? 'Replace' : 'Upload'}
               </Button>
             </div>
