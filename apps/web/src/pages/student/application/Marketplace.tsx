@@ -7,6 +7,7 @@ import { Input } from '../../../components/ui/Input';
 import { useMarketplace, useCreateJoinRequest } from './hooks';
 import { ApplicationFormDialog } from './ApplicationForm';
 import { MeetingRequestDialog } from './MeetingRequests';
+import { SkeletonListCard } from '../../../components/ui/skeletons';
 import type { MarketplaceFacultyEntry, MarketplaceProject, PhaseState } from './types';
 
 /**
@@ -87,7 +88,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
         </div>
         <div className="mt-3 flex items-center justify-between">
           <p className="text-sm text-muted-foreground">
-            {market ? `${market.projectCount} projects across ${market.facultyCount} faculty` : 'Loading…'}
+            {market ? `${market.projectCount} projects across ${market.facultyCount} faculty` : ' '}
           </p>
           <div className="flex items-center gap-3">
             <span className="text-sm">
@@ -105,7 +106,12 @@ export function Marketplace({ trackId, state, windowOpen }: {
         </div>
       </GlassCard>
 
-      {isLoading && <GlassCard className="p-8 text-center text-sm text-muted-foreground">Loading marketplace…</GlassCard>}
+      {isLoading && (
+        <div className="space-y-3">
+          <SkeletonListCard />
+          <SkeletonListCard />
+        </div>
+      )}
 
       {market?.faculty.map(entry => (
         <GlassCard key={entry.faculty._id} className="p-5">

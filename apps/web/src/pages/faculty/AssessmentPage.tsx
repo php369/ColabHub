@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   FileText, Github, Calendar, Users, UserCheck, Filter, SlidersHorizontal,
-  ChevronRight, ChevronDown, ChevronUp, Clock, Eye, EyeOff, Video, MessageSquare
+  ChevronRight, ChevronDown, ChevronUp, Clock, Eye, EyeOff, Video, MessageSquare, ShieldCheck
 } from 'lucide-react';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { Button, Input, Label } from '../../components/ui';
@@ -16,9 +16,9 @@ import { useTrackWindows } from '../../hooks/useTrackWindows';
 import { DomComponent } from '../../types/track';
 import { SoloGradingModal } from './components/SoloGradingModal';
 import { GroupGradingModal } from './components/GroupGradingModal';
-import { AssessmentEmptyState } from '../../components/assessment/AssessmentEmptyState';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { FacultyAssessmentSkeleton } from '../../components/assessment/AssessmentSkeleton';
-import { ConfirmationModal } from '../../components/ui/ConfirmationModal';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 
 /**
  * Faculty grading page (P5, DOM-driven rewrite). Replaces the old page that
@@ -475,13 +475,14 @@ export function FacultyAssessmentPage() {
   if (roster.length === 0) {
     return (
       <div className="min-h-[80vh] flex items-center justify-center p-6 text-center">
-        <AssessmentEmptyState
+        <EmptyState
+          variant="empty"
+          theme="amber"
+          icon={ShieldCheck}
+          subtitle="NOT ELIGIBLE"
           title="Assessment Access Restricted"
           description="You do not have any student working under you to grade."
           subDescription="Only faculty with accepted applications can access assessment features."
-          icon="shield"
-          theme="amber"
-          subtitle="NOT ELIGIBLE"
         />
       </div>
     );
@@ -971,27 +972,33 @@ export function FacultyAssessmentPage() {
         />
 
         {confirmSolo && (
-          <ConfirmationModal
-            isOpen={confirmSolo.isOpen}
-            onClose={() => setConfirmSolo(null)}
+          <ConfirmDialog
+            open={confirmSolo.isOpen}
+            onOpenChange={(open) => !open && setConfirmSolo(null)}
             onConfirm={executeSaveSolo}
             title="Confirm Grade Submission"
-            message="You are about to submit this grade. The grade will be visible to the coordinator."
-            details={confirmSolo.isPublished ? 'Note: This evaluation is already published to the student.' : undefined}
+            description={
+              <>
+                You are about to submit this grade. The grade will be visible to the coordinator.
+                {confirmSolo.isPublished && (
+                  <span className="mt-2 block rounded-lg border border-border bg-surface/50 p-3 text-sm">
+                    Note: This evaluation is already published to the student.
+                  </span>
+                )}
+              </>
+            }
             confirmText="Submit Grade"
-            type="warning"
           />
         )}
 
         {confirmGroup && (
-          <ConfirmationModal
-            isOpen={confirmGroup.isOpen}
-            onClose={() => setConfirmGroup(null)}
+          <ConfirmDialog
+            open={confirmGroup.isOpen}
+            onOpenChange={(open) => !open && setConfirmGroup(null)}
             onConfirm={executeSaveGroup}
             title="Submit Group Grades"
-            message={`You are about to submit grades for all ${confirmGroup.unit.members.length} students in this group.`}
+            description={`You are about to submit grades for all ${confirmGroup.unit.members.length} students in this group.`}
             confirmText="Submit Group Grades"
-            type="warning"
           />
         )}
       </motion.div>

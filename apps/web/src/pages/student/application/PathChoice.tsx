@@ -3,7 +3,7 @@ import { User, Users, Lock, History, X } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
-import { ConfirmationModal } from '../../../components/ui/ConfirmationModal';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { cn } from '../../../lib/utils';
 import { useChoosePath, useEligibleSourceProjects, useMyCarryForward, useCancelCarryForward } from './hooks';
 import type { GroupRules } from './types';
@@ -129,19 +129,18 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
         </p>
       )}
 
-      <ConfirmationModal
-        isOpen={pending !== null}
-        onClose={() => setPending(null)}
+      <ConfirmDialog
+        open={pending !== null}
+        onOpenChange={(open) => !open && setPending(null)}
         onConfirm={() => {
           if (pending) choosePath.mutate(pending, { onSettled: () => setPending(null) });
         }}
         title={pending === 'solo' ? 'Apply solo?' : 'Apply as a group?'}
-        message={
+        description={
           'This locks your application path. To switch later you would have to restart your application, '
           + 'which deletes all progress.'
         }
         confirmText={pending === 'solo' ? 'Lock in solo' : 'Lock in group'}
-        type="warning"
       />
 
       <CarryForwardPicker

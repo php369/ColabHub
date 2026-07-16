@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { CalendarClock, Plus, X } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Button } from '../../../components/ui/Button';
@@ -6,10 +5,13 @@ import { Badge } from '../../../components/ui/Badge';
 import { Input } from '../../../components/ui/Input';
 import { Label } from '../../../components/ui/label';
 import { Textarea } from '../../../components/ui/Textarea';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
 import { useMyMeetingRequests, useCreateMeetingRequest, useCancelMeetingRequest } from './hooks';
+import { useFormGuard } from '../../../contexts/FormGuardContext';
+import { useDraftForm } from '../../../hooks/useDraftForm';
 import type { MeetingRequestInfo } from './types';
 
 const STATUS_VARIANT: Record<MeetingRequestInfo['status'], 'warning' | 'success' | 'error' | 'secondary'> = {
@@ -32,9 +34,13 @@ export function MeetingRequests({ trackId, windowOpen }: { trackId: string; wind
       </div>
 
       {!requests?.length && (
-        <p className="text-sm text-muted-foreground">
-          No meeting requests yet. Use “Request meeting” on a faculty card in the marketplace to propose slots.
-        </p>
+        <EmptyState
+          variant="empty"
+          size="sm"
+          icon={CalendarClock}
+          title="No meeting requests yet"
+          description="Use “Request meeting” on a faculty card in the marketplace to propose slots."
+        />
       )}
 
       <ul className="space-y-3">
@@ -94,8 +100,19 @@ export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectI
   projectId?: string;
 }) {
   const create = useCreateMeetingRequest();
-  const [purpose, setPurpose] = useState('');
-  const [slots, setSlots] = useState<string[]>(['']);
+  // P9A.2 carry-forward: this is one of the explicitly-named "long free-text
+  // forms" for draft persistence + the dirty-form guard, keyed per (track,
+  // faculty) so a proposal for one faculty never bleeds into another's dialog.
+  const draftId = `meeting-request-${trackId}-${faculty._id}`;
+  const { value: draft, setValue: setDraft, restored, clear: clearDraft } = useDraftForm(draftId, {
+    purpose: '',
+    slots: [''] as string[],
+  });
+  const { purpose, slots } = draft;
+  const setPurpose = (value: string) => setDraft(d => ({ ...d, purpose: value }));
+  const setSlots = (updater: (slots: string[]) => string[]) => setDraft(d => ({ ...d, slots: updater(d.slots) }));
+  const isDirty = purpose.trim() !== '' || slots.some(s => s.trim() !== '');
+  useFormGuard(draftId, isDirty && open);
 
   const validSlots = slots.filter(s => s && new Date(s).getTime() > Date.now());
   const valid = validSlots.length >= 1;
@@ -107,7 +124,7 @@ export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectI
       projectId,
       purpose: purpose || undefined,
       proposedSlots: validSlots.map(s => ({ start: new Date(s).toISOString() })),
-    }, { onSuccess: onClose });
+    }, { onSuccess: () => { clearDraft(); onClose(); } });
   };
 
   return (
@@ -119,6 +136,11 @@ export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectI
         </DialogHeader>
 
         <div className="space-y-3">
+          {restored && isDirty && (
+            <p className="text-xs text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-1.5">
+              Draft restored from your last visit.
+            </p>
+          )}
           <div>
             <Label htmlFor="mr-purpose">Purpose (optional)</Label>
             <Textarea

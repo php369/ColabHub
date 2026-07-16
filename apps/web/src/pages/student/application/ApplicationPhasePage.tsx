@@ -3,7 +3,7 @@ import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
-import { ConfirmationModal } from '../../../components/ui/ConfirmationModal';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { DashboardPageSkeleton } from '../../../components/common/DashboardSkeletons';
 import { useMyEnrollments, usePhaseState, useApplicationWindow, useRestartPhase } from './hooks';
 import type { EnrollmentInfo, TrackRef } from './types';
@@ -103,20 +103,20 @@ export function ApplicationPhasePage() {
         <ApplicationWorkspace trackId={trackId} state={state} windowOpen={windowOpen} />
       )}
 
-      <ConfirmationModal
-        isOpen={showRestart}
-        onClose={() => setShowRestart(false)}
+      <ConfirmDialog
+        open={showRestart}
+        onOpenChange={setShowRestart}
         onConfirm={() => {
           restart.mutate(undefined, { onSettled: () => setShowRestart(false) });
         }}
         title="Restart application?"
-        message={
+        description={
           'This permanently deletes your application-phase progress: your path choice, '
           + 'pending applications and — if you lead a group — the entire group for every member. '
           + 'This cannot be undone.'
         }
         confirmText="Delete everything and restart"
-        type="danger"
+        destructive
       />
     </div>
   );

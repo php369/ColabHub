@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FileText, Github, Award, Clock, CheckCircle, AlertCircle, ArrowRight, Presentation,
-  MessageSquare, EyeOff, Eye, Download,
+  MessageSquare, EyeOff, Eye, Download, ShieldCheck,
 } from 'lucide-react';
 import { TimelineStatus, TimelineStep } from './components/TimelineStatus';
 import { FinalGradeCard } from '../../components/assessment/FinalGradeCard';
 import { openPDFModal, downloadFile } from '../../utils/pdfUtils';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { Badge } from '../../components/ui/Badge';
-import { AssessmentEmptyState } from '../../components/assessment/AssessmentEmptyState';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { RubricsViewer } from '../../components/RubricsViewer';
 import { DomComponent } from '../../types/track';
@@ -40,12 +40,13 @@ export function AssessmentPage() {
   if (!activeEnrollment) {
     return (
       <div className="min-h-[80vh] flex items-center justify-center p-6">
-        <AssessmentEmptyState
+        <EmptyState
+          variant="empty"
+          theme="amber"
+          icon={ShieldCheck}
+          subtitle="NOT ENROLLED"
           title="No Active Track"
           description="You don't have an active enrollment this term, so there are no assessments to show yet."
-          icon="shield"
-          theme="amber"
-          subtitle="NOT ENROLLED"
         />
       </div>
     );
@@ -54,12 +55,13 @@ export function AssessmentPage() {
   if (components.length === 0) {
     return (
       <div className="min-h-[80vh] flex items-center justify-center p-6">
-        <AssessmentEmptyState
+        <EmptyState
+          variant="not-yet-open"
+          theme="amber"
+          icon={Clock}
+          subtitle="PENDING"
           title="No Assessment Components"
           description="Your track's assessment structure hasn't been configured yet."
-          icon="clock"
-          theme="amber"
-          subtitle="PENDING"
         />
       </div>
     );
@@ -182,12 +184,13 @@ export function AssessmentPage() {
 
             {!hasAnyHistory ? (
               <div className="py-12 text-center">
-                <AssessmentEmptyState
+                <EmptyState
+                  variant="empty"
+                  theme="amber"
+                  icon={FileText}
+                  subtitle="EMPTY"
                   title="No History Found"
                   description="No previous submission records are available for your account."
-                  icon="file-text"
-                  theme="amber"
-                  subtitle="EMPTY"
                 />
               </div>
             ) : (

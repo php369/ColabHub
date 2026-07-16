@@ -3,7 +3,7 @@ import { Trash2, User as UserIcon, MapPin } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
-import { ConfirmationModal } from '../../../components/ui/ConfirmationModal';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { ProjectLineage } from '../../../components/common/ProjectLineage';
 import { useRevokeApplication } from './hooks';
 import type { ApplicationInfo, PhaseState } from './types';
@@ -108,20 +108,19 @@ export function MyApplications({ state, windowOpen }: {
         </div>
       )}
 
-      <ConfirmationModal
-        isOpen={revoking !== null}
-        onClose={() => setRevoking(null)}
+      <ConfirmDialog
+        open={revoking !== null}
+        onOpenChange={(open) => !open && setRevoking(null)}
         onConfirm={() => {
           if (revoking) revoke.mutate(revoking._id, { onSettled: () => setRevoking(null) });
         }}
         title="Revoke this application?"
-        message={
+        description={
           state.group
             ? 'This withdraws your group\'s application to this project. Every member will be notified that you revoked it. You can re-apply while the window is open.'
             : 'This withdraws your application to this project. You can re-apply while the window is open.'
         }
         confirmText="Revoke application"
-        type="warning"
       />
     </div>
   );

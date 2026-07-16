@@ -5,7 +5,7 @@ import { GlassCard } from '../../../components/ui/GlassCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { Input } from '../../../components/ui/Input';
-import { ConfirmationModal } from '../../../components/ui/ConfirmationModal';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useGroupActions, useCreateJoinRequest, lookupStudents } from './hooks';
 import type { PhaseState, StudentLookupResult } from './types';
@@ -123,14 +123,13 @@ export function GroupCard({ trackId, state, windowOpen }: {
         </div>
       )}
 
-      <ConfirmationModal
-        isOpen={confirmLeave}
-        onClose={() => setConfirmLeave(false)}
+      <ConfirmDialog
+        open={confirmLeave}
+        onOpenChange={setConfirmLeave}
         onConfirm={() => leaveGroup.mutate(group._id, { onSettled: () => setConfirmLeave(false) })}
         title="Leave this group?"
-        message="You'll be removed from the group and its applications. You can join another group or restart on your own path."
+        description="You'll be removed from the group and its applications. You can join another group or restart on your own path."
         confirmText="Leave group"
-        type="warning"
       />
     </GlassCard>
   );
