@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
+import { toast } from 'sonner';
 import { GlassCard, GlowButton } from '../../components/ui';
 import { fadeUp, staggerContainer, staggerItem } from '../../utils/animations';
 import { useAuth } from '../../contexts/AuthContext';
+import { useInstituteInfo } from '../legal/useInstituteInfo';
 
 const faqs = [
     {
@@ -56,20 +58,30 @@ const faqs = [
 
 export function HelpSupportPage() {
   useAuth(); // Keep for authentication check
+    const { supportEmail } = useInstituteInfo();
     const [expandedFaq, setExpandedFaq] = useState<string | null>(null);
     const [contactForm, setContactForm] = useState({
         subject: '',
         message: ''
     });
-    const [sending, setSending] = useState(false);
 
-    const handleSubmitContact = async (e: React.FormEvent) => {
+    // P9A.6: this form had no backend endpoint to submit to — the previous
+    // version faked a network call and told the user "your message has been
+    // sent" while sending nothing (flagged by the advisor as a UX-integrity
+    // defect, not cosmetic). No support-ticket API exists to build against in
+    // this sweep, so this composes a real mailto: to the institute's
+    // configured support address (SystemConfig, D1 — never hardcoded) instead
+    // of pretending to submit.
+    const handleSubmitContact = (e: React.FormEvent) => {
         e.preventDefault();
-        setSending(true);
-        // Simulate API call
-        await new Promise(resolve => setTimeout(resolve, 1500));
-        setSending(false);
-        alert('Your message has been sent! We\'ll get back to you soon.');
+        if (!supportEmail) {
+            toast.error('Support email is not configured yet. Please contact your coordinator directly.');
+            return;
+        }
+        const body = `${contactForm.message}\n\n— sent from Help & Support`;
+        const mailto = `mailto:${supportEmail}?subject=${encodeURIComponent(contactForm.subject)}&body=${encodeURIComponent(body)}`;
+        window.location.href = mailto;
+        toast.success('Opening your email client to send this message...');
         setContactForm({ subject: '', message: '' });
     };
 
@@ -235,11 +247,10 @@ export function HelpSupportPage() {
 
                             <GlowButton
                                 type="submit"
-                                loading={sending}
                                 glow
                                 className="w-full"
                             >
-                                {sending ? 'Sending...' : 'Send Message'}
+                                Send Message
                             </GlowButton>
                         </form>
                     </GlassCard>
