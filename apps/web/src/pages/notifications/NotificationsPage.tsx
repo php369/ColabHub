@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Bell, CheckCheck, Trash2, ChevronLeft, ChevronRight, RotateCw } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotificationStream } from '../../hooks/useNotificationStream';
 import {
@@ -14,6 +14,8 @@ import {
 import { notificationDeepLink } from '../../utils/notificationLink';
 import { Button } from '../../components/ui/Button';
 import { SkeletonList } from '../../components/ui/skeletons';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 
 const PAGE_SIZE = 20;
 
@@ -27,6 +29,7 @@ export function NotificationsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [skip, setSkip] = useState(0);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   const listQuery = useNotificationList({ limit: PAGE_SIZE, skip }, !!user);
   const items = listQuery.data?.items ?? [];
@@ -40,8 +43,8 @@ export function NotificationsPage() {
   useNotificationStream(!!user, () => { if (skip === 0) invalidateNotifications(); });
 
   const clearAll = () => {
-    if (!window.confirm('Clear all notifications? This cannot be undone.')) return;
     clearNotifications.mutate(undefined, { onSuccess: () => setSkip(0) });
+    setConfirmClearOpen(false);
   };
 
   const openItem = (item: NotificationItem) => {
@@ -62,17 +65,45 @@ export function NotificationsPage() {
           <Button variant="outline" size="sm" onClick={() => markAllRead.mutate()} className="gap-2">
             <CheckCheck className="w-4 h-4" /> Mark all read
           </Button>
-          <Button variant="outline" size="sm" onClick={clearAll} className="gap-2 text-rose-600 hover:bg-rose-50">
+          <Button variant="outline" size="sm" onClick={() => setConfirmClearOpen(true)} className="gap-2 text-rose-600 hover:bg-rose-50">
             <Trash2 className="w-4 h-4" /> Clear all
           </Button>
         </div>
       </div>
 
+      <ConfirmDialog
+        open={confirmClearOpen}
+        onOpenChange={setConfirmClearOpen}
+        title="Clear all notifications"
+        description="This cannot be undone."
+        confirmText="Clear all"
+        destructive
+        onConfirm={clearAll}
+      />
+
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
         {listQuery.isLoading ? (
           <SkeletonList count={5} className="p-4" />
+        ) : listQuery.isError ? (
+          <EmptyState
+            variant="error"
+            size="sm"
+            title="Couldn't load notifications"
+            description="Something went wrong while fetching your notifications."
+            action={
+              <Button size="sm" onClick={() => listQuery.refetch()} className="gap-2">
+                <RotateCw className="w-4 h-4" /> Retry
+              </Button>
+            }
+          />
         ) : items.length === 0 ? (
-          <div className="p-12 text-center text-slate-400">No notifications.</div>
+          <EmptyState
+            variant="empty"
+            size="sm"
+            icon={Bell}
+            title="No notifications"
+            description="You're all caught up."
+          />
         ) : (
           items.map((item) => (
             <button

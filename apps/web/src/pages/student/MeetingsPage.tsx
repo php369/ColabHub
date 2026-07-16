@@ -15,6 +15,7 @@ import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/Textarea';
 import { MeetingEmptyState } from '../faculty/components/MeetingEmptyState';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
 import { validatePDF, formatFileSize } from '../../utils/fileValidator';
 import { cn } from '../../utils/cn';
@@ -37,6 +38,7 @@ export function MeetingsPage() {
   const [inGroup, setInGroup] = useState(false);
   const [loading, setLoading] = useState(false);
   const [initializing, setInitializing] = useState(true);
+  const [meetingsError, setMeetingsError] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [showInternalModal, setShowInternalModal] = useState(false);
 
@@ -100,9 +102,13 @@ export function MeetingsPage() {
       const response = await api.get('/meetings/student');
       if (response.success && response.data) {
         setMeetings(response.data as any[]);
+        setMeetingsError(false);
+      } else {
+        setMeetingsError(true);
       }
     } catch {
       toast.error('Failed to load meetings');
+      setMeetingsError(true);
     }
   };
 
@@ -415,8 +421,23 @@ export function MeetingsPage() {
 
         <AnimatePresence mode="wait">
           <TabsContent value="upcoming" className="focus-visible:outline-none">
-            {upcoming.length === 0 ? (
-              <MeetingEmptyState title="No Active Meetings" description="You don't have any meetings in progress with your faculty mentor." icon="calendar" />
+            {meetingsError ? (
+              <EmptyState
+                variant="error"
+                theme="cyan"
+                title="Couldn't load meetings"
+                description="Something went wrong while fetching your meetings."
+                action={<Button onClick={() => fetchMeetings()}>Retry</Button>}
+              />
+            ) : upcoming.length === 0 ? (
+              <EmptyState
+                variant="empty"
+                theme="cyan"
+                icon={Calendar}
+                subtitle="MEETINGS"
+                title="No Active Meetings"
+                description="You don't have any meetings in progress with your faculty mentor."
+              />
             ) : (
               <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {upcoming.map(renderMeetingCard)}

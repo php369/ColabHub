@@ -394,7 +394,7 @@ export function Sidebar() {
               <div className="absolute top-4 right-4 z-20">
                 <button
                   onClick={closeMobileSidebar}
-                  className="p-2 text-textSecondary hover:text-text hover:bg-white/10 rounded-xl transition-all duration-200"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center text-textSecondary hover:text-text hover:bg-white/10 rounded-xl transition-all duration-200"
                   aria-label="Close navigation menu"
                 >
                   <XIcon className="w-6 h-6" />

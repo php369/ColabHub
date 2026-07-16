@@ -2,7 +2,9 @@ import { useAuth } from '../../contexts/AuthContext';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Rocket, Sunrise, Sun, Moon } from 'lucide-react';
+import { Rocket, Sunrise, Sun, Moon, RotateCw } from 'lucide-react';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { Button } from '../../components/ui/Button';
 import { getAcademicYear } from '../../utils/academicYear';
 import { useApiQuery } from '../../hooks/api/useApiQuery';
 import { useDashboardData, useInvalidateDashboard } from '../../hooks/api/useDashboardData';
@@ -119,6 +121,26 @@ export function DashboardPage() {
   // dashboard-shaped skeleton instead of the old blank `return null` frame.
   if (isStudent && dashboardQuery.isLoading) {
     return <DashboardPageSkeleton />;
+  }
+
+  // O2: a failed fetch is a distinct state from "no data yet" — rendering
+  // StudentDashboard with dashboardData=null on error would show "No group",
+  // "No applications yet" etc. for the wrong reason.
+  if (isStudent && dashboardQuery.isError) {
+    return (
+      <div className="p-6">
+        <EmptyState
+          variant="error"
+          title="Couldn't load your dashboard"
+          description="Something went wrong while fetching your dashboard data."
+          action={
+            <Button onClick={() => dashboardQuery.refetch()} className="gap-2">
+              <RotateCw className="w-4 h-4" /> Retry
+            </Button>
+          }
+        />
+      </div>
+    );
   }
 
   return (

@@ -30,10 +30,18 @@ export * from './table';
 export * from './tabs';
 export * from './dropdown-menu';
 export * from './dialog';
+export * from './alert-dialog';
+export * from './Sheet';
 export * from './label';
 export * from './tooltip';
 export * from './popover';
 export * from './checkbox';
+
+// P9A.3 shared kit
+export { EmptyState } from './EmptyState';
+export type { EmptyStateVariant, EmptyStateTheme, EmptyStateSize } from './EmptyState';
+export { ConfirmDialog } from './ConfirmDialog';
+export { WideTableWrapper, TOUCH_TARGET_CLASS } from './responsive';
 
 // Design System Utilities
 export { designSystem } from '../../utils/design-system';

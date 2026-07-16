@@ -1,8 +1,12 @@
 import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Inbox } from 'lucide-react';
 // GlassCard removed
 import { api } from '../../utils/api';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { StudentPanelCard } from './StudentPanelCard';
 
 interface StudentDashboardProps {
@@ -14,6 +18,7 @@ interface StudentDashboardProps {
 export function StudentDashboard({ user, dashboardData, refreshData }: StudentDashboardProps) {
     const navigate = useNavigate();
     const group = dashboardData?.group;
+    const [memberToRemove, setMemberToRemove] = useState<{ id: string; name: string } | null>(null);
 
     const getLeaderId = (leaderId: any) => {
         if (!leaderId) return null;
@@ -27,10 +32,6 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
     );
 
     const handleRemoveMember = async (memberId: string) => {
-        if (!window.confirm('Are you sure you want to remove this member from the group?')) {
-            return;
-        }
-
         try {
             const response = await api.post(`/groups/${group?._id}/remove-member`, {
                 memberId
@@ -44,6 +45,8 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
             }
         } catch (error: any) {
             toast.error(error.response?.data?.error?.message || 'Failed to remove member');
+        } finally {
+            setMemberToRemove(null);
         }
     };
 
@@ -63,6 +66,15 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
 
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
+            <ConfirmDialog
+                open={!!memberToRemove}
+                onOpenChange={(open) => !open && setMemberToRemove(null)}
+                title="Remove member"
+                description={`Are you sure you want to remove ${memberToRemove?.name} from the group?`}
+                confirmText="Remove"
+                destructive
+                onConfirm={() => memberToRemove && handleRemoveMember(memberToRemove.id)}
+            />
             {/* External evaluation panel (P6) — renders nothing until published */}
             <StudentPanelCard />
 
@@ -113,7 +125,7 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    onClick={() => handleRemoveMember(member._id)}
+                                                    onClick={() => setMemberToRemove({ id: member._id, name: member.name || 'this member' })}
                                                     className="text-red-400 hover:text-red-500 hover:bg-red-500/10 h-8 w-8"
                                                     title="Remove member"
                                                 >
@@ -184,16 +196,18 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                                     ))}
                                 </div>
                             ) : (
-                                <div className="text-center py-10 text-slate-400">
-                                    <p>No applications yet.</p>
-                                    <Button
-                                        variant="link"
-                                        onClick={() => navigate('/dashboard/application')}
-                                        className="text-primary hover:text-primary/80 mt-2 p-0 h-auto font-normal"
-                                    >
-                                        Browse Projects
-                                    </Button>
-                                </div>
+                                <EmptyState
+                                    variant="empty"
+                                    size="sm"
+                                    icon={Inbox}
+                                    title="No applications yet"
+                                    description="Browse open projects and apply to get started."
+                                    action={
+                                        <Button variant="link" onClick={() => navigate('/dashboard/application')} className="text-primary hover:text-primary/80 p-0 h-auto font-normal">
+                                            Browse Projects
+                                        </Button>
+                                    }
+                                />
                             )}
 
                             {dashboardData?.studentStatus && (
