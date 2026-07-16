@@ -27,7 +27,7 @@ behaviors demonstrated).
 | P9A.3 | Shared UI kit: empty states, shadcn convergence, responsive shell | DONE | 2026-07-16 | acb2687 |
 | P9A.4 | Student home rebuild (item 19) | DONE | 2026-07-16 | 06762fc |
 | P9A.5 | Faculty home rebuild (item 20) | DONE | 2026-07-16 | b17e35f |
-| P9A.6 | Surface sweep I: student + faculty + shared pages | NOT STARTED | — | — |
+| P9A.6 | Surface sweep I: student + faculty + shared pages | DONE | 2026-07-16 | 29a36c8 |
 | P9A.7 | Surface sweep II: coordinator + admin + view-only pages | NOT STARTED | — | — |
 | P9A.8 | Final polish + phase-level verification (item 34) | NOT STARTED | — | — |
 | QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26) | NOT STARTED | — | — |
@@ -1381,3 +1381,135 @@ advisor (Fable 5) before execution per the model-usage-policy checkpoint, in the
   reasoning follows the same Tailwind-breakpoint method as 9A.4 (`grid-cols-2 lg:grid-cols-4` stat
   row collapsing to 2 columns, `grid-cols-1 lg:grid-cols-2` card grid, list cards truncate long
   names rather than overflow).
+
+### P9A.6 — Surface sweep I: student + faculty + shared pages (2026-07-16)
+
+Evidence (9 commits `a865070`..`29a36c8`, 25 files, +948/−1565 lines; sub-phase of P9A per
+[P9A_PLAN.md](P9A_PLAN.md)). Plan validated GO-WITH-CONDITIONS by the advisor (Fable 5) before
+execution; evidence re-reviewed DONE-WITH-CAVEATS by the advisor after, both per the
+model-usage-policy checkpoints — corrections from both consults applied below.
+
+- **Live-code survey before planning, not the stale plan doc:** confirmed `student/application/*`
+  (11 files) and `faculty/applications/*` (4 files) were already fully TanStack-migrated by prior
+  sub-phases (cosmetic-only work remained there); found the real gaps were both `MeetingsPage.tsx`
+  files (1,342 combined lines, **zero** `useQuery` usage — the largest genuine migration in scope),
+  `PanelDutiesPage.tsx`, and `faculty/ProjectsPage.tsx`'s bare `confirm(...)` (missed by a literal
+  `window.confirm` grep).
+- **Meetings (student + faculty), commit `a865070`:** new `hooks/api/useMeetings.ts` — all
+  reads/mutations for both roles, deliberately **no optimistic updates** (advisor: calendar sync,
+  MoM pdf-stamping and the reschedule state machine have real server-side side effects that must
+  come back from the server, not be guessed client-side); every mutation invalidates
+  `queryKeys.meetings.all` **plus** `dashboard.faculty()`/`dashboard.data()` so the 9A.4/9A.5 home
+  pages' meeting/MoM counts and the meetings pages themselves never disagree — verified the key
+  shapes are byte-identical to what `useDashboardData.ts`/`useFacultyDashboard.ts` actually query,
+  not just assumed compatible. Student page's blank `if (initializing) return null` (a real O4
+  flicker instance, unfixed since before this phase) replaced with `DashboardPageSkeleton`; both
+  pages' cross-role `MeetingEmptyState` import replaced with the canonical `EmptyState`. Student
+  page now derives group/leader status from the already-cached `useStudentTrackData()` (9A.4)
+  instead of two extra raw fetches (`/groups/my-group`, `/applications/my-application`) the old
+  version ran on every mount — a simplification found during migration, not pre-planned. MoM
+  summary field extracted into `MomUploadForm`, keyed by `meeting._id`, wired to
+  `useFormGuard`+`useDraftForm` per 9A.2's carry-forward, draft cleared on successful submit.
+- **PanelDutiesPage, commit `ac91ab6`:** new `hooks/api/usePanelDuties.ts`. The marks sheet's 10s
+  co-panelist poll (P6, D8) became `refetchInterval: 10000` on the query, replacing a hand-rolled
+  `setInterval`/`pollRef`; the "seed my own drafts once, never on a poll refresh" logic (the
+  original safeguard against a poll silently overwriting in-progress edits) preserved via a
+  `seededRef` guard. Plain-text "Loading panel duties…" → `SkeletonList`; ad-hoc empty div →
+  canonical `EmptyState`.
+- **Faculty ProjectsPage, commit `ea58f14`:** `useApiQuery`/`useApiMutation` on
+  `queryKeys.projects.faculty()` — the **same** key the meetings page's `useFacultyProjects(undefined,
+  …)` reads for its "any students assigned?" gate, so create/edit/delete here invalidates both
+  surfaces (the cross-surface cache reconciliation the advisor asked for). Fixed the blank
+  `if (initializing || windowLoading) return null` sitting under a **false** "parent Suspense
+  handles it" comment (this page is not Suspended at that render point — same bug class 9A.1 found
+  and fixed on `DashboardPage`) with a shaped skeleton. The bare `confirm(...)` → `ConfirmDialog`.
+  `PhaseEmptyState` → canonical `EmptyState`; `ActiveProposalEmptyState` deliberately **kept**
+  as-is — its bespoke feature-checkpoint CTA is judged not safely collapsible into the generic
+  shape without losing real content, per the P9A.3 mapping doc's own warning against transplanting
+  it blindly. `useWindowStatus` (P5-flagged shared legacy hook, also used by the P6-quarantined
+  `ExternalEvaluators` tab) deliberately left un-migrated, outside this sweep's blast radius.
+- **Cosmetic sweep, commit `43f5264`:** the 6 in-scope `ConfirmationModal` sites →
+  `ConfirmDialog` — 4 in `student/application/*` (`MyApplications`, `GroupCard`, `PathChoice`,
+  `ApplicationPhasePage`) plus 2 in `faculty/AssessmentPage.tsx`, the latter an **explicit
+  scope addition**: not literally named in the phase's own scope sentence, folded in because it
+  shares `AssessmentEmptyState`/`ConfirmationModal` 1:1 with the in-scope student `AssessmentPage`
+  and stranding half-dead components across two sub-phases was judged worse than a small scope
+  stretch (advisor-approved). 3× student `AssessmentEmptyState` + 1× faculty `AssessmentEmptyState`
+  → canonical `EmptyState`. `Marketplace.tsx`'s text-only "Loading marketplace…" →
+  `SkeletonListCard`. `MeetingRequests.tsx`: ad-hoc empty-state paragraph → `EmptyState`; its
+  `MeetingRequestDialog` (9A.2's carry-forward-named "meeting-request form") wired to
+  `useFormGuard`+`useDraftForm`, keyed `meeting-request-${trackId}-${faculty._id}` — a second,
+  independent per-entity draft-keying instance alongside the MoM form's.
+- **SubmissionPage, commit `4b3646f`:** raw `api.post` calls (group-submissions / submissions) in
+  a hand-rolled try/finally → two `useApiMutation` hooks (`submitSolo`/`submitGroup`), one
+  `.isPending`. The "Processing Submission…" spinner deliberately **kept** as an action-in-flight
+  indicator, not converted to a skeleton — skeletons are for page load, this is a submit-in-progress
+  state (advisor-confirmed). 3× `SubmissionEmptyState` → canonical `EmptyState`
+  (`variant="not-yet-open"`, per the mapping doc).
+- **CarryForwardPanel, commit `45e2459`:** the exact class-2 O4 flicker bug
+  (`if (isLoading) return null`) sitting inside an otherwise-already-9A.5-migrated file, fixed with
+  a shaped `SkeletonList`.
+- **SettingsPage, commit `2d4240d`:** Google Calendar status/connect/disconnect + faculty
+  signature upload → `useApiQuery`/`useApiMutation` on a new `queryKeys.settings` domain.
+  `CalendarCallbackPage` **deliberately exempted** from the TanStack mandate (advisor: a one-shot
+  OAuth code exchange is semantically wrong as a query/mutation-in-effect; the pre-existing
+  `hasRun` ref already guards the StrictMode double-invoke case a `useMutation`-in-`useEffect`
+  would still need) — kept a guarded one-shot effect, only change is invalidating
+  `settings.calendarStatus()` on success so an already-mounted Settings tab doesn't show stale
+  "not connected."
+- **HelpSupportPage, commits `5ae3937` + `29a36c8`:** the contact form's `setTimeout`+`alert()`
+  (told users "your message has been sent" while sending nothing anywhere — flagged by the advisor
+  as a UX-integrity defect, not cosmetic) replaced with a real `mailto:` built from
+  `useInstituteInfo().supportEmail` (D1-compliant, sourced from `SystemConfig`), with an explicit
+  error toast when no support email is configured. The advisor's post-hoc review caught a
+  same-page inconsistency this fix itself introduced — the Quick Links panel's mailto still
+  pointed at a hardcoded `support@srmap.edu.in` three lines away — fixed in the same phase
+  (`29a36c8`) to also read `supportEmail`. The Quick Links "University Website" href
+  (`https://srmap.edu.in`) **remains hardcoded and is not fixed this phase**: no `SystemConfig`
+  field for an institute website URL exists yet, and adding one is a schema change that needs its
+  own advisor checkpoint per this repo's standing rule, not a field smuggled into a UX sweep —
+  logged here as a named, owner-less gap rather than silently deferred.
+- **Dead-component retirement, commit `3be443d`:** grep-verified **zero remaining import
+  statements** (not just zero JSX usage) for `MeetingEmptyState`, `SubmissionEmptyState`,
+  `AssessmentEmptyState`, `PhaseEmptyState` before deletion — all four had their only usages
+  converted earlier in this same sweep. A fifth, `ApplicationEmptyState`, turned out to have had
+  **zero importers anywhere in the app even before this phase started** — the P9A.3 mapping doc's
+  own call-site note for it ("application workspace") was stale/wrong; deleted anyway since it
+  satisfies this task's literal criterion, flagged as pre-existing dead code this phase didn't
+  orphan. `ConfirmationModal` itself is untouched: **8** remaining JSX usages (not the plan doc's
+  estimated 7 — a recount margin in the earlier survey, not a new regression), all in
+  `pages/admin/TermPlan/**` or `pages/coordinator/ControlPanel/**` — correctly out of 9A.6's scope,
+  9A.7's starting count.
+- **Verification method (advisor-mandated wording):** flicker-checklist and per-route behavior
+  were verified by TypeScript compilation + direct diff reading against the 9A.1 six-point
+  checklist and each phase criterion, **not** by an actual browser observing the double-flash
+  disappear — no browser-automation tool exists in this sandbox (standing since P2). Per-commit
+  green builds (`tsc --noEmit`) were asserted at execution time for every one of the 9 commits
+  above; the full `build:check`/`vitest`/API-`tsc`/API-`jest` suite below was independently
+  re-run once at the end, not only claimed mid-sequence.
+- **D22 viewport matrix: explicitly NOT verified this sub-phase.** Per [P9A_PLAN.md](P9A_PLAN.md)
+  §9A.8, the documented per-role × per-route × 4-width matrix is owned by 9A.8, not started here —
+  this is a clean deferral to the phase that owns it, not a partial-coverage claim. Individual
+  layout choices in the diffs above (`grid-cols-1 lg:grid-cols-2`/`grid-cols-2 lg:grid-cols-3`
+  responsive classes, `overflow-x-auto` where relevant) follow the same Tailwind-breakpoint
+  convention as every prior sub-phase, but that is not the same as the matrix being run.
+- **Remaining raw-fetch surfaces named for the next phase to find:** `useWindowStatus`
+  (`hooks/useWindowStatus.ts`, faculty ProjectsPage's window-status dependency, also used by the
+  P6-quarantined `ExternalEvaluators` tab) and `useInstituteInfo`
+  (`pages/legal/useInstituteInfo.ts`, reused as-is by `HelpSupportPage` this phase) are both
+  still raw `useEffect`+`api.*` and were **not** migrated — both are pre-existing shared hooks
+  outside this sweep's named file list, not new raw-fetch surfaces this phase introduced. The
+  "zero raw `api.*` calls" grep claim below is scoped to the six swept pages' own data layers,
+  not these two shared hooks.
+- **Builds/tests:** web `pnpm --filter web build:check` (tsc + vite) green; web `vitest run`
+  **38/38** (unchanged from 9A.2/9A.3's baseline — no new frontend unit-test surface this phase;
+  the new logic is data-layer composition over already-tested primitives — `useApiQuery`/
+  `useApiMutation`/`useDraftForm`/`useFormGuard` — not new pure-logic units needing their own
+  tests). API `tsc -p tsconfig.build.json` green (untouched by this phase, verified anyway); API
+  jest with `RESEND_API_KEY` blanked (documented sandbox condition since P5) **166/166**
+  (unchanged from 9A.5's baseline).
+- **Grep-verified phase criteria:** zero raw `api.get/post/put/patch/delete` calls outside
+  `useApiQuery`/`useApiMutation` fetcher functions across all 6 swept pages; zero old plain-text/
+  spinner-only loading strings ("Loading panel duties…", "Loading marketplace…",
+  `return null`-while-loading) remain on swept surfaces; zero `window.confirm`/bare `confirm(...)`
+  remain under `pages/`.
