@@ -25,7 +25,7 @@ behaviors demonstrated).
 | P9A.1 | State-layer foundation (TanStack Query core) | DONE | 2026-07-16 | 804a7b5 |
 | P9A.2 | Session & form safety (item 7) | DONE | 2026-07-16 | fddb022 |
 | P9A.3 | Shared UI kit: empty states, shadcn convergence, responsive shell | DONE | 2026-07-16 | acb2687 |
-| P9A.4 | Student home rebuild (item 19) | NOT STARTED | — | — |
+| P9A.4 | Student home rebuild (item 19) | DONE | 2026-07-16 | 06762fc |
 | P9A.5 | Faculty home rebuild (item 20) | NOT STARTED | — | — |
 | P9A.6 | Surface sweep I: student + faculty + shared pages | NOT STARTED | — | — |
 | P9A.7 | Surface sweep II: coordinator + admin + view-only pages | NOT STARTED | — | — |
@@ -1220,3 +1220,82 @@ corrections it made against the plan doc's claims.
   verified via Tailwind breakpoint reasoning against the actual rendered markup (documented above:
   header content-width budget, drawer width, touch targets) and the `git diff` proof for O1, not an
   actual clicked-through responsive check.
+
+### P9A.4 — Student home rebuild, item 19 (2026-07-16)
+
+Evidence (commit `06762fc`; sub-phase of P9A per [P9A_PLAN.md](P9A_PLAN.md)). Plan validated by the
+advisor (Fable 5) before execution per the model-usage-policy checkpoint — corrections applied below.
+
+- **Advisor pre-execution validation (GO-WITH-CONDITIONS), corrections applied:** reading the live
+  code (not the P9A_PLAN.md survey) surfaced several corrections before implementation: (1)
+  `user.assignedProject` was backend-dead (the route never set it) but still frontend-read by
+  `StudentDashboard.tsx` — a permanently-false branch that made every solo student's project
+  invisible; deleted, not preserved. (2) The single flattened `dashboardData.group` was a live
+  multi-track bug, not just a UI limitation — `useStudentTrackData` resolved `group`/`isLeader`
+  against whichever enrollment happened to have a group first, regardless of the *selected* track;
+  reproduced and fixed (test below). (3) `windowService`'s read methods (`getWindowsByTrack` etc.)
+  call `updateWindowStatuses()` internally — an unaudited **write** on every read — so the new
+  windows timeline queries `Window.find()` directly and classifies open/upcoming/closed against
+  `now` locally instead, never touching `isActive`. (4) The `/groups/my-group` fallback in
+  `useDashboardData.ts` was itself an O2 violation (silently substituting a partial shape on
+  aggregate failure renders "not enrolled" for the wrong reason) — removed; DashboardPage's 9A.3
+  `isError` branch is the correct handling. (5) Solo-path faculty/project were never populated
+  (bare ObjectIds) — `getActiveEnrollments` only populates `trackId`/`termId` — fixed via a batched
+  `User`/`Project` lookup for the solo case alongside the batched `Group` lookup for the group case
+  (no N+1: one `Group.find({_id:{$in}})`, one `User.find`, one `Project.find`, one `Window.find`
+  regardless of enrollment count).
+- **`services/studentDashboardService.ts` (new):** `getStudentDashboardTracks(userId)` — one
+  summary per active `Enrollment` (a student can hold more than one at once, D3: IDP+UROP
+  together), each carrying the track's DOM/groupRules, `applicationPath`/`pathChosenAt`, the
+  resolved `group` (with `effectiveMaxSize = maxSizeOverride ?? track.groupRules.maxSize` — the
+  phase's own "kill the hardcoded 4" criterion), `faculty` (with `cabinLocation`), `project` (with
+  the D14 `projectId`), and a `windows[]` timeline labeled with the DOM component's configured
+  `name` (never a literal). `GET /users/dashboard-data` (`routes/users.ts`) now delegates to it for
+  the student branch; the unused `Group` import was removed from the route file.
+- **Multi-track bug fix, live-verified:** `useStudentTrackData.ts` now derives `group` from the
+  *active* enrollment's own track summary (`trackSummaries.find(t => t.enrollmentId ===
+  activeEnrollment._id)`) instead of the old flat `dashboardData.group` — jest
+  (`p9a4/studentDashboard.test.ts`, "multi-track" case) seeds a student enrolled in two tracks
+  where only the second has a group, and asserts the first track's summary has `group: null` while
+  the second correctly shows it (this would have failed against the pre-9A.4 shape). Downstream
+  consumers `SubmissionPage.tsx`/`AssessmentPage.tsx` needed **zero changes** — `useStudentTrackData`'s
+  public return shape (`enrollments`, `track`, `group`, `isGroupMember`, `isLeader`, …) is unchanged,
+  only its internal derivation; `types/track.ts`'s `TermTrack` had `termId`/`visibility`/
+  `fieldLimits`/`domLocked`/`status` relaxed to optional (grep-confirmed: none of those fields are
+  read by any consumer of this hook) so the leaner per-track summary satisfies the same type.
+- **`StudentDashboard.tsx` rewritten:** one `TrackCard` per active enrollment — pre-formation shows
+  a "Choose how you'll work" CTA linking to `/dashboard/application` (only when `applicationPath`
+  is unset **and** no group exists yet, so a solo student mid-application isn't shown the CTA
+  again); group/solo card → faculty card (cabin location) → project card (D14 ID) appear
+  progressively as each is populated; a `WindowsTimeline` strip renders the track's open/upcoming/
+  closed windows (open first, nearest-upcoming next, closed history last), each chip labeled from
+  real DOM component names off the aggregate, never hardcoded; `RubricsViewer` (P5, reused not
+  rebuilt) shown per track, "from day one of term" per the phase spec — it already no-ops when the
+  admin hasn't authored any rubric text/URL yet. Member-removal confirm dialog now carries the
+  correct `groupId` per track (previously assumed a single global group). `StudentPanelCard` (P6)
+  kept unchanged at the top. `DashboardPage.tsx`'s local `DashboardData` interface dropped the dead
+  `assignedProject`/`assignedFaculty`/single-`group` fields to match.
+- **Jest coverage (phase criterion — "aggregate endpoint jest-covered" / lifecycle walkthrough):**
+  new `apps/api/src/__tests__/p9a4/studentDashboard.test.ts` (7 tests, real supertest requests
+  against `createApp()`, not service-level mocks) — pre-formation (`group`/`faculty`/`project` all
+  `null`), group-formed-not-assigned, `effectiveMaxSize` reflecting a granted `maxSizeOverride`
+  against a non-default track `maxSize` (proving no hardcoded capacity), fully-assigned group
+  (faculty `cabinLocation` + project D14 `projectId` both present), solo-assigned (faculty/project
+  resolved from the Enrollment directly, no Group), the multi-track fix above, and windows
+  classification (open/upcoming/closed against `now`, DOM-component-named, and a direct DB re-read
+  proving `Window.isActive` is untouched by this endpoint — the write-on-read correction above,
+  proven not just asserted).
+- **No-hardcoding grep:** `grep -n "Members (.*4" apps/web/src/pages/dashboard/StudentDashboard.tsx`
+  and a broader `/ 4` scan return nothing — capacity is `group.effectiveMaxSize` everywhere; track
+  names render from `trackLabel`/`trackCode` (the seeded `ProjectType.label`/`code`), never IDP/
+  UROP/CAPSTONE literals.
+- **Builds/tests:** API `tsc -p tsconfig.build.json` green; API jest **157/157** (150 pre-existing +
+  7 new, `RESEND_API_KEY` blanked per the documented sandbox condition); web `pnpm --filter web
+  build:check` (tsc + vite) green; web `vitest run` **38/38** (unchanged — no new frontend unit
+  surface, the new logic is server-side and covered by the supertest suite above).
+- ⚠️ No live browser click-through this session (standing caveat since P2) — the per-stage card
+  rendering is verified by the jest suite driving the real aggregate endpoint plus direct reading
+  of `StudentDashboard.tsx`'s conditional rendering against each lifecycle state, not a clicked-
+  through browser session. 360/768/1024/1440 reasoning follows the same Tailwind-breakpoint method
+  as prior phases (`grid-cols-1 lg:grid-cols-2`, `overflow-x-auto` on the windows strip so it
+  scrolls in its own container rather than the page at narrow widths).
