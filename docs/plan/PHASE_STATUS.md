@@ -26,7 +26,7 @@ behaviors demonstrated).
 | P9A.2 | Session & form safety (item 7) | DONE | 2026-07-16 | fddb022 |
 | P9A.3 | Shared UI kit: empty states, shadcn convergence, responsive shell | DONE | 2026-07-16 | acb2687 |
 | P9A.4 | Student home rebuild (item 19) | DONE | 2026-07-16 | 06762fc |
-| P9A.5 | Faculty home rebuild (item 20) | NOT STARTED | — | — |
+| P9A.5 | Faculty home rebuild (item 20) | DONE | 2026-07-16 | b17e35f |
 | P9A.6 | Surface sweep I: student + faculty + shared pages | NOT STARTED | — | — |
 | P9A.7 | Surface sweep II: coordinator + admin + view-only pages | NOT STARTED | — | — |
 | P9A.8 | Final polish + phase-level verification (item 34) | NOT STARTED | — | — |
@@ -1299,3 +1299,85 @@ advisor (Fable 5) before execution per the model-usage-policy checkpoint — cor
   through browser session. 360/768/1024/1440 reasoning follows the same Tailwind-breakpoint method
   as prior phases (`grid-cols-1 lg:grid-cols-2`, `overflow-x-auto` on the windows strip so it
   scrolls in its own container rather than the page at narrow widths).
+
+### P9A.5 — Faculty home rebuild, item 20 (2026-07-16)
+
+Evidence (commit `b17e35f`; sub-phase of P9A per [P9A_PLAN.md](P9A_PLAN.md)). Plan validated by the
+advisor (Fable 5) before execution per the model-usage-policy checkpoint, in the same consult as
+9A.4 above — corrections specific to this sub-phase applied below.
+
+- **Advisor pre-execution validation, corrections applied:** (1) `getFacultyStudentEvaluations` (the
+  existing detail-page service) is an N+1 — a `StudentEvaluation.findOne` per group member inside a
+  loop; the new aggregate instead builds the roster (2 queries: assigned groups + solo enrollments)
+  and issues **one** `StudentEvaluation.find({projectId:{$in:...}})` for all of it. (2) External/
+  panel-graded DOM components must be excluded from a supervisor's grading-progress bars — a
+  faculty member can never complete a "panel-review" internal-looking bar since P6 panels own that
+  scoring — `gradingProgress` filters `kind === 'internal'` before counting (jest-verified: a
+  track with one internal + one external component reports exactly one progress row). (3)
+  `RescheduleRequest` has no `facultyId` field (only `meetingId`+`status`) — pending-count resolves
+  via a two-step join (`MeetingLog.find({facultyId}).select('_id')` then `RescheduleRequest.find
+  ({meetingId:{$in},status:'pending'})`), not a direct query, jest-verified with that exact join
+  path. (4) `isCoordinator` dropped from the response — already present on the authenticated user
+  from `/auth/me`, redundant to duplicate here (confirmed: a `User` with `isCoordinator:true`
+  authenticates with **effective role `'coordinator'`**, per `authService.ts`'s `EffectiveRole`,
+  not a separate flag the frontend needs from this endpoint). (5) `GET /projects/pending` is
+  route-shadowed by `GET /projects/:id` (registered earlier) and dead — confirmed, not used by any
+  deep link here or elsewhere; flagged for a later sweep, not touched in this phase's scope.
+- **`services/facultyDashboardService.ts` (new):** `getFacultyDashboard(facultyId)` — per-active-
+  term-track supervised group/solo/project counts, `pendingApplications` (one `Application.aggregate`
+  `$group` by `trackId`, scoped to the faculty's own `Project` ids — `Application` has no direct
+  `facultyId`), `pendingMomApprovals` (`MeetingLog{facultyId,status:'mom-submitted'}`, indexed,
+  count + 5 most recent populated), `gradingProgress` (internal-only, per component, roster-based as
+  above), `panelDuties` (assignment count + next date + published-panel count via `Panel`/
+  `PanelAssignment`, not the heavier `getFacultyDuties` service), `meetings.upcoming` (`status:
+  'scheduled', meetingDate >= now`, indexed), `pendingRescheduleCount`, `pendingMeetingRequestCount`
+  (`MeetingRequest{facultyId,status:'pending'}`, indexed). New `GET /users/faculty-dashboard`
+  route, `authorize('faculty','coordinator')` matching the established pattern on every other
+  faculty-scoped route in this codebase (`applications.ts`, `groups.ts`, `applicationPhase.ts`).
+- **`FacultyDashboard.tsx` rewritten** from the 24-line static stub into an action-queue: 4 stat
+  tiles (pending applications / MoM awaiting review / upcoming meetings / panel duties) each
+  deep-linking with a query param; a reschedule/meeting-request banner (only rendered when either
+  count is nonzero); per-track supervised-count cards; a grading-progress card with one bar per
+  internal DOM component (`graded / total`, green once complete); "Awaiting MoM Review" and
+  "Upcoming Meetings" list cards (real project/group names off the aggregate, click-through to the
+  filtered page); a panel-duties banner with the next duty date when any exist. Zero fan-out
+  fetches — the whole page reads from the one `useFacultyDashboard()` query
+  (`queryKeys.dashboard.faculty()`, new registry entry). `DashboardPage.tsx` gates it behind the
+  same `isLoading`/`isError` (O2) treatment 9A.3/9A.4 established for the student side, with its own
+  retry action.
+- **Deep links wired, verified by direct code reading (each target page's own state, not new
+  pages):** `FacultyApplicationsPage.tsx` reads `?tab=`/`?status=` once via `useSearchParams` at
+  `useState` init (already TanStack-migrated since P3 — confirmed live, corrected against the plan
+  draft's stale "not query-migrated yet" assumption caught by the advisor). `FacultyMeetingsPage.tsx`
+  reads `?tab=`/`?sub=` the same way, covering both `logsSubTab`/`meetingsSubTab` (a single `?tab=`
+  can't reach "pending MoM review" — needs both params, per the advisor's correction).
+  `FacultyAssessmentPage.tsx` reads `?trackId=` into `selectedTrackId`'s initial state only — the
+  page's own pre-existing effect (`if (trackIds.length === 0) return; if (!selectedTrackId ||
+  !trackIds.includes(selectedTrackId)) setSelectedTrackId(trackIds[0])`) already no-ops while data
+  is still loading and only overrides an id that isn't in the loaded list once it lands, so the
+  param survives the load race without any new effect. No 9A.6-style full query migration performed
+  on these pages — out of this sub-phase's scope per the plan's own sequencing.
+- **Jest coverage (phase criterion — "seeded faculty with pending items in every category sees
+  correct counts"):** new `apps/api/src/__tests__/p9a5/facultyDashboard.test.ts` (9 tests, real
+  supertest requests against `createApp()`) — 403 for a student caller, correct zero-state, pending
+  application count scoped by track, supervised group/solo/project counts alongside grading progress
+  that excludes the external component and counts exactly 2 total/1 graded across a group member +
+  solo student, pending MoM approvals + upcoming meetings with populated recent/upcoming lists,
+  the reschedule-request join path, pending meeting-request count, panel duty count/next-date/
+  published-panel count for a real 3-member published `Panel` + `PanelAssignment`, and a coordinator
+  (`isCoordinator:true` → effective role `'coordinator'`) successfully authenticating against the
+  same route.
+- **No-hardcoding grep:** track names render from `trackLabel`/`trackCode` (seeded `ProjectType`
+  fields) throughout `FacultyDashboard.tsx` — no IDP/UROP/CAPSTONE literals; component names in the
+  grading-progress card come from the DOM's own `name` field.
+- **Builds/tests:** API `tsc -p tsconfig.build.json` green; API jest **166/166** (157 from 9A.4 + 9
+  new, `RESEND_API_KEY` blanked per the documented sandbox condition); web `tsc --project
+  tsconfig.build.json` + `vite build` green; web `vitest run` **38/38** (unchanged — this phase's
+  new logic is server-side, covered by the supertest suite above; the frontend changes are UI
+  composition/query-param wiring, not new pure-logic units).
+- ⚠️ No live browser click-through this session (standing caveat since P2) — deep-link correctness
+  is verified by reading each target page's actual state-initialization code against the query
+  params `FacultyDashboard.tsx` constructs, not a clicked-through browser session. 360/768/1024/1440
+  reasoning follows the same Tailwind-breakpoint method as 9A.4 (`grid-cols-2 lg:grid-cols-4` stat
+  row collapsing to 2 columns, `grid-cols-1 lg:grid-cols-2` card grid, list cards truncate long
+  names rather than overflow).
