@@ -425,4 +425,30 @@ router.get('/dashboard-data', authenticate, asyncHandler(async (req: Request, re
     }
 }));
 
+/**
+ * GET /api/users/faculty-dashboard
+ * Read-only action-queue aggregate for the faculty home page (P9A.5, item 20):
+ * supervised groups/projects per track, pending applications, pending MoM
+ * approvals, grading progress per DOM component, panel duties, upcoming
+ * meetings, pending reschedule/meeting requests. 1-2 queries worth of network
+ * round trips from the client's perspective, not N fan-out calls.
+ */
+router.get('/faculty-dashboard', authenticate, authorize('faculty', 'coordinator'), asyncHandler(async (req: Request, res: Response) => {
+    try {
+        const { getFacultyDashboard } = await import('../services/facultyDashboardService');
+        const data = await getFacultyDashboard(new mongoose.Types.ObjectId(req.user!.id));
+        res.json({ success: true, data });
+    } catch (error) {
+        logger.error('Error fetching faculty dashboard data:', error);
+        res.status(500).json({
+            success: false,
+            error: {
+                code: 'FACULTY_DASHBOARD_FETCH_FAILED',
+                message: 'Failed to fetch faculty dashboard data',
+                timestamp: new Date().toISOString(),
+            },
+        });
+    }
+}));
+
 export default router;

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Users, User as UserIcon, Search, CheckCircle, XCircle, GraduationCap,
@@ -60,11 +61,17 @@ interface FacultyProject {
 
 type Tab = 'applications' | 'meetings' | 'extensions' | 'carry-forward';
 
+const TABS: Tab[] = ['applications', 'meetings', 'extensions', 'carry-forward'];
+
 export function FacultyApplicationsPage() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>('applications');
+  // P9A.5 deep link (e.g. `?status=pending` from the faculty home "pending
+  // applications" card): read once on mount to seed the initial filters.
+  const [searchParams] = useSearchParams();
+  const paramTab = searchParams.get('tab');
+  const [tab, setTab] = useState<Tab>(paramTab && TABS.includes(paramTab as Tab) ? (paramTab as Tab) : 'applications');
   const [q, setQ] = useState('');
-  const [status, setStatus] = useState('pending');
+  const [status, setStatus] = useState(searchParams.get('status') || 'pending');
   const [projectFilter, setProjectFilter] = useState('');
   const [decision, setDecision] = useState<{ app: TriageApplication; action: 'accept' | 'reject' } | null>(null);
   const [reason, setReason] = useState('');

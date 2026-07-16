@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button';
 import { getAcademicYear } from '../../utils/academicYear';
 import { useApiQuery } from '../../hooks/api/useApiQuery';
 import { useDashboardData, useInvalidateDashboard } from '../../hooks/api/useDashboardData';
+import { useFacultyDashboard } from '../../hooks/api/useFacultyDashboard';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 
 // Determines the time-based greeting, Lucide icon, and formatted date string.
@@ -82,6 +83,7 @@ interface DashboardData {
 export function DashboardPage() {
   const { user } = useAuth();
   const isStudent = isStudentRole(user?.role);
+  const isFaculty = user?.role === 'faculty';
 
   // P9A.1 reference migration: both fetches live in the query cache now, so
   // navigating back to the dashboard within staleTime renders instantly.
@@ -96,9 +98,12 @@ export function DashboardPage() {
   );
   const activeAcademicYear = activeTermQuery.data?.[0]?.academicYear;
 
-  // Students get the comprehensive aggregate; other roles fetch nothing here.
+  // Students and faculty each get their own comprehensive aggregate; other
+  // roles fetch nothing here (Coordinator/Admin/ViewOnly dashboards fetch
+  // their own data).
   const dashboardQuery = useDashboardData(!!user && isStudent);
   const dashboardData = (dashboardQuery.data ?? null) as DashboardData | null;
+  const facultyQuery = useFacultyDashboard(!!user && isFaculty);
   const invalidateDashboard = useInvalidateDashboard();
 
   useEffect(() => {
@@ -109,14 +114,15 @@ export function DashboardPage() {
 
   // First-ever load only (isLoading is false once cached data exists): a
   // dashboard-shaped skeleton instead of the old blank `return null` frame.
-  if (isStudent && dashboardQuery.isLoading) {
+  if ((isStudent && dashboardQuery.isLoading) || (isFaculty && facultyQuery.isLoading)) {
     return <DashboardPageSkeleton />;
   }
 
   // O2: a failed fetch is a distinct state from "no data yet" — rendering
-  // StudentDashboard with dashboardData=null on error would show "No group",
-  // "No applications yet" etc. for the wrong reason.
-  if (isStudent && dashboardQuery.isError) {
+  // StudentDashboard/FacultyDashboard with data=null on error would show
+  // "No group"/"Nothing pending" etc. for the wrong reason.
+  if ((isStudent && dashboardQuery.isError) || (isFaculty && facultyQuery.isError)) {
+    const retry = isStudent ? dashboardQuery.refetch : facultyQuery.refetch;
     return (
       <div className="p-6">
         <EmptyState
@@ -124,7 +130,7 @@ export function DashboardPage() {
           title="Couldn't load your dashboard"
           description="Something went wrong while fetching your dashboard data."
           action={
-            <Button onClick={() => dashboardQuery.refetch()} className="gap-2">
+            <Button onClick={() => retry()} className="gap-2">
               <RotateCw className="w-4 h-4" /> Retry
             </Button>
           }
@@ -181,7 +187,7 @@ export function DashboardPage() {
           />
         )}
 
-        {user?.role === 'faculty' && <FacultyDashboard />}
+        {isFaculty && <FacultyDashboard data={facultyQuery.data ?? null} />}
         {user?.role === 'coordinator' && <CoordinatorDashboard />}
         {user?.role === 'admin' && <AdminDashboard />}
         {user?.role === 'view-only' && <ViewOnlyDashboard />}

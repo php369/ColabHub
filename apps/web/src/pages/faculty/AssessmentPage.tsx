@@ -1,5 +1,6 @@
 
 import { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   FileText, Github, Calendar, Users, UserCheck, Filter, SlidersHorizontal,
@@ -96,13 +97,18 @@ const idOf = (value: string | { _id: string } | undefined): string | undefined =
   typeof value === 'string' ? value : value?._id;
 
 export function FacultyAssessmentPage() {
+  // P9A.5 deep link (?trackId=…, e.g. from the faculty home grading-progress
+  // card): initialize from the param, then let the existing trackIds-loaded
+  // effect below validate/fall back — it already no-ops while trackIds is
+  // still empty and only overrides an id that isn't in the loaded list.
+  const [searchParams] = useSearchParams();
   const [roster, setRoster] = useState<RosterMember[]>([]);
   const [submissions, setSubmissions] = useState<FacultySubmissionItem[]>([]);
   const [meetingLogs, setMeetingLogs] = useState<Record<string, any[]>>({});
   const [initializing, setInitializing] = useState(true);
   const [loading, setLoading] = useState(false);
 
-  const [selectedTrackId, setSelectedTrackId] = useState<string | undefined>(undefined);
+  const [selectedTrackId, setSelectedTrackId] = useState<string | undefined>(searchParams.get('trackId') || undefined);
   const [selectedComponentKey, setSelectedComponentKey] = useState<string | undefined>(undefined);
   const [expandedUnitKey, setExpandedUnitKey] = useState<string | null>(null);
   const [selectedProjectLogs, setSelectedProjectLogs] = useState<any[] | null>(null);

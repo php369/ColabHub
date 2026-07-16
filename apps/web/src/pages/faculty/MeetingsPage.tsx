@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
 import { Calendar, Video, CheckCircle, XCircle, Clock, Plus, AlertCircle, MapPin, Users, FileText, ChevronRight, Link, Pencil, Ban, RotateCcw, Eye } from 'lucide-react';
@@ -31,6 +32,10 @@ const STATUS_LABEL: Record<string, string> = {
 
 export function FacultyMeetingsPage() {
   const { user, updateUser } = useAuth();
+  // P9A.5 deep link (e.g. `?tab=logs&sub=pending` from the faculty home
+  // "pending MoM approvals" card, `?tab=meetings&sub=upcoming` from "upcoming
+  // meetings"): read once on mount to seed the initial tab/sub-tab.
+  const [searchParams] = useSearchParams();
   const [meetings, setMeetings] = useState<any[]>([]);
   const [rescheduleRequests, setRescheduleRequests] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
@@ -41,9 +46,9 @@ export function FacultyMeetingsPage() {
   const [attendanceMeeting, setAttendanceMeeting] = useState<any>(null);
   const [attendance, setAttendance] = useState<Record<string, boolean>>({});
   const [selectedLog, setSelectedLog] = useState<any>(null);
-  const [activeTab, setActiveTab] = useState<'meetings' | 'logs'>('meetings');
-  const [meetingsSubTab, setMeetingsSubTab] = useState<'upcoming' | 'past'>('upcoming');
-  const [logsSubTab, setLogsSubTab] = useState<'pending' | 'approved'>('pending');
+  const [activeTab, setActiveTab] = useState<'meetings' | 'logs'>(searchParams.get('tab') === 'logs' ? 'logs' : 'meetings');
+  const [meetingsSubTab, setMeetingsSubTab] = useState<'upcoming' | 'past'>(searchParams.get('sub') === 'past' ? 'past' : 'upcoming');
+  const [logsSubTab, setLogsSubTab] = useState<'pending' | 'approved'>(searchParams.get('sub') === 'approved' ? 'approved' : 'pending');
   const [hasAssignments, setHasAssignments] = useState<boolean | null>(null);
   const [cabinLocation, setCabinLocation] = useState(user?.cabinLocation || '');
   const [savingCabin, setSavingCabin] = useState(false);

@@ -16,6 +16,8 @@ export const queryKeys = {
   dashboard: {
     all: ['dashboard'] as const,
     data: () => ['dashboard', 'data'] as const,
+    /** /users/faculty-dashboard (P9A.5) — the faculty home action-queue aggregate. */
+    faculty: () => ['dashboard', 'faculty'] as const,
   },
 
   /** Terms, tracks, project types — admin-configured, changes rarely. */
