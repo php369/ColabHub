@@ -1,11 +1,12 @@
 import { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Calendar, ChevronDown } from 'lucide-react';
+import { Plus, Calendar, ChevronDown, AlertTriangle, AlertCircle } from 'lucide-react';
 
 // Components
 import { WindowsList } from './components/WindowManagement/WindowsList';
 import { WindowCreationModal } from './components/WindowManagement/WindowCreationModal';
-import { DeleteConfirmationModal } from './components/Modals/DeleteConfirmationModal';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { formatDateForDisplay } from './utils/dateTimeUtils';
 
 // Hooks
 import { useWindowManagement } from './hooks/useWindowManagement';
@@ -53,6 +54,14 @@ export function ManageWindowsPage() {
         const option = trackOptions.find(t => t.track._id === windowForm.trackId);
         return option?.track.dom.components ?? [];
     }, [trackOptions, windowForm.trackId]);
+
+    const isBulkDelete = selectedWindowIds.length > 0;
+    const deleteTrackOption = windowToDelete
+        ? trackOptions.find(option => option.track._id === windowToDelete.trackId)
+        : undefined;
+    const deleteComponentName = windowToDelete?.componentKey
+        ? deleteTrackOption?.track.dom.components.find(c => c.key === windowToDelete.componentKey)?.name
+        : undefined;
 
     // Handlers
     const handleCreateWindow = async () => {
@@ -234,17 +243,70 @@ export function ManageWindowsPage() {
             />
 
             {/* Delete Confirmation */}
-            <DeleteConfirmationModal
-                isOpen={showDeleteModal}
-                window={windowToDelete}
-                trackOptions={trackOptions}
-                onConfirm={confirmDeleteWindow}
-                onCancel={() => {
-                    setShowDeleteModal(false);
-                    setWindowToDelete(null);
+            <ConfirmDialog
+                open={showDeleteModal}
+                onOpenChange={(open) => {
+                    if (deleteLoading) return;
+                    setShowDeleteModal(open);
+                    if (!open) setWindowToDelete(null);
                 }}
-                loading={deleteLoading}
-                bulkCount={selectedWindowIds.length}
+                onConfirm={confirmDeleteWindow}
+                title={isBulkDelete ? `Delete ${selectedWindowIds.length} Windows` : 'Delete Window'}
+                confirmText={isBulkDelete ? `Delete ${selectedWindowIds.length} Windows` : 'Delete Window'}
+                destructive
+                description={
+                    <div className="space-y-3 text-left">
+                        <p>
+                            This action cannot be undone. This will permanently delete the window
+                            configuration{isBulkDelete ? 's' : ''} from the database.
+                        </p>
+                        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex items-start gap-2">
+                            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                            <p className="text-xs text-amber-700 leading-relaxed">
+                                Deleting {isBulkDelete ? 'these windows' : 'this window'} may{' '}
+                                <strong>break the sequential workflow</strong> for associated projects.
+                                Future windows depending on {isBulkDelete ? 'these phases' : 'this phase'} might
+                                become inconsistent or unreachable.
+                            </p>
+                        </div>
+                        {windowToDelete && !isBulkDelete && (
+                            <div className="rounded-lg border bg-muted/40 p-3 space-y-2 text-xs">
+                                <div className="flex items-center justify-between border-b pb-2">
+                                    <span className="text-sm font-medium text-foreground">
+                                        {windowToDelete.windowType === 'grade_release'
+                                            ? 'Grade Release'
+                                            : windowToDelete.windowType.charAt(0).toUpperCase() + windowToDelete.windowType.slice(1)}
+                                        {deleteComponentName && (
+                                            <span className="text-muted-foreground ml-1">({deleteComponentName})</span>
+                                        )}
+                                    </span>
+                                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                                        {deleteTrackOption?.projectType.label ?? 'Unknown'}
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <span className="text-muted-foreground block mb-0.5">Start Date</span>
+                                        <span className="font-mono text-foreground">{formatDateForDisplay(windowToDelete.startDate)}</span>
+                                    </div>
+                                    <div className="text-right">
+                                        <span className="text-muted-foreground block mb-0.5">End Date</span>
+                                        <span className="font-mono text-foreground">{formatDateForDisplay(windowToDelete.endDate)}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                        {isBulkDelete && (
+                            <div className="rounded-lg border bg-blue-50/50 p-3 flex items-center gap-2">
+                                <AlertCircle className="w-4 h-4 text-blue-600 shrink-0" />
+                                <p className="text-sm text-blue-800">
+                                    You are about to delete <strong>{selectedWindowIds.length}</strong> assessment
+                                    windows across different project types.
+                                </p>
+                            </div>
+                        )}
+                    </div>
+                }
             />
         </div>
     );

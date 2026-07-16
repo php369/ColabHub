@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
 import { BarChart3, Users, GraduationCap, TrendingUp } from 'lucide-react';
 import { api } from '../../../utils/api';
+import { useApiQuery } from '../../../hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '../../../lib/queryKeys';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { useTermTracks } from './hooks/useTermTracks';
 
 /**
@@ -142,12 +144,7 @@ export function AnalyticsPage() {
   // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
   const { trackOptions } = useTermTracks();
   const [selectedTrackId, setSelectedTrackId] = useState('');
-  const [facultyRows, setFacultyRows] = useState<FacultyRow[]>([]);
-  const [studentRows, setStudentRows] = useState<StudentRow[]>([]);
   const [selectedComponent, setSelectedComponent] = useState('');
-  const [distribution, setDistribution] = useState<MarkDistribution | null>(null);
-  const [termComparison, setTermComparison] = useState<TermComparisonRow[]>([]);
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!selectedTrackId && trackOptions.length > 0) setSelectedTrackId(trackOptions[0].track._id);
@@ -162,32 +159,36 @@ export function AnalyticsPage() {
     }
   }, [components, selectedComponent]);
 
-  useEffect(() => {
-    if (!selectedTrackId) return;
-    setLoading(true);
-    Promise.all([
-      api.get<FacultyRow[]>(`/analytics/tracks/${selectedTrackId}/faculty-performance`),
-      api.get<StudentRow[]>(`/analytics/tracks/${selectedTrackId}/student-performance`),
-    ]).then(([f, s]) => {
-      setFacultyRows(f.data ?? []);
-      setStudentRows(s.data ?? []);
-    }).catch((e) => toast.error(e.message || 'Failed to load analytics'))
-      .finally(() => setLoading(false));
-  }, [selectedTrackId]);
+  // P9A.7: each panel is its own cached query, keyed by exactly the params
+  // that change its response — switching tracks/components renders instantly
+  // from cache on a revisit instead of refetching into a blank table (O4).
+  const facultyQuery = useApiQuery<FacultyRow[]>(
+    queryKeys.admin.analytics('faculty-performance', { trackId: selectedTrackId }),
+    () => api.get<FacultyRow[]>(`/analytics/tracks/${selectedTrackId}/faculty-performance`),
+    { enabled: !!selectedTrackId, staleTime: staleTimes.standard }
+  );
+  const studentQuery = useApiQuery<StudentRow[]>(
+    queryKeys.admin.analytics('student-performance', { trackId: selectedTrackId }),
+    () => api.get<StudentRow[]>(`/analytics/tracks/${selectedTrackId}/student-performance`),
+    { enabled: !!selectedTrackId, staleTime: staleTimes.standard }
+  );
+  const distributionQuery = useApiQuery<MarkDistribution>(
+    queryKeys.admin.analytics('mark-distribution', { trackId: selectedTrackId, componentKey: selectedComponent }),
+    () => api.get<MarkDistribution>(`/analytics/tracks/${selectedTrackId}/mark-distribution`, { componentKey: selectedComponent }),
+    { enabled: !!selectedTrackId && !!selectedComponent, staleTime: staleTimes.standard }
+  );
+  // Silently empty on failure (as before this phase) — it's a "nice to have"
+  // section already hidden below a length>1 gate, not core analytics.
+  const termComparisonQuery = useApiQuery<TermComparisonRow[]>(
+    queryKeys.admin.analytics('term-comparison', { projectTypeId: selectedOption?.projectType._id ?? '' }),
+    () => api.get<TermComparisonRow[]>(`/analytics/project-types/${selectedOption?.projectType._id}/term-comparison`),
+    { enabled: !!selectedOption, staleTime: staleTimes.standard, retry: 0 }
+  );
 
-  useEffect(() => {
-    if (!selectedTrackId || !selectedComponent) return;
-    api.get<MarkDistribution>(`/analytics/tracks/${selectedTrackId}/mark-distribution`, { componentKey: selectedComponent })
-      .then((r) => setDistribution(r.data ?? null))
-      .catch((e) => toast.error(e.message || 'Failed to load mark distribution'));
-  }, [selectedTrackId, selectedComponent]);
-
-  useEffect(() => {
-    if (!selectedOption) return;
-    api.get<TermComparisonRow[]>(`/analytics/project-types/${selectedOption.projectType._id}/term-comparison`)
-      .then((r) => setTermComparison(r.data ?? []))
-      .catch(() => setTermComparison([]));
-  }, [selectedOption]);
+  const facultyRows = facultyQuery.data ?? [];
+  const studentRows = studentQuery.data ?? [];
+  const distribution = distributionQuery.data ?? null;
+  const termComparison = termComparisonQuery.data ?? [];
 
   return (
     <div className="space-y-8 max-w-5xl">
@@ -222,10 +223,18 @@ export function AnalyticsPage() {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
-                <tr><td colSpan={6} className="py-8 text-center text-slate-400">Loading...</td></tr>
+              {facultyQuery.isLoading ? (
+                <tr><td colSpan={6} className="py-8 text-center text-slate-400">Loading…</td></tr>
+              ) : facultyQuery.isError ? (
+                <tr><td colSpan={6}>
+                  <EmptyState variant="error" size="sm" title="Couldn't load faculty performance"
+                    description="Something went wrong while fetching this track's data."
+                    action={<button onClick={() => facultyQuery.refetch()} className="text-sm font-medium text-primary hover:underline">Retry</button>} />
+                </td></tr>
               ) : facultyRows.length === 0 ? (
-                <tr><td colSpan={6} className="py-8 text-center text-slate-400">No data for this track yet.</td></tr>
+                <tr><td colSpan={6}>
+                  <EmptyState variant="empty" size="sm" title="No data yet" description="No faculty performance data for this track yet." />
+                </td></tr>
               ) : facultyRows.map((r) => (
                 <tr key={r.facultyId} className="border-t border-slate-100">
                   <td className="py-2 pr-4 font-medium text-slate-800">{r.name}</td>
@@ -256,8 +265,18 @@ export function AnalyticsPage() {
               </tr>
             </thead>
             <tbody>
-              {studentRows.length === 0 ? (
-                <tr><td colSpan={6} className="py-8 text-center text-slate-400">No data for this track yet.</td></tr>
+              {studentQuery.isLoading ? (
+                <tr><td colSpan={6} className="py-8 text-center text-slate-400">Loading…</td></tr>
+              ) : studentQuery.isError ? (
+                <tr><td colSpan={6}>
+                  <EmptyState variant="error" size="sm" title="Couldn't load student performance"
+                    description="Something went wrong while fetching this track's data."
+                    action={<button onClick={() => studentQuery.refetch()} className="text-sm font-medium text-primary hover:underline">Retry</button>} />
+                </td></tr>
+              ) : studentRows.length === 0 ? (
+                <tr><td colSpan={6}>
+                  <EmptyState variant="empty" size="sm" title="No data yet" description="No student performance data for this track yet." />
+                </td></tr>
               ) : studentRows.map((r) => (
                 <tr key={r.studentId} className="border-t border-slate-100">
                   <td className="py-2 pr-4 font-medium text-slate-800">{r.name}</td>
@@ -283,7 +302,19 @@ export function AnalyticsPage() {
             {components.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
           </select>
         </div>
-        {distribution ? <DistributionChart dist={distribution} /> : <p className="text-slate-400 text-sm">Select a component to see its distribution.</p>}
+        {!selectedComponent ? (
+          <p className="text-slate-400 text-sm">Select a component to see its distribution.</p>
+        ) : distributionQuery.isLoading ? (
+          <p className="text-slate-400 text-sm">Loading…</p>
+        ) : distributionQuery.isError ? (
+          <EmptyState variant="error" size="sm" title="Couldn't load the distribution"
+            description="Something went wrong while fetching this component's marks."
+            action={<button onClick={() => distributionQuery.refetch()} className="text-sm font-medium text-primary hover:underline">Retry</button>} />
+        ) : distribution ? (
+          <DistributionChart dist={distribution} />
+        ) : (
+          <EmptyState variant="empty" size="sm" title="No marks yet" description="No scores recorded for this component yet." />
+        )}
       </section>
 
       {termComparison.length > 1 && (

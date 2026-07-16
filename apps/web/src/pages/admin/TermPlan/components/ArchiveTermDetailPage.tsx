@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { GlassCard } from '../../../../components/ui/GlassCard';
 import { Badge } from '../../../../components/ui/Badge';
 import { Skeleton } from '../../../../components/ui/skeleton';
+import { EmptyState } from '../../../../components/ui/EmptyState';
 import { useTermDetail } from '../hooks/useTermDetail';
 import { TermTrackDTO } from '../types';
 
@@ -40,7 +41,7 @@ export function ArchiveTermDetailPage() {
       </header>
 
       {term.tracks.length === 0 ? (
-        <GlassCard className="p-10 text-center text-slate-500">This term had no tracks.</GlassCard>
+        <EmptyState variant="empty" title="No tracks" description="This term had no tracks." />
       ) : (
         <div className="grid gap-4">
           {term.tracks.map((track) => (

@@ -113,6 +113,12 @@ export const queryKeys = {
       ['notifications', 'list', params.limit, params.skip ?? 0] as const,
   },
 
+  /** P3 item 6 — coordinator/admin group-size extension request decisions. */
+  extensions: {
+    all: ['extensions'] as const,
+    list: (status?: string) => ['extensions', 'list', status ?? 'any'] as const,
+  },
+
   /** External evaluation panels (P6). */
   panels: {
     all: ['panels'] as const,
@@ -127,10 +133,33 @@ export const queryKeys = {
   admin: {
     all: ['admin'] as const,
     audit: (filters?: Record<string, string>) => ['admin', 'audit', filters ?? {}] as const,
+    auditFacets: () => ['admin', 'audit-facets'] as const,
     analytics: (kind: string, params?: Record<string, string>) =>
       ['admin', 'analytics', kind, params ?? {}] as const,
+    /** Stub key — no admin UI reads/writes SystemConfig yet (P9A.7 named gap). */
     systemConfig: () => ['admin', 'system-config'] as const,
     notificationChannels: () => ['admin', 'notification-channels'] as const,
+    emailVolume: () => ['admin', 'email-volume'] as const,
+    feedback: (filters?: Record<string, string>) => ['admin', 'feedback', filters ?? {}] as const,
+    users: (filters?: Record<string, string>) => ['admin', 'users', filters ?? {}] as const,
+    projects: (filters?: Record<string, string>) => ['admin', 'projects', filters ?? {}] as const,
+    eligibility: (filters?: Record<string, string>) => ['admin', 'eligibility', filters ?? {}] as const,
+  },
+
+  /** Coordinator ControlPanel aggregates not covered by another domain. */
+  control: {
+    all: ['control'] as const,
+    stats: () => ['control', 'stats'] as const,
+    panels: (trackId: string) => ['control', 'panels', trackId] as const,
+    exports: () => ['control', 'exports'] as const,
+    /** All users, unfiltered — PanelsPage's swap-modal candidate pool. */
+    facultyPool: () => ['control', 'faculty-pool'] as const,
+  },
+
+  /** Institution-wide, read-only view for the D11 view-only role. */
+  viewOnly: {
+    all: ['view-only'] as const,
+    overview: () => ['view-only', 'overview'] as const,
   },
 
   /** Public, unauthenticated data (institute info for legal/landing pages). */

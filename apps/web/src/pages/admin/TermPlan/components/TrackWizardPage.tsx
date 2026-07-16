@@ -99,7 +99,14 @@ export function TrackWizardPage({ forceReadOnly }: TrackWizardPageProps) {
       <div className="grid md:grid-cols-[220px_1fr] gap-6">
         <WizardNav steps={STEPS} current={currentStep} onSelect={goToStep} />
 
-        <div>
+        {/* Keyed by track._id (P9A.7): the step components below seed their
+            local form state from props via a one-time useState initializer,
+            not an effect re-sync, so they only pick up fresh data on mount.
+            With query caching now in play, switching tracks can render from
+            cache with `loading` already false — this key forces a remount
+            (and a fresh seed) instead of silently carrying a previous
+            track's in-progress local edits into the new track's form. */}
+        <div key={track._id}>
           {currentStep === 'dom' && (
             <DomStep
               dom={track.dom}

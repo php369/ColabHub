@@ -23,6 +23,12 @@ export function ExportsPage() {
     }
   }, [trackOptions, selectedTrackId]);
 
+  // P9A.7: deliberately NOT a useApiMutation — this is a side-effecting blob
+  // download with nothing to cache and nothing to invalidate, which would
+  // contort useApiMutation's JSON-envelope/toast/invalidate contract for zero
+  // benefit. The in-flight `busyKey` (disables just the clicked button) and
+  // the error toast below are this exception's required hardening, so a
+  // failed download never silently does nothing.
   const download = async (kind: 'roster' | 'marks', format: 'csv' | 'xlsx') => {
     if (!selectedTrackId) return;
     const key = `${kind}-${format}`;

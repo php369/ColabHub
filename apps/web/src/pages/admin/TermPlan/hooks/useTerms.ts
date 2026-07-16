@@ -1,43 +1,43 @@
-import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { useApiQuery, useApiMutation } from '../../../../hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '../../../../lib/queryKeys';
 import { termPlanApi, CreateTermInput } from '../api';
 import { TermDTO } from '../types';
 
 export function useTerms() {
-  const [terms, setTerms] = useState<TermDTO[]>([]);
-  const [loading, setLoading] = useState(true);
+  // P9A.7: admin-configured, changes rarely mid-session — config staleTime,
+  // refetchOnWindowFocus stays off (global default).
+  const query = useApiQuery<TermDTO[]>(
+    queryKeys.terms.list(),
+    () => termPlanApi.listTerms(),
+    { staleTime: staleTimes.config }
+  );
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await termPlanApi.listTerms();
-      setTerms(res.data ?? []);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to load terms');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // errorToast: false on all three — every call site already wraps these in
+  // its own try/catch with success/error toasts (CreateTermModal,
+  // TermListPage); the wrapper's default toast would double up.
+  const createTermMutation = useApiMutation<TermDTO, CreateTermInput>(
+    (input) => termPlanApi.createTerm(input),
+    { invalidates: [queryKeys.terms.all], errorToast: false }
+  );
+  const activateTermMutation = useApiMutation<TermDTO, string>(
+    (id) => termPlanApi.activateTerm(id),
+    { invalidates: [queryKeys.terms.all], errorToast: false }
+  );
+  const archiveTermMutation = useApiMutation<TermDTO, string>(
+    (id) => termPlanApi.archiveTerm(id),
+    { invalidates: [queryKeys.terms.all], errorToast: false }
+  );
 
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const createTerm = async (input: CreateTermInput) => createTermMutation.mutateAsync(input);
+  const activateTerm = async (id: string) => { await activateTermMutation.mutateAsync(id); };
+  const archiveTerm = async (id: string) => { await archiveTermMutation.mutateAsync(id); };
 
-  const createTerm = useCallback(async (input: CreateTermInput) => {
-    const res = await termPlanApi.createTerm(input);
-    await refresh();
-    return res.data as TermDTO;
-  }, [refresh]);
-
-  const activateTerm = useCallback(async (id: string) => {
-    await termPlanApi.activateTerm(id);
-    await refresh();
-  }, [refresh]);
-
-  const archiveTerm = useCallback(async (id: string) => {
-    await termPlanApi.archiveTerm(id);
-    await refresh();
-  }, [refresh]);
-
-  return { terms, loading, refresh, createTerm, activateTerm, archiveTerm };
+  return {
+    terms: query.data ?? [],
+    loading: query.isLoading,
+    refresh: query.refetch,
+    createTerm,
+    activateTerm,
+    archiveTerm,
+  };
 }

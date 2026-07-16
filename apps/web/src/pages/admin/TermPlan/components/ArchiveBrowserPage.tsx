@@ -4,6 +4,7 @@ import { Archive, ChevronRight } from 'lucide-react';
 import { GlassCard } from '../../../../components/ui/GlassCard';
 import { Badge } from '../../../../components/ui/Badge';
 import { Skeleton } from '../../../../components/ui/skeleton';
+import { EmptyState } from '../../../../components/ui/EmptyState';
 import { useTerms } from '../hooks/useTerms';
 
 export function ArchiveBrowserPage() {
@@ -29,7 +30,7 @@ export function ArchiveBrowserPage() {
           <Skeleton className="h-20 w-full" />
         </div>
       ) : archived.length === 0 ? (
-        <GlassCard className="p-10 text-center text-slate-500">No archived terms yet.</GlassCard>
+        <EmptyState variant="empty" title="No archived terms yet" description="Archived terms show up here once a term is moved to legacy." />
       ) : (
         <div className="grid gap-4">
           {archived.map((term) => (

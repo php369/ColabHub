@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { AlertTriangle, Lock, Archive } from 'lucide-react';
 import { Button } from '../../../../../components/ui/Button';
 import { Badge } from '../../../../../components/ui/Badge';
-import { ConfirmationModal } from '../../../../../components/ui/ConfirmationModal';
+import { ConfirmDialog } from '../../../../../components/ui/ConfirmDialog';
 import { StepShell } from './StepShell';
 import { TermTrackDTO } from '../../types';
 
@@ -92,34 +92,36 @@ export function ReviewStep({ track, readOnly, onFinalize, onArchiveTrack, onBack
         )}
       </div>
 
-      <ConfirmationModal
-        isOpen={confirmFinalize}
-        onClose={() => setConfirmFinalize(false)}
-        type="danger"
+      <ConfirmDialog
+        open={confirmFinalize}
+        onOpenChange={setConfirmFinalize}
+        destructive
         title="Finalize this track?"
         confirmText="Yes, permanently lock the DOM"
-        message="This is permanent. The DOM (components, grading mode, splits) and the project ID pattern will be frozen forever. The only way to change them afterward is to archive this track and create a new one."
+        description="This is permanent. The DOM (components, grading mode, splits) and the project ID pattern will be frozen forever. The only way to change them afterward is to archive this track and create a new one."
         onConfirm={async () => {
           try {
             await onFinalize();
             toast.success('Track finalized — DOM is now locked');
+            setConfirmFinalize(false);
           } catch (err: any) {
             toast.error(err.message || 'Failed to finalize track');
           }
         }}
       />
 
-      <ConfirmationModal
-        isOpen={confirmArchive}
-        onClose={() => setConfirmArchive(false)}
-        type="danger"
+      <ConfirmDialog
+        open={confirmArchive}
+        onOpenChange={setConfirmArchive}
+        destructive
         title="Archive this track?"
         confirmText="Yes, archive this track"
-        message="This makes the track permanently read-only. Create a new track for the same project type afterward if you need a fresh DOM."
+        description="This makes the track permanently read-only. Create a new track for the same project type afterward if you need a fresh DOM."
         onConfirm={async () => {
           try {
             await onArchiveTrack();
             toast.success('Track archived');
+            setConfirmArchive(false);
           } catch (err: any) {
             toast.error(err.message || 'Failed to archive track');
           }

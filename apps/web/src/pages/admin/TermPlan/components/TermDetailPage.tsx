@@ -7,7 +7,8 @@ import { GlassCard } from '../../../../components/ui/GlassCard';
 import { Button } from '../../../../components/ui/Button';
 import { Badge } from '../../../../components/ui/Badge';
 import { Skeleton } from '../../../../components/ui/skeleton';
-import { ConfirmationModal } from '../../../../components/ui/ConfirmationModal';
+import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
+import { EmptyState } from '../../../../components/ui/EmptyState';
 import { useTermDetail } from '../hooks/useTermDetail';
 import { useTerms } from '../hooks/useTerms';
 import { TermTrackDTO, ProjectTypeDTO } from '../types';
@@ -93,9 +94,12 @@ export function TermDetailPage() {
       </header>
 
       {term.tracks.length === 0 ? (
-        <GlassCard className="p-10 text-center text-slate-500">
-          No tracks yet. Add a track to start configuring its assessment DOM.
-        </GlassCard>
+        <EmptyState
+          variant="empty"
+          title="No tracks yet"
+          description="Add a track to start configuring its assessment DOM."
+          action={term.status !== 'archived' ? <Button onClick={() => setAddTrackOpen(true)}>Add track</Button> : undefined}
+        />
       ) : (
         <div className="grid gap-4">
           {term.tracks.map((track) => (
@@ -135,9 +139,9 @@ export function TermDetailPage() {
         onAdd={addTrack}
       />
 
-      <ConfirmationModal
-        isOpen={confirmArchiveTerm}
-        onClose={() => setConfirmArchiveTerm(false)}
+      <ConfirmDialog
+        open={confirmArchiveTerm}
+        onOpenChange={setConfirmArchiveTerm}
         onConfirm={async () => {
           try {
             await archiveTerm(term._id);
@@ -148,9 +152,9 @@ export function TermDetailPage() {
           }
         }}
         title="Archive this term?"
-        type="danger"
+        destructive
         confirmText="Archive term"
-        message={`This permanently moves "${term.academicYear} — ${term.name}" to legacy. All ${term.tracks.length} of its tracks will be archived and become read-only forever — this cannot be undone.`}
+        description={`This permanently moves "${term.academicYear} — ${term.name}" to legacy. All ${term.tracks.length} of its tracks will be archived and become read-only forever — this cannot be undone.`}
       />
     </div>
   );

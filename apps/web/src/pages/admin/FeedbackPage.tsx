@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   MessageSquare,
   Search,
@@ -9,10 +9,10 @@ import {
   Globe,
   Monitor,
   Laptop,
-  AlertCircle
 } from 'lucide-react';
 import { apiClient } from '../../utils/api';
-import { toast } from 'sonner';
+import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/ui/table';
 import { Badge } from '../../components/ui/Badge';
 import { Input } from '../../components/ui/Input';
@@ -23,6 +23,7 @@ import { Sheet, SheetContent, SheetTitle } from '../../components/ui/Sheet';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { Label } from '../../components/ui/label';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 interface IFeedbackContext {
   url: string;
@@ -57,45 +58,26 @@ interface IFeedback {
 }
 
 export function FeedbackPage() {
-  const [feedbacks, setFeedbacks] = useState<IFeedback[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterAppVersion, setFilterAppVersion] = useState('all');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'unresolved'>('newest');
-  
+
   // Sheet Detail State
   const [selectedFeedback, setSelectedFeedback] = useState<IFeedback | null>(null);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [adminNotesInput, setAdminNotesInput] = useState('');
   const [statusInput, setStatusInput] = useState<'New' | 'In Review' | 'Planned' | 'Fixed' | 'Closed' | 'Duplicate'>('New');
-  const [updating, setUpdating] = useState(false);
 
-  const fetchFeedbacks = async (isSilent = false) => {
-    if (isSilent) setRefreshing(true);
-    else setLoading(true);
-    
-    try {
-      const response = await apiClient.get<IFeedback[]>('/feedback');
-      if (response.success && response.data) {
-        setFeedbacks(response.data);
-      } else {
-        toast.error('Failed to load feedback data');
-      }
-    } catch (error) {
-      console.error('Error fetching feedbacks:', error);
-      toast.error('Failed to load feedback submissions');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchFeedbacks();
-  }, []);
+  const feedbackQuery = useApiQuery<IFeedback[]>(
+    queryKeys.admin.feedback(),
+    () => apiClient.get('/feedback'),
+    { staleTime: staleTimes.standard }
+  );
+  const feedbacks = feedbackQuery.data ?? [];
+  const loading = feedbackQuery.isLoading;
+  const refreshing = feedbackQuery.isFetching && !loading;
 
   const handleRowClick = (feedback: IFeedback) => {
     setSelectedFeedback(feedback);
@@ -104,31 +86,30 @@ export function FeedbackPage() {
     setIsPanelOpen(true);
   };
 
+  const updateFeedbackMutation = useApiMutation<
+    IFeedback,
+    { id: string; feedbackId: string; status: typeof statusInput; adminNotes: string }
+  >(
+    ({ id, status, adminNotes }) => apiClient.patch(`/feedback/${id}`, { status, adminNotes }),
+    {
+      invalidates: [queryKeys.admin.feedback()],
+      successMessage: (_data, vars) => `Feedback ${vars.feedbackId} updated successfully`,
+    }
+  );
+  const updating = updateFeedbackMutation.isPending;
+
   const handleSaveChanges = async () => {
     if (!selectedFeedback) return;
-    
-    setUpdating(true);
     try {
-      const response = await apiClient.patch<IFeedback>(`/feedback/${selectedFeedback._id}`, {
+      const data = await updateFeedbackMutation.mutateAsync({
+        id: selectedFeedback._id,
+        feedbackId: selectedFeedback.feedbackId,
         status: statusInput,
         adminNotes: adminNotesInput,
       });
-
-      if (response.success && response.data) {
-        toast.success(`Feedback ${selectedFeedback.feedbackId} updated successfully`);
-        // Update local list
-        setFeedbacks(prev => 
-          prev.map(f => f._id === selectedFeedback._id ? { ...f, ...response.data } : f)
-        );
-        setSelectedFeedback({ ...selectedFeedback, ...response.data });
-      } else {
-        toast.error('Failed to update feedback details');
-      }
-    } catch (error) {
-      console.error('Error updating feedback:', error);
-      toast.error('Server error updating feedback status/notes');
-    } finally {
-      setUpdating(false);
+      setSelectedFeedback({ ...selectedFeedback, ...data });
+    } catch {
+      // useApiMutation already surfaced the error toast.
     }
   };
 
@@ -208,7 +189,7 @@ export function FeedbackPage() {
         </div>
 
         <Button
-          onClick={() => fetchFeedbacks(true)}
+          onClick={() => feedbackQuery.refetch()}
           disabled={refreshing}
           variant="outline"
           className="flex items-center gap-2 rounded-xl border-slate-300 hover:bg-slate-50"
@@ -309,7 +290,14 @@ export function FeedbackPage() {
 
       {/* Feedback Table / List View */}
       <GlassCard hoverEffect={false} className="p-0 overflow-hidden border border-slate-200">
-        {filteredFeedbacks.length > 0 ? (
+        {feedbackQuery.isError ? (
+          <EmptyState
+            variant="error"
+            title="Couldn't load feedback"
+            description="Something went wrong while fetching feedback submissions."
+            action={<Button onClick={() => feedbackQuery.refetch()}>Retry</Button>}
+          />
+        ) : filteredFeedbacks.length > 0 ? (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader className="bg-slate-50/75 border-b border-slate-200">
@@ -374,16 +362,14 @@ export function FeedbackPage() {
               </TableBody>
             </Table>
           </div>
+        ) : feedbacks.length === 0 ? (
+          <EmptyState variant="empty" title="No feedback yet" description="No feedback has been submitted yet." />
         ) : (
-          <div className="flex flex-col items-center justify-center py-20 text-slate-400 space-y-4 bg-slate-50/50">
-            <AlertCircle className="w-12 h-12 text-slate-300" />
-            <div className="text-center">
-              <h3 className="text-lg font-bold text-slate-600">No Feedback Found</h3>
-              <p className="text-sm mt-1 max-w-xs text-slate-400">
-                No submissions match your query. Try clearing your filters or search query.
-              </p>
-            </div>
-          </div>
+          <EmptyState
+            variant="filtered-out"
+            title="No feedback found"
+            description="No submissions match your query. Try clearing your filters or search query."
+          />
         )}
       </GlassCard>
 

@@ -1,41 +1,39 @@
-import { useEffect } from 'react';
 import { useStats } from '../coordinator/ControlPanel/hooks/useStats';
 import { StatsCards } from '../coordinator/ControlPanel/components/Dashboard/StatsCards';
+import { SkeletonStatRow } from '../../components/ui/skeletons';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { Button } from '../../components/ui/Button';
+import { RotateCw } from 'lucide-react';
 
 export function AdminDashboard() {
-    const { stats, statsLoading, fetchStats } = useStats();
+    const { stats, statsLoading, statsError, fetchStats } = useStats();
 
-    useEffect(() => {
-        fetchStats();
-    }, [fetchStats]);
+    // First-ever load only (statsLoading is false once cached data exists):
+    // a shaped skeleton instead of the old "Failed to load statistics" frame
+    // that flashed for a beat before the fetch had even started (O4).
+    if (statsLoading) {
+        return <SkeletonStatRow count={4} />;
+    }
+
+    // O2: a failed fetch is a distinct state from "no data yet."
+    if (statsError) {
+        return (
+            <EmptyState
+                variant="error"
+                title="Couldn't load statistics"
+                description="We couldn't reach the data server."
+                action={
+                    <Button onClick={() => fetchStats()} className="gap-2">
+                        <RotateCw className="w-4 h-4" /> Retry
+                    </Button>
+                }
+            />
+        );
+    }
 
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
-            <div className="flex justify-between items-center">
-                {statsLoading && (
-                    <div className="text-xs font-bold text-slate-400 animate-pulse uppercase tracking-wider">
-                        Refreshing...
-                    </div>
-                )}
-            </div>
-
-            {stats || statsLoading ? (
-                <StatsCards stats={stats} loading={statsLoading} />
-            ) : (
-                <div className="p-12 rounded-2xl border border-slate-200 bg-white/50 shadow-sm text-center">
-                    <div className="inline-flex p-4 rounded-full bg-rose-50 mb-4">
-                        <span className="text-2xl">⚠️</span>
-                    </div>
-                    <h3 className="text-lg font-bold text-slate-800 mb-2">Failed to load statistics</h3>
-                    <p className="text-slate-500 text-sm mb-6">We couldn't reach the data server.</p>
-                    <button
-                        onClick={() => fetchStats()}
-                        className="px-6 py-2 bg-slate-900 text-white rounded-xl text-sm font-bold hover:bg-slate-800 transition-colors"
-                    >
-                        Retry Connection
-                    </button>
-                </div>
-            )}
+            <StatsCards stats={stats} />
         </div>
     );
 }

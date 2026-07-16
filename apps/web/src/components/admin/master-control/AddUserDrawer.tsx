@@ -23,25 +23,39 @@ import {
     SheetDescription,
 } from '@/components/ui/Sheet';
 import { apiClient } from '@/utils/api';
+import { useApiMutation } from '@/hooks/api/useApiQuery';
+import { queryKeys } from '@/lib/queryKeys';
 
 interface AddUserDrawerProps {
     open: boolean;
     onClose: () => void;
-    onUserAdded: (user: any) => void;
     existingUsers: { email: string; role: string; isCoordinator?: boolean }[];
 }
 
 type UserType = 'student' | 'staff';
 type RoleType = 'student' | 'faculty' | 'coordinator' | 'admin' | 'view-only';
 
-export default function AddUserDrawer({ open, onClose, onUserAdded, existingUsers }: AddUserDrawerProps) {
+export default function AddUserDrawer({ open, onClose, existingUsers }: AddUserDrawerProps) {
     const [step, setStep] = useState(1);
     const [email, setEmail] = useState('');
     const [userType, setUserType] = useState<UserType | null>(null);
     const [selectedRole, setSelectedRole] = useState<RoleType | null>(null);
-    const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [successResult, setSuccessResult] = useState<{ user: any; created: boolean } | null>(null);
+
+    // P9A.7: errorToast false — this drawer shows errors inline in its own
+    // step UI (the `error` state below), not via toast. On success, the
+    // shared admin.users() cache is invalidated so UserManagementModule's
+    // list, MasterControlPage's stats, and its global search all pick up the
+    // new/updated user without any manual prop-drilled list update.
+    const addUserMutation = useApiMutation<
+        { user: any; created: boolean; message: string },
+        { email: string; role: string; isCoordinator: boolean }
+    >(
+        (payload) => apiClient.post('/admin/users/add', payload),
+        { invalidates: [queryKeys.admin.users()], errorToast: false }
+    );
+    const loading = addUserMutation.isPending;
 
     // Reset state on close or open
     useEffect(() => {
@@ -92,29 +106,20 @@ export default function AddUserDrawer({ open, onClose, onUserAdded, existingUser
 
     const handleAddUser = async () => {
         if (!isEmailValid || !selectedRole) return;
-        setLoading(true);
         setError(null);
 
         const apiRole = selectedRole === 'coordinator' ? 'faculty' : selectedRole;
         const isCoordinator = selectedRole === 'coordinator';
 
         try {
-            const response = await apiClient.post<{ user: any; created: boolean; message: string }>('/admin/users/add', {
+            const data = await addUserMutation.mutateAsync({
                 email: email.trim().toLowerCase(),
                 role: apiRole,
                 isCoordinator,
             });
-
-            if (response.success && response.data) {
-                setSuccessResult(response.data);
-                onUserAdded(response.data.user);
-            } else {
-                setError(response.error?.message || 'Failed to add user');
-            }
+            setSuccessResult(data);
         } catch (err: any) {
             setError(err.message || 'Something went wrong');
-        } finally {
-            setLoading(false);
         }
     };
 

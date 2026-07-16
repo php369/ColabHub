@@ -1,8 +1,17 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, Button, Label, Input, Textarea, Badge, NumericStepper, Separator, Checkbox } from "../../../components/ui";
 import { Github, FileText, Presentation, ExternalLink, Calendar, CheckCircle, AlertCircle } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { RubricsViewer } from "../../../components/RubricsViewer";
 import { DomComponent } from "../../../types/track";
+import { useDraftForm } from "../../../hooks/useDraftForm";
+import { useFormGuard } from "../../../contexts/FormGuardContext";
+
+interface GradingDraft {
+    grade: string;
+    comments: string;
+    absent: boolean;
+    absentReason: string;
+}
 
 interface SoloGradingModalProps {
     isOpen: boolean;
@@ -32,34 +41,42 @@ export const SoloGradingModal = ({
     onSave,
     getConvertedScore
 }: SoloGradingModalProps) => {
-    const [grade, setGrade] = useState('');
-    const [comments, setComments] = useState('');
-    const [absent, setAbsent] = useState(false);
-    const [absentReason, setAbsentReason] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    useEffect(() => {
-        if (isOpen && student) {
-            // DOM-driven (item 22): look up this component's saved score by
-            // componentKey against evaluation.components, instead of a
-            // hardcoded cla1/cla2/cla3 switch. If the student was previously
-            // marked absent for this component, reopen in the absent state
-            // with the saved reason.
-            const existing = student.evaluation?.components?.find(
-                (c: any) => c.componentKey === componentKey
-            );
+    // P9A.7 (item 7a): keyed per (student, component) via the `key` prop the
+    // caller passes on this component, so mounting fresh here always means a
+    // genuinely new grading target — not just a background-refetch-driven
+    // prop-identity change. DOM-driven (item 22): look up this component's
+    // saved score by componentKey against evaluation.components, instead of a
+    // hardcoded cla1/cla2/cla3 switch.
+    const studentId = student?.student?._id ?? student?._id ?? 'unknown';
+    const draftId = `grading-solo-${componentKey}-${studentId}`;
+    const existing = student?.evaluation?.components?.find(
+        (c: any) => c.componentKey === componentKey
+    );
+    const seedDraft: GradingDraft = {
+        grade: existing && !existing.absent ? (existing.conduct?.toString() ?? '') : '',
+        comments: existing?.comments || '',
+        absent: !!existing?.absent,
+        absentReason: existing?.absent ? (existing.absentReason || '') : '',
+    };
+    const { value: draft, setValue: setDraft, restored, clear: clearDraft } =
+        useDraftForm<GradingDraft>(draftId, seedDraft);
+    const { grade, comments, absent, absentReason } = draft;
+    const setGrade = (v: string) => setDraft(d => ({ ...d, grade: v }));
+    const setComments = (v: string) => setDraft(d => ({ ...d, comments: v }));
+    const setAbsent = (v: boolean) => setDraft(d => ({ ...d, absent: v }));
+    const setAbsentReason = (v: string) => setDraft(d => ({ ...d, absentReason: v }));
 
-            setGrade(existing && !existing.absent ? (existing.conduct?.toString() ?? '') : '');
-            setComments(existing?.comments || '');
-            setAbsent(!!existing?.absent);
-            setAbsentReason(existing?.absent ? (existing.absentReason || '') : '');
-        }
-    }, [isOpen, student, componentKey]);
+    const isDirty = JSON.stringify(draft) !== JSON.stringify(seedDraft);
+    useFormGuard(draftId, isDirty);
+    const draftRestored = restored && isDirty;
 
     const handleSave = async () => {
         setIsSubmitting(true);
         try {
             await onSave(grade, comments, absent, absentReason);
+            clearDraft();
             onClose();
         } catch (error) {
             console.error("Failed to save grade", error);
@@ -154,6 +171,11 @@ export const SoloGradingModal = ({
                     <div className="w-[400px] flex flex-col bg-white dark:bg-slate-900 h-full">
                         <div className="flex-1 p-6 overflow-y-auto">
                             <div className="space-y-8">
+                                {draftRestored && (
+                                    <p className="text-xs text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-1.5">
+                                        Draft grade restored from your last visit.
+                                    </p>
+                                )}
                                 <div>
                                     <h3 className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-[0.2em] mb-6">Evaluation</h3>
 

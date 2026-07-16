@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import {
     MoreHorizontal,
     Search,
@@ -15,6 +15,9 @@ import {
     User
 } from 'lucide-react';
 import { apiClient } from '@/utils/api';
+import { useApiQuery } from '@/hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '@/lib/queryKeys';
+import { EmptyState } from '@/components/ui/EmptyState';
 import {
     Dialog,
     DialogContent,
@@ -78,89 +81,52 @@ interface ProjectRegistryProps {
 }
 
 const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
-    const [projects, setProjects] = useState<Project[]>([]);
-    const [loading, setLoading] = useState(true);
     const [localSearch, setLocalSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [typeFilter, setTypeFilter] = useState('all');
 
-    useEffect(() => {
-        fetchProjects();
-    }, []);
-
-    const fetchProjects = async () => {
-        try {
-            setLoading(true);
-            const [projectsRes, usersRes] = await Promise.all([
-                apiClient.get<{ projects: Project[] }>('/projects'),
-                apiClient.get<{ users: any[] }>('/users')
-            ]);
-
-            const users = usersRes.data?.users || [];
-            // Create a map of ID -> Name
-            const userMap = new Map(users.map((u: any) => [u._id, u.name]));
-
-            let fetchedProjects = projectsRes.data?.projects || [];
-            // @ts-ignore
-            if (projectsRes.data && Array.isArray(projectsRes.data)) fetchedProjects = projectsRes.data;
-
-            // Map faculty names if missing
-            // Map faculty names from various possible sources
-            const enrichedProjects = fetchedProjects.map(p => {
-                let finalFacultyName = 'Unknown Faculty';
-
-                // 1. Try p.facultyId (if it's an object with name)
-                if (typeof p.facultyId === 'object' && p.facultyId?.name) { // @ts-ignore
-                    finalFacultyName = p.facultyId.name;
-                }
-                // 2. Try p.facultyName (string field)
-                else if (p.facultyName) {
-                    finalFacultyName = p.facultyName.split('|')[0].trim();
-                }
-                // 3. Try p.faculty.name (if valid)
-                else if (p.faculty?.name && p.faculty.name !== 'Unknown') {
-                    finalFacultyName = p.faculty.name;
-                }
-                // 4. Try mapping by ID if facultyId is a string
-                else if (typeof p.facultyId === 'string' && userMap.has(p.facultyId)) {
-                    finalFacultyName = userMap.get(p.facultyId) || 'Unknown Faculty';
-                }
-
-                return {
-                    ...p,
-                    faculty: {
-                        ...p.faculty,
-                        name: finalFacultyName
-                    }
-                };
-            });
-
-            console.log('Enriched Projects:', enrichedProjects); // Debug log
-            setProjects(enrichedProjects);
-        } catch (error) {
-            // If main endpoint fails, try /projects/public as fallback for demo
-            try {
-                const publicRes = await apiClient.get<Project[]>('/projects/public');
-                // @ts-ignore
-                setProjects(publicRes.data || []);
-            } catch (e) {
-                console.error("Failed to fetch projects");
+    // Raw list, unenriched — /projects with a /projects/public fallback
+    // preserved from before this phase (some deployments restrict /projects).
+    const projectsQuery = useApiQuery<Project[]>(
+        queryKeys.admin.projects(),
+        async () => {
+            const res = await apiClient.get<{ projects: Project[] } | Project[]>('/projects');
+            if (res.success) {
+                const data = res.data as any;
+                const list: Project[] = Array.isArray(data) ? data : (data?.projects ?? []);
+                return { success: true, data: list };
             }
-        } finally {
-            setLoading(false);
-        }
-    };
+            return apiClient.get<Project[]>('/projects/public');
+        },
+        { staleTime: staleTimes.standard }
+    );
 
-    const handleStatusUpdate = async (projectId: string, newStatus: string) => {
-        if (!confirm(`Force update status to ${newStatus}?`)) return;
-        try {
-            // Admin override endpoint
-            await apiClient.patch(`/admin/projects/${projectId}/status`, { status: newStatus });
-            setProjects(prev => prev.map(p => p._id === projectId ? { ...p, status: newStatus as any } : p));
-        } catch (e) {
-            alert('Failed to update status.');
-        }
-    };
+    // P9A.7: shared with UserManagementModule/MasterControlPage — the same
+    // cache key means this only fires its own fetch when neither of those is
+    // already mounted with fresh data.
+    const usersQuery = useApiQuery<{ users: any[] }>(
+        queryKeys.admin.users(),
+        () => apiClient.get('/users'),
+        { staleTime: staleTimes.standard }
+    );
+
+    const projects = useMemo(() => {
+        const userMap = new Map((usersQuery.data?.users ?? []).map((u: any) => [u._id, u.name]));
+        return (projectsQuery.data ?? []).map((p) => {
+            let finalFacultyName = 'Unknown Faculty';
+            if (typeof p.facultyId === 'object' && (p.facultyId as any)?.name) {
+                finalFacultyName = (p.facultyId as any).name;
+            } else if (p.facultyName) {
+                finalFacultyName = p.facultyName.split('|')[0].trim();
+            } else if (p.faculty?.name && p.faculty.name !== 'Unknown') {
+                finalFacultyName = p.faculty.name;
+            } else if (typeof p.facultyId === 'string' && userMap.has(p.facultyId)) {
+                finalFacultyName = userMap.get(p.facultyId) || 'Unknown Faculty';
+            }
+            return { ...p, faculty: { ...p.faculty, name: finalFacultyName } };
+        });
+    }, [projectsQuery.data, usersQuery.data]);
+    const loading = projectsQuery.isLoading;
 
     const filteredProjects = projects.filter(project => {
         const query = searchQuery || localSearch;
@@ -251,9 +217,20 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
                             <TableRow>
                                 <TableCell colSpan={5} className="h-48 text-center text-slate-400">Loading projects...</TableCell>
                             </TableRow>
+                        ) : projectsQuery.isError ? (
+                            <TableRow>
+                                <TableCell colSpan={5}>
+                                    <EmptyState variant="error" size="sm" title="Couldn't load projects"
+                                        description="Something went wrong while fetching the project registry."
+                                        action={<Button size="sm" onClick={() => projectsQuery.refetch()}>Retry</Button>} />
+                                </TableCell>
+                            </TableRow>
                         ) : filteredProjects.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={5} className="h-48 text-center text-slate-400">No projects found.</TableCell>
+                                <TableCell colSpan={5}>
+                                    <EmptyState variant={searchQuery || localSearch || statusFilter !== 'all' || typeFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
+                                        title="No projects found" description="No projects match your current filters." />
+                                </TableCell>
                             </TableRow>
                         ) : (
                             filteredProjects.map((project) => (

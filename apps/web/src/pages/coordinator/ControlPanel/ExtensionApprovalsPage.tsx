@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Maximize2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
+import { useApiQuery, useApiMutation } from '../../../hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '../../../lib/queryKeys';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Textarea } from '../../../components/ui/Textarea';
 import { Label } from '../../../components/ui/label';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
@@ -32,40 +34,34 @@ interface ExtensionRequest {
  * server-side); every join/merge check then follows the new cap.
  */
 export function ExtensionApprovalsPage() {
-  const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('pending');
   const [deciding, setDeciding] = useState<{ request: ExtensionRequest; action: 'approve' | 'reject' } | null>(null);
   const [note, setNote] = useState('');
 
-  const { data: requests, isLoading } = useQuery({
-    queryKey: ['extension-approvals', statusFilter],
-    queryFn: async () => {
-      const res = await api.get<ExtensionRequest[]>(
-        '/application-phase/extension-requests',
-        statusFilter ? { status: statusFilter } : undefined
-      );
-      return res.success ? (res.data ?? []) : [];
-    },
-  });
+  const { data: requests, isLoading, isError, refetch } = useApiQuery<ExtensionRequest[]>(
+    queryKeys.extensions.list(statusFilter),
+    () => api.get<ExtensionRequest[]>(
+      '/application-phase/extension-requests',
+      statusFilter ? { status: statusFilter } : undefined
+    ),
+    { staleTime: staleTimes.standard }
+  );
 
-  const decide = useMutation({
-    mutationFn: async ({ request, action }: { request: ExtensionRequest; action: 'approve' | 'reject' }) => {
-      const res = await api.post(`/application-phase/extension-requests/${request._id}/${action}`, {
-        note: note || undefined,
-      });
-      if (!res.success) throw new Error(res.error?.message || 'Failed to decide');
-      return res.data;
-    },
-    onSuccess: (_d, vars) => {
-      toast.success(vars.action === 'approve'
-        ? `Cap raised to ${vars.request.requestedMaxSize} for that group`
-        : 'Request rejected');
-      queryClient.invalidateQueries({ queryKey: ['extension-approvals'] });
-      setDeciding(null);
-      setNote('');
-    },
-    onError: (e: any) => toast.error(e?.message || 'Failed to decide'),
-  });
+  const decide = useApiMutation<unknown, { request: ExtensionRequest; action: 'approve' | 'reject' }>(
+    ({ request, action }) => api.post(`/application-phase/extension-requests/${request._id}/${action}`, {
+      note: note || undefined,
+    }),
+    {
+      invalidates: [queryKeys.extensions.all],
+      onSuccess: (_d, vars) => {
+        toast.success(vars.action === 'approve'
+          ? `Cap raised to ${vars.request.requestedMaxSize} for that group`
+          : 'Request rejected');
+        setDeciding(null);
+        setNote('');
+      },
+    }
+  );
 
   return (
     <div className="space-y-4">
@@ -88,13 +84,24 @@ export function ExtensionApprovalsPage() {
 
       {isLoading && <GlassCard className="p-8 text-center text-sm text-muted-foreground">Loading…</GlassCard>}
 
-      {!isLoading && !requests?.length && (
-        <GlassCard className="p-8 text-center">
-          <p className="text-sm text-muted-foreground">No {statusFilter || ''} extension requests.</p>
-        </GlassCard>
+      {!isLoading && isError && (
+        <EmptyState
+          variant="error"
+          title="Couldn't load extension requests"
+          description="Something went wrong while fetching these requests."
+          action={<Button onClick={() => refetch()}>Retry</Button>}
+        />
       )}
 
-      {requests?.map(r => (
+      {!isLoading && !isError && !requests?.length && (
+        <EmptyState
+          variant="empty"
+          title="No extension requests"
+          description={`There are no ${statusFilter || ''} extension requests right now.`}
+        />
+      )}
+
+      {!isLoading && !isError && requests?.map(r => (
         <GlassCard key={r._id} className="p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>

@@ -941,8 +941,12 @@ export function FacultyAssessmentPage() {
           )}
         </div>
 
-        {/* Grading modals */}
+        {/* Grading modals — keyed per (student/group, component) (P9A.7, item
+            7a) so the draft/dirty-form hooks inside always initialize fresh
+            for a genuinely new grading target, not just a prop-identity
+            change from a background refetch. */}
         <SoloGradingModal
+          key={`solo-${selectedComponentKey ?? ''}-${gradingSolo?.unit.members[0]?.student._id ?? 'none'}`}
           isOpen={!!gradingSolo}
           onClose={() => setGradingSolo(null)}
           student={gradingSolo?.unit.members[0] ?? null}
@@ -957,6 +961,7 @@ export function FacultyAssessmentPage() {
         />
 
         <GroupGradingModal
+          key={`group-${selectedComponentKey ?? ''}-${gradingGroup?.unit.group?._id ?? 'none'}`}
           isOpen={!!gradingGroup}
           onClose={() => setGradingGroup(null)}
           group={gradingGroup?.unit.group ?? null}

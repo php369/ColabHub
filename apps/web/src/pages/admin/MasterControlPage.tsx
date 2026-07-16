@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
     Users,
     Database,
@@ -12,13 +12,16 @@ import {
     Loader2,
     Shield
 } from 'lucide-react';
-import { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { apiClient } from '@/utils/api';
+import { useApiQuery } from '@/hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '@/lib/queryKeys';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/Input';
+import { Button } from '@/components/ui/Button';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { DashboardPageSkeleton } from '@/components/common/DashboardSkeletons';
+import { EmptyState } from '@/components/ui/EmptyState';
 import UserManagementModule from '@/components/admin/master-control/UserManagementModule';
 import ProjectRegistryModule from '@/components/admin/master-control/ProjectRegistryModule';
 import SystemAuditLogsModule from '@/components/admin/master-control/SystemAuditLogsModule';
@@ -54,76 +57,62 @@ const CountUp = ({ value, prefix = "", suffix = "" }: { value: string | number, 
 export function MasterControlPage() {
     const [activeTab, setActiveTab] = useState('users');
     const [globalSearch, setGlobalSearch] = useState('');
-    const [isSearching, setIsSearching] = useState(false);
-    const [loading, setLoading] = useState(true);
-    const [stats, setStats] = useState({ users: 0, projects: 0, applications: 0, systemHealth: 98 });
-    const [searchResults, setSearchResults] = useState<{ users: any[], projects: any[] }>({ users: [], projects: [] });
 
+    // P9A.7: shared with UserManagementModule/ProjectRegistryModule — same
+    // cache keys, so stats/search read from whatever's already cached instead
+    // of running their own parallel fetches of the same two lists.
+    const usersQuery = useApiQuery<{ users: any[] }>(
+        queryKeys.admin.users(),
+        () => apiClient.get('/users'),
+        { staleTime: staleTimes.standard }
+    );
+    const projectsQuery = useApiQuery<{ projects: any[] } | any[]>(
+        queryKeys.admin.projects(),
+        () => apiClient.get('/projects'),
+        { staleTime: staleTimes.standard }
+    );
+    const allUsers = usersQuery.data?.users ?? [];
+    const allProjects = Array.isArray(projectsQuery.data)
+        ? projectsQuery.data
+        : (projectsQuery.data?.projects ?? []);
 
+    const stats = {
+        users: allUsers.length,
+        projects: allProjects.length,
+        applications: 0, // Placeholder — no endpoint confirmed yet (pre-existing)
+        systemHealth: 100,
+    };
 
-    useEffect(() => {
-        if (!globalSearch) {
-            setIsSearching(false);
-            setSearchResults({ users: [], projects: [] });
-            return;
-        }
-
-        setIsSearching(true);
-        const delayDebounce = setTimeout(async () => {
-            try {
-                // In a real app, use a dedicated search endpoint. 
-                // For now, filtering client-side or parallel fetching for demo results
-                const [usersRes, projectsRes] = await Promise.all([
-                    apiClient.get<{ users: any[] }>('/users'),
-                    apiClient.get<{ projects: any[] }>('/projects')
-                ]);
-
-                const query = globalSearch.toLowerCase();
-                const matchedUsers = (usersRes.data?.users || []).filter((u: any) =>
-                    u.name?.toLowerCase().includes(query) || u.email?.toLowerCase().includes(query)
-                ).slice(0, 5); // Limit
-
-                const matchedProjects = (projectsRes.data?.projects || []).filter((p: any) =>
-                    p.title?.toLowerCase().includes(query)
-                ).slice(0, 5); // Limit
-
-                setSearchResults({ users: matchedUsers, projects: matchedProjects });
-
-            } catch (error) {
-                console.error("Search failed", error);
-            } finally {
-                setIsSearching(false);
-            }
-        }, 500);
-
-        return () => clearTimeout(delayDebounce);
-    }, [globalSearch]);
-
-    useEffect(() => {
-        const fetchStats = async () => {
-            try {
-                const [usersRes, projectsRes] = await Promise.all([
-                    apiClient.get<{ users: any[] }>('/users'),
-                    apiClient.get<{ projects: any[] }>('/projects')
-                ]);
-
-                setStats({
-                    users: usersRes.data?.users?.length || 0,
-                    projects: projectsRes.data?.projects?.length || 0,
-                    applications: 0, // Placeholder as no endpoint confirmed yet
-                    systemHealth: 100
-                });
-            } catch (error) {
-                console.error("Stats fetch error", error);
-            } finally {
-                setLoading(false);
-            }
+    const isSearching = globalSearch.length > 0 && (usersQuery.isLoading || projectsQuery.isLoading);
+    const searchResults = useMemo(() => {
+        if (!globalSearch) return { users: [], projects: [] };
+        const query = globalSearch.toLowerCase();
+        return {
+            users: allUsers.filter((u: any) =>
+                u.name?.toLowerCase().includes(query) || u.email?.toLowerCase().includes(query)
+            ).slice(0, 5),
+            projects: allProjects.filter((p: any) => p.title?.toLowerCase().includes(query)).slice(0, 5),
         };
-        fetchStats();
-    }, []);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [globalSearch, allUsers, allProjects]);
 
-    if (loading) {
+    // First-ever load only (isLoading is false once cached data exists).
+    if (usersQuery.isLoading || projectsQuery.isLoading) {
         return <DashboardPageSkeleton />;
+    }
+
+    // O2: a failed fetch is a distinct state from "no data yet."
+    if (usersQuery.isError || projectsQuery.isError) {
+        return (
+            <div className="p-6">
+                <EmptyState
+                    variant="error"
+                    title="Couldn't load Master Control"
+                    description="Something went wrong while fetching users/projects."
+                    action={<Button onClick={() => { usersQuery.refetch(); projectsQuery.refetch(); }}>Retry</Button>}
+                />
+            </div>
+        );
     }
     return (
         <div className="min-h-screen p-6 space-y-8 max-w-[1600px] mx-auto pb-20">

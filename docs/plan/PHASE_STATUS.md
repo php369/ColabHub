@@ -28,7 +28,7 @@ behaviors demonstrated).
 | P9A.4 | Student home rebuild (item 19) | DONE | 2026-07-16 | 06762fc |
 | P9A.5 | Faculty home rebuild (item 20) | DONE | 2026-07-16 | b17e35f |
 | P9A.6 | Surface sweep I: student + faculty + shared pages | DONE | 2026-07-16 | 29a36c8 |
-| P9A.7 | Surface sweep II: coordinator + admin + view-only pages | NOT STARTED | — | — |
+| P9A.7 | Surface sweep II: coordinator + admin + view-only pages | DONE | 2026-07-16 | — |
 | P9A.8 | Final polish + phase-level verification (item 34) | NOT STARTED | — | — |
 | QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26) | NOT STARTED | — | — |
 | P9B | Production hardening & paid infra (D26) | NOT STARTED | — | — |
@@ -1513,3 +1513,245 @@ model-usage-policy checkpoints — corrections from both consults applied below.
   spinner-only loading strings ("Loading panel duties…", "Loading marketplace…",
   `return null`-while-loading) remain on swept surfaces; zero `window.confirm`/bare `confirm(...)`
   remain under `pages/`.
+
+### P9A.7 — Surface sweep II: coordinator + admin + view-only pages (2026-07-16)
+
+Plan validated GO-WITH-CONDITIONS by the advisor (Fable 5) before execution, against a fresh
+codebase survey (not the plan doc's estimates, which the survey found partially stale — e.g.
+`IndividualWindowWizardPage.tsx`/`SemesterPlanWizardPage.tsx` are large files but had near-zero raw
+fetches; the real severity ranking was `PanelsPage.tsx` > `useWindowManagement.ts` >
+`AnalyticsPage.tsx` > `useGradeRelease.ts`/`ExtensionApprovalsPage.tsx` > `useStats.ts`). Evidence
+re-reviewed GO-WITH-CAVEATS by the advisor after execution; both pre-DONE checks the advisor
+required were run and passed before this write-up (see below). 15 files' worth of typecheck
+checkpoints were run one cluster at a time during execution (not just once at the end).
+
+**Coordinator ControlPanel:**
+- `useGradeRelease.ts`/`useStats.ts`/`ControlPanelHome.tsx`: migrated to `useApiQuery`/
+  `useApiMutation` (`useQueries` for the grade-release per-track fan-out, keyed onto the existing
+  `evaluations.releasedCount(trackId)` key so it shares cache with any other release-status check).
+  Found and fixed a real O2/O4 bug in `CoordinatorDashboard.tsx`/`AdminDashboard.tsx`: the old
+  `stats || statsLoading ? <StatsCards> : <FailedToLoad>` showed "Failed to load statistics" for one
+  paint before the mount effect had even fired (`stats=null`, `statsLoading=false` on first render) —
+  now a real `isLoading`/`isError` three-state. `ControlPanelHome.tsx`'s grade-release
+  `ConfirmationModal` → `ConfirmDialog`.
+- `useWindowManagement.ts`: normalized the already-`useQuery` reads and migrated the 5 write calls
+  (create/bulk-create/delete/bulk-delete) to `useApiMutation`/`useMutation`, preserving the hook's
+  exact external interface (verified — no call-site changes needed beyond the modal swap below).
+  `ManageWindowsPage.tsx`: the legacy `components/Modals/DeleteConfirmationModal.tsx` local component
+  (richer than plain `ConfirmDialog` — a warning box + window-details card + bulk-info box) replaced
+  by moving that same content into `ConfirmDialog`'s `description` `ReactNode` prop, then the dead
+  file deleted (confirmed zero remaining importers before deletion). `WindowsList.tsx`'s ad-hoc empty
+  div → canonical `EmptyState` with a "Create Window" action.
+- `PanelsPage.tsx` (651 lines, the single biggest offender — 9 raw calls, 3 `ConfirmationModal`, 1
+  ad-hoc empty state): overview+conflicts → two `useApiQuery` calls (own key + the existing
+  `panels.conflicts(trackId)` key); form/publish → `useApiMutation`; all 3 confirms → `ConfirmDialog`;
+  empty state → `EmptyState` with a "Form panels" CTA reusing the same handler; `SwapModal`'s inner
+  faculty-list fetch (a raw call my pre-execution survey undercounted) → `useApiQuery` under a new
+  dedicated `control.facultyPool()` key, deliberately **not** reused from `admin.users()` since the
+  request shape differs from other consumers of that key (unfiltered `/users`, but a distinct
+  semantic use — kept isolated to avoid a cache-identity collision). Migrated in place; did not
+  restructure the 650-line file (advisor caution against architectural changes in a polish phase).
+- `AnalyticsPage.tsx`: 4 raw calls (faculty-perf, student-perf, mark-distribution, term-comparison) →
+  4 `useApiQuery` calls keyed on their actual params (trackId/componentKey/projectTypeId all in the
+  key, via the existing `admin.analytics(kind, params)` key). Fixed loading/error/empty three-state
+  in two table bodies that previously only distinguished loading vs "no data" with zero error
+  handling. Embedded directly by `ViewOnlyDashboard.tsx` (view-only role) — endpoints/auth unchanged
+  by this migration (only the fetch mechanism changed), so the P8-era role-access vetting for that
+  reuse was not re-verified from scratch, per the advisor's sign-off on that reasoning.
+- `ExtensionApprovalsPage.tsx`: was already on raw `useQuery`/`useMutation` (not this app's wrapper
+  convention) — normalized to `useApiQuery`/`useApiMutation`; a clean mechanical swap, not a sign the
+  raw shape was load-bearing.
+- `ExportsPage.tsx`: blob download left raw as a **documented exception** (advisor-approved) — added
+  the required comment explaining why; confirmed it already had in-flight state (per-button
+  `busyKey`) and an error toast, so only the comment was net-new.
+- `SemesterPlanWizardPage.tsx`/`IndividualWindowWizardPage.tsx`: confirmed mostly clean already (0–1
+  raw calls, no confirms, no ad-hoc empty states). Found and fixed a real 360px layout bug outside
+  my original raw-fetch/confirm/empty-state survey's detection range: both wizards share a
+  `h-[calc(100vh-140px)] ... overflow-hidden` + `h-full` fixed-viewport split-scroll shell that, below
+  `md`, forces the sidebar-stepper and step content to compete for one fixed height with no natural
+  page scroll. Fixed by making the fixed-height/`overflow-hidden` behavior `md:`-only — desktop layout
+  is byte-for-byte unchanged, mobile now scrolls the page naturally. `WizardNav.tsx`'s step-nav
+  sidebar (shared by `TrackWizardPage`) already had the "stacked step navigation on phones" pattern
+  the plan doc predicted would be needed (horizontal scrollable pill row on mobile) — no work needed.
+
+**Admin TermPlan (advisor-flagged highest-risk cluster):**
+- `useTerms.ts`/`useTermDetail.ts`/`useProjectTypes.ts` migrated to `useApiQuery`/`useApiMutation`
+  per the advisor's protocol: preserved each hook's exact returned field names, one file at a time,
+  typechecked after each. `useTermDetail` keyed by `termId` (`terms.detail(termId)`) so cross-term
+  navigation can't flash another term's cached tracks. Read all 7 wizard step components (`DomStep`,
+  `GroupRulesStep`, `VisibilityStep`, `FieldLimitsStep`, `PanelConfigStep`, `ProjectIdPatternStep`,
+  `ReviewStep`) and confirmed they seed local form state via a one-time `useState(prop)` initializer,
+  not a `useEffect` re-sync — already structurally immune to a background-refetch clobbering an
+  in-progress edit, since a prop change alone (without a remount) never touches their local state.
+  The one gap: `TrackWizardPage.tsx` renders the current step at a stable JSX position with no `key`,
+  so switching between two *tracks* while the same step tab stayed selected would, once caching made
+  `isLoading` false immediately on a cache hit, skip the old "loading→skeleton→remount" cycle that
+  used to force a fresh seed — silently carrying track A's local edits into track B's form. Fixed
+  with `key={track._id}` on the step-container div to force a remount on track switch. ⚠️ Not
+  observed live (no browser tool) — reasoned from reading the render tree; **named as a 9A.8
+  live-verification item below.**
+- Found and avoided a double-toast bug: `TermListPage.tsx`, `TermDetailPage.tsx`,
+  `AddTrackModal.tsx`, and `ReviewStep.tsx` all already wrap `createTerm`/`activateTerm`/
+  `archiveTerm`/`addTrack`/`createProjectType`/`finalizeTrack`/`archiveTrack` in their own
+  try/catch with manual success/error toasts — `useApiMutation`'s default `errorToast: true` would
+  have doubled every error toast. Set `errorToast: false` on exactly those 6 mutations, verified
+  individually against each call site (not blanket-applied). Left `updateTrack` (the `DomStep` et
+  al. save path) on the default error toast after confirming via grep that no wizard step had *any*
+  save-failure toast before this phase (`withSaving`'s try/finally has no catch) — a genuine
+  pre-existing gap this migration incidentally fixes, not a double-toast risk.
+- `ConfirmationModal` → `ConfirmDialog` in `TermListPage`, `TermDetailPage`, `ReviewStep` (×2,
+  finalize + archive track). **Pre-DONE check (advisor-required):** swept every `ConfirmDialog`
+  `onConfirm` added this phase for the close-on-success behavior difference from the old
+  self-closing `ConfirmationModal` — `TermListPage`/`ReviewStep`×2 needed and got an explicit
+  `setXConfirm(false)` in the success branch (added during execution); `TermDetailPage` navigates
+  away on success (no close needed); `ControlPanelHome`/`PanelsPage`×3 close immediately
+  pre-mutation, an unchanged fire-and-forget pattern carried over byte-for-byte from the original
+  `ConfirmationModal` call sites (verified against the pre-migration code, not assumed);
+  `ManageWindowsPage`/`UserManagementModule` close only inside their pre-existing `if (success)`
+  branches, unmodified by this phase. No dialog-stays-open-after-success regression found.
+- Empty states: `ArchiveBrowserPage`, `ArchiveTermDetailPage`, `TermDetailPage` → canonical
+  `EmptyState` (all three already had correct loading/empty separation, only the visual swap was
+  needed). `FieldLimitsStep.tsx`/`PanelConfigStep.tsx`'s "No field limits/departments" lines
+  deliberately **left unchanged** — read both fully per the advisor's caution that these might be
+  form-scaffold placeholders rather than data-empty states: confirmed both are inline one-line hints
+  beside an "Add" button inside a synchronous local-array form (no loading/error state applies),
+  not a data-fetch result.
+
+**Master control (5 files):**
+- `MasterControlPage.tsx`: removed its own two duplicate raw-fetch effects (a stats fetch + a
+  500ms-debounced search fetch, both re-fetching the same full `/users`/`/projects` lists that
+  `UserManagementModule`/`ProjectRegistryModule` also fetch independently) and replaced them with
+  `useApiQuery` on the *same* cache keys (`admin.users()`, `admin.projects()`) those two modules
+  use — stats/search are now `useMemo` derivations over shared cached data, not parallel network
+  calls. A real simplification found during migration, not pre-planned.
+- `UserManagementModule.tsx`: list → `useApiQuery(admin.users())`; role-update/delete →
+  `useApiMutation`, both invalidating `admin.users()`. Replaced a raw
+  `alert("Failed to update user role.")` (worse than `window.confirm` — not caught by the
+  pre-execution `confirm()`-only grep) with a toast. Replaced a bespoke inline shadcn `Dialog`
+  delete-confirmation (a third confirm pattern, distinct from both `ConfirmationModal` and
+  `window.confirm`, already flagged in the pre-execution survey as worth a look) with
+  `ConfirmDialog`.
+- `AddUserDrawer.tsx`: single POST → `useApiMutation` invalidating `admin.users()`. Removed the
+  `onUserAdded` callback prop entirely (found during migration): the parent used to manually
+  prepend/merge the new user into local state, fixing only `UserManagementModule`'s own list; the
+  shared cache invalidation now refreshes that list **and** `MasterControlPage`'s stats/search
+  **and** `ProjectRegistryModule`'s faculty-name enrichment from one invalidation. Kept the drawer's
+  own inline step-by-step error/success UI (a multi-step wizard with its own success screen, not a
+  fire-and-forget action) — `errorToast: false` since errors surface in that inline UI.
+- `ProjectRegistryModule.tsx`: list (with its pre-existing `/projects/public` fallback preserved) →
+  `useApiQuery(admin.projects())`; faculty-name enrichment now reads the **shared**
+  `admin.users()` query (`useMemo` join) instead of its own parallel `/users` fetch. Found and
+  removed genuinely dead code: a `handleStatusUpdate` function (containing a live `confirm()` +
+  `alert()`) with **zero call sites anywhere in the file** — the dropdown's "Delete Project" item is
+  also unwired (no `onClick` at all). Rather than invent a UI trigger for a half-built admin
+  feature (out of this sweep's scope), removed the dead `confirm()`/`alert()` code and left the
+  equally-unwired "Delete Project" stub alone. **Named backlog item, not silently dropped:** both
+  a project status-override action and a project-delete action exist as unwired stubs in this
+  dropdown; neither has ever had a working trigger in the app's history as far as this session
+  could tell — a future phase (or 9B) should either wire real handlers or remove the dead menu
+  items.
+- `SystemAuditLogsModule.tsx`: facets fetch + paginated/filtered logs fetch → two `useApiQuery`
+  calls, filters+skip all in the query key (new `admin.auditFacets()` key added) so paging/filtering
+  renders from cache on revisit. CSV export left raw per the same justified-exception pattern as
+  `ExportsPage.tsx`. Loading/error/empty three-state fixed in the table body.
+
+**Smaller admin pages:**
+- `NotificationChannelsPage.tsx`: two parallel GETs → two `useApiQuery` calls; the channel matrix
+  has local editable checkbox state with a manual Save button, so a small `useEffect` seeds local
+  state from the query **only when not dirty** (guards the exact clobber scenario) rather than
+  wiring full `useFormGuard`/`useDraftForm` (not named in this phase's carry-forward scope for this
+  page).
+- `FeedbackPage.tsx`: list → `useApiQuery(admin.feedback())`; patch → `useApiMutation`. Fixed
+  loading/error/empty three-state (previously only loading vs "no results," zero error UI). Split
+  the empty state into `empty` (zero feedback ever) vs `filtered-out` (some exists, none match
+  filters) — the original single message conflated both.
+- `EligibilityUpload.tsx`: the one genuine O4 flicker bug the pre-execution survey found —
+  `if (loading) return null;` with a comment claiming "Let the parent Suspense/PageLoader handle
+  the initial skeleton." **Verified the claim against `App.tsx`'s actual route wrapper before
+  touching it** (per the advisor's explicit caution not to assume either way): a
+  `<Suspense fallback={<PageLoader/>}>` does wrap the route, but Suspense only intercepts the
+  lazy-chunk code-split load, not this component's own `useState`/`useEffect`-driven data fetch —
+  the comment was factually wrong about what it protected, and the blank-frame flash was real on
+  every visit. Migrated the existing-users fetch to `useApiQuery` sharing the `admin.users()` cache
+  key (confirmed identical unfiltered `apiClient.get('/users')` call, no params, across all 4
+  consumers of that key — `UserManagementModule`, `MasterControlPage`, `ProjectRegistryModule`,
+  `EligibilityUpload` — verified by direct grep, not assumed, since a differently-shaped request
+  under a shared key would silently corrupt the cache), replaced `return null` with the
+  already-imported `DashboardPageSkeleton`, added an `isError` branch. Caught and fixed a real
+  hooks-rule violation introduced mid-edit (a `useApiMutation` call placed after the loading/error
+  early returns) via the next typecheck pass — moved the hook above both early returns.
+- `ViewOnlyDashboard.tsx`: single overview fetch → `useApiQuery(viewOnly.overview())`. Fixed the
+  exact O2 bug the pre-execution survey flagged (`overview ? <stats> : <p>Failed to load...</p>` —
+  conflated "fetch failed" with "data is null for any other reason") into a real
+  `isLoading`/`isError`/success three-state; hand-rolled `animate-pulse` divs → canonical
+  `SkeletonStatRow`; "no active term" (a genuine correctly-computed empty case, not a bug) →
+  `EmptyState variant="not-yet-open"`, gated on `isSuccess` so it can't render before the fetch
+  settles.
+
+**Grading modals (`SoloGradingModal.tsx`/`GroupGradingModal.tsx`, faculty-owned, coordinator-
+reachable per the advisor's 1e ruling):**
+- Wired `useFormGuard`+`useDraftForm` into both (item 7a carry-forward). Both modals are long-lived
+  `Dialog` instances that don't unmount between different students/groups (only `isOpen`/props
+  change) — meaning `useDraftForm`'s mount-time-only sessionStorage read would never re-fire for a
+  new grading target without a remount. Added a `key={...}` (componentKey+studentId, or
+  componentKey+groupId) on both call sites in `AssessmentPage.tsx` to force a fresh mount per
+  grading target, mirroring the exact pattern `MeetingsPage.tsx`'s `MomUploadForm` already uses for
+  the identical reason (that component's own doc comment names the same constraint). Removed the
+  old `useEffect(() => {...}, [isOpen, student/members, componentKey])` reseed effect (which
+  depended on object identity that changes on every unrelated parent refetch, even for the same
+  actual student) in favor of seeding via `useDraftForm`'s initializer — now moot since the modals
+  remount per key. Draft cleared on successful save. ⚠️ Not exercised live (no browser tool) —
+  **named as a 9A.8 live-verification item below.**
+
+**Named descope — SystemConfig admin page:** the plan doc's "master control ... system config"
+scope item does not exist as a UI surface anywhere in the frontend — grepped the entire
+`apps/web/src` tree (SystemConfigPage, system-config, systemConfig, supportEmail,
+allowedEmailDomains) and found only a stub query key in `lib/queryKeys.ts`. The backend API
+(`GET/PUT /api/v1/admin/system-config`) has existed since Phase 0; per every P0–P8 evidence entry,
+no phase ever built an admin page for it. Building one now would be net-new admin feature work
+(institute name/branding, `allowedEmailDomains[]`, `allowlistEmails[]`, `supportEmail`, feature
+toggles, default char limits, project-ID pattern default — real product decisions), not a
+UX/query-migration retrofit like everything else in this sweep — descoped on the advisor's explicit
+ruling. This is the same missing surface as 9A.6's already-logged "University Website hardcoded
+URL" gap (`HelpSupportPage.tsx` — no `SystemConfig` field for an institute website URL exists
+either) — both gaps point at one missing page and should be resolved together, not separately, by
+whichever phase builds it (P9B or later).
+
+**Builds/tests — verified by execution:**
+- 15 separate `tsc --noEmit --project tsconfig.build.json` checkpoints run from `apps/web` during
+  execution, one per cluster (not just once at the end) — every one clean, including catching and
+  fixing the `EligibilityUpload.tsx` hooks-rule violation immediately via the next checkpoint.
+- Final full suite, run once at the end: web `tsc --project tsconfig.build.json && vite build` —
+  clean, real production build (3705 modules; no new warnings). Web `vitest run` — **38/38**
+  (unchanged from the 9A.2/9A.3/9A.6 baseline — no new frontend unit-test surface this phase,
+  consistent with 9A.6's own reasoning that data-layer composition over already-tested primitives
+  doesn't need new unit tests). API `tsc -p tsconfig.build.json` — clean (zero API files touched
+  this entire phase — confirmed by `git status --short` showing all 37 changed files under
+  `apps/web/`, not asserted from memory). API jest with `RESEND_API_KEY` blanked (documented
+  sandbox condition since P5): first run showed 1 failed/165 passed; the failing test's name was
+  not captured in that run's scrollback; an immediate rerun of the identical command with zero code
+  changes in between produced **166/166 clean**. Recorded as an intermittent failure with an
+  unconfirmed identity, clean on rerun, phase diff confined to `apps/web` — **not** claimed as a
+  confirmed instance of the known P5R flake family, since the test name wasn't actually matched.
+- **Grep-verified phase criteria:** zero `ConfirmationModal`/`window.confirm`/bare `confirm(...)`
+  remain under `pages/coordinator/ControlPanel`, `pages/admin`, `components/admin/master-control`,
+  or `pages/dashboard/ViewOnlyDashboard.tsx`; zero raw `alert(...)` remain in the same scope.
+
+**Verified by code inspection only — live verification deferred to 9A.8 (no browser-automation
+tool in this session, standing since P2):**
+1. `TrackWizardPage.tsx`'s `key={track._id}` fix — switch between two tracks in the same term with
+   the DOM step selected on both, confirm track B's form shows track B's saved DOM, not track A's
+   in-progress edits.
+2. Grading-modal draft persistence/dirty-guard across grading-target switches — open
+   `SoloGradingModal`/`GroupGradingModal` for one student/group, type a partial grade, switch to a
+   different student/group, confirm the draft doesn't bleed across targets and clears on successful
+   save.
+3. The `SemesterPlanWizardPage.tsx`/`IndividualWindowWizardPage.tsx` mobile-scroll fix — confirm
+   both wizards are usable end-to-end at 360px (the D22 viewport matrix itself is 9A.8's, per
+   `P9A_PLAN.md` and 9A.6's own precedent; this is one concrete instance found and fixed this
+   phase, not a substitute for the matrix).
+4. Control Panel and every sub-page (windows, wizards, grading, extensions, panels, exports,
+   analytics) and the TermPlan/master-control/eligibility/view-only surfaces confirmed
+   single-loading-transition, no double flash — verified by `isLoading`/`isError`/skeleton
+   state-machine correctness against the 9A.1 six-point checklist, not by observing an actual
+   browser not-flash.

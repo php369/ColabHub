@@ -1,7 +1,7 @@
-import { useState, useCallback } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from '../../../../utils/api';
+import { useApiMutation } from '../../../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../../../lib/queryKeys';
 import { Window, WindowForm, WindowType } from '../types';
 import { convertLocalDateTimeToISO, formatToLocalDateTime } from '../utils/dateTimeUtils';
@@ -16,15 +16,15 @@ export interface WindowPayload {
 }
 
 /**
- * Coordinator window CRUD. P9A.1: the windows list is a cached query
+ * Coordinator window CRUD. P9A.1/P9A.7: the windows list is a cached query
  * (`queryKeys.windows.control()`) — ControlPanel screens render instantly from
  * cache on revisit instead of refetching into an empty list on every mount
- * (the O4 pop-in). Mutations invalidate the key; the list refetches in the
+ * (the O4 pop-in). Every mutation below goes through `useApiMutation`/
+ * `useMutation` and invalidates the key on settle; the list refetches in the
  * background while stale data stays on screen.
  */
 export const useWindowManagement = () => {
   const queryClient = useQueryClient();
-  const [loading, setLoading] = useState(false);
 
   const windowsQuery = useQuery({
     queryKey: queryKeys.windows.control(),
@@ -38,136 +38,119 @@ export const useWindowManagement = () => {
     staleTime: staleTimes.standard,
   });
 
-  const refreshWindows = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: queryKeys.windows.all }),
-    [queryClient]
-  );
+  const refreshWindows = () => queryClient.invalidateQueries({ queryKey: queryKeys.windows.all });
 
-  const createWindow = useCallback(async (
-    windowForm: WindowForm,
-    editingWindow: Window | null
-  ) => {
-    setLoading(true);
-    try {
-      const startDate = convertLocalDateTimeToISO(windowForm.startDate);
-      const endDate = convertLocalDateTimeToISO(windowForm.endDate);
+  const upsertWindowMutation = useApiMutation<
+    unknown,
+    { form: WindowForm; editingWindow: Window | null }
+  >(
+    ({ form, editingWindow }) => {
+      const startDate = convertLocalDateTimeToISO(form.startDate);
+      const endDate = convertLocalDateTimeToISO(form.endDate);
 
       if (editingWindow) {
         // Editing only ever changes dates — type/track/component are immutable after creation.
-        const response = await api.put(`/control/windows/${editingWindow._id}`, { startDate, endDate });
-
-        if (response.success) {
-          await refreshWindows();
-          toast.success('Window updated successfully');
-          return true;
-        } else {
-          toast.error(response.error?.message || 'Failed to update window');
-          return false;
-        }
+        return api.put(`/control/windows/${editingWindow._id}`, { startDate, endDate });
       }
 
       const payload: WindowPayload = {
-        windowType: windowForm.windowType as WindowType,
-        trackId: windowForm.trackId,
-        componentKey: windowForm.componentKey || undefined,
+        windowType: form.windowType as WindowType,
+        trackId: form.trackId,
+        componentKey: form.componentKey || undefined,
         startDate,
-        endDate
+        endDate,
       };
-
-      const response = await api.post('/control/windows', payload);
-
-      if (response.success) {
-        await refreshWindows();
-        toast.success('Window created successfully');
-        return true;
-      } else {
-        toast.error(response.error?.message || 'Failed to create window');
-        return false;
-      }
-    } catch (error: any) {
-      console.error('Create window error:', error);
-      toast.error(error.message || 'Failed to create window');
-      return false;
-    } finally {
-      setLoading(false);
+      return api.post('/control/windows', payload);
+    },
+    {
+      invalidates: [queryKeys.windows.all],
+      successMessage: (_data, { editingWindow }) =>
+        editingWindow ? 'Window updated successfully' : 'Window created successfully',
     }
-  }, [refreshWindows]);
+  );
 
-  // Generic bulk-create helper — used by both the semester plan wizard and (in principle) any
-  // other bulk-creation flow. Each payload is POSTed independently; partial failures are reported
-  // but don't block the successful ones.
-  const createWindowsBulk = useCallback(async (payloads: WindowPayload[]) => {
-    setLoading(true);
+  const createWindow = async (windowForm: WindowForm, editingWindow: Window | null) => {
     try {
+      await upsertWindowMutation.mutateAsync({ form: windowForm, editingWindow });
+      return true;
+    } catch {
+      // useApiMutation already surfaced the error toast.
+      return false;
+    }
+  };
+
+  // Bulk creation (semester plan wizard) POSTs each window independently and
+  // reports partial failures — it doesn't fit useApiMutation's single-envelope
+  // contract, so it stays a plain TanStack mutation over Promise.allSettled.
+  const bulkCreateMutation = useMutation({
+    mutationFn: async (payloads: WindowPayload[]) => {
       const results = await Promise.allSettled(
         payloads.map(payload => api.post('/control/windows', payload))
       );
-
-      const successful = results.filter(result =>
-        result.status === 'fulfilled' && result.value.success
+      const successful = results.filter(
+        result => result.status === 'fulfilled' && result.value.success
       ).length;
-
-      const failed = results.length - successful;
-
+      return { successful, failed: results.length - successful };
+    },
+    onSuccess: async ({ successful, failed }) => {
       if (successful > 0) {
-        if (failed === 0) {
-          toast.success(`Successfully created ${successful} window${successful > 1 ? 's' : ''}`);
-        } else {
-          toast.success(`Created ${successful} window${successful > 1 ? 's' : ''}, ${failed} failed`);
-        }
+        toast.success(
+          failed === 0
+            ? `Successfully created ${successful} window${successful > 1 ? 's' : ''}`
+            : `Created ${successful} window${successful > 1 ? 's' : ''}, ${failed} failed`
+        );
         await refreshWindows();
-        return true;
       } else {
         toast.error('Failed to create any windows. Check for existing/overlapping windows.');
-        return false;
       }
-    } catch (error: any) {
-      console.error('Bulk window creation error:', error);
+    },
+    onError: (error: any) => {
       toast.error(error.message || 'Failed to create windows');
-      return false;
-    } finally {
-      setLoading(false);
-    }
-  }, [refreshWindows]);
+    },
+  });
 
-  const deleteWindow = useCallback(async (windowId: string) => {
+  const createWindowsBulk = async (payloads: WindowPayload[]) => {
     try {
-      const response = await api.delete(`/windows/${windowId}`);
-
-      if (response.success) {
-        toast.success('Window deleted successfully');
-        await refreshWindows();
-        return true;
-      } else {
-        toast.error(response.error?.message || 'Failed to delete window');
-        return false;
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to delete window');
+      const { successful } = await bulkCreateMutation.mutateAsync(payloads);
+      return successful > 0;
+    } catch {
       return false;
     }
-  }, [refreshWindows]);
+  };
 
-  const deleteMultipleWindows = useCallback(async (windowIds: string[]) => {
+  const deleteWindowMutation = useApiMutation<unknown, string>(
+    (windowId) => api.delete(`/windows/${windowId}`),
+    {
+      invalidates: [queryKeys.windows.all],
+      successMessage: 'Window deleted successfully',
+    }
+  );
+
+  const deleteWindow = async (windowId: string) => {
     try {
-      const response = await api.delete('/windows/bulk', { ids: windowIds });
-
-      if (response.success) {
-        toast.success(`Successfully deleted ${windowIds.length} windows`);
-        await refreshWindows();
-        return true;
-      } else {
-        toast.error(response.error?.message || 'Failed to delete windows');
-        return false;
-      }
-    } catch (error: any) {
-      console.error('Bulk delete windows error:', error);
-      toast.error(error.message || 'Failed to delete windows');
+      await deleteWindowMutation.mutateAsync(windowId);
+      return true;
+    } catch {
       return false;
     }
-  }, [refreshWindows]);
+  };
 
-  const prepareEditWindow = useCallback((window: Window): WindowForm => {
+  const deleteMultipleWindowsMutation = useApiMutation<unknown, string[]>(
+    (windowIds) => api.delete('/windows/bulk', { ids: windowIds }),
+    { invalidates: [queryKeys.windows.all] }
+  );
+
+  const deleteMultipleWindows = async (windowIds: string[]) => {
+    try {
+      await deleteMultipleWindowsMutation.mutateAsync(windowIds);
+      toast.success(`Successfully deleted ${windowIds.length} windows`);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const prepareEditWindow = (window: Window): WindowForm => {
     const startDate = new Date(window.startDate);
     const endDate = new Date(window.endDate);
 
@@ -176,20 +159,25 @@ export const useWindowManagement = () => {
       trackId: window.trackId,
       componentKey: window.componentKey ?? '',
       startDate: formatToLocalDateTime(startDate),
-      endDate: formatToLocalDateTime(endDate)
+      endDate: formatToLocalDateTime(endDate),
     };
-  }, []);
+  };
 
   return {
     windows: windowsQuery.data ?? [],
     /** True only on the first-ever load (no cached data). */
     windowsLoading: windowsQuery.isLoading,
-    loading,
+    /** True while any write mutation is in flight. */
+    loading:
+      upsertWindowMutation.isPending ||
+      bulkCreateMutation.isPending ||
+      deleteWindowMutation.isPending ||
+      deleteMultipleWindowsMutation.isPending,
     refreshWindows,
     createWindow,
     createWindowsBulk,
     deleteWindow,
     deleteMultipleWindows,
-    prepareEditWindow
+    prepareEditWindow,
   };
 };

@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Calendar, ChevronDown, ChevronRight } from 'lucide-react';
+import { Plus, ChevronDown, ChevronRight } from 'lucide-react';
 import { Window, TrackOption } from '../../types';
 import { getWorkflowOrder } from '../../utils/windowHelpers';
 import { WindowCard } from './WindowCard';
 import { WindowsListSkeleton } from '../LoadingSkeletons';
 import { AnimatedCheckbox } from './AnimatedCheckbox';
+import { EmptyState } from '../../../../../components/ui/EmptyState';
+import { Button } from '../../../../../components/ui/Button';
 
 interface WindowsListProps {
   windows: Window[];
@@ -213,22 +215,18 @@ export function WindowsList({
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3 }}
-            className="text-center py-16 bg-surface rounded-lg border border-border border-dashed"
           >
-            <div className="w-16 h-16 bg-background rounded-full flex items-center justify-center mx-auto mb-4 border border-border">
-              <Calendar className="w-8 h-8 text-textSecondary" />
-            </div>
-            <h3 className="text-lg font-semibold text-text mb-2">No Windows Created</h3>
-            <p className="text-textSecondary max-w-sm mx-auto text-base px-4 mb-6">
-              Get started by creating your first assessment window or setting up a complete semester plan.
-            </p>
-            <button
-              onClick={onCreateWindow}
-              className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 flex items-center justify-center gap-2 transition-colors mx-auto shadow-sm"
-            >
-              <Plus className="w-4 h-4" />
-              Create Window
-            </button>
+            <EmptyState
+              variant="empty"
+              title="No Windows Created"
+              description="Get started by creating your first assessment window or setting up a complete semester plan."
+              action={
+                <Button onClick={onCreateWindow} className="gap-2">
+                  <Plus className="w-4 h-4" />
+                  Create Window
+                </Button>
+              }
+            />
           </motion.div>
         )
       }

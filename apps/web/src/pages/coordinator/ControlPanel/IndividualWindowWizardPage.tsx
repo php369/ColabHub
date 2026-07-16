@@ -605,9 +605,10 @@ export function IndividualWindowWizardPage() {
     };
 
     return (
-        <div className="h-[calc(100vh-140px)] flex flex-col md:flex-row gap-8 max-w-7xl mx-auto p-6 md:p-8 overflow-hidden">
-            {/* Sidebar */}
-            <div className="w-full md:w-80 flex-shrink-0 flex flex-col h-full">
+        <div className="md:h-[calc(100vh-140px)] flex flex-col md:flex-row gap-8 max-w-7xl mx-auto p-4 sm:p-6 md:p-8 md:overflow-hidden">
+            {/* Sidebar — stacked, page-scrolled block on mobile (360px) so
+                the fixed-viewport split-scroll shell never clips content. */}
+            <div className="w-full md:w-80 flex-shrink-0 flex flex-col md:h-full">
                 <div className="mb-8">
                     <h1 className="text-2xl font-bold text-slate-900">Create Window</h1>
                     <p className="text-slate-500 mt-2 text-sm leading-relaxed mb-6">
@@ -657,17 +658,17 @@ export function IndividualWindowWizardPage() {
             </div>
 
             {/* Main Content */}
-            <div className="flex-1 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col overflow-hidden h-full">
-                <div className="p-8 border-b border-slate-100 flex items-center justify-between">
+            <div className="flex-1 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col md:overflow-hidden md:h-full">
+                <div className="p-4 sm:p-8 border-b border-slate-100 flex items-center justify-between">
                     <div>
                         <h2 className="text-xl font-bold text-slate-900">{WIZARD_STEPS[currentStep].label}</h2>
                         <p className="text-sm text-slate-500 mt-1">{WIZARD_STEPS[currentStep].description}</p>
                     </div>
                 </div>
 
-                <div className="flex-1 p-8 overflow-y-auto custom-scrollbar">{renderStepContent()}</div>
+                <div className="flex-1 p-4 sm:p-8 overflow-y-auto custom-scrollbar">{renderStepContent()}</div>
 
-                <div className="p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+                <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
                     <button onClick={handleBack} className="px-6 py-2.5 text-slate-600 hover:text-slate-900 font-medium">
                         {currentStep === 0 ? 'Cancel' : 'Back'}
                     </button>

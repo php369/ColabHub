@@ -1,33 +1,35 @@
-import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { useApiQuery, useApiMutation } from '../../../../hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '../../../../lib/queryKeys';
 import { termPlanApi } from '../api';
 import { ProjectTypeDTO } from '../types';
 
 export function useProjectTypes() {
-  const [projectTypes, setProjectTypes] = useState<ProjectTypeDTO[]>([]);
-  const [loading, setLoading] = useState(true);
+  // P9A.7: admin-configured, changes rarely mid-session — config staleTime,
+  // refetchOnWindowFocus stays off (global default) so an alt-tab mid-wizard
+  // can't reset in-progress edits in a consuming step.
+  const query = useApiQuery<ProjectTypeDTO[]>(
+    queryKeys.terms.projectTypes(),
+    () => termPlanApi.listProjectTypes(),
+    { staleTime: staleTimes.config }
+  );
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await termPlanApi.listProjectTypes();
-      setProjectTypes(res.data ?? []);
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to load project types');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // errorToast: false — AddTrackModal already wraps this call in its own
+  // try/catch with success/error toasts; the wrapper's default would double up.
+  const createProjectTypeMutation = useApiMutation<
+    ProjectTypeDTO,
+    { code: string; label: string; active?: boolean; order?: number }
+  >(
+    (data) => termPlanApi.createProjectType(data),
+    { invalidates: [queryKeys.terms.projectTypes()], errorToast: false }
+  );
 
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const createProjectType = async (data: { code: string; label: string; active?: boolean; order?: number }) =>
+    createProjectTypeMutation.mutateAsync(data);
 
-  const createProjectType = useCallback(async (data: { code: string; label: string; active?: boolean; order?: number }) => {
-    const res = await termPlanApi.createProjectType(data);
-    await refresh();
-    return res.data as ProjectTypeDTO;
-  }, [refresh]);
-
-  return { projectTypes, loading, refresh, createProjectType };
+  return {
+    projectTypes: query.data ?? [],
+    loading: query.isLoading,
+    refresh: query.refetch,
+    createProjectType,
+  };
 }

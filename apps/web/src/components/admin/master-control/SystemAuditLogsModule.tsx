@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     Table,
     TableBody,
@@ -10,6 +10,9 @@ import {
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { apiClient } from '@/utils/api';
+import { useApiQuery } from '@/hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '@/lib/queryKeys';
+import { EmptyState } from '@/components/ui/EmptyState';
 import {
     FileText,
     Search,
@@ -50,48 +53,61 @@ const getActionIcon = (action: string) => {
 };
 
 const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
-    const [logs, setLogs] = useState<AuditLogEntry[]>([]);
-    const [total, setTotal] = useState(0);
     const [skip, setSkip] = useState(0);
-    const [loading, setLoading] = useState(true);
     const [expandedId, setExpandedId] = useState<string | null>(null);
 
     const [entityFilter, setEntityFilter] = useState('');
     const [actionFilter, setActionFilter] = useState('');
     const [dateFrom, setDateFrom] = useState('');
     const [dateTo, setDateTo] = useState('');
-    const [facets, setFacets] = useState<{ entities: string[]; actions: string[] }>({ entities: [], actions: [] });
 
-    useEffect(() => {
-        apiClient.get<{ entities: string[]; actions: string[] }>('/audit/facets')
-            .then((res) => { if (res.data) setFacets(res.data); })
-            .catch(() => undefined);
-    }, []);
+    const facetsQuery = useApiQuery<{ entities: string[]; actions: string[] }>(
+        queryKeys.admin.auditFacets(),
+        () => apiClient.get('/audit/facets'),
+        { staleTime: staleTimes.config }
+    );
+    const facets = facetsQuery.data ?? { entities: [], actions: [] };
 
-    const fetchLogs = useCallback(async () => {
-        setLoading(true);
-        try {
-            const res = await apiClient.get<{ logs: AuditLogEntry[]; total: number }>('/audit', {
-                actorEmail: searchQuery || undefined,
-                entity: entityFilter || undefined,
-                action: actionFilter || undefined,
-                dateFrom: dateFrom || undefined,
-                dateTo: dateTo || undefined,
-                limit: PAGE_SIZE,
-                skip,
-            });
-            setLogs(res.data?.logs || []);
-            setTotal(res.data?.total || 0);
-        } catch (err) {
-            console.error('Failed to fetch audit logs', err);
-        } finally {
-            setLoading(false);
-        }
-    }, [searchQuery, entityFilter, actionFilter, dateFrom, dateTo, skip]);
+    // Filters (incl. skip) are part of the query key (P9A.1 convention) —
+    // paging/filtering renders instantly from cache on a revisit instead of
+    // refetching into a blank table.
+    const filterParams = {
+        actorEmail: searchQuery || '',
+        entity: entityFilter || '',
+        action: actionFilter || '',
+        dateFrom: dateFrom || '',
+        dateTo: dateTo || '',
+        skip: String(skip),
+    };
+    const logsQuery = useApiQuery<{ logs: AuditLogEntry[]; total: number }>(
+        queryKeys.admin.audit(filterParams),
+        () => apiClient.get('/audit', {
+            actorEmail: searchQuery || undefined,
+            entity: entityFilter || undefined,
+            action: actionFilter || undefined,
+            dateFrom: dateFrom || undefined,
+            dateTo: dateTo || undefined,
+            limit: PAGE_SIZE,
+            skip,
+        }),
+        { staleTime: staleTimes.live }
+    );
+    const logs = logsQuery.data?.logs ?? [];
+    const total = logsQuery.data?.total ?? 0;
+    const loading = logsQuery.isLoading;
 
-    useEffect(() => { fetchLogs(); }, [fetchLogs]);
-    useEffect(() => { setSkip(0); }, [searchQuery, entityFilter, actionFilter, dateFrom, dateTo]);
+    // Filter changes reset paging back to page 1 — a plain handler update
+    // (not an effect) since it's a direct response to user input. The one
+    // exception is `searchQuery`, which comes from the parent's global search
+    // box, so it still needs an effect to catch that external change.
+    const updateFilter = (setter: (v: string) => void) => (value: string) => {
+        setter(value);
+        setSkip(0);
+    };
+    useEffect(() => { setSkip(0); }, [searchQuery]);
 
+    // P9A.7: deliberately NOT a useApiQuery/useApiMutation — a blob download
+    // with nothing to cache, same justified exception as ExportsPage.tsx.
     const exportCsv = () => {
         const params = new URLSearchParams();
         if (searchQuery) params.set('actorEmail', searchQuery);
@@ -134,13 +150,13 @@ const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
                     <Input
                         placeholder="Action contains..."
                         value={actionFilter}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setActionFilter(e.target.value)}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateFilter(setActionFilter)(e.target.value)}
                         className="pl-9 w-56 h-10 bg-white"
                     />
                 </div>
                 <select
                     value={entityFilter}
-                    onChange={(e) => setEntityFilter(e.target.value)}
+                    onChange={(e) => updateFilter(setEntityFilter)(e.target.value)}
                     className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700"
                 >
                     <option value="">All entities</option>
@@ -149,14 +165,14 @@ const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
                 <Input
                     type="date"
                     value={dateFrom}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDateFrom(e.target.value)}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateFilter(setDateFrom)(e.target.value)}
                     className="w-40 h-10 bg-white"
                 />
                 <span className="text-slate-400 text-sm">to</span>
                 <Input
                     type="date"
                     value={dateTo}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDateTo(e.target.value)}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateFilter(setDateTo)(e.target.value)}
                     className="w-40 h-10 bg-white"
                 />
             </div>
@@ -180,9 +196,21 @@ const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
                                     Loading logs...
                                 </TableCell>
                             </TableRow>
+                        ) : logsQuery.isError ? (
+                            <TableRow>
+                                <TableCell colSpan={5}>
+                                    <EmptyState variant="error" size="sm" title="Couldn't load audit logs"
+                                        description="Something went wrong while fetching the audit log."
+                                        action={<Button size="sm" onClick={() => logsQuery.refetch()}>Retry</Button>} />
+                                </TableCell>
+                            </TableRow>
                         ) : logs.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={5} className="h-48 text-center text-slate-400">No logs found.</TableCell>
+                                <TableCell colSpan={5}>
+                                    <EmptyState
+                                        variant={searchQuery || entityFilter || actionFilter || dateFrom || dateTo ? 'filtered-out' : 'empty'}
+                                        size="sm" title="No logs found" description="No audit events match your current filters." />
+                                </TableCell>
                             </TableRow>
                         ) : (
                             logs.map((log) => {

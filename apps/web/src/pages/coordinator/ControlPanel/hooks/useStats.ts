@@ -1,32 +1,19 @@
-import { useState, useCallback } from 'react';
-import { toast } from 'sonner';
+import { useApiQuery } from '../../../../hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '../../../../lib/queryKeys';
 import { api } from '../../../../utils/api';
 import { Stats } from '../types';
 
 export const useStats = () => {
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [statsLoading, setStatsLoading] = useState(false);
-
-  const fetchStats = useCallback(async () => {
-    setStatsLoading(true);
-    try {
-      const response = await api.get('/control/stats');
-      if (response.success) {
-        setStats(response.data as Stats);
-      }
-    } catch (error: any) {
-      console.error('Error fetching stats:', error);
-      if (error.message?.includes('Too many requests')) {
-        toast.error('Rate limit reached. Please wait a moment before refreshing.');
-      }
-    } finally {
-      setStatsLoading(false);
-    }
-  }, []);
+  const query = useApiQuery<Stats>(
+    queryKeys.control.stats(),
+    () => api.get('/control/stats'),
+    { staleTime: staleTimes.standard }
+  );
 
   return {
-    stats,
-    statsLoading,
-    fetchStats
+    stats: query.data ?? null,
+    statsLoading: query.isLoading,
+    statsError: query.isError,
+    fetchStats: () => query.refetch(),
   };
 };

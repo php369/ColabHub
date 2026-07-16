@@ -7,7 +7,8 @@ import { GlassCard } from '../../../../components/ui/GlassCard';
 import { Button } from '../../../../components/ui/Button';
 import { Badge } from '../../../../components/ui/Badge';
 import { Skeleton } from '../../../../components/ui/skeleton';
-import { ConfirmationModal } from '../../../../components/ui/ConfirmationModal';
+import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
+import { EmptyState } from '../../../../components/ui/EmptyState';
 import { useTerms } from '../hooks/useTerms';
 import { TermDTO } from '../types';
 import { CreateTermModal } from './CreateTermModal';
@@ -61,9 +62,12 @@ export function TermListPage() {
       </header>
 
       {visibleTerms.length === 0 ? (
-        <GlassCard className="p-10 text-center text-slate-500">
-          No terms yet. Create the first term to start configuring tracks.
-        </GlassCard>
+        <EmptyState
+          variant="empty"
+          title="No terms yet"
+          description="Create the first term to start configuring tracks."
+          action={<Button onClick={() => setCreateOpen(true)}>New term</Button>}
+        />
       ) : (
         <div className="grid gap-4">
           {visibleTerms
@@ -115,22 +119,23 @@ export function TermListPage() {
 
       <CreateTermModal isOpen={createOpen} onClose={() => setCreateOpen(false)} onCreate={createTerm} />
 
-      <ConfirmationModal
-        isOpen={!!archiveTarget}
-        onClose={() => setArchiveTarget(null)}
+      <ConfirmDialog
+        open={!!archiveTarget}
+        onOpenChange={(open) => !open && setArchiveTarget(null)}
         onConfirm={async () => {
           if (!archiveTarget) return;
           try {
             await archiveTerm(archiveTarget._id);
             toast.success('Term archived');
+            setArchiveTarget(null);
           } catch (err: any) {
             toast.error(err.message || 'Failed to archive term');
           }
         }}
         title="Archive this term?"
-        type="danger"
+        destructive
         confirmText="Archive term"
-        message={`This permanently moves "${archiveTarget?.academicYear} — ${archiveTarget?.name}" to legacy. All of its tracks will be archived and become read-only forever — this cannot be undone.`}
+        description={`This permanently moves "${archiveTarget?.academicYear} — ${archiveTarget?.name}" to legacy. All of its tracks will be archived and become read-only forever — this cannot be undone.`}
       />
     </div>
   );

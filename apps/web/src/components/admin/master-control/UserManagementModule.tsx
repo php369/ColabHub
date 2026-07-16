@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { toast } from 'sonner';
 import {
     MoreHorizontal,
     Search,
@@ -6,15 +7,15 @@ import {
     User,
     Mail,
     Check,
-    X,
     Loader2,
     Trash2,
     Filter,
     UserPlus
 } from 'lucide-react';
 import AddUserDrawer from './AddUserDrawer';
-import { motion, AnimatePresence } from 'framer-motion';
 import { apiClient } from '@/utils/api';
+import { useApiQuery, useApiMutation } from '@/hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '@/lib/queryKeys';
 import {
     Table,
     TableBody,
@@ -34,6 +35,8 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { EmptyState } from '@/components/ui/EmptyState';
 import {
     Dialog,
     DialogContent,
@@ -65,71 +68,45 @@ interface UserManagementModuleProps {
 }
 
 const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
-    const [users, setUsers] = useState<UserData[]>([]);
-    const [loading, setLoading] = useState(true);
     const [localSearch, setLocalSearch] = useState('');
     const [selectedRole, setSelectedRole] = useState<string>('all');
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [currentUser, setCurrentUser] = useState<UserData | null>(null);
     const [newRole, setNewRole] = useState('');
-    const [isDeleting, setIsDeleting] = useState(false);
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const [userToDelete, setUserToDelete] = useState<string | null>(null);
     const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
 
-    const handleUserAdded = (newUser: UserData) => {
-        setUsers(prev => {
-            const exists = prev.some(u => u.email.toLowerCase() === newUser.email.toLowerCase());
-            if (exists) {
-                return prev.map(u => u.email.toLowerCase() === newUser.email.toLowerCase() ? newUser : u);
-            }
-            return [newUser, ...prev];
-        });
-    };
+    // P9A.7: shared with MasterControlPage's stats/global-search and
+    // ProjectRegistryModule's faculty-name enrichment — one fetch of the full
+    // user list serves all three via the same cache key.
+    const usersQuery = useApiQuery<{ users: UserData[] }>(
+        queryKeys.admin.users(),
+        () => apiClient.get('/users'),
+        { staleTime: staleTimes.standard }
+    );
+    const users = usersQuery.data?.users ?? [];
+    const loading = usersQuery.isLoading;
 
-    useEffect(() => {
-        fetchUsers();
-    }, []);
-
-    const fetchUsers = async () => {
-        try {
-            setLoading(true);
-            const response = await apiClient.get<{ users: UserData[] }>('/users');
-            if (response.data?.users) {
-                setUsers(response.data.users);
-            }
-        } catch (error) {
-            console.error("Failed to fetch users:", error);
-        } finally {
-            setLoading(false);
-        }
-    };
+    const updateRoleMutation = useApiMutation<unknown, { userId: string; role: string }>(
+        ({ userId, role }) => apiClient.patch(`/admin/users/${userId}/role`, { role }),
+        { invalidates: [queryKeys.admin.users()] }
+    );
 
     const handleUpdateRole = async () => {
         if (!currentUser || !newRole) return;
         try {
-            await apiClient.patch(`/admin/users/${currentUser._id}/role`, { role: newRole });
-
-            // update local state
-            setUsers(prev => prev.map(u => {
-                if (u._id === currentUser._id) {
-                    const isCoordinator = newRole === 'coordinator';
-                    return {
-                        ...u,
-                        role: isCoordinator ? 'faculty' : newRole,
-                        isCoordinator: isCoordinator
-                    };
-                }
-                return u;
-            }));
+            await updateRoleMutation.mutateAsync({ userId: currentUser._id, role: newRole });
             setIsEditModalOpen(false);
-        } catch (error) {
-            console.error("Failed to update role:", error);
-            // Fallback: try the generic update endpoint if admin specific one fails (depends on backend imp)
-            // But usually admin endpoint is preferred.
-            alert("Failed to update user role.");
+        } catch (error: any) {
+            toast.error(error.message || 'Failed to update user role.');
         }
     };
+
+    const deleteUserMutation = useApiMutation<unknown, string>(
+        (userId) => apiClient.delete(`/admin/users/${userId}`),
+        { invalidates: [queryKeys.admin.users()] }
+    );
 
     const handleDeleteUserClick = (userId: string) => {
         setUserToDelete(userId);
@@ -138,17 +115,12 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
 
     const confirmDeleteUser = async () => {
         if (!userToDelete) return;
-        setIsDeleting(true);
         try {
-            await apiClient.delete(`/admin/users/${userToDelete}`);
-            setUsers(prev => prev.filter(u => u._id !== userToDelete));
+            await deleteUserMutation.mutateAsync(userToDelete);
             setIsDeleteDialogOpen(false);
             setUserToDelete(null);
-        } catch (error) {
-            console.error("Failed to delete user:", error);
-            alert("Failed to delete user.");
-        } finally {
-            setIsDeleting(false);
+        } catch (error: any) {
+            toast.error(error.message || 'Failed to delete user.');
         }
     };
 
@@ -278,10 +250,19 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                                     </div>
                                 </TableCell>
                             </TableRow>
+                        ) : usersQuery.isError ? (
+                            <TableRow>
+                                <TableCell colSpan={5}>
+                                    <EmptyState variant="error" size="sm" title="Couldn't load users"
+                                        description="Something went wrong while fetching the user list."
+                                        action={<Button size="sm" onClick={() => usersQuery.refetch()}>Retry</Button>} />
+                                </TableCell>
+                            </TableRow>
                         ) : filteredUsers.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={5} className="h-48 text-center text-slate-400">
-                                    No users found matching your filters.
+                                <TableCell colSpan={5}>
+                                    <EmptyState variant={searchQuery || localSearch || selectedRole !== 'all' ? 'filtered-out' : 'empty'} size="sm"
+                                        title="No users found" description="No users match your current filters." />
                                 </TableCell>
                             </TableRow>
                         ) : (
@@ -350,30 +331,16 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                 </Table>
             </div>
 
-            {/* Delete Confirmation Dialog */}
-            <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Confirm Deletion</DialogTitle>
-                        <DialogDescription>
-                            Are you sure you want to delete this user? This action is irreversible.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)} disabled={isDeleting}>Cancel</Button>
-                        <Button onClick={confirmDeleteUser} className="bg-rose-600 hover:bg-rose-700 text-white" disabled={isDeleting}>
-                            {isDeleting ? (
-                                <>
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                    Deleting...
-                                </>
-                            ) : (
-                                'Delete User'
-                            )}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            {/* Delete Confirmation */}
+            <ConfirmDialog
+                open={isDeleteDialogOpen}
+                onOpenChange={setIsDeleteDialogOpen}
+                onConfirm={confirmDeleteUser}
+                title="Confirm deletion"
+                description="Are you sure you want to delete this user? This action is irreversible."
+                confirmText="Delete user"
+                destructive
+            />
 
             {/* Edit Role Dialog */}
             <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
@@ -417,7 +384,6 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
             <AddUserDrawer
                 open={isAddDrawerOpen}
                 onClose={() => setIsAddDrawerOpen(false)}
-                onUserAdded={handleUserAdded}
                 existingUsers={users.map(u => ({ email: u.email, role: u.role, isCoordinator: u.isCoordinator }))}
             />
         </div>

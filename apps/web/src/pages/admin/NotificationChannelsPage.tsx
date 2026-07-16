@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Bell, Save, Loader2, Mail } from 'lucide-react';
 import { api } from '../../utils/api';
+import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 /**
  * D19 per-event-type notification channel matrix (P8). One row per
@@ -22,24 +25,29 @@ interface EmailVolume {
 }
 
 export function NotificationChannelsPage() {
+  const channelsQuery = useApiQuery<{ channels: Record<string, ChannelRule> }>(
+    queryKeys.admin.notificationChannels(),
+    () => api.get('/admin/notification-channels'),
+    { staleTime: staleTimes.config }
+  );
+  const volumeQuery = useApiQuery<EmailVolume>(
+    queryKeys.admin.emailVolume(),
+    () => api.get('/admin/email-volume'),
+    { staleTime: staleTimes.standard }
+  );
+  const volume = volumeQuery.data ?? null;
+  const loading = channelsQuery.isLoading;
+
   const [channels, setChannels] = useState<Record<string, ChannelRule>>({});
-  const [volume, setVolume] = useState<EmailVolume | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
 
+  // Seed local editable state from the query once loaded — but never while
+  // dirty, so a background refetch can't clobber in-progress edits.
   useEffect(() => {
-    Promise.all([
-      api.get<{ channels: Record<string, ChannelRule> }>('/admin/notification-channels'),
-      api.get<EmailVolume>('/admin/email-volume'),
-    ])
-      .then(([channelsRes, volumeRes]) => {
-        setChannels(channelsRes.data?.channels ?? {});
-        setVolume(volumeRes.data ?? null);
-      })
-      .catch((e) => toast.error(e.message || 'Failed to load channel matrix'))
-      .finally(() => setLoading(false));
-  }, []);
+    if (channelsQuery.data && !dirty) {
+      setChannels(channelsQuery.data.channels ?? {});
+    }
+  }, [channelsQuery.data, dirty]);
 
   const toggle = (key: string, channel: 'inApp' | 'email') => {
     setChannels((prev) => ({ ...prev, [key]: { ...prev[key], [channel]: !prev[key][channel] } }));
@@ -51,23 +59,18 @@ export function NotificationChannelsPage() {
     setDirty(true);
   };
 
-  const save = async () => {
-    setSaving(true);
-    try {
-      const res = await api.put<{ channels: Record<string, ChannelRule> }>('/admin/notification-channels', { channels });
-      if (res.success) {
-        setChannels(res.data?.channels ?? channels);
+  const saveMutation = useApiMutation<{ channels: Record<string, ChannelRule> }, Record<string, ChannelRule>>(
+    (payload) => api.put('/admin/notification-channels', { channels: payload }),
+    {
+      successMessage: 'Notification channel matrix saved',
+      onSuccess: (data) => {
+        setChannels(data?.channels ?? channels);
         setDirty(false);
-        toast.success('Notification channel matrix saved');
-      } else {
-        toast.error(res.error?.message || 'Save failed');
-      }
-    } catch (e: any) {
-      toast.error(e.message || 'Save failed');
-    } finally {
-      setSaving(false);
+      },
     }
-  };
+  );
+  const save = () => saveMutation.mutate(channels);
+  const saving = saveMutation.isPending;
 
   const keys = Object.keys(channels).sort();
 
@@ -102,6 +105,13 @@ export function NotificationChannelsPage() {
 
       {loading ? (
         <div className="py-12 text-center text-slate-400">Loading...</div>
+      ) : channelsQuery.isError ? (
+        <EmptyState
+          variant="error"
+          title="Couldn't load the channel matrix"
+          description="Something went wrong while fetching notification channel settings."
+          action={<Button onClick={() => channelsQuery.refetch()}>Retry</Button>}
+        />
       ) : (
         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
           <table className="w-full text-sm">

@@ -1,9 +1,12 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Users, GraduationCap, UploadCloud, FileText, AlertCircle, Check, Loader2, Download, ArrowLeft, Layout, ClipboardCheck, FileUp, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { GlassCard } from '../../components/ui';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import {
     Table,
     TableBody,
@@ -56,35 +59,28 @@ export function EligibilityUpload() {
     const [error, setError] = useState<string | null>(null);
     const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
     const [showPreview, setShowPreview] = useState(true);
-    const [loading, setLoading] = useState(true);
-    const [existingUsers, setExistingUsers] = useState<Map<string, string>>(new Map()); // email -> roleMap
-
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // Fetch existing users on mount for duplicate checking
-    useEffect(() => {
-        const fetchExistingUsers = async () => {
-            try {
-                const response = await apiClient.get<{ users: { email: string, role: string }[] }>('/users').catch(() => null);
-                if (response && response.success && response.data?.users) {
-                    const userMap = new Map<string, string>();
-                    response.data.users.forEach(u => {
-                        if (u.email) userMap.set(u.email.toLowerCase(), u.role);
-                    });
-                    setExistingUsers(userMap);
-                }
-            } catch (err) {
-                console.warn('Silent: Duplicate check prep failed', err);
-            } finally {
-                setLoading(false);
-            }
-        };
+    // P9A.7: shared with the master-control modules (same cache key) for
+    // duplicate-check prep — reuses whatever's already cached instead of a
+    // parallel fetch of the same full user list.
+    const existingUsersQuery = useApiQuery<{ users: { email: string; role: string }[] }>(
+        queryKeys.admin.users(),
+        () => apiClient.get('/users'),
+        { staleTime: staleTimes.standard }
+    );
+    const loading = existingUsersQuery.isLoading;
+    const existingUsers = new Map<string, string>(
+        (existingUsersQuery.data?.users ?? [])
+            .filter((u) => u.email)
+            .map((u) => [u.email.toLowerCase(), u.role])
+    );
 
-        fetchExistingUsers();
-    }, []);
-
-
+    const uploadMutation = useApiMutation<any, { endpoint: string; payload: Record<string, unknown> }>(
+        ({ endpoint, payload }) => apiClient.post(endpoint, payload),
+        { invalidates: [queryKeys.admin.users()], errorToast: false }
+    );
 
     // Helpers
     const handleNext = () => {
@@ -240,8 +236,25 @@ export function EligibilityUpload() {
         if (e.dataTransfer.files?.[0]) processFile(e.dataTransfer.files[0]);
     }, []);
 
+    // First-ever load only (isLoading is false once cached data exists): a
+    // real skeleton instead of a blank frame — Suspense's fallback above only
+    // covers the lazy-chunk load, not this component's own data fetch, so a
+    // bare `return null` here flashed blank on every visit (O4).
     if (loading) {
-        return null; // Let the parent Suspense/PageLoader handle the initial skeleton
+        return <DashboardPageSkeleton />;
+    }
+
+    if (existingUsersQuery.isError) {
+        return (
+            <div className="max-w-4xl mx-auto pt-4">
+                <EmptyState
+                    variant="error"
+                    title="Couldn't load the eligibility portal"
+                    description="Something went wrong while preparing the duplicate-check list."
+                    action={<Button onClick={() => existingUsersQuery.refetch()}>Retry</Button>}
+                />
+            </div>
+        );
     }
 
     const handleUpload = async () => {
@@ -261,23 +274,8 @@ export function EligibilityUpload() {
         try {
             const endpoint = userType === 'faculty' ? '/eligibility/faculty/upload' : '/eligibility/upload';
             const payload = userType === 'faculty' ? { csvData } : { csvData, projectType };
-            const response = await apiClient.post(endpoint, payload);
-
-            if (response.success && response.data) {
-                setResult(response.data);
-                // Refresh duplicate list
-                apiClient.get<{ users: { email: string, role: string }[] }>('/users').then(res => {
-                    if (res?.success && res.data?.users) {
-                        const userMap = new Map<string, string>();
-                        res.data.users.forEach(u => {
-                            if (u.email) userMap.set(u.email.toLowerCase(), u.role);
-                        });
-                        setExistingUsers(userMap);
-                    }
-                }).catch(() => null);
-            } else {
-                setError(response.error?.message || 'Upload failed');
-            }
+            const data = await uploadMutation.mutateAsync({ endpoint, payload });
+            setResult(data);
         } catch (err: any) {
             setError(err.message || 'Upload failed');
         } finally {

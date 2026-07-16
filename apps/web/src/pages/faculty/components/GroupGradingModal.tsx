@@ -1,8 +1,17 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, Button, Label, Input, Textarea, Badge, NumericStepper, Separator, Checkbox } from "../../../components/ui";
 import { Github, FileText, Presentation, ExternalLink, Calendar, CheckCircle, AlertCircle, Users } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { RubricsViewer } from "../../../components/RubricsViewer";
 import { DomComponent } from "../../../types/track";
+import { useDraftForm } from "../../../hooks/useDraftForm";
+import { useFormGuard } from "../../../contexts/FormGuardContext";
+
+interface GroupGradingDraft {
+    studentGrades: Record<string, string>;
+    absentMap: Record<string, boolean>;
+    absentReasonMap: Record<string, string>;
+    comments: string;
+}
 
 interface GroupGradingModalProps {
     isOpen: boolean;
@@ -35,63 +44,71 @@ export const GroupGradingModal = ({
     onSave,
     getConvertedScore
 }: GroupGradingModalProps) => {
-    const [studentGrades, setStudentGrades] = useState<Record<string, string>>({});
-    const [absentMap, setAbsentMap] = useState<Record<string, boolean>>({});
-    const [absentReasonMap, setAbsentReasonMap] = useState<Record<string, string>>({});
-    const [comments, setComments] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    useEffect(() => {
-        if (isOpen && members) {
-            // DOM-driven (item 22): look up each member's saved score by
-            // componentKey against evaluation.components, instead of a
-            // hardcoded cla1/cla2/cla3 switch. Members previously marked
-            // absent for this component reopen in the absent state with
-            // their saved reason.
-            const initialGrades: Record<string, string> = {};
-            const initialAbsent: Record<string, boolean> = {};
-            const initialAbsentReason: Record<string, string> = {};
-            let existingComment = '';
+    // P9A.7 (item 7a): keyed per (group, component) via the `key` prop the
+    // caller passes on this component, so mounting fresh here always means a
+    // genuinely new grading target — not just a background-refetch-driven
+    // prop-identity change. DOM-driven (item 22): look up each member's saved
+    // score by componentKey against evaluation.components, instead of a
+    // hardcoded cla1/cla2/cla3 switch. Members previously marked absent for
+    // this component reopen in the absent state with their saved reason.
+    const draftId = `grading-group-${componentKey}-${group?._id ?? 'unknown'}`;
+    const seedDraft: GroupGradingDraft = (() => {
+        const initialGrades: Record<string, string> = {};
+        const initialAbsent: Record<string, boolean> = {};
+        const initialAbsentReason: Record<string, string> = {};
+        let existingComment = '';
 
-            members.forEach((member: any) => {
-                const studentId = member.student._id;
-                const existing = member.evaluation?.components?.find(
-                    (c: any) => c.componentKey === componentKey
-                );
-                if (existing) {
-                    initialGrades[studentId] = !existing.absent ? (existing.conduct?.toString() || '') : '';
-                    initialAbsent[studentId] = !!existing.absent;
-                    initialAbsentReason[studentId] = existing.absent ? (existing.absentReason || '') : '';
-                    if (!existingComment && existing.comments) {
-                        existingComment = existing.comments;
-                    }
-                } else {
-                    initialGrades[studentId] = '';
-                    initialAbsent[studentId] = false;
-                    initialAbsentReason[studentId] = '';
+        (members || []).forEach((member: any) => {
+            const studentId = member.student._id;
+            const existing = member.evaluation?.components?.find(
+                (c: any) => c.componentKey === componentKey
+            );
+            if (existing) {
+                initialGrades[studentId] = !existing.absent ? (existing.conduct?.toString() || '') : '';
+                initialAbsent[studentId] = !!existing.absent;
+                initialAbsentReason[studentId] = existing.absent ? (existing.absentReason || '') : '';
+                if (!existingComment && existing.comments) {
+                    existingComment = existing.comments;
                 }
-            });
+            } else {
+                initialGrades[studentId] = '';
+                initialAbsent[studentId] = false;
+                initialAbsentReason[studentId] = '';
+            }
+        });
 
-            setStudentGrades(initialGrades);
-            setAbsentMap(initialAbsent);
-            setAbsentReasonMap(initialAbsentReason);
-            setComments(existingComment);
-        }
-    }, [isOpen, members, componentKey]);
+        return {
+            studentGrades: initialGrades,
+            absentMap: initialAbsent,
+            absentReasonMap: initialAbsentReason,
+            comments: existingComment,
+        };
+    })();
+    const { value: draft, setValue: setDraft, restored, clear: clearDraft } =
+        useDraftForm<GroupGradingDraft>(draftId, seedDraft);
+    const { studentGrades, absentMap, absentReasonMap, comments } = draft;
+
+    const isDirty = JSON.stringify(draft) !== JSON.stringify(seedDraft);
+    useFormGuard(draftId, isDirty);
+    const draftRestored = restored && isDirty;
+
+    const setComments = (value: string) => setDraft(d => ({ ...d, comments: value }));
 
     const handleGradeChange = (studentId: string, value: string) => {
-        setStudentGrades(prev => ({
+        setDraft(prev => ({
             ...prev,
-            [studentId]: value
+            studentGrades: { ...prev.studentGrades, [studentId]: value }
         }));
     };
 
     const handleAbsentChange = (studentId: string, value: boolean) => {
-        setAbsentMap(prev => ({ ...prev, [studentId]: value }));
+        setDraft(prev => ({ ...prev, absentMap: { ...prev.absentMap, [studentId]: value } }));
     };
 
     const handleAbsentReasonChange = (studentId: string, value: string) => {
-        setAbsentReasonMap(prev => ({ ...prev, [studentId]: value }));
+        setDraft(prev => ({ ...prev, absentReasonMap: { ...prev.absentReasonMap, [studentId]: value } }));
     };
 
     const handleSave = async () => {
@@ -107,6 +124,7 @@ export const GroupGradingModal = ({
                 };
             });
             await onSave(grades, comments);
+            clearDraft();
             onClose();
         } catch (error) {
             console.error("Failed to save group grades", error);
@@ -207,6 +225,11 @@ export const GroupGradingModal = ({
                     <div className="flex-1 flex flex-col bg-white dark:bg-slate-900 h-full">
                         <div className="flex-1 p-6 overflow-y-auto">
                             <div className="space-y-6">
+                                {draftRestored && (
+                                    <p className="text-xs text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-1.5">
+                                        Draft grades restored from your last visit.
+                                    </p>
+                                )}
                                 <div className="flex items-center justify-between">
                                     <h3 className="text-lg font-medium text-slate-900 dark:text-white">Student Grades</h3>
                                     <Button
@@ -216,12 +239,14 @@ export const GroupGradingModal = ({
                                             // Copy first (non-absent) grade to every non-absent member
                                             const firstGrade = Object.entries(studentGrades).find(([id, v]) => v !== '' && !absentMap[id])?.[1];
                                             if (firstGrade) {
-                                                const newGrades = { ...studentGrades };
-                                                members.forEach((m: any) => {
-                                                    const id = m.student._id;
-                                                    if (!absentMap[id]) newGrades[id] = firstGrade;
+                                                setDraft(prev => {
+                                                    const newGrades = { ...prev.studentGrades };
+                                                    members.forEach((m: any) => {
+                                                        const id = m.student._id;
+                                                        if (!prev.absentMap[id]) newGrades[id] = firstGrade;
+                                                    });
+                                                    return { ...prev, studentGrades: newGrades };
                                                 });
-                                                setStudentGrades(newGrades);
                                             }
                                         }}
                                         className="text-xs h-8"

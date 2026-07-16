@@ -1,7 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Users, Briefcase, UsersRound, CalendarClock, GraduationCap, Eye } from 'lucide-react';
+import { Users, Briefcase, UsersRound, CalendarClock, GraduationCap, Eye, RotateCw } from 'lucide-react';
 import { api } from '../../utils/api';
+import { useApiQuery } from '../../hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { AnalyticsPage } from '../coordinator/ControlPanel/AnalyticsPage';
+import { SkeletonStatRow } from '../../components/ui/skeletons';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { Button } from '../../components/ui/Button';
 
 /**
  * Institute-wide read-only dashboard (D11, P8) — deans/HODs. One shared
@@ -37,14 +41,12 @@ function StatCard({ icon: Icon, label, value, sub }: { icon: any; label: string;
 }
 
 export function ViewOnlyDashboard() {
-  const [overview, setOverview] = useState<Overview | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    api.get<Overview>('/view-only/overview')
-      .then((res) => setOverview(res.data ?? null))
-      .finally(() => setLoading(false));
-  }, []);
+  const overviewQuery = useApiQuery<Overview>(
+    queryKeys.viewOnly.overview(),
+    () => api.get<Overview>('/view-only/overview'),
+    { staleTime: staleTimes.standard }
+  );
+  const overview = overviewQuery.data ?? null;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
@@ -52,12 +54,21 @@ export function ViewOnlyDashboard() {
         <Eye className="w-4 h-4" /> Institute-wide read-only view — nothing on this page can be edited.
       </div>
 
-      {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="rounded-2xl border border-slate-200 bg-white p-5 h-24 animate-pulse" />
-          ))}
-        </div>
+      {overviewQuery.isLoading ? (
+        <SkeletonStatRow count={5} className="md:grid-cols-3 lg:grid-cols-5" />
+      ) : overviewQuery.isError ? (
+        // O2: a failed fetch is a distinct state from "no data yet" — this
+        // used to be indistinguishable from `overview` simply being null.
+        <EmptyState
+          variant="error"
+          title="Couldn't load the institute overview"
+          description="Something went wrong while fetching institute-wide stats."
+          action={
+            <Button onClick={() => overviewQuery.refetch()} className="gap-2">
+              <RotateCw className="w-4 h-4" /> Retry
+            </Button>
+          }
+        />
       ) : overview ? (
         <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
           <StatCard icon={Users} label="Total Users" value={overview.users.total}
@@ -67,9 +78,7 @@ export function ViewOnlyDashboard() {
           <StatCard icon={CalendarClock} label="Active Windows" value={overview.activeWindows} />
           <StatCard icon={GraduationCap} label="Evaluations Published" value={`${overview.evaluations.published}/${overview.evaluations.total}`} />
         </div>
-      ) : (
-        <p className="text-slate-400 text-sm">Failed to load institute overview.</p>
-      )}
+      ) : null}
 
       {overview?.activeTerm ? (
         <div>
@@ -78,9 +87,13 @@ export function ViewOnlyDashboard() {
           </h2>
           <AnalyticsPage />
         </div>
-      ) : (
-        <p className="text-slate-400 text-sm">No active term to show track analytics for.</p>
-      )}
+      ) : overviewQuery.isSuccess ? (
+        <EmptyState
+          variant="not-yet-open"
+          title="No active term"
+          description="There's no active term to show track analytics for yet."
+        />
+      ) : null}
     </div>
   );
 }

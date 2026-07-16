@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
@@ -7,7 +8,10 @@ import {
 } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { Button } from '../../../components/ui/Button';
-import { ConfirmationModal } from '../../../components/ui/ConfirmationModal';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { useApiQuery, useApiMutation } from '../../../hooks/api/useApiQuery';
+import { queryKeys, staleTimes } from '../../../lib/queryKeys';
 import { PanelsSkeleton } from './components/LoadingSkeletons';
 import { useTermTracks } from './hooks/useTermTracks';
 import { TrackOption } from './types';
@@ -66,11 +70,8 @@ function formatDate(iso: string): string {
 export function PanelsPage() {
   // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
   const { trackOptions, loading: tracksLoading } = useTermTracks();
+  const queryClient = useQueryClient();
   const [selectedTrackId, setSelectedTrackId] = useState<string>('');
-  const [overview, setOverview] = useState<Overview | null>(null);
-  const [conflicts, setConflicts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   // Modals
   const [showFormConfirm, setShowFormConfirm] = useState(false);
@@ -86,7 +87,6 @@ export function PanelsPage() {
     [trackOptions]
   );
   const selectedOption: TrackOption | undefined = externalTracks.find(o => o.track._id === selectedTrackId);
-  const isPublished = (overview?.panels ?? []).some(p => p.status === 'published');
 
   useEffect(() => {
     if (!selectedTrackId && externalTracks.length > 0) {
@@ -94,46 +94,47 @@ export function PanelsPage() {
     }
   }, [externalTracks, selectedTrackId]);
 
-  const loadOverview = useCallback(async () => {
-    if (!selectedTrackId) return;
-    setLoading(true);
-    try {
-      const [overviewRes, conflictsRes] = await Promise.all([
-        api.get<Overview>(`/panels/tracks/${selectedTrackId}`),
-        api.get<any[]>(`/panels/tracks/${selectedTrackId}/conflicts`),
-      ]);
-      if (overviewRes.success) setOverview(overviewRes.data ?? null);
-      if (conflictsRes.success) setConflicts(conflictsRes.data ?? []);
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to load panels');
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedTrackId]);
+  // P9A.7: cache-backed reads — invalidated (not re-fetched by hand) after
+  // every mutation and by the child modals' onDone callbacks.
+  const overviewQuery = useApiQuery<Overview>(
+    queryKeys.control.panels(selectedTrackId),
+    () => api.get<Overview>(`/panels/tracks/${selectedTrackId}`),
+    { enabled: !!selectedTrackId, staleTime: staleTimes.standard }
+  );
+  const conflictsQuery = useApiQuery<any[]>(
+    queryKeys.panels.conflicts(selectedTrackId),
+    () => api.get<any[]>(`/panels/tracks/${selectedTrackId}/conflicts`),
+    { enabled: !!selectedTrackId, staleTime: staleTimes.live }
+  );
+  const overview = overviewQuery.data ?? null;
+  const conflicts = conflictsQuery.data ?? [];
+  const isPublished = (overview?.panels ?? []).some(p => p.status === 'published');
 
-  useEffect(() => { loadOverview(); }, [loadOverview]);
-
-  const runAction = async (fn: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await fn();
-      await loadOverview();
-    } catch (error: any) {
-      toast.error(error.message || 'Action failed');
-    } finally {
-      setBusy(false);
-    }
+  const invalidatePanels = () => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.control.panels(selectedTrackId) });
+    queryClient.invalidateQueries({ queryKey: queryKeys.panels.conflicts(selectedTrackId) });
   };
+  const loadOverview = invalidatePanels;
 
-  const formPanels = (force: boolean) => runAction(async () => {
-    const res = await api.post(`/panels/tracks/${selectedTrackId}/form`, { force });
-    if (res.success) toast.success(res.message || 'Panels formed');
-  });
+  const formPanelsMutation = useApiMutation<{ message?: string }, boolean>(
+    (force) => api.post(`/panels/tracks/${selectedTrackId}/form`, { force }),
+    {
+      successMessage: (data) => data?.message || 'Panels formed',
+      onSuccess: invalidatePanels,
+    }
+  );
+  const formPanels = (force: boolean) => formPanelsMutation.mutate(force);
 
-  const publish = () => runAction(async () => {
-    const res = await api.post(`/panels/tracks/${selectedTrackId}/publish`, {});
-    if (res.success) toast.success(res.message || 'Panels published — students can now see their assignments');
-  });
+  const publishMutation = useApiMutation<{ message?: string }, void>(
+    () => api.post(`/panels/tracks/${selectedTrackId}/publish`, {}),
+    {
+      successMessage: (data) => data?.message || 'Panels published — students can now see their assignments',
+      onSuccess: invalidatePanels,
+    }
+  );
+  const publish = () => publishMutation.mutate();
+
+  const busy = formPanelsMutation.isPending || publishMutation.isPending;
 
   const downloadCsv = async (kind: 'panels' | 'assignments') => {
     try {
@@ -186,12 +187,21 @@ export function PanelsPage() {
       </div>
 
       {externalTracks.length === 0 ? (
-        <div className="p-10 text-center rounded-xl border border-border bg-surface text-textSecondary">
-          No finalized track in the active term has an external component in its DOM.
-        </div>
-      ) : loading || !overview ? (
+        <EmptyState
+          variant="empty"
+          title="No external-evaluation tracks"
+          description="No finalized track in the active term has an external component in its DOM."
+        />
+      ) : overviewQuery.isLoading ? (
         <PanelsSkeleton />
-      ) : (
+      ) : overviewQuery.isError ? (
+        <EmptyState
+          variant="error"
+          title="Couldn't load panels"
+          description="Something went wrong while fetching this track's panels."
+          action={<Button onClick={() => overviewQuery.refetch()}>Retry</Button>}
+        />
+      ) : overview && (
         <>
           {/* Self-evaluation conflict banner — must always be empty */}
           {conflicts.length > 0 && (
@@ -258,10 +268,12 @@ export function PanelsPage() {
 
           {/* Panels grid */}
           {overview.panels.length === 0 ? (
-            <div className="p-10 text-center rounded-xl border border-dashed border-border text-textSecondary">
-              No panels yet. Formation orders eligible faculty by designation and seniority,
-              splits them into three tiers, and takes one member from each tier per panel.
-            </div>
+            <EmptyState
+              variant="empty"
+              title="No panels yet"
+              description="Formation orders eligible faculty by designation and seniority, splits them into three tiers, and takes one member from each tier per panel."
+              action={<Button onClick={() => setShowFormConfirm(true)}>Form panels</Button>}
+            />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {overview.panels.map(panel => (
@@ -369,38 +381,48 @@ export function PanelsPage() {
       )}
 
       {/* Confirmations */}
-      <ConfirmationModal
-        isOpen={showFormConfirm}
-        onClose={() => setShowFormConfirm(false)}
+      <ConfirmDialog
+        open={showFormConfirm}
+        onOpenChange={setShowFormConfirm}
         onConfirm={() => { setShowFormConfirm(false); formPanels(false); }}
         title="Form evaluation panels"
-        message={`Form tier-based panels for ${selectedOption?.label ?? 'this track'}?`}
-        details="Eligible faculty are ordered by designation rank and date of joining, split into three equal tiers, and each panel takes one member from each tier."
+        description={
+          <>
+            Form tier-based panels for {selectedOption?.label ?? 'this track'}? Eligible faculty are
+            ordered by designation rank and date of joining, split into three equal tiers, and each
+            panel takes one member from each tier.
+          </>
+        }
         confirmText="Form panels"
-        cancelText="Cancel"
-        type="info"
       />
-      <ConfirmationModal
-        isOpen={showReformConfirm}
-        onClose={() => setShowReformConfirm(false)}
+      <ConfirmDialog
+        open={showReformConfirm}
+        onOpenChange={setShowReformConfirm}
         onConfirm={() => { setShowReformConfirm(false); formPanels(true); }}
         title="Re-form panels"
-        message="This deletes the existing panels AND their assignments, then re-forms from the current faculty pool."
-        details="Blocked once panels are published or any external mark exists. This action is audited."
+        description={
+          <>
+            This deletes the existing panels AND their assignments, then re-forms from the current
+            faculty pool. Blocked once panels are published or any external mark exists. This action
+            is audited.
+          </>
+        }
         confirmText="Wipe and re-form"
-        cancelText="Cancel"
-        type="warning"
+        destructive
       />
-      <ConfirmationModal
-        isOpen={showPublishConfirm}
-        onClose={() => setShowPublishConfirm(false)}
+      <ConfirmDialog
+        open={showPublishConfirm}
+        onOpenChange={setShowPublishConfirm}
         onConfirm={() => { setShowPublishConfirm(false); publish(); }}
         title="Publish to students"
-        message={`Publish panel assignments for ${selectedOption?.label ?? 'this track'}?`}
-        details="Students will see their panel, date and slot on their home page. After publishing, only an admin can modify panels or assignments."
+        description={
+          <>
+            Publish panel assignments for {selectedOption?.label ?? 'this track'}? Students will see
+            their panel, date and slot on their home page. After publishing, only an admin can modify
+            panels or assignments.
+          </>
+        }
         confirmText="Publish"
-        cancelText="Cancel"
-        type="warning"
       />
 
       {showAssignModal && selectedTrackId && (
@@ -522,19 +544,19 @@ function SwapModal({ target, onClose, onDone }: {
   target: { panel: PanelDoc; member: PanelMember };
   onClose: () => void; onDone: () => void;
 }) {
-  const [faculty, setFaculty] = useState<FacultyOption[]>([]);
   const [replacementId, setReplacementId] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    api.get<{ users: FacultyOption[] & Array<{ role?: string }> }>('/users')
-      .then(res => {
-        const users = (res.data as any)?.users ?? [];
-        const memberIds = new Set(target.panel.members.map(m => m.facultyId._id));
-        setFaculty(users.filter((u: any) => u.role === 'faculty' && !memberIds.has(u._id)));
-      })
-      .catch(() => toast.error('Failed to load faculty list'));
-  }, [target]);
+  const facultyPoolQuery = useApiQuery<{ users: (FacultyOption & { role?: string })[] }>(
+    queryKeys.control.facultyPool(),
+    () => api.get('/users'),
+    { staleTime: staleTimes.standard }
+  );
+  const memberIds = useMemo(
+    () => new Set(target.panel.members.map(m => m.facultyId._id)),
+    [target.panel.members]
+  );
+  const faculty = (facultyPoolQuery.data?.users ?? []).filter(u => u.role === 'faculty' && !memberIds.has(u._id));
 
   const submit = async () => {
     if (!replacementId) return;
@@ -562,12 +584,18 @@ function SwapModal({ target, onClose, onDone }: {
         The replacement must not supervise any project assigned to this panel.
         {target.panel.status === 'published' && ' This panel is published — only an admin can perform this swap.'}
       </p>
+      {facultyPoolQuery.isError && (
+        <p className="text-xs text-red-500">Couldn't load the faculty list — try reopening this dialog.</p>
+      )}
       <select
         value={replacementId}
         onChange={e => setReplacementId(e.target.value)}
+        disabled={facultyPoolQuery.isLoading}
         className="w-full px-3 py-2 rounded-lg border border-border bg-background text-text text-sm"
       >
-        <option value="">Select replacement faculty…</option>
+        <option value="">
+          {facultyPoolQuery.isLoading ? 'Loading faculty…' : 'Select replacement faculty…'}
+        </option>
         {faculty.map(f => (
           <option key={f._id} value={f._id}>
             {f.name} {f.department ? `— ${f.department}` : ''} {f.designation ? `(${f.designation})` : ''}
