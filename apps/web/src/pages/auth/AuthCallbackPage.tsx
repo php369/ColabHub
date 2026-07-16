@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { LoginLayout } from '../../components/auth/LoginLayout';
 import { ROUTES } from '../../utils/constants';
+import { consumeReturnTo } from '../../utils/googleOAuth';
 import { CheckCircle2, AlertCircle, ShieldAlert, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -59,8 +60,9 @@ export function AuthCallbackPage() {
         // Show success state for 3 seconds before redirecting
         setAuthState('success');
 
+        const returnTo = consumeReturnTo();
         setTimeout(() => {
-          navigate(ROUTES.DASHBOARD, { replace: true });
+          navigate(returnTo || ROUTES.DASHBOARD, { replace: true });
         }, 3000);
 
       } catch (err) {

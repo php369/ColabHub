@@ -1,18 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Navigate, Link } from 'react-router-dom';
+import { Navigate, Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
-import {
-  GOOGLE_CLIENT_ID,
-  GOOGLE_REDIRECT_URI,
-  ROUTES,
-} from '../../utils/constants';
+import { GOOGLE_CLIENT_ID, ROUTES } from '../../utils/constants';
 import { AuthVisual } from '../../components/auth/AuthVisual';
 import { ChevronLeftIcon } from '../../components/ui/Icons';
-import { sessionManager } from '../../utils/session';
+import { redirectToGoogleLogin } from '../../utils/googleOAuth';
 
 export function LoginPage() {
   const { isAuthenticated } = useAuth();
+  const location = useLocation();
   const CONTACT_EMAIL = 'hello@poojanhp.com';
   const [rememberMe, setRememberMe] = useState(true);
 
@@ -53,37 +50,8 @@ export function LoginPage() {
       return;
     }
 
-    const state = Math.random().toString(36).substring(2, 15);
-
-    // Build OAuth URL params
-    const oauthParams: Record<string, string> = {
-      client_id: GOOGLE_CLIENT_ID,
-      redirect_uri: GOOGLE_REDIRECT_URI,
-      response_type: 'code',
-      scope: 'openid email profile',
-      access_type: 'offline',
-      state: state,
-      include_granted_scopes: 'true',
-      // Use 'select_account' so the user can pick an account,
-      // but do NOT use 'consent' — that forces password/2FA re-authentication every time.
-      prompt: 'select_account',
-    };
-
-    // If we already know the user's email from a previous session,
-    // pass it as login_hint so Google can skip the account picker for them.
-    const knownEmail = sessionManager.getLoginHint();
-    if (knownEmail) {
-      oauthParams.login_hint = knownEmail;
-      // When login_hint is provided, we don't need to force account selection
-      delete oauthParams.prompt;
-    }
-
-    const params = new URLSearchParams(oauthParams);
-
-    sessionStorage.setItem('oauth_state', state);
-    sessionStorage.setItem('remember_me', rememberMe.toString());
-
-    window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+    const from = (location.state as { from?: string } | undefined)?.from;
+    redirectToGoogleLogin({ rememberMe, returnTo: from });
   };
 
   return (

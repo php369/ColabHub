@@ -239,6 +239,17 @@ projects, help/support, auth/legal/public pages.
   skeletons replace spinners, cached back-navigation).
 - Optimistic updates where interaction is hot: application actions, meeting confirm/decline,
   mark-read, grading saves (with 9A.2 rollback safety).
+- **9A.2 carry-forward (dirty-form guard + drafts):** 9A.2 built `useFormGuard`/`useDraftForm` and
+  proved the pattern on one representative form (FeedbackWidget) but explicitly deferred full
+  adoption — these surfaces weren't yet query-migrated, so wiring drafts/guard into them first
+  would have meant touching each file twice. Wire `useFormGuard`+`useDraftForm` into the student
+  application/proposal forms, the MoM summary upload, and the meeting-request form as each is
+  migrated in this sweep. Also: `useAnyFormDirty`/`useIsFormDirty` (9A.2's dirty-registry selectors)
+  currently have **zero consumers** — item 7a ("suppress query-invalidation-triggered refetches for
+  registered surfaces while dirty") is unwired. When migrating these forms onto `useQuery`, gate
+  their query's `enabled`/consult the guard before an `invalidateQueries` call touches their data so
+  a background invalidation can't clobber in-progress input — this is the actual verification of 7a,
+  not yet demonstrated anywhere.
 - EmptyState + shadcn adoption per the 9A.3 mapping — every empty-state site's show-condition
   and content audited and corrected per O2, not just reskinned; hover/route-intent prefetch on
   list rows and nav links.
@@ -264,6 +275,9 @@ config, notification channels, feedback), view-only dashboard.
 - Responsive retrofit with the wide-table pattern everywhere (audit viewer, eligibility,
   analytics tables, wizard steps at 360px — wizards likely need stacked step navigation on
   phones); matrix rows for coordinator/admin/view-only routes.
+- **9A.2 carry-forward:** wire `useFormGuard`+`useDraftForm` into grading modal entries (marks +
+  absent reason) — see 9A.6's carry-forward note for the shared rationale and the still-unwired
+  `useAnyFormDirty` refetch-suppression mechanic (item 7a).
 - Control Panel is where O4's flicker is most prominent — this sweep is where the 9A.1 fix
   patterns get applied to every remaining ControlPanel sub-page and re-verified.
 

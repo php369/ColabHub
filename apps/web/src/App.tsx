@@ -10,6 +10,7 @@ import { useAuthStore } from './stores/authStore';
 
 // Components
 import { AuthGuard } from './components/auth/AuthGuard';
+import { SessionExpiredOverlay } from './components/auth/SessionExpiredOverlay';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageLoader } from './components/common/PageLoader';
 import { SRMPageLoader } from './components/common/SRMPageLoader';
@@ -17,6 +18,7 @@ import { ScrollProvider } from './components/ui/ScrollProvider';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { SidebarProvider } from './contexts/SidebarContext';
+import { FormGuardProvider } from './contexts/FormGuardContext';
 
 // Pages
 import { LandingPage } from './pages/public/LandingPage';
@@ -98,6 +100,7 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
           <AuthProvider>
+            <FormGuardProvider>
             <Router>
               <ScrollProvider>
                 <div className="min-h-screen bg-background text-text">
@@ -237,9 +240,14 @@ function App() {
                   {/* Toast notifications */}
                   <Toaster />
                   <Analytics />
+
+                  {/* P9A.2 (O3): background session-expiry overlay — the
+                      route tree above stays mounted underneath it. */}
+                  <SessionExpiredOverlay />
                 </div>
               </ScrollProvider>
             </Router>
+            </FormGuardProvider>
 
             {/* React Query DevTools */}
             <ReactQueryDevtools initialIsOpen={false} />

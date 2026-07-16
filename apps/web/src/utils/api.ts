@@ -1,6 +1,11 @@
 import { ApiResponse } from '../types';
 import { API_BASE_URL } from './constants';
-import { sessionManager } from './session';
+import { sessionAuthority } from '../lib/sessionAuthority';
+
+// Endpoints where a 401 means something other than "access token expired" —
+// never attempt the refresh-and-replay dance for these, or a rejected
+// refresh call would try to refresh itself forever.
+const NO_REFRESH_RETRY_PREFIXES = ['/auth/refresh', '/auth/google'];
 
 // API Client Configuration
 class ApiClient {
@@ -15,11 +20,9 @@ class ApiClient {
     };
   }
 
-  // Get auth token from SessionManager (handles local/session storage logic)
+  // Get auth token from the session authority (handles local/session storage logic)
   private getAuthToken(): string | null {
-    // We must use the singleton instance to ensure we respect the storage strategy
-    // chosen by the auth system (localStorage vs sessionStorage)
-    return sessionManager.getToken();
+    return sessionAuthority.getToken();
   }
 
   // Build request headers
@@ -60,7 +63,9 @@ class ApiClient {
         if (response.status === 429) {
           throw new Error('Too many requests. Please wait a moment and try again.');
         }
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        const err = new Error(`HTTP ${response.status}: ${response.statusText}`);
+        (err as any).status = response.status;
+        throw err;
       }
     }
 
@@ -73,7 +78,10 @@ class ApiClient {
         const waitTime = retryAfter ? `${retryAfter} seconds` : 'a moment';
         throw new Error(`Rate limit reached. Please wait ${waitTime} and try again.`);
       }
-      throw new Error(data.error?.message || `HTTP ${response.status}: ${response.statusText}`);
+      const err = new Error(data.error?.message || `HTTP ${response.status}: ${response.statusText}`);
+      (err as any).status = response.status;
+      (err as any).code = data.error?.code;
+      throw err;
     }
 
     return data;
@@ -117,7 +125,8 @@ class ApiClient {
   private async makeRequest<T>(
     endpoint: string,
     options: RequestInit = {},
-    retries = 3
+    retries = 3,
+    isRefreshRetry = false
   ): Promise<ApiResponse<T>> {
     // Create unique key for request deduplication
     const requestKey = `${options.method || 'GET'}:${endpoint}:${options.body instanceof FormData ? 'FormData' : JSON.stringify(options.body || {})
@@ -142,6 +151,34 @@ class ApiClient {
           ...options,
           headers,
         });
+
+        // P9A.2 (O3): the ONE place in the app that reacts to an expired
+        // access token. Every prior hard-logout-on-401 bug (e.g. the old
+        // refreshUserData) skipped straight to logging the user out without
+        // ever trying a silent refresh first — fixed once, here, for every
+        // call site. Only retried once (isRefreshRetry guards re-entry) and
+        // never for the auth endpoints themselves (a failing /auth/refresh
+        // must not try to refresh itself).
+        if (
+          response.status === 401 &&
+          !isRefreshRetry &&
+          !NO_REFRESH_RETRY_PREFIXES.some((p) => endpoint.startsWith(p))
+        ) {
+          const refreshed = await sessionAuthority.refreshTokens();
+          if (refreshed) {
+            this.pendingRequests.delete(requestKey);
+            return this.makeRequest<T>(endpoint, options, retries, true);
+          }
+          // Universal signal: ANY call site hitting a definitively-failed
+          // refresh summons the soft re-auth overlay (authStore listens),
+          // not just the two hooks that explicitly check `refreshFailed`.
+          window.dispatchEvent(new CustomEvent('srm-session:refresh-failed'));
+          const err = new Error('Session expired — please sign in again.');
+          (err as any).status = 401;
+          (err as any).code = 'SESSION_EXPIRED';
+          (err as any).refreshFailed = true;
+          throw err;
+        }
 
         return await this.handleResponse<T>(response);
       } catch (error: any) {

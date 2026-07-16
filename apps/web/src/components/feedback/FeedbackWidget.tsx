@@ -4,11 +4,17 @@ import { BugIcon, XIcon, MessageSquareIcon } from '../ui/Icons';
 import { useAuthStore } from '../../stores/authStore';
 import { toast } from 'sonner';
 import { apiClient } from '../../utils/api';
+import { useFormGuard } from '../../contexts/FormGuardContext';
+import { useDraftForm } from '../../hooks/useDraftForm';
 import { Input } from '../ui/Input';
 import { Textarea } from '../ui/Textarea';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Button } from '../ui/Button';
+
+const FEEDBACK_FORM_ID = 'feedback-widget';
+const EMPTY_FEEDBACK_FORM = { title: '', description: '', type: 'General Feedback' };
+
 export function FeedbackWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -16,11 +22,14 @@ export function FeedbackWidget() {
   const [feedbackId, setFeedbackId] = useState('');
   const { user } = useAuthStore();
 
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    type: 'General Feedback',
-  });
+  // P9A.2 (item 7): drafts survive a background token refresh / session
+  // event, and the guard arms a beforeunload prompt while dirty.
+  const { value: formData, setValue: setFormData, restored, clear: clearDraft } = useDraftForm(
+    FEEDBACK_FORM_ID,
+    EMPTY_FEEDBACK_FORM
+  );
+  const isDirty = formData.title.trim() !== '' || formData.description.trim() !== '';
+  useFormGuard(FEEDBACK_FORM_ID, isDirty && isOpen);
 
   const feedbackTypes = [
     'Bug Report',
@@ -69,8 +78,8 @@ export function FeedbackWidget() {
 
       setFeedbackId(result.data?.feedbackId || 'Unknown');
       setIsSuccess(true);
-      setFormData({ title: '', description: '', type: 'General Feedback' });
-      
+      clearDraft();
+
     } catch (error) {
       toast.error('Failed to send feedback. Please try again later.');
     } finally {
@@ -163,6 +172,11 @@ export function FeedbackWidget() {
                   </motion.div>
                 ) : (
                   <form onSubmit={handleSubmit} className="space-y-4">
+                    {restored && isDirty && (
+                      <p className="text-xs text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-1.5">
+                        Draft restored from your last visit.
+                      </p>
+                    )}
                     <div>
                       <Label htmlFor="feedback-type" className="text-xs mb-1">
                         Type

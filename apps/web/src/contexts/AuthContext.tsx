@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, ReactNode } from 'react';
+import { createContext, useContext, ReactNode } from 'react';
 import { useAuthStore } from '../stores/authStore';
 import { User } from '../types';
 
@@ -31,20 +31,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     updateUser,
   } = useAuthStore();
 
-  // Listen for session expiration events
-  // NOTE: Auth initialization is handled in App.tsx (single source of truth)
-  useEffect(() => {
-    const handleSessionExpired = () => {
-      console.log('🔒 Session expired, logging out');
-      logout();
-    };
-
-    window.addEventListener('session-expired', handleSessionExpired);
-
-    return () => {
-      window.removeEventListener('session-expired', handleSessionExpired);
-    };
-  }, [logout]);
+  // NOTE: Auth initialization happens in App.tsx (single source of truth).
+  // Cross-tab logout and background-refresh-failure handling are wired
+  // directly in authStore (P9A.2 — one session authority, one set of
+  // listeners; this used to be a second, duplicate 'session-expired'
+  // listener racing the one in authStore.ts).
 
   // Role-based access control helpers
   const hasRole = (role: string | string[]): boolean => {
