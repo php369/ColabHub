@@ -1,5 +1,4 @@
 // Base UI Components
-// export { LoadingSpinner } from './LoadingSpinner'; // Removed as per standardization
 export { CustomCursor } from './CustomCursor';
 export { GlassCard } from './GlassCard';
 export { GlowButton } from './GlowButton';
@@ -11,7 +10,6 @@ export { Card } from './Card';
 export { Textarea } from './Textarea';
 export { Progress } from './Progress';
 export { Modal } from './Modal';
-export { ConfirmationModal } from './ConfirmationModal';
 export { Breadcrumb } from './Breadcrumb';
 export { CommandPalette } from './CommandPalette';
 export { RichTextEditor } from './RichTextEditor';
@@ -44,7 +42,6 @@ export { ConfirmDialog } from './ConfirmDialog';
 export { WideTableWrapper, TOUCH_TARGET_CLASS } from './responsive';
 
 // Design System Utilities
-export { designSystem } from '../../utils/design-system';
 export { useTheme } from '../../hooks/ui/useTheme';
 
 // Re-export types (components don't export default prop types)

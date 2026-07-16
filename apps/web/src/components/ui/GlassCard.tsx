@@ -1,4 +1,4 @@
-import { ReactNode, forwardRef } from 'react';
+import { CSSProperties, ReactNode, forwardRef } from 'react';
 import { cn } from '../../utils/cn';
 
 interface GlassCardProps {
@@ -7,10 +7,11 @@ interface GlassCardProps {
   variant?: 'default' | 'elevated' | 'subtle';
   hoverEffect?: boolean;
   onClick?: () => void;
+  style?: CSSProperties;
 }
 
 export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
-  ({ children, className, variant = 'default', hoverEffect = true, onClick }, ref) => {
+  ({ children, className, variant = 'default', hoverEffect = true, onClick, style }, ref) => {
     const baseClasses = 'bg-white rounded-xl transition-all duration-500 ease-out border border-slate-200';
 
     // Modern solid variants suitable for clean UI
@@ -23,6 +24,7 @@ export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
     return (
       <div
         ref={ref}
+        style={style}
         className={cn(
           baseClasses,
           variantClasses[variant],

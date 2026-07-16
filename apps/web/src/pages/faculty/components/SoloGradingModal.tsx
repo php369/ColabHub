@@ -118,9 +118,9 @@ export const SoloGradingModal = ({
                     </div>
                 </div>
 
-                <div className="flex-1 flex overflow-hidden">
+                <div className="flex-1 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
                     {/* Left: Project & Submission Info - Scrollable */}
-                    <div className="flex-1 p-6 overflow-y-auto border-r border-slate-200 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/20">
+                    <div className="flex-1 p-6 md:overflow-y-auto border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/20">
                         <div className="space-y-6">
                             <div>
                                 <h3 className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-[0.2em] mb-4">Project Details</h3>
@@ -167,9 +167,9 @@ export const SoloGradingModal = ({
                         </div>
                     </div>
 
-                    {/* Right: Grading Form - Fixed */}
-                    <div className="w-[400px] flex flex-col bg-white dark:bg-slate-900 h-full">
-                        <div className="flex-1 p-6 overflow-y-auto">
+                    {/* Right: Grading Form - fixed-width on desktop, full-width stacked below the details pane on mobile */}
+                    <div className="w-full md:w-[400px] flex flex-col bg-white dark:bg-slate-900 md:h-full">
+                        <div className="flex-1 p-6 md:overflow-y-auto">
                             <div className="space-y-8">
                                 {draftRestored && (
                                     <p className="text-xs text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-1.5">

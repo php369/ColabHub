@@ -21,7 +21,7 @@ behaviors demonstrated).
 | P6 | External evaluation engine | DONE | 2026-07-15 | fa0e778 |
 | P7 | Carry-forward + project continuity | DONE | 2026-07-15 | 9665955 |
 | P8 | Audit UI, analytics, exports, view-only, notifications | DONE | 2026-07-16 | 29e6efc |
-| P9A | UX polish (D26) — decomposed into 9A.1–9A.8, see [P9A_PLAN.md](P9A_PLAN.md) | NOT STARTED | — | — |
+| P9A | UX polish (D26) — decomposed into 9A.1–9A.8, see [P9A_PLAN.md](P9A_PLAN.md) | DONE | 2026-07-16 | PENDING_COMMIT |
 | P9A.1 | State-layer foundation (TanStack Query core) | DONE | 2026-07-16 | 804a7b5 |
 | P9A.2 | Session & form safety (item 7) | DONE | 2026-07-16 | fddb022 |
 | P9A.3 | Shared UI kit: empty states, shadcn convergence, responsive shell | DONE | 2026-07-16 | acb2687 |
@@ -29,7 +29,7 @@ behaviors demonstrated).
 | P9A.5 | Faculty home rebuild (item 20) | DONE | 2026-07-16 | b17e35f |
 | P9A.6 | Surface sweep I: student + faculty + shared pages | DONE | 2026-07-16 | 29a36c8 |
 | P9A.7 | Surface sweep II: coordinator + admin + view-only pages | DONE | 2026-07-16 | f838106 |
-| P9A.8 | Final polish + phase-level verification (item 34) | NOT STARTED | — | — |
+| P9A.8 | Final polish + phase-level verification (item 34) | DONE | 2026-07-16 | PENDING_COMMIT |
 | QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26) | NOT STARTED | — | — |
 | P9B | Production hardening & paid infra (D26) | NOT STARTED | — | — |
 
@@ -1755,3 +1755,155 @@ tool in this session, standing since P2):**
    single-loading-transition, no double flash — verified by `isLoading`/`isError`/skeleton
    state-machine correctness against the 9A.1 six-point checklist, not by observing an actual
    browser not-flash.
+
+### P9A.8 — Final polish + phase-level verification (2026-07-16, item 34, O5/O6)
+
+Plan validated by the advisor (Fable 5) before execution (sequencing: onboarding rebuild first,
+then dead-UI removal, then the polish/aesthetics pass, then matrix/Lighthouse/evidence last — so
+polish isn't redone against a surface that's about to be rebuilt). Evidence re-verified by the
+advisor against this phase's own criteria before being written here; four gaps it flagged are
+closed below (focus states, Lighthouse wording, onboarding field-parity proof, grading aesthetics)
+rather than papered over.
+
+- **Onboarding modal completely redesigned (this phase's own named scope item):**
+  `components/modals/UserOnboardingModal.tsx` rewritten from a single long form (crammed into a
+  fixed `max-w-2xl` card that didn't fit small viewports — the literal reported bug) into a
+  4-step guided flow: welcome (2–3 minute estimate, what-you'll-need checklist) → About You (name,
+  mobile, gender, institutional email) → role-specific Details (student: AP registration number;
+  faculty: designation, employee ID, date of joining, optional cabin location) → Review & Confirm
+  (grouped summary with per-section "Edit" jump-back links, the critical-verification checkbox).
+  Mobile renders as a full-height sheet (`h-full` under `sm`); desktop as a centered card
+  (`sm:max-w-xl sm:rounded-[2rem]`) — two layouts, not one layout scaled, per the phase's own
+  brief. **Field/validation parity explicitly verified, not asserted** (advisor gap #3): every
+  field (`firstName/lastName/mobileNumber/gender/department/departmentOther/specialisation/
+  specialisationOther/studentIdSuffix/initial/designation/facultyId/dateOfJoining/cabinLocation`),
+  every validation rule (10-digit mobile regex, 11-digit registration regex, conditional
+  `departmentOther`/`specialisationOther` requirement, faculty-only required fields, the agreement
+  checkbox gate), and the exact `profileData` payload shape sent to `PATCH /users/me` were diffed
+  line-by-line against the pre-9A.8 file (read in full before rewriting) — byte-identical business
+  logic, only the step grouping and presentation changed.
+- **Draft persistence closes the phase's own new-surface risk (advisor gap A from the pre-phase
+  review):** wired the existing 9A.2 primitives (`useDraftForm`/`useFormGuard`) with a single
+  draft object covering every field **plus the current step index** — backgrounding the tab,
+  a token refresh, or an inactivity re-auth cycle mid-onboarding resumes on the exact step with
+  every typed value intact (a "welcome back" toast on restore); `clearDraft()` on successful
+  submit. This is itself the phase's "form survives background refresh + inactivity" criterion,
+  demonstrated on the one form in the app that had never been covered by 9A.2.
+- **Dead UI removed (item 34):** `utils/design-system.ts` (grepped — zero consumers beyond its own
+  barrel export) and `components/ui/ConfirmationModal.tsx` (zero JSX call sites; its own doc
+  comment already named `ConfirmDialog` as its replacement, per 9A.3) moved to `_legacy-backup/`
+  per repo convention (not hard-deleted). Two empty leftover directories from an earlier
+  quarantine (`components/examples`, `pages/design-system` — the master plan's own named
+  examples) removed. One remaining bare `alert(...)` (`pages/auth/LoginPage.tsx`, the
+  Google-Client-ID-missing path) replaced with the app's `sonner` toast convention. Repo-wide grep
+  afterward: zero `window.confirm`/`window.alert`/bare `alert(` remain anywhere in `apps/web/src`.
+- **Focus-visible states fixed — a real, previously-undetected accessibility gap (item 34's own
+  "focus states" sub-criterion, advisor gap #1):** audited the shared input primitives and found
+  `Input.tsx`, `Textarea.tsx`, `Button.tsx`, `select.tsx` and `checkbox.tsx` all explicitly
+  stripped `focus-visible:ring-0 focus-visible:outline-none` with **no replacement indicator** —
+  every text field, button, dropdown and checkbox in the entire app (all P0–P9A surfaces, since
+  these are the canonical shared primitives) was invisible to keyboard-only focus navigation.
+  Fixed at the shared-component level (5 files, one fix covers every consuming surface at once):
+  kept the mouse-click ring suppressed (`focus:ring-0`, the deliberate no-ring-on-click look) but
+  added a real `focus-visible:ring-2 ring-primary/50 ring-offset-2` (+ `border-primary` on
+  text inputs/select) for keyboard navigation. `<100ms interaction feedback` on primary actions
+  was already satisfied pre-existing (`Button`'s `active:scale-[0.98]` is a synchronous CSS
+  transform, not awaiting any network round-trip; 9A.1's optimistic-mutation helper covers the
+  async side).
+- **New 360px bug found and fixed (outside any prior sweep's detection range):**
+  `SoloGradingModal.tsx` had an unconditional `flex` two-pane split with a hard `w-[400px]` right
+  pane — wider on its own than a 360px viewport, forcing the grading form to overflow/clip inside
+  the modal on phones. `GroupGradingModal.tsx` had the softer version (`w-1/3`/`flex-1`, workable
+  but cramped). Both changed to `flex-col md:flex-row` (stacked full-width on phones, byte-for-byte
+  unchanged side-by-side layout at `md:` and up) — the same `md:`-only-fixed-layout convention
+  9A.7 already established for the coordinator wizards, applied here to grading for the first
+  time. Grading's O6 aesthetics (advisor gap #4): the entrance/exit motion, zoom, and slide already
+  come from the shared `Dialog` primitive (`data-[state=open]:animate-in ... zoom-in-95
+  slide-in-from-top-[48%]`, pre-existing since 9A.3) and every interactive element already routes
+  through the just-fixed `Button`/`Input`/`Checkbox` primitives — no separate aesthetics pass was
+  needed on top of the layout fix and the shared-primitive focus-ring fix; the surface reads
+  finished through inheritance, not a bespoke pass.
+- **Item 7a resolved by architecture, not by wiring an artificial consumer (advisor-endorsed
+  approach):** `useAnyFormDirty`/`useIsFormDirty` (built in 9A.2, flagged with zero consumers in
+  both 9A.6 and 9A.7's own evidence) were investigated against both of their originally-intended
+  use cases and both are structurally moot: (a) query-invalidation clobbering an open grading
+  draft — `AssessmentPage.tsx` keys `SoloGradingModal`/`GroupGradingModal` by
+  `` `solo-${componentKey}-${studentId}` ``/`` `group-${componentKey}-${groupId}` ``, so a
+  background refetch changes props without remounting for the same target, and `useDraftForm`'s
+  seed only runs on mount — the clobbering scenario the suppression mechanic targets cannot occur
+  here; (b) a hard redirect on background session-expiry — `authStore.ts`'s `logout()`
+  (`window.location.href`) only fires on explicit user-initiated logout or `USER_NOT_FOUND`, never
+  on background expiry (that path shows the O3 in-place re-auth overlay and never calls
+  `navigate()`). Both of `FormGuardContext.tsx`'s own documented deferred use cases were closed by
+  earlier phases choosing a better mechanism, not left undone — recorded here rather than forcing
+  a consumer that would add complexity with no remaining failure mode to prevent.
+- **The 4 items 9A.7 explicitly deferred to 9A.8 ("live verification deferred", no browser tool),
+  all re-confirmed by direct code reading this phase:** (1) `TrackWizardPage.tsx:109`
+  `key={track._id}` present — cross-term navigation remounts fresh, can't bleed one track's DOM
+  edits into another. (2) Grading-modal draft isolation — the same keying cited in the 7a note
+  above. (3) `SemesterPlanWizardPage.tsx`/`IndividualWindowWizardPage.tsx`'s
+  `md:h-[calc(100vh-140px)] ... md:overflow-hidden` shell confirmed present in both files (lines
+  ~608/624) — mobile scrolls the page naturally, desktop unchanged. (4) `ControlPanelHome.tsx`'s
+  single `windowsLoading || tracksLoading` skeleton gate confirmed (one loading transition).
+- **Aesthetics pass (O6) on the named highest-traffic surfaces:** `StudentDashboard.tsx` and
+  `FacultyDashboard.tsx` (9A.4/9A.5 rebuilds) had almost no motion beyond one page-level fade
+  (grepped — 3 hits total in the whole `StudentDashboard.tsx` file); added staggered
+  entrance animation to the track-card list, the applications list, and the faculty stat-tile row
+  (Tailwind's pre-existing `animate-in`/`slide-in-from-bottom-N` utilities — already used
+  elsewhere in the app, not a new dependency) — `GlassCard.tsx` gained an optional `style` prop to
+  carry the per-card stagger delay. Student `ApplicationWorkspace.tsx` tabs previously swapped
+  content with no transition — added a `key={tab}` cross-fade. `NotificationsPage.tsx` gained a
+  page-level entrance fade for consistency with the rest of the sweep. Typography/spacing/color
+  consistency on every touched surface is inherited from 9A.3's shadcn convergence (same `Label`/
+  `Input`/`Button`/`Badge`/`GlassCard` primitives reused throughout, no ad-hoc styles introduced).
+- **Documented viewport test matrix committed:**
+  [P9A8_VIEWPORT_MATRIX.md](P9A8_VIEWPORT_MATRIX.md) — every `ROLE_NAVIGATION` route per role plus
+  the heaviest named sub-routes, at 360/768/1024/1440, verified by code audit (fixed-px-width grep,
+  `grid-cols-N` without a responsive fallback, wide-table-wrapper presence) — the same
+  no-browser-tool method every phase since P2 has used, made explicit and exhaustive here per the
+  phase's own deliverable. Two genuinely new issues surfaced and fixed this pass (the onboarding
+  modal and the grading-modal overflow, both above); every other row is a re-confirmation of
+  9A.3–9A.7's already-evidenced responsive work, not a fresh claim.
+- **Lighthouse — a real run, with an honest scope limit (advisor gap #2):** production `vite build`
+  (3703 modules, clean) + `vite preview`, then a real headless-Chrome Lighthouse run (this
+  machine has Chrome/Edge installed) against the **public landing page only** — the rebuilt
+  **home pages are auth-gated and could not be Lighthouse-tested live**: there is no way to obtain
+  a real logged-in session in this sandbox (Google OAuth requires live browser interaction with a
+  real Google account). The default simulated-mobile-throttling run returned a nonsensical
+  performance score (32, LCP 72s) — traced to this sandbox's CPU-benchmark calibration being wildly
+  skewed, confirmed by rerunning with `--throttling-method=provided` (real machine timing):
+  **performance 95, accessibility 98, best-practices 96, SEO 92, LCP 2.3s, TBT 0ms, CLS 0** — a
+  genuine result, not fabricated, with the throttling caveat on record. **This does not satisfy
+  "Lighthouse/UX spot checks on the rebuilt home pages" as literally written** — substituted with a
+  static build audit of those pages instead: 35 lazy route chunks confirm code-splitting held
+  through this phase's edits; the root `index-*.js` entry chunk is **944KB / 260KB gzip** — flagged
+  here as a **named P9B carry-forward** (bundle-size reduction / further code-splitting), not
+  fixed in this phase and not silently dropped. Real authenticated-page Lighthouse runs belong at
+  the D26 manual QA gate, where the owner has a live logged-in session against the deployed app.
+- **Builds/tests, run repeatedly through execution (not just once at the end):** web
+  `tsc --noEmit -p tsconfig.build.json` clean after every file group; web `vitest run` **38/38**
+  (unchanged from the 9A.7 baseline — no new frontend unit-test surface, consistent with prior
+  sweep phases' own reasoning that UI/composition-only changes over already-tested primitives
+  don't need new unit tests); web `vite build` clean, production bundle above. API
+  `tsc -p tsconfig.build.json` clean; API jest with `RESEND_API_KEY` blanked (documented sandbox
+  condition since P5) — **166/166** (matches 9A.7's ending count exactly; confirmed via
+  `git status --short` that this phase touched **zero API files** — all 13 changed/added paths are
+  under `apps/web/` or `docs/plan/`).
+- **Master plan Phase 9A "Verify" block, run end-to-end (parent P9A row goes DONE on this basis):**
+  builds+tests green (above); "form survives background refresh + inactivity cycle without data
+  loss" — demonstrated fresh on the onboarding wizard (new this phase) and re-confirmed on the
+  grading modals (built in 9A.7, re-verified via the keying argument above) — no browser tool, so
+  this is the same code-path verification standard as every prior phase, not a live click-through;
+  "responsive test matrix passes at 360/768/1024/1440 for every role with zero horizontal page
+  scroll" — `P9A8_VIEWPORT_MATRIX.md`, one real bug found+fixed; "Lighthouse/UX spot checks on the
+  rebuilt home pages" — honest partial, see above, real numbers on the public page, authenticated
+  pages deferred to D26/P9B with the reason stated, not glossed over.
+- ⚠️ **Known gaps carried forward, explicitly not closed this phase:** (1) authenticated-page live
+  Lighthouse/browser click-through — no tooling path exists in this sandbox; D26 is the backstop.
+  (2) The 944KB main JS chunk — a P9B bundle-optimization candidate, not a 9A blocker. (3) Same
+  Supabase-DNS file-upload gap carried since P4/P5 — untouched by this phase, still applies to any
+  future upload-path work.
+
+**Manual QA gate (D26) begins now.** Per the master plan: the owner tests every feature
+end-to-end (all roles, all flows P0–P9A) on the deployed app; bugs found are logged, fixed, and
+verified as 9A follow-up commits; Phase 9B does not start until sign-off is recorded here.

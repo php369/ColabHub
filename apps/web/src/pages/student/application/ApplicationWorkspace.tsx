@@ -38,7 +38,7 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-in fade-in duration-500">
       {accepted && acceptedProject && (
         <GlassCard className="border-emerald-300/60 p-4">
           <div className="flex items-center gap-3">
@@ -60,7 +60,7 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
             type="button"
             onClick={() => setTab(t.key)}
             className={cn(
-              'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition',
+              'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150',
               tab === t.key ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'
             )}
           >
@@ -71,21 +71,23 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
         ))}
       </div>
 
-      {tab === 'marketplace' && !accepted && (
-        <Marketplace trackId={trackId} state={state} windowOpen={windowOpen} />
-      )}
-      {tab === 'applications' && (
-        <MyApplications trackId={trackId} state={state} windowOpen={windowOpen} />
-      )}
-      {tab === 'group' && state.group && (
-        <div className="space-y-6">
-          <GroupCard trackId={trackId} state={state} windowOpen={windowOpen} />
-          <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} />
-        </div>
-      )}
-      {tab === 'meetings' && (
-        <MeetingRequests trackId={trackId} windowOpen={windowOpen} />
-      )}
+      <div key={tab} className="animate-in fade-in slide-in-from-bottom-1 duration-200">
+        {tab === 'marketplace' && !accepted && (
+          <Marketplace trackId={trackId} state={state} windowOpen={windowOpen} />
+        )}
+        {tab === 'applications' && (
+          <MyApplications trackId={trackId} state={state} windowOpen={windowOpen} />
+        )}
+        {tab === 'group' && state.group && (
+          <div className="space-y-6">
+            <GroupCard trackId={trackId} state={state} windowOpen={windowOpen} />
+            <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} />
+          </div>
+        )}
+        {tab === 'meetings' && (
+          <MeetingRequests trackId={trackId} windowOpen={windowOpen} />
+        )}
+      </div>
     </div>
   );
 }

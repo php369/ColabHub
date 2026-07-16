@@ -110,7 +110,7 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
     } as const;
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-500">
+        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
             <ConfirmDialog
                 open={!!memberToRemove}
                 onOpenChange={(open) => !open && setMemberToRemove(null)}
@@ -133,14 +133,19 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                     subDescription="Once a coordinator uploads eligibility for a track, it'll show up here."
                 />
             ) : (
-                tracks.map(track => (
-                    <TrackCard
+                tracks.map((track, i) => (
+                    <div
                         key={track.enrollmentId}
-                        track={track}
-                        user={user}
-                        onNavigateToApplication={() => navigate('/dashboard/application')}
-                        onRequestRemoveMember={(id, name) => track.group && setMemberToRemove({ groupId: track.group._id, id, name })}
-                    />
+                        className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both"
+                        style={{ animationDelay: `${i * 80}ms`, animationDuration: '450ms' }}
+                    >
+                        <TrackCard
+                            track={track}
+                            user={user}
+                            onNavigateToApplication={() => navigate('/dashboard/application')}
+                            onRequestRemoveMember={(id, name) => track.group && setMemberToRemove({ groupId: track.group._id, id, name })}
+                        />
+                    </div>
                 ))
             )}
 
@@ -154,8 +159,12 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
 
                 {dashboardData?.applications?.length > 0 ? (
                     <div className="space-y-4">
-                        {dashboardData.applications.map((application: any) => (
-                            <div key={application._id} className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                        {dashboardData.applications.map((application: any, i: number) => (
+                            <div
+                                key={application._id}
+                                className="p-4 rounded-xl bg-slate-50 border border-slate-100 transition-all duration-200 hover:border-slate-200 hover:shadow-sm animate-in fade-in slide-in-from-bottom-1 fill-mode-both"
+                                style={{ animationDelay: `${i * 60}ms`, animationDuration: '350ms' }}
+                            >
                                 <div className="flex items-center justify-between mb-2">
                                     <h4 className="font-medium text-slate-900 line-clamp-1">{application.projectId?.title}</h4>
                                     <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${appStatusColors[application.status as keyof typeof appStatusColors] || appStatusColors.pending}`}>

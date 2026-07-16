@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
 import { GOOGLE_CLIENT_ID, ROUTES } from '../../utils/constants';
 import { AuthVisual } from '../../components/auth/AuthVisual';
@@ -46,7 +47,7 @@ export function LoginPage() {
   const handleGoogleLogin = () => {
     if (!GOOGLE_CLIENT_ID) {
       console.error('Google Client ID is not configured');
-      alert('Authentication error. Please contact support.');
+      toast.error('Authentication error. Please contact support.');
       return;
     }
 

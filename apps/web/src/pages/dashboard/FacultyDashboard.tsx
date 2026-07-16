@@ -28,13 +28,14 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
     const hasSupervision = data.tracks.length > 0;
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-500">
+        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <StatTile
                     icon={FileText}
                     label="Pending Applications"
                     value={data.pendingApplications.total}
                     accent="indigo"
+                    delay={0}
                     onClick={() => navigate('/dashboard/faculty/applications?tab=applications&status=pending')}
                 />
                 <StatTile
@@ -42,6 +43,7 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                     label="MoM Awaiting Review"
                     value={data.pendingMomApprovals.total}
                     accent="amber"
+                    delay={60}
                     onClick={() => navigate('/dashboard/faculty/meetings?tab=logs&sub=pending')}
                 />
                 <StatTile
@@ -49,6 +51,7 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                     label="Upcoming Meetings"
                     value={data.meetings.upcomingCount}
                     accent="emerald"
+                    delay={120}
                     onClick={() => navigate('/dashboard/faculty/meetings?tab=meetings&sub=upcoming')}
                 />
                 <StatTile
@@ -56,6 +59,7 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                     label="Panel Duties"
                     value={data.panelDuties.assignmentCount}
                     accent="violet"
+                    delay={180}
                     onClick={() => navigate('/dashboard/faculty/panels')}
                 />
             </div>
@@ -85,7 +89,10 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                     description="Once a student or group is assigned to one of your projects, they'll show up here."
                 />
             ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div
+                    className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-in fade-in slide-in-from-bottom-2 fill-mode-both"
+                    style={{ animationDelay: '150ms', animationDuration: '450ms' }}
+                >
                     <GlassCard className="p-6">
                         <div className="flex items-center gap-2 mb-4">
                             <Users className="w-4 h-4 text-primary" />
@@ -169,10 +176,11 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
     );
 }
 
-function StatTile({ icon: Icon, label, value, accent, onClick }: {
+function StatTile({ icon: Icon, label, value, accent, onClick, delay = 0 }: {
     icon: any; label: string; value: number;
     accent: 'indigo' | 'amber' | 'emerald' | 'violet';
     onClick: () => void;
+    delay?: number;
 }) {
     const accentClasses = {
         indigo: 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/30',
@@ -182,7 +190,11 @@ function StatTile({ icon: Icon, label, value, accent, onClick }: {
     } as const;
 
     return (
-        <GlassCard className="p-5 cursor-pointer hover:shadow-md transition-shadow" onClick={onClick}>
+        <GlassCard
+            className="p-5 cursor-pointer hover:shadow-md transition-shadow animate-in fade-in slide-in-from-bottom-1 fill-mode-both"
+            style={{ animationDelay: `${delay}ms`, animationDuration: '400ms' }}
+            onClick={onClick}
+        >
             <div className={`inline-flex p-2 rounded-lg mb-3 ${accentClasses[accent]}`}>
                 <Icon className="w-4 h-4" />
             </div>
