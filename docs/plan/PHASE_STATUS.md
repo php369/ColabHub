@@ -22,7 +22,7 @@ behaviors demonstrated).
 | P7 | Carry-forward + project continuity | DONE | 2026-07-15 | 9665955 |
 | P8 | Audit UI, analytics, exports, view-only, notifications | DONE | 2026-07-16 | 29e6efc |
 | P9A | UX polish (D26) — decomposed into 9A.1–9A.8, see [P9A_PLAN.md](P9A_PLAN.md) | NOT STARTED | — | — |
-| P9A.1 | State-layer foundation (TanStack Query core) | NOT STARTED | — | — |
+| P9A.1 | State-layer foundation (TanStack Query core) | DONE | 2026-07-16 | 804a7b5 |
 | P9A.2 | Session & form safety (item 7) | NOT STARTED | — | — |
 | P9A.3 | Shared UI kit: empty states, shadcn convergence, responsive shell | NOT STARTED | — | — |
 | P9A.4 | Student home rebuild (item 19) | NOT STARTED | — | — |
@@ -967,3 +967,68 @@ number from the last full run).
   the in-process fallback path is test-covered directly; the Redis-configured path (instanceId
   dedup, psubscribe) is verified by code review and the advisor's review, not a live integration run
   against a real Redis instance. Worth a manual smoke test once `REDIS_URL` is set in Render (P9B).
+
+### P9A.1 — State-layer foundation, TanStack Query core (2026-07-16)
+
+Evidence (commit `804a7b5`; sub-phase of P9A per [P9A_PLAN.md](P9A_PLAN.md)):
+
+- **Query-key registry:** new `apps/web/src/lib/queryKeys.ts` — typed `as const` factories for 13
+  domains (dashboard, terms/tracks, windows, groups, application-phase, applications, meetings,
+  submissions, evaluations, notifications, panels, admin, public), each with an `all` root for
+  prefix invalidation, plus the `staleTimes` policy (config 10 min / standard 2 min / live 30 s;
+  QueryClient default stays 5 min, `refetchOnWindowFocus` stays off globally until 9A.2's
+  dirty-form guard — documented at the QueryClient construction in `App.tsx`). P3's
+  `pages/student/application/hooks.ts` `PHASE_KEYS` now aliases the registry (same key shapes,
+  zero call-site churn), so registry keys are the single source app-wide.
+- **Shared helpers:** `hooks/api/useApiQuery.ts` — `useApiQuery` (unwraps the `{success,data,error}`
+  envelope, throws server messages) and `useApiMutation` (error-toast convention, optional success
+  toast, key invalidation, optimistic option); `lib/optimistic.ts` — snapshot → prefix-wide
+  optimistic write (`setQueriesData`) → rollback on error → invalidate on settle, deliberately
+  framework-light so it runs against a bare QueryClient; `hooks/api/usePrefetch.ts` —
+  `prefetch`/`hoverPrefetch` (onMouseEnter/onFocus) for route-intent warming, consumed from 9A.4+.
+- **Optimistic helper vitest-covered (phase criterion):** `lib/optimistic.test.ts` — 6 tests
+  against a real QueryClient in node: prefix write across two cached paginations, **rollback
+  restores both snapshots on error**, undefined-context safety, invalidate-on-settle (and its
+  opt-out), and selective-update semantics. Web vitest now **9/9** (3 pre-existing academicYear
+  + 6 new).
+- **Skeleton primitives:** `components/ui/skeletons.tsx` — SkeletonStatCard/StatRow/Table/
+  ListCard/List/FormBlock/PageHeader composed on the existing `ui/skeleton.tsx`, exported from
+  `components/ui/index.ts`; static-height so content replaces them without layout shift.
+- **Reference migrations (proof, not the full sweep):** `DashboardPage` (active-term +
+  dashboard-data queries; the old `return null`-while-loading blank frame replaced by
+  `DashboardPageSkeleton` on first load only); new shared `hooks/api/useDashboardData.ts` — one
+  `queryKeys.dashboard.data()` query now feeds both `DashboardPage` and the rewritten
+  `useStudentTrackData` (previously two independent fetches of the same endpoint), with the
+  submissions/evaluations bundle cached per (track, group) and `reload` = prefix invalidation;
+  `useTermTracks` and `useWindowManagement` rewritten on `useQuery` (tracks at config staleTime,
+  windows at standard; window CRUD invalidates instead of manual refetch chains); notification
+  center (`NotificationBell` + `NotificationsPage`) on `hooks/api/useNotifications.ts` — cached
+  per-(limit,skip) lists sharing the `notifications` prefix, SSE nudge → invalidate, and
+  mark-read/mark-all/clear-all as optimistic mutations with rollback (bell badge and page can no
+  longer disagree).
+- **O4 flicker root-cause note (phase criterion):** committed as
+  [P9A1_FLICKER_NOTES.md](P9A1_FLICKER_NOTES.md) — 6 glitch classes with root cause + fix pattern
+  each: (1) refetch-into-empty on every mount (the dominant ControlPanel cause), (2) blank-frame
+  `return null` while loading (DashboardPage), (3) Suspense-fallback-then-page-spinner double
+  loading on lazy routes, (4) full-page AnimatePresence replay keyed on full pathname (kept
+  deliberately; data pop inside it killed via cache; escape hatch documented), (5) auth-gate
+  full-tree unmount (verified initial-load-only, with a 9A.2 constraint recorded), (6) duplicate
+  loading flags (`isInitialLoad` mirrors). Includes the 6-point checklist 9A.6/9A.7 must apply
+  per swept route.
+- **Control Panel fixed as the reference implementation (phase criterion):** fetch-on-mount
+  effects deleted from all 7 track-consuming surfaces (`ControlPanelHome`, `ManageWindowsPage`,
+  `SemesterPlanWizardPage`, `IndividualWindowWizardPage`, `PanelsPage`, `ExportsPage`,
+  `AnalyticsPage`) — the shared queries fetch themselves and tab returns render from cache with
+  `isLoading === false`, so a tab switch within staleTime has **zero** loading UI and a
+  first-ever visit exactly one (shaped skeleton added to `ControlPanelHome`, which previously
+  rendered zero-count cards that popped to real values; `ManageWindowsPage`'s duplicate
+  `isInitialLoad` flag deleted).
+- **Builds/tests:** web `pnpm --filter web build:check` (tsc + vite) green; web `vitest run` 9/9;
+  API `tsc -p tsconfig.build.json` green; API jest **150/150** (run with `RESEND_API_KEY` blanked
+  per the documented sandbox condition). API untouched by this sub-phase, verified anyway.
+- ⚠️ No live browser click-through this session (standing caveat; owner verifies against
+  Render/Vercel after commits). "Renders instantly from cache" and "single loading transition"
+  are verified at the code-path level: staleTime + `isLoading`-only gates + deleted mount
+  effects mean a remount within staleTime cannot show loading UI by construction; the devtools
+  registry-key criterion is verified by the registry being the only key source on migrated
+  surfaces (grep: no inline key arrays remain there).
