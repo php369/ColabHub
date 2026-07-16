@@ -119,6 +119,8 @@ export const queryKeys = {
     byTrack: (trackId: string) => ['panels', trackId] as const,
     duties: () => ['panels', 'duties'] as const,
     conflicts: (trackId: string) => ['panels', 'conflicts', trackId] as const,
+    /** /panels/assignments/:id/marks (P9A.6) — 10s-polled near-realtime co-panelist sync. */
+    assignmentMarks: (assignmentId: string) => ['panels', 'assignment-marks', assignmentId] as const,
   },
 
   /** Admin/coordinator: audit viewer, analytics, exports, system config. */

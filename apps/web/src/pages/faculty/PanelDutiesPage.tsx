@@ -1,90 +1,33 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
   Users, CalendarDays, ClipboardList, ChevronRight, X, RefreshCw,
 } from 'lucide-react';
-import { api } from '../../utils/api';
 import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { SkeletonList } from '../../components/ui/skeletons';
 import { useAuth } from '../../contexts/AuthContext';
+import { usePanelDuties, useAssignmentMarks, useSaveMark, DutyAssignment, ExternalComponent } from '../../hooks/api/usePanelDuties';
 
 /**
  * P6 — faculty panel duties (D8). Shows the panels this faculty sits on with
  * their date/slot schedule; once published, the assigned groups appear and each
  * opens a marks sheet where the three panelists enter marks independently.
  * Co-panelists' entries and the running average sync in near-realtime (polling).
+ *
+ * P9A.6: data layer migrated to TanStack Query (was raw useEffect+api.*).
  */
-
-interface DutyPanel {
-  _id: string;
-  panelNumber: number;
-  department?: string;
-  status: 'draft' | 'published';
-  members: Array<{ facultyId: { _id: string; name?: string; department?: string; designation?: string }; seat: number }>;
-}
-
-interface DutyAssignment {
-  _id: string;
-  projectId?: { _id: string; title?: string; projectId?: string };
-  groupId?: { _id: string; groupCode?: string; groupName?: string } | null;
-  studentIds: Array<{ _id: string; name?: string; studentId?: string }>;
-  date: string;
-  slot: 'forenoon' | 'afternoon';
-  order: number;
-}
-
-interface Duty {
-  panel: DutyPanel;
-  schedule: string[];
-  assignments: DutyAssignment[];
-  assignmentCount: number;
-  published: boolean;
-}
-
-interface ExternalComponent {
-  key: string;
-  name: string;
-  conductedMarks: number;
-  convertedWeight: number;
-}
-
-interface MarkDoc {
-  studentId: string;
-  panelistId: { _id: string; name?: string } | string;
-  componentKey: string;
-  conduct: number;
-  comments?: string;
-}
-
-interface MarksData {
-  assignment: DutyAssignment;
-  panel: DutyPanel;
-  externalComponents: ExternalComponent[];
-  marks: MarkDoc[];
-  averages: Array<{ studentId: string; componentKey: string; average: number; marksEntered: number }>;
-}
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export function PanelDutiesPage() {
-  const [duties, setDuties] = useState<Duty[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const dutiesQuery = usePanelDuties(!!user);
+  const duties = dutiesQuery.data ?? [];
   const [marksTarget, setMarksTarget] = useState<DutyAssignment | null>(null);
-
-  const loadDuties = useCallback(async () => {
-    try {
-      const res = await api.get<Duty[]>('/panels/my-duties');
-      if (res.success) setDuties(res.data ?? []);
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to load panel duties');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { loadDuties(); }, [loadDuties]);
 
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="flex-1 p-4 sm:p-6 max-w-6xl mx-auto w-full space-y-6">
@@ -100,12 +43,26 @@ export function PanelDutiesPage() {
         </div>
       </div>
 
-      {loading ? (
-        <div className="p-10 text-center text-textSecondary">Loading panel duties…</div>
+      {dutiesQuery.isLoading && !dutiesQuery.data ? (
+        <SkeletonList count={2} />
+      ) : dutiesQuery.isError ? (
+        <EmptyState
+          variant="error"
+          theme="rose"
+          size="sm"
+          title="Couldn't load panel duties"
+          description="Something went wrong while fetching your panel assignments."
+          action={<Button onClick={() => dutiesQuery.refetch()}>Retry</Button>}
+        />
       ) : duties.length === 0 ? (
-        <div className="p-10 text-center rounded-xl border border-dashed border-border text-textSecondary">
-          You are not assigned to any evaluation panel yet.
-        </div>
+        <EmptyState
+          variant="empty"
+          theme="slate"
+          size="sm"
+          icon={ClipboardList}
+          title="No Panel Duties Yet"
+          description="You are not assigned to any evaluation panel yet."
+        />
       ) : (
         <div className="space-y-4">
           {duties.map(duty => (
@@ -187,49 +144,45 @@ export function PanelDutiesPage() {
   );
 }
 
-/** Marks entry sheet with near-realtime co-panelist sync (10s polling). */
+/** Marks entry sheet with near-realtime co-panelist sync (10s polling via refetchInterval). */
 function MarksSheet({ assignment, onClose }: { assignment: DutyAssignment; onClose: () => void }) {
   const { user } = useAuth();
-  const [data, setData] = useState<MarksData | null>(null);
+  const marksQuery = useAssignmentMarks(assignment._id, true);
+  const saveMark = useSaveMark(assignment._id);
+  const data = marksQuery.data;
   const [drafts, setDrafts] = useState<Record<string, { conduct: string; comments: string }>>({});
   const [savingKey, setSavingKey] = useState<string | null>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const draftKey = (studentId: string, componentKey: string) => `${studentId}:${componentKey}`;
-  const panelistId = (m: MarkDoc) => typeof m.panelistId === 'string' ? m.panelistId : m.panelistId._id;
-  const panelistName = (m: MarkDoc) => typeof m.panelistId === 'string' ? 'Panelist' : (m.panelistId.name ?? 'Panelist');
+  const panelistId = (m: { panelistId: { _id: string; name?: string } | string }) =>
+    typeof m.panelistId === 'string' ? m.panelistId : m.panelistId._id;
+  const panelistName = (m: { panelistId: { _id: string; name?: string } | string }) =>
+    typeof m.panelistId === 'string' ? 'Panelist' : (m.panelistId.name ?? 'Panelist');
 
-  const load = useCallback(async (initial = false) => {
-    try {
-      const res = await api.get<MarksData>(`/panels/assignments/${assignment._id}/marks`);
-      if (!res.success || !res.data) return;
-      setData(res.data);
-      if (initial && user) {
-        // Seed drafts from my own already-entered marks
-        const seeded: Record<string, { conduct: string; comments: string }> = {};
-        for (const mark of res.data.marks) {
-          if (panelistId(mark) === user.id) {
-            seeded[draftKey(mark.studentId, mark.componentKey)] = {
-              conduct: String(mark.conduct),
-              comments: mark.comments ?? '',
-            };
-          }
-        }
-        setDrafts(seeded);
-      }
-    } catch (error: any) {
-      if (initial) toast.error(error.message || 'Failed to load marks');
-    }
-  }, [assignment._id, user]);
-
+  // Seed drafts from my own already-entered marks exactly once, on first
+  // successful load — never on the 10s poll refreshes, or in-progress edits
+  // would be silently overwritten.
+  const seededRef = useRef(false);
   useEffect(() => {
-    load(true);
-    pollRef.current = setInterval(() => load(false), 10000);
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
-  }, [load]);
+    if (data && !seededRef.current && user) {
+      seededRef.current = true;
+      const seeded: Record<string, { conduct: string; comments: string }> = {};
+      for (const mark of data.marks) {
+        if (panelistId(mark) === user.id) {
+          seeded[draftKey(mark.studentId, mark.componentKey)] = {
+            conduct: String(mark.conduct),
+            comments: mark.comments ?? '',
+          };
+        }
+      }
+      setDrafts(seeded);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, user]);
 
-  const save = async (studentId: string, component: ExternalComponent) => {
-    const draft = drafts[draftKey(studentId, component.key)];
+  const save = (studentId: string, component: ExternalComponent) => {
+    const key = draftKey(studentId, component.key);
+    const draft = drafts[key];
     const conduct = Number(draft?.conduct);
     if (draft?.conduct === undefined || draft.conduct === '' || Number.isNaN(conduct)) {
       toast.error('Enter a score first');
@@ -239,24 +192,13 @@ function MarksSheet({ assignment, onClose }: { assignment: DutyAssignment; onClo
       toast.error(`Score must be between 0 and ${component.conductedMarks}`);
       return;
     }
-    setSavingKey(draftKey(studentId, component.key));
-    try {
-      const res = await api.put('/panels/marks', {
-        assignmentId: assignment._id,
-        studentId,
-        componentKey: component.key,
-        conduct,
-        comments: draft.comments || undefined,
-      });
-      if (res.success) {
-        toast.success('Mark saved');
-        await load(false);
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to save mark');
-    } finally {
-      setSavingKey(null);
-    }
+    setSavingKey(key);
+    saveMark.mutate({
+      studentId,
+      componentKey: component.key,
+      conduct,
+      comments: draft.comments || undefined,
+    }, { onSettled: () => setSavingKey(null) });
   };
 
   const students = data?.assignment.studentIds ?? assignment.studentIds;
@@ -277,7 +219,7 @@ function MarksSheet({ assignment, onClose }: { assignment: DutyAssignment; onClo
             </p>
           </div>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" onClick={() => load(false)} title="Refresh now">
+            <Button variant="ghost" size="icon" onClick={() => marksQuery.refetch()} title="Refresh now">
               <RefreshCw className="w-4 h-4" />
             </Button>
             <Button variant="ghost" size="icon" onClick={onClose}>
