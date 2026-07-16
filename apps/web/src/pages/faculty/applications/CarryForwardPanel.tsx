@@ -11,6 +11,7 @@ import { Label } from '../../../components/ui/label';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
+import { SkeletonList } from '../../../components/ui/skeletons';
 
 interface CarryForwardMember {
   userId: { _id: string; name: string; email: string; studentId?: string } | string;
@@ -74,8 +75,6 @@ export function CarryForwardPanel() {
   const pending = (requests ?? []).filter(r => r.status === 'pending');
   const decided = (requests ?? []).filter(r => r.status !== 'pending');
 
-  if (isLoading) return null;
-
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
@@ -83,7 +82,9 @@ export function CarryForwardPanel() {
         <h2 className="font-semibold">Carry-forward requests</h2>
       </div>
 
-      {pending.length === 0 && decided.length === 0 && (
+      {isLoading ? (
+        <SkeletonList count={2} />
+      ) : pending.length === 0 && decided.length === 0 && (
         <GlassCard className="p-8 text-center">
           <p className="text-sm text-muted-foreground">
             No continuation requests yet. When a former student asks to carry a completed project into this term, it shows up here.
