@@ -21,7 +21,7 @@ behaviors demonstrated).
 | P6 | External evaluation engine | DONE | 2026-07-15 | fa0e778 |
 | P7 | Carry-forward + project continuity | DONE | 2026-07-15 | 9665955 |
 | P8 | Audit UI, analytics, exports, view-only, notifications | DONE | 2026-07-16 | 29e6efc |
-| P9A | UX polish (D26) — decomposed into 9A.1–9A.8, see [P9A_PLAN.md](P9A_PLAN.md) | DONE | 2026-07-16 | PENDING_COMMIT |
+| P9A | UX polish (D26) — decomposed into 9A.1–9A.8, see [P9A_PLAN.md](P9A_PLAN.md) | DONE | 2026-07-16 | 433b175 |
 | P9A.1 | State-layer foundation (TanStack Query core) | DONE | 2026-07-16 | 804a7b5 |
 | P9A.2 | Session & form safety (item 7) | DONE | 2026-07-16 | fddb022 |
 | P9A.3 | Shared UI kit: empty states, shadcn convergence, responsive shell | DONE | 2026-07-16 | acb2687 |
@@ -29,7 +29,7 @@ behaviors demonstrated).
 | P9A.5 | Faculty home rebuild (item 20) | DONE | 2026-07-16 | b17e35f |
 | P9A.6 | Surface sweep I: student + faculty + shared pages | DONE | 2026-07-16 | 29a36c8 |
 | P9A.7 | Surface sweep II: coordinator + admin + view-only pages | DONE | 2026-07-16 | f838106 |
-| P9A.8 | Final polish + phase-level verification (item 34) | DONE | 2026-07-16 | PENDING_COMMIT |
+| P9A.8 | Final polish + phase-level verification (item 34) | DONE | 2026-07-16 | 433b175 |
 | QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26) | NOT STARTED | — | — |
 | P9B | Production hardening & paid infra (D26) | NOT STARTED | — | — |
 
