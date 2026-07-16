@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
@@ -13,13 +13,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/ta
 import { Card, CardContent } from '../../components/ui/Card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { Badge } from '../../components/ui/Badge';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { toast } from 'sonner';
-import { api } from '../../utils/api';
 import { userService } from '../../services/userService';
-import { MeetingEmptyState } from './components/MeetingEmptyState';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { cn } from '../../utils/cn';
+import {
+  useFacultyMeetings, useFacultyRescheduleRequests, useFacultyProjects, useFacultyApplicationsSummary,
+  useScheduleMeeting, useEditMeeting, useCancelMeeting, useEndMeeting, useDecideReschedule, useApproveMom,
+  MeetingRecord,
+} from '../../hooks/api/useMeetings';
 
 const STATUS_LABEL: Record<string, string> = {
   scheduled: 'Scheduled',
@@ -30,26 +34,47 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: 'Cancelled',
 };
 
+/** P9A.6 data-layer migration: replaces raw useEffect+api.* with useMeetings (TanStack). */
 export function FacultyMeetingsPage() {
   const { user, updateUser } = useAuth();
   // P9A.5 deep link (e.g. `?tab=logs&sub=pending` from the faculty home
   // "pending MoM approvals" card, `?tab=meetings&sub=upcoming` from "upcoming
   // meetings"): read once on mount to seed the initial tab/sub-tab.
   const [searchParams] = useSearchParams();
-  const [meetings, setMeetings] = useState<any[]>([]);
-  const [rescheduleRequests, setRescheduleRequests] = useState<any[]>([]);
-  const [projects, setProjects] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [initialLoading, setInitialLoading] = useState(true);
+
+  const meetingsQuery = useFacultyMeetings(true);
+  const rescheduleQuery = useFacultyRescheduleRequests('pending', true);
+  const allProjectsQuery = useFacultyProjects(undefined, true);
+  const assignedProjectsQuery = useFacultyProjects({ status: 'assigned' }, true);
+  const applicationsQuery = useFacultyApplicationsSummary(true);
+
+  const meetings = meetingsQuery.data ?? [];
+  const rescheduleRequests = rescheduleQuery.data ?? [];
+  const projects = assignedProjectsQuery.data ?? [];
+  const hasAssignments =
+    (allProjectsQuery.data?.some((p) => p.status === 'assigned') ?? false) ||
+    (applicationsQuery.data?.some((a) => a.status === 'approved') ?? false);
+
+  const initialLoading =
+    (meetingsQuery.isLoading && !meetingsQuery.data) ||
+    (allProjectsQuery.isLoading && !allProjectsQuery.data) ||
+    (applicationsQuery.isLoading && !applicationsQuery.data);
+
+  const scheduleMeeting = useScheduleMeeting();
+  const editMeetingMutation = useEditMeeting();
+  const cancelMeeting = useCancelMeeting();
+  const endMeeting = useEndMeeting();
+  const decideReschedule = useDecideReschedule();
+  const approveMom = useApproveMom();
+
   const [showScheduleModal, setShowScheduleModal] = useState(false);
-  const [editMeeting, setEditMeeting] = useState<any>(null);
-  const [attendanceMeeting, setAttendanceMeeting] = useState<any>(null);
+  const [editMeeting, setEditMeeting] = useState<MeetingRecord | null>(null);
+  const [attendanceMeeting, setAttendanceMeeting] = useState<MeetingRecord | null>(null);
   const [attendance, setAttendance] = useState<Record<string, boolean>>({});
-  const [selectedLog, setSelectedLog] = useState<any>(null);
+  const [selectedLog, setSelectedLog] = useState<MeetingRecord | null>(null);
   const [activeTab, setActiveTab] = useState<'meetings' | 'logs'>(searchParams.get('tab') === 'logs' ? 'logs' : 'meetings');
   const [meetingsSubTab, setMeetingsSubTab] = useState<'upcoming' | 'past'>(searchParams.get('sub') === 'past' ? 'past' : 'upcoming');
   const [logsSubTab, setLogsSubTab] = useState<'pending' | 'approved'>(searchParams.get('sub') === 'approved' ? 'approved' : 'pending');
-  const [hasAssignments, setHasAssignments] = useState<boolean | null>(null);
   const [cabinLocation, setCabinLocation] = useState(user?.cabinLocation || '');
   const [savingCabin, setSavingCabin] = useState(false);
 
@@ -59,192 +84,77 @@ export function FacultyMeetingsPage() {
   const [rejectNotes, setRejectNotes] = useState('');
   const [showRejectModal, setShowRejectModal] = useState(false);
 
-  useEffect(() => { initializeData(); }, []);
-
-  const initializeData = async () => {
-    setInitialLoading(true);
-    await Promise.all([checkAssignments(), fetchMeetings(), fetchProjects(), fetchRescheduleRequests()]);
-    setInitialLoading(false);
-  };
-
-  const checkAssignments = async () => {
-    try {
-      const [projectsRes, appsRes] = await Promise.all([api.get('/projects/faculty'), api.get('/applications/faculty')]);
-      const hasAssignedProjects = !!(projectsRes.data && Array.isArray(projectsRes.data) && projectsRes.data.some((p: any) => p.status === 'assigned'));
-      const hasApprovedApps = !!(appsRes.data && Array.isArray(appsRes.data) && appsRes.data.some((app: any) => app.status === 'approved'));
-      setHasAssignments(hasAssignedProjects || hasApprovedApps);
-    } catch {
-      setHasAssignments(false);
-    }
-  };
-
-  const fetchMeetings = async () => {
-    setLoading(true);
-    try {
-      const response = await api.get('/meetings/faculty');
-      setMeetings(Array.isArray(response.data) ? response.data : []);
-    } catch {
-      toast.error('Failed to fetch meetings');
-      setMeetings([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchRescheduleRequests = async () => {
-    try {
-      const response = await api.get('/meetings/reschedule-requests/faculty', { status: 'pending' });
-      setRescheduleRequests(Array.isArray(response.data) ? response.data : []);
-    } catch {
-      setRescheduleRequests([]);
-    }
-  };
-
-  const fetchProjects = async () => {
-    try {
-      const response = await api.get('/projects/faculty', { status: 'assigned' });
-      setProjects(Array.isArray(response.data) ? response.data : []);
-    } catch {
-      setProjects([]);
-    }
-  };
-
   // --- Schedule / edit / cancel (item 27) -------------------------------
 
-  const handleScheduleMeeting = async (e: React.FormEvent) => {
+  const handleScheduleMeeting = (e: React.FormEvent) => {
     e.preventDefault();
     if (!scheduleData.projectId || !scheduleData.meetingDate) return toast.error('Please fill in all required fields');
     if (scheduleData.mode === 'in-person' && !scheduleData.location.trim()) return toast.error('Please provide a location');
 
-    setLoading(true);
-    try {
-      const response = await api.post('/meetings', {
-        projectId: scheduleData.projectId,
-        meetingDate: new Date(scheduleData.meetingDate).toISOString(),
-        meetingLink: scheduleData.meetUrl,
-        mode: scheduleData.mode,
-        location: scheduleData.location,
-      });
-      if (response.success) {
-        toast.success('Meeting scheduled successfully');
+    scheduleMeeting.mutate({
+      projectId: scheduleData.projectId,
+      meetingDate: new Date(scheduleData.meetingDate).toISOString(),
+      meetingLink: scheduleData.meetUrl,
+      mode: scheduleData.mode,
+      location: scheduleData.location,
+    }, {
+      onSuccess: () => {
         setShowScheduleModal(false);
         setScheduleData({ projectId: '', meetingDate: '', meetUrl: '', mode: 'online', location: '' });
-        fetchMeetings();
-      } else {
-        toast.error(response.error?.message || 'Failed to schedule meeting');
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to schedule meeting');
-    } finally {
-      setLoading(false);
-    }
+      },
+    });
   };
 
-  const submitEdit = async () => {
+  const submitEdit = () => {
     if (!editMeeting) return;
-    setLoading(true);
-    try {
-      const response = await api.put(`/meetings/${editMeeting._id}`, {
-        meetingDate: new Date(editMeeting.meetingDate).toISOString(),
-        mode: editMeeting.mode,
-        location: editMeeting.location,
-        meetingLink: editMeeting.meetUrl,
-      });
-      if (response.success) {
-        toast.success('Meeting updated');
-        setEditMeeting(null);
-        fetchMeetings();
-      } else {
-        toast.error(response.error?.message || 'Failed to update meeting');
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to update meeting');
-    } finally {
-      setLoading(false);
-    }
+    editMeetingMutation.mutate({
+      meetingId: editMeeting._id,
+      meetingDate: new Date(editMeeting.meetingDate).toISOString(),
+      mode: editMeeting.mode,
+      location: editMeeting.location,
+      meetingLink: editMeeting.meetUrl,
+    }, { onSuccess: () => setEditMeeting(null) });
   };
 
-  const cancelMeeting = async (meetingId: string) => {
-    try {
-      const response = await api.post(`/meetings/${meetingId}/cancel`, { reason: 'Cancelled by faculty' });
-      if (response.success) {
-        toast.success('Meeting cancelled');
-        fetchMeetings();
-      } else {
-        toast.error(response.error?.message || 'Failed to cancel meeting');
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to cancel meeting');
-    }
+  const cancelMeetingHandler = (meetingId: string) => {
+    cancelMeeting.mutate({ meetingId, reason: 'Cancelled by faculty' });
   };
 
   // --- End meeting + mandatory attendance (item 12) --------------------------
 
-  const openAttendance = (meeting: any) => {
+  const openAttendance = (meeting: MeetingRecord) => {
     const initial: Record<string, boolean> = {};
-    (meeting.attendees || []).forEach((a: any) => { initial[a.studentId?._id || a.studentId] = true; });
+    (meeting.attendees || []).forEach((a) => {
+      const id = typeof a.studentId === 'string' ? a.studentId : a.studentId._id;
+      initial[id] = true;
+    });
     setAttendanceMeeting(meeting);
     setAttendance(initial);
   };
 
-  const submitAttendance = async () => {
+  const submitAttendance = () => {
     if (!attendanceMeeting) return;
-    setLoading(true);
-    try {
-      const attendees = Object.entries(attendance).map(([studentId, present]) => ({ studentId, present }));
-      const response = await api.post(`/meetings/${attendanceMeeting._id}/end`, { attendees });
-      if (response.success) {
-        toast.success('Meeting ended and attendance recorded');
-        setAttendanceMeeting(null);
-        fetchMeetings();
-      } else {
-        toast.error(response.error?.message || 'Failed to record attendance');
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to record attendance');
-    } finally {
-      setLoading(false);
-    }
+    const attendees = Object.entries(attendance).map(([studentId, present]) => ({ studentId, present }));
+    endMeeting.mutate({ meetingId: attendanceMeeting._id, attendees }, { onSuccess: () => setAttendanceMeeting(null) });
   };
 
   // --- Reschedule requests (item 10) -----------------------------------------
 
-  const decideReschedule = async (id: string, action: 'approve' | 'decline') => {
-    try {
-      const response = await api.post(`/meetings/reschedule-requests/${id}/${action}`, {});
-      if (response.success) {
-        toast.success(action === 'approve' ? 'Reschedule approved' : 'Reschedule declined');
-        fetchRescheduleRequests();
-        fetchMeetings();
-      } else {
-        toast.error(response.error?.message || 'Failed to decide reschedule request');
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to decide reschedule request');
-    }
+  const decideRescheduleHandler = (id: string, action: 'approve' | 'decline') => {
+    decideReschedule.mutate({ id, action });
   };
 
   // --- MoM approval (item 28) --------------------------------------------
 
-  const approveMom = async (approved: boolean, facultyNotes?: string) => {
+  const approveMomHandler = (approved: boolean, facultyNotes?: string) => {
     if (!selectedLog) return;
-    setLoading(true);
-    try {
-      const response = await api.post(`/meetings/${selectedLog._id}/mom/approve`, { approved, facultyNotes });
-      if (response.success) {
-        toast.success(approved ? 'MoM approved and signed' : 'MoM sent back for changes');
+    approveMom.mutate({ meetingId: selectedLog._id, approved, facultyNotes }, {
+      onSuccess: () => {
         setSelectedLog(null);
         setShowRejectModal(false);
         setRejectNotes('');
-        fetchMeetings();
-      } else {
-        toast.error(response.error?.message || 'Failed to review MoM');
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to review MoM');
-    } finally {
-      setLoading(false);
-    }
+      },
+    });
   };
 
   // --- Cabin location (item 18) ----------------------------------------------
@@ -270,12 +180,20 @@ export function FacultyMeetingsPage() {
   const pendingLogs = supervisorMeetings.filter(m => m.status === 'mom-submitted');
   const approvedLogs = supervisorMeetings.filter(m => m.status === 'approved');
 
+  const loading = scheduleMeeting.isPending || editMeetingMutation.isPending || endMeeting.isPending || approveMom.isPending;
+
   if (initialLoading) return <DashboardPageSkeleton />;
 
-  if (hasAssignments === false) {
+  if (!hasAssignments) {
     return (
       <div className="min-h-[80vh] flex items-center justify-center p-6">
-        <MeetingEmptyState title="No Students Assigned" description="You haven't been assigned any students or groups yet. Meetings will be available once students are assigned to your projects." icon="presentation" />
+        <EmptyState
+          variant="empty"
+          theme="slate"
+          icon={Users}
+          title="No Students Assigned"
+          description="You haven't been assigned any students or groups yet. Meetings will be available once students are assigned to your projects."
+        />
       </div>
     );
   }
@@ -319,8 +237,8 @@ export function FacultyMeetingsPage() {
                   <p className="text-slate-500 text-xs mt-0.5">{r.reason}</p>
                 </div>
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => decideReschedule(r._id, 'decline')}>Decline</Button>
-                  <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white" onClick={() => decideReschedule(r._id, 'approve')}>Approve</Button>
+                  <Button size="sm" variant="outline" onClick={() => decideRescheduleHandler(r._id, 'decline')}>Decline</Button>
+                  <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white" onClick={() => decideRescheduleHandler(r._id, 'approve')}>Approve</Button>
                 </div>
               </div>
             ))}
@@ -354,7 +272,7 @@ export function FacultyMeetingsPage() {
 
             {meetingsSubTab === 'upcoming' ? (
               upcoming.length === 0 ? (
-                <MeetingEmptyState title="No Scheduled Meetings" description="Schedule one to touch base with your students." icon="calendar"
+                <EmptyState variant="empty" theme="cyan" icon={Calendar} title="No Scheduled Meetings" description="Schedule one to touch base with your students."
                   action={<Button onClick={() => setShowScheduleModal(true)} className="bg-cyan-600 hover:bg-cyan-700 text-white"><Plus className="w-4 h-4 mr-2" />Schedule Meeting</Button>} />
               ) : (
                 <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -408,7 +326,7 @@ export function FacultyMeetingsPage() {
                                 </div>
                                 <div className="flex gap-2">
                                   <Button variant="ghost" size="sm" className="flex-1" onClick={() => setEditMeeting({ ...meeting })}><Pencil className="w-3.5 h-3.5 mr-1.5" />Edit</Button>
-                                  <Button variant="ghost" size="sm" className="flex-1 text-red-600 hover:bg-red-50" onClick={() => cancelMeeting(meeting._id)}><Ban className="w-3.5 h-3.5 mr-1.5" />Cancel</Button>
+                                  <Button variant="ghost" size="sm" className="flex-1 text-red-600 hover:bg-red-50" onClick={() => cancelMeetingHandler(meeting._id)}><Ban className="w-3.5 h-3.5 mr-1.5" />Cancel</Button>
                                 </div>
                               </>
                             ) : (
@@ -425,7 +343,7 @@ export function FacultyMeetingsPage() {
               )
             ) : (
               past.length === 0 ? (
-                <MeetingEmptyState title="No Past Meetings" description="Approved and cancelled meetings will appear here." icon="clock" />
+                <EmptyState variant="empty" theme="slate" icon={Clock} title="No Past Meetings" description="Approved and cancelled meetings will appear here." />
               ) : (
                 <div className="space-y-4">
                   {past.map((meeting) => (
@@ -472,7 +390,7 @@ export function FacultyMeetingsPage() {
 
             {logsSubTab === 'pending' ? (
               pendingLogs.length === 0 ? (
-                <MeetingEmptyState title="All caught up!" description="No MoM submissions pending review." icon="check" />
+                <EmptyState variant="empty" theme="emerald" icon={CheckCircle} title="All caught up!" description="No MoM submissions pending review." />
               ) : (
                 <div className="grid gap-4">
                   {pendingLogs.map((log) => (
@@ -499,7 +417,7 @@ export function FacultyMeetingsPage() {
               )
             ) : (
               approvedLogs.length === 0 ? (
-                <MeetingEmptyState title="No approved logs" description="Approved MoM submissions will appear here." icon="check" />
+                <EmptyState variant="empty" theme="emerald" icon={CheckCircle} title="No approved logs" description="Approved MoM submissions will appear here." />
               ) : (
                 <div className="grid gap-4">
                   {approvedLogs.map((log) => (
@@ -574,8 +492,8 @@ export function FacultyMeetingsPage() {
             )}
             <DialogFooter className="pt-2">
               <Button type="button" variant="ghost" onClick={() => setShowScheduleModal(false)}>Cancel</Button>
-              <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 text-white min-w-[150px]" disabled={loading}>
-                {loading ? <><Clock className="w-4 h-4 mr-2 animate-spin" />Scheduling...</> : <><Plus className="w-4 h-4 mr-2" />Schedule Meeting</>}
+              <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 text-white min-w-[150px]" disabled={scheduleMeeting.isPending}>
+                {scheduleMeeting.isPending ? <><Clock className="w-4 h-4 mr-2 animate-spin" />Scheduling...</> : <><Plus className="w-4 h-4 mr-2" />Schedule Meeting</>}
               </Button>
             </DialogFooter>
           </form>
@@ -621,11 +539,12 @@ export function FacultyMeetingsPage() {
           </DialogHeader>
           {attendanceMeeting && (
             <div className="space-y-2 py-2">
-              {(attendanceMeeting.attendees || []).map((a: any) => {
-                const id = a.studentId?._id || a.studentId;
+              {(attendanceMeeting.attendees || []).map((a) => {
+                const student = typeof a.studentId === 'string' ? undefined : a.studentId;
+                const id = typeof a.studentId === 'string' ? a.studentId : a.studentId._id;
                 return (
                   <label key={id} className="flex items-center justify-between p-3 border rounded-lg cursor-pointer">
-                    <span className="font-medium text-sm">{a.studentId?.name || 'Student'}</span>
+                    <span className="font-medium text-sm">{student?.name || 'Student'}</span>
                     <input type="checkbox" checked={attendance[id] ?? true} onChange={(e) => setAttendance({ ...attendance, [id]: e.target.checked })} className="rounded border-gray-300 text-cyan-600" />
                   </label>
                 );
@@ -659,7 +578,7 @@ export function FacultyMeetingsPage() {
                 </div>
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/50 space-y-1">
                   <p className="text-xs font-semibold text-slate-500 uppercase">Attendance</p>
-                  <p className="font-medium text-slate-900">{selectedLog.attendees?.filter((a: any) => a.present).length || 0} / {selectedLog.attendees?.length || 0} Present</p>
+                  <p className="font-medium text-slate-900">{selectedLog.attendees?.filter((a) => a.present).length || 0} / {selectedLog.attendees?.length || 0} Present</p>
                 </div>
               </div>
               <div>
@@ -671,7 +590,7 @@ export function FacultyMeetingsPage() {
                 )}
               </div>
               <div className="flex gap-3 pt-4 border-t border-slate-100">
-                <Button className="flex-1 bg-green-600 hover:bg-green-700 text-white" onClick={() => approveMom(true)} disabled={loading}>
+                <Button className="flex-1 bg-green-600 hover:bg-green-700 text-white" onClick={() => approveMomHandler(true)} disabled={loading}>
                   <CheckCircle className="w-4 h-4 mr-2" /> {loading ? 'Signing...' : 'Approve & Sign'}
                 </Button>
                 <Button variant="outline" className="flex-1 border-red-200 text-red-600 hover:bg-red-50" onClick={() => setShowRejectModal(true)}>
@@ -695,7 +614,7 @@ export function FacultyMeetingsPage() {
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setShowRejectModal(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={() => approveMom(false, rejectNotes)} disabled={loading || !rejectNotes.trim()}>Submit</Button>
+            <Button variant="destructive" onClick={() => approveMomHandler(false, rejectNotes)} disabled={loading || !rejectNotes.trim()}>Submit</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

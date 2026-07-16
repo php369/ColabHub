@@ -75,6 +75,18 @@ export const queryKeys = {
     all: ['meetings'] as const,
     mine: () => ['meetings', 'mine'] as const,
     detail: (meetingId: string) => ['meetings', 'detail', meetingId] as const,
+    /** /meetings/student (P9A.6). */
+    student: () => ['meetings', 'student'] as const,
+    /** /meetings/faculty (P9A.6). */
+    faculty: () => ['meetings', 'faculty'] as const,
+    /** /meetings/reschedule-requests/faculty (P9A.6). */
+    rescheduleRequests: (status?: string) => ['meetings', 'reschedule-requests', status ?? 'any'] as const,
+  },
+
+  /** Faculty-owned projects (P9A.6: meetings schedule dropdown, faculty ProjectsPage). */
+  projects: {
+    all: ['projects'] as const,
+    faculty: (filters?: Record<string, string>) => ['projects', 'faculty', filters ?? {}] as const,
   },
 
   /** Submissions (solo + group) and the student's per-track bundle. */
