@@ -24,7 +24,7 @@ behaviors demonstrated).
 | P9A | UX polish (D26) — decomposed into 9A.1–9A.8, see [P9A_PLAN.md](P9A_PLAN.md) | NOT STARTED | — | — |
 | P9A.1 | State-layer foundation (TanStack Query core) | DONE | 2026-07-16 | 804a7b5 |
 | P9A.2 | Session & form safety (item 7) | DONE | 2026-07-16 | fddb022 |
-| P9A.3 | Shared UI kit: empty states, shadcn convergence, responsive shell | NOT STARTED | — | — |
+| P9A.3 | Shared UI kit: empty states, shadcn convergence, responsive shell | DONE | 2026-07-16 | acb2687 |
 | P9A.4 | Student home rebuild (item 19) | NOT STARTED | — | — |
 | P9A.5 | Faculty home rebuild (item 20) | NOT STARTED | — | — |
 | P9A.6 | Surface sweep I: student + faculty + shared pages | NOT STARTED | — | — |
@@ -1138,3 +1138,85 @@ model-usage-policy checkpoints, both before and after implementation:
   browser session. The advisor reviewed both the plan and this evidence and returned a **GO**
   verdict conditioned on the two carry-forward notes above being written into P9A_PLAN.md (done)
   rather than silently deferred.
+
+### P9A.3 — Shared UI kit: empty states, shadcn convergence, responsive shell (2026-07-16)
+
+Evidence (commit `acb2687`; sub-phase of P9A per [P9A_PLAN.md](P9A_PLAN.md)). Plan validated by the
+advisor (Fable 5) before execution per the model-usage-policy checkpoint — see below for the
+corrections it made against the plan doc's claims.
+
+- **Advisor pre-execution validation (GO-WITH-CONDITIONS), corrections applied:** the plan doc's
+  survey (written 2026-07-16, same day) undercounted the actual codebase in four ways the advisor
+  caught by reading the live code before implementation started: (1) `Sidebar.tsx` already has a
+  functioning mobile drawer (custom-event driven from `AppLayout.tsx`) — "Sidebar as a drawer under
+  `lg`" was refinement, not greenfield; (2) 5 prior-art empty-state components already existed
+  (`AssessmentEmptyState`, `SubmissionEmptyState`, `MeetingEmptyState`, `PhaseEmptyState`,
+  `ActiveProposalEmptyState`) that the plan didn't mention; (3) `components/ui`'s real inventory is
+  ~2x the plan's claimed list (~25 additional PascalCase files — date pickers, `CommandPalette`,
+  `Progress`, etc.); (4) two `window.confirm` sites exist, not one. All four folded into execution
+  scope and the mapping doc below, rather than executing against the plan's stale survey.
+- **`components/ui/EmptyState.tsx` (new):** forces a `variant` prop
+  (`empty | error | not-yet-open | filtered-out`) — no default — so a caller cannot render "empty"
+  copy without explicitly having ruled out loading/error first (O2's "unrepresentable" bar from the
+  plan). `size: 'sm' | 'md' | 'lg'`: `sm` is a compact inline treatment (lists/panels); `md`/`lg`
+  reproduce the rich animated-blob-behind-a-`GradientBorderBox` hero treatment the 5 legacy
+  components independently reinvented, generalized to 10 themes. Per-mount-stable blob layout
+  (`useMemo`, not re-randomized every render — the legacy versions re-randomized on every parent
+  re-render, a minor visual jitter fixed as a byproduct of consolidation).
+- **`alert-dialog.tsx` (new `@radix-ui/react-alert-dialog` dependency) + `ConfirmDialog.tsx`:**
+  canonical shadcn primitive + a thin wrapper shaped like the legacy `ConfirmationModal`'s API
+  (`title`/`description`/`confirmText`/`cancelText`/`destructive`) so the 14-call-site sweep
+  migration (cataloged in the mapping doc) is mechanical, not a redesign per site. Both real
+  `window.confirm` sites in the app migrated: `StudentDashboard.tsx` (remove group member) and
+  `NotificationsPage.tsx` (clear all notifications) — `grep -rn "window.confirm" apps/web/src` now
+  returns only the doc-comment in `ConfirmDialog.tsx` that names what it replaces.
+- **`responsive.tsx` (new):** `WideTableWrapper` (`overflow-x-auto` container) and
+  `TOUCH_TARGET_CLASS` (`min-h-[44px] min-w-[44px]`, WCAG 2.1 AA) — primitives for the 9A.6/9A.7
+  wide-table/touch-target sweeps; no wide-table site exists among this phase's own touched surfaces
+  to demonstrate on, so adoption is deferred to those sweeps by design (documented, not silently
+  skipped).
+- **Sheet reclassified, not rebuilt:** `components/ui/Sheet.tsx` was already a correct
+  shadcn-convention primitive (`@radix-ui/react-dialog` + `cva` side variants, already responsive
+  at `w-3/4 sm:max-w-sm`) despite its PascalCase filename — declared canonical as-is (not renamed;
+  Windows' case-insensitive filesystem makes a case-only rename pure churn for zero behavior
+  change) and added to `ui/index.ts`'s barrel export. Its two existing consumers
+  (`AddUserDrawer.tsx`, `FeedbackPage.tsx`) needed no changes.
+- **O2 condition audits at 3 representative adoption sites (not just reskins):**
+  `DashboardPage.tsx` gated its skeleton on `dashboardQuery.isLoading` but had **no** `isError`
+  branch — a failed dashboard-data fetch fell through to `dashboardData=null`, and
+  `StudentDashboard.tsx` would silently render every card's "empty" state (including "No
+  applications yet") for the wrong reason. Fixed: an `EmptyState variant="error"` branch with a
+  retry action now intercepts before `StudentDashboard` ever renders on error.
+  `NotificationsPage.tsx` had the identical bug class (`isLoading` handled, `isError` not — a
+  failed list fetch defaults to `items=[]`, indistinguishable from a genuinely empty inbox); same
+  fix applied. `student/MeetingsPage.tsx` (still raw `useEffect`/`useState`, full query migration
+  is 9A.6 scope) had `fetchMeetings()`'s catch block only toast-and-swallow, leaving `meetings=[]`
+  on error; added a `meetingsError` flag consulted before the empty-vs-error branch on the
+  "upcoming" tab (the "past" tab's legacy `MeetingEmptyState` instance is left for 9A.6, which
+  migrates the whole page in one pass regardless).
+- **Responsive layout shell, O1-respected:** `AppLayout.tsx`'s "Swipe right for menu" hint removed
+  — `grep -rn "swipe\|touchstart" components/layout/` confirmed no swipe handler was ever wired,
+  so the affordance was actively misleading; the mobile sidebar-open button gained
+  `TOUCH_TARGET_CLASS`. `Sidebar.tsx`'s **only** diff is the mobile drawer's close-button touch
+  target (one hunk, lines 394-397) — verified via `git diff -- Sidebar.tsx`: the desktop `<aside>`
+  and the `GlassSurface` liquid-glass sliding indicator (lines 1-365, everything above the mobile
+  subtree) are byte-identical, satisfying O1's hard constraint. The mobile drawer itself
+  (pre-existing, not built this phase per the advisor's correction above) was checked against
+  360px and left as-is: `w-[85vw] sm:w-80` fits with margin at a 360px viewport.
+- **Mapping doc:** [P9A3_UI_KIT_MAPPING.md](P9A3_UI_KIT_MAPPING.md) — full `components/ui`
+  inventory classified (shadcn-canonical / new-this-phase / kept-as-domain-widget /
+  migrate-in-sweep / dead-code-candidate); the 5 legacy empty-state components' call sites and
+  target variant mapped one-by-one for 9A.6/9A.7; all 14 remaining `ConfirmationModal` call sites
+  cataloged by file; `CommandPalette.tsx` flagged as having zero consumers anywhere in the app
+  (grep-verified) — a dead-code candidate for 9A.8's cleanup sweep, not touched here.
+- **Builds/tests:** web `pnpm --filter web build:check` (tsc + vite) green; web `pnpm --filter web
+  test` (vitest) **38/38** (no new unit tests this phase — the changes are UI composition/wiring,
+  not new pure-logic units); API `tsc -p tsconfig.build.json` green (untouched by this phase,
+  verified anyway); API jest **150/150** (`RESEND_API_KEY` blanked per the documented sandbox
+  condition; one earlier run showed 1 flaky failure unrelated to any file this phase touched,
+  reproduced clean at 150/150 on immediate re-run).
+- ⚠️ No live browser click-through this session (standing caveat, same as every phase since P2) —
+  the 360/768/1024/1440 usability claims and the "zero horizontal page scroll" criterion are
+  verified via Tailwind breakpoint reasoning against the actual rendered markup (documented above:
+  header content-width budget, drawer width, touch targets) and the `git diff` proof for O1, not an
+  actual clicked-through responsive check.
