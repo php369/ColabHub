@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
   FileText, Github, Presentation, CheckCircle, Loader, Users, ArrowRight, Shield,
-  Info, RefreshCw, ExternalLink, Lock, Clock, Eye, Download, MessageSquare,
+  Info, RefreshCw, ExternalLink, Lock, Clock, Eye, Download, MessageSquare, FileUp,
 } from 'lucide-react';
 import { validateGitHubURL, validatePDF, validatePPT, formatFileSize } from '../../utils/fileValidator';
 import { api } from '../../utils/api';
@@ -13,8 +13,9 @@ import { RubricsViewer } from '../../components/RubricsViewer';
 import { DomComponent } from '../../types/track';
 import { useStudentTrackData } from './hooks/useStudentTrackData';
 import { SubmissionRecord, EvaluationComponent, formatDate } from './shared';
-import { SubmissionEmptyState } from './components/SubmissionEmptyState';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { ContextInfoRow, Confetti, RepoChip, SubmissionProgress } from './components/SubmissionComponents';
+import { useApiMutation } from '../../hooks/api/useApiQuery';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
@@ -59,7 +60,12 @@ export function SubmissionPage() {
     comments: '',
   });
   const [errors, setErrors] = useState({ githubLink: '', reportFile: '', pptFile: '' });
-  const [submitting, setSubmitting] = useState(false);
+  // P9A.6: raw multipart submit converted to useMutation (was a bare api.post
+  // in a hand-rolled try/finally). Kept as two mutations (solo vs group) so
+  // the submit button's spinner reads one clear `.isPending`, not a branch.
+  const submitSolo = useApiMutation<unknown, FormData>((fd) => api.post('/submissions', fd));
+  const submitGroup = useApiMutation<unknown, FormData>((fd) => api.post('/group-submissions', fd));
+  const submitting = submitSolo.isPending || submitGroup.isPending;
 
   // Reset the selected component whenever the active track changes (multi-track students)
   useEffect(() => {
@@ -144,40 +150,37 @@ export function SubmissionPage() {
     return 0;
   };
 
-  const handleRawSubmit = async () => {
+  const handleRawSubmit = () => {
     if (!selectedComponent || !trackId) return;
     if (!validateForm()) {
       toast.error('Please fix all errors before submitting');
       return;
     }
 
-    setSubmitting(true);
-    try {
-      const fd = new FormData();
-      fd.append('componentKey', selectedComponent.key);
-      fd.append('githubUrl', formData.githubLink);
-      if (formData.comments.trim()) fd.append('comments', formData.comments.trim());
-      if (formData.presentationUrl.trim()) fd.append('presentationUrl', formData.presentationUrl.trim());
-      if (formData.reportFile) fd.append('reportFile', formData.reportFile);
-      if (formData.pptFile) fd.append('presentationFile', formData.pptFile);
+    const fd = new FormData();
+    fd.append('componentKey', selectedComponent.key);
+    fd.append('githubUrl', formData.githubLink);
+    if (formData.comments.trim()) fd.append('comments', formData.comments.trim());
+    if (formData.presentationUrl.trim()) fd.append('presentationUrl', formData.presentationUrl.trim());
+    if (formData.reportFile) fd.append('reportFile', formData.reportFile);
+    if (formData.pptFile) fd.append('presentationFile', formData.pptFile);
 
-      if (isGroupMember && group) {
-        fd.append('groupId', group._id);
-        await api.post('/group-submissions', fd);
-      } else {
-        fd.append('studentId', user?.id || '');
-        fd.append('trackId', trackId);
-        await api.post('/submissions', fd);
-      }
+    const onSuccess = {
+      onSuccess: () => {
+        toast.success('Submission received');
+        setJustSubmitted(true);
+        setTimeout(() => setJustSubmitted(false), 4000);
+        reload();
+      },
+    };
 
-      toast.success('Submission received');
-      setJustSubmitted(true);
-      setTimeout(() => setJustSubmitted(false), 4000);
-      await reload();
-    } catch (error: any) {
-      toast.error(error?.message || 'Failed to submit. Please try again.');
-    } finally {
-      setSubmitting(false);
+    if (isGroupMember && group) {
+      fd.append('groupId', group._id);
+      submitGroup.mutate(fd, onSuccess);
+    } else {
+      fd.append('studentId', user?.id || '');
+      fd.append('trackId', trackId);
+      submitSolo.mutate(fd, onSuccess);
     }
   };
 
@@ -204,7 +207,12 @@ export function SubmissionPage() {
   if (!activeEnrollment) {
     return (
       <div className="flex-1 flex items-center justify-center min-h-[calc(100vh-10rem)] p-6">
-        <SubmissionEmptyState
+        <EmptyState
+          variant="not-yet-open"
+          theme="violet"
+          size="lg"
+          icon={FileUp}
+          subtitle="Student Portal"
           title="No Active Track"
           description="You don't have an active enrollment this term."
           subDescription="Once you're enrolled in a track for the current term, the submission portal will unlock here."
@@ -216,7 +224,12 @@ export function SubmissionPage() {
   if (!activeEnrollment.projectId) {
     return (
       <div className="flex-1 flex items-center justify-center min-h-[calc(100vh-10rem)] p-6">
-        <SubmissionEmptyState
+        <EmptyState
+          variant="not-yet-open"
+          theme="violet"
+          size="lg"
+          icon={FileUp}
+          subtitle="Student Portal"
           title="Application Required"
           description="You need an approved project assignment before you can access the submission portal."
           subDescription="Please complete your application and wait for coordinator approval."
@@ -228,7 +241,12 @@ export function SubmissionPage() {
   if (components.length === 0) {
     return (
       <div className="flex-1 flex items-center justify-center min-h-[calc(100vh-10rem)] p-6">
-        <SubmissionEmptyState
+        <EmptyState
+          variant="not-yet-open"
+          theme="violet"
+          size="lg"
+          icon={FileUp}
+          subtitle="Student Portal"
           title="Submission Portal"
           description="Your track's assessment components haven't been configured yet."
           subDescription="Check back once your coordinator finalizes the term's assessment structure."
