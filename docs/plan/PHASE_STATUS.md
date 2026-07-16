@@ -28,7 +28,7 @@ behaviors demonstrated).
 | P9A.4 | Student home rebuild (item 19) | DONE | 2026-07-16 | 06762fc |
 | P9A.5 | Faculty home rebuild (item 20) | DONE | 2026-07-16 | b17e35f |
 | P9A.6 | Surface sweep I: student + faculty + shared pages | DONE | 2026-07-16 | 29a36c8 |
-| P9A.7 | Surface sweep II: coordinator + admin + view-only pages | DONE | 2026-07-16 | — |
+| P9A.7 | Surface sweep II: coordinator + admin + view-only pages | DONE | 2026-07-16 | f838106 |
 | P9A.8 | Final polish + phase-level verification (item 34) | NOT STARTED | — | — |
 | QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26) | NOT STARTED | — | — |
 | P9B | Production hardening & paid infra (D26) | NOT STARTED | — | — |
