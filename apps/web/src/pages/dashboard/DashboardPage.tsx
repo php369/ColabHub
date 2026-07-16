@@ -1,9 +1,12 @@
 import { useAuth } from '../../contexts/AuthContext';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
-import { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { Rocket, Sunrise, Sun, Moon } from 'lucide-react';
 import { getAcademicYear } from '../../utils/academicYear';
+import { useApiQuery } from '../../hooks/api/useApiQuery';
+import { useDashboardData, useInvalidateDashboard } from '../../hooks/api/useDashboardData';
+import { queryKeys, staleTimes } from '../../lib/queryKeys';
 
 // Determines the time-based greeting, Lucide icon, and formatted date string.
 // `activeTermAcademicYear` (from the DB, when available) takes priority over
@@ -46,7 +49,6 @@ import { FacultyDashboard } from './FacultyDashboard';
 import { CoordinatorDashboard } from './CoordinatorDashboard';
 import { AdminDashboard } from './AdminDashboard';
 import { ViewOnlyDashboard } from './ViewOnlyDashboard';
-import { ScrollReveal as Reveal } from '../../components/ui/ScrollReveal';
 
 
 
@@ -87,84 +89,36 @@ interface DashboardData {
 
 export function DashboardPage() {
   const { user } = useAuth();
-  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [activeAcademicYear, setActiveAcademicYear] = useState<string | undefined>(undefined);
+  const isStudent = isStudentRole(user?.role);
+
+  // P9A.1 reference migration: both fetches live in the query cache now, so
+  // navigating back to the dashboard within staleTime renders instantly.
 
   // Prefer the active Term's real academicYear from the DB (D21); silently
   // falls back to the public helper (already the default in getGreetingInfo)
   // if no term is active yet or the request fails.
-  useEffect(() => {
-    if (!user) return;
-    api.get<Array<{ academicYear: string }>>('/terms', { status: 'active' })
-      .then((response) => {
-        const term = (response.data as Array<{ academicYear: string }> | undefined)?.[0];
-        if (term?.academicYear) setActiveAcademicYear(term.academicYear);
-      })
-      .catch(() => undefined);
-  }, [user]);
+  const activeTermQuery = useApiQuery<Array<{ academicYear: string }>>(
+    queryKeys.terms.active(),
+    () => api.get('/terms', { status: 'active' }),
+    { enabled: !!user, staleTime: staleTimes.config, retry: 0 }
+  );
+  const activeAcademicYear = activeTermQuery.data?.[0]?.academicYear;
 
-  // Fetch dashboard data
-  const fetchDashboardData = async () => {
-    try {
-      setLoading(true);
-
-      // For students, use the new comprehensive dashboard endpoint
-      if (isStudentRole(user?.role)) {
-        try {
-          const response = await api.get('/users/dashboard-data');
-          if (response.success && response.data) {
-            setDashboardData(response.data as DashboardData);
-          }
-        } catch (err: any) {
-          console.error('Error fetching dashboard data:', err);
-          // Fallback to old group endpoint if new endpoint fails
-          try {
-            const groupRes = await api.get('/groups/my-group');
-            if (groupRes.success && groupRes.data) {
-              setDashboardData({
-                user: {
-                  _id: user?.id || '',
-                  name: user?.name || '',
-                  email: user?.email || '',
-                  role: user?.role || '',
-                  department: user?.department
-                },
-                group: groupRes.data as any
-              });
-            }
-          } catch (fallbackErr: any) {
-            if (fallbackErr.response?.status !== 404) {
-              console.error('Error fetching group fallback:', fallbackErr);
-            }
-          }
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching dashboard data:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Students get the comprehensive aggregate; other roles fetch nothing here.
+  const dashboardQuery = useDashboardData(!!user && isStudent);
+  const dashboardData = (dashboardQuery.data ?? null) as DashboardData | null;
+  const invalidateDashboard = useInvalidateDashboard();
 
   useEffect(() => {
-    const handleRefresh = () => {
-      fetchDashboardData();
-    };
+    const handleRefresh = () => { invalidateDashboard(); };
     document.addEventListener('refresh-active-view', handleRefresh);
     return () => document.removeEventListener('refresh-active-view', handleRefresh);
-  }, []);
+  }, [invalidateDashboard]);
 
-  useEffect(() => {
-    if (user) {
-      fetchDashboardData();
-    } else {
-      setLoading(false);
-    }
-  }, [user]);
-
-  if (loading) {
-    return null; // Parent Suspense / PageLoader handles the initial skeleton
+  // First-ever load only (isLoading is false once cached data exists): a
+  // dashboard-shaped skeleton instead of the old blank `return null` frame.
+  if (isStudent && dashboardQuery.isLoading) {
+    return <DashboardPageSkeleton />;
   }
 
   return (
@@ -207,11 +161,11 @@ export function DashboardPage() {
 
       {/* Role Specific Content */}
       <div className="min-h-[500px]">
-        {isStudentRole(user?.role) && (
+        {isStudent && (
           <StudentDashboard
             user={user}
             dashboardData={dashboardData}
-            refreshData={fetchDashboardData}
+            refreshData={invalidateDashboard}
           />
         )}
 

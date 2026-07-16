@@ -1,19 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, Loader2 } from 'lucide-react';
-import { apiClient } from '../../utils/api';
+import { Bell, CheckCheck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotificationStream } from '../../hooks/useNotificationStream';
+import {
+  NotificationItem,
+  useNotificationList,
+  useInvalidateNotifications,
+  useMarkNotificationRead,
+  useMarkAllNotificationsRead,
+} from '../../hooks/api/useNotifications';
 import { notificationDeepLink } from '../../utils/notificationLink';
-
-interface NotificationItem {
-  _id: string;
-  templateKey: string;
-  subject?: string;
-  body: string;
-  readAt?: string;
-  createdAt: string;
-}
+import { SkeletonList } from '../ui/skeletons';
 
 function timeAgo(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -27,37 +25,34 @@ function timeAgo(iso: string): string {
 
 /**
  * Header bell + unread badge + dropdown (recent ~15) — D23. Realtime via
- * useNotificationStream (SSE nudge -> refetch); also polls-on-focus as a
- * belt-and-suspenders backstop for tabs backgrounded through a stream drop.
+ * useNotificationStream (SSE nudge -> invalidate); also invalidates on tab
+ * refocus as a belt-and-suspenders backstop for tabs backgrounded through a
+ * stream drop. P9A.1: list lives in the query cache (shared prefix with the
+ * notifications page); mark-read is optimistic with rollback.
  */
 export function NotificationBell() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const [items, setItems] = useState<NotificationItem[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [loading, setLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const refetch = useCallback(() => {
-    if (!user) return;
-    setLoading(true);
-    apiClient.get<{ items: NotificationItem[]; unread: number }>('/notifications', { limit: 15 })
-      .then((res) => {
-        setItems(res.data?.items ?? []);
-        setUnread(res.data?.unread ?? 0);
-      })
-      .finally(() => setLoading(false));
-  }, [user]);
+  const listQuery = useNotificationList({ limit: 15 }, !!user);
+  const items = listQuery.data?.items ?? [];
+  const unread = listQuery.data?.unread ?? 0;
 
-  useEffect(() => { refetch(); }, [refetch]);
-  useNotificationStream(!!user, refetch);
+  const invalidateNotifications = useInvalidateNotifications();
+  const markRead = useMarkNotificationRead();
+  const markAllRead = useMarkAllNotificationsRead();
+
+  useNotificationStream(!!user, invalidateNotifications);
 
   useEffect(() => {
-    const onVisible = () => { if (document.visibilityState === 'visible') refetch(); };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') invalidateNotifications();
+    };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [refetch]);
+  }, [invalidateNotifications]);
 
   useEffect(() => {
     if (!open) return;
@@ -68,20 +63,8 @@ export function NotificationBell() {
     return () => document.removeEventListener('mousedown', onClickOutside);
   }, [open]);
 
-  const markRead = async (id: string) => {
-    await apiClient.patch(`/notifications/${id}/read`, {});
-    setItems((prev) => prev.map((n) => (n._id === id ? { ...n, readAt: new Date().toISOString() } : n)));
-    setUnread((prev) => Math.max(0, prev - 1));
-  };
-
-  const markAllRead = async () => {
-    await apiClient.patch('/notifications/read-all', {});
-    setItems((prev) => prev.map((n) => ({ ...n, readAt: n.readAt ?? new Date().toISOString() })));
-    setUnread(0);
-  };
-
   const openItem = (item: NotificationItem) => {
-    if (!item.readAt) markRead(item._id);
+    if (!item.readAt) markRead.mutate(item._id);
     setOpen(false);
     navigate(notificationDeepLink(item.templateKey, user?.role));
   };
@@ -108,15 +91,15 @@ export function NotificationBell() {
           <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
             <span className="font-bold text-slate-800 text-sm">Notifications</span>
             {unread > 0 && (
-              <button onClick={markAllRead} className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1">
+              <button onClick={() => markAllRead.mutate()} className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1">
                 <CheckCheck className="w-3.5 h-3.5" /> Mark all read
               </button>
             )}
           </div>
 
           <div className="flex-1 overflow-y-auto">
-            {loading ? (
-              <div className="p-8 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-slate-400" /></div>
+            {listQuery.isLoading ? (
+              <SkeletonList count={3} className="p-3" />
             ) : items.length === 0 ? (
               <div className="p-8 text-center text-sm text-slate-400">No notifications yet.</div>
             ) : (

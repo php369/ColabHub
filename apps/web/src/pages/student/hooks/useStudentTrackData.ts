@@ -1,6 +1,9 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../contexts/AuthContext';
 import { api } from '../../../utils/api';
+import { queryKeys, staleTimes } from '../../../lib/queryKeys';
+import { useDashboardData } from '../../../hooks/api/useDashboardData';
 import { DomComponent, TermTrack } from '../../../types/track';
 import {
   EnrollmentWithTrack,
@@ -16,51 +19,39 @@ import {
  * Loads everything the DOM-driven SubmissionPage and AssessmentPage need from a
  * student's active enrollment: the enrollment (with its populated TermTrack), the
  * group (if any), raw submissions (solo + per-component group), and published
- * StudentEvaluations. Centralized here so both pages share one fetch/parse path
- * instead of duplicating the /users/dashboard-data + /submissions/my +
- * /group-submissions/:groupId + /student-evaluations/my wiring.
+ * StudentEvaluations. Centralized here so both pages share one fetch/parse path.
+ *
+ * P9A.1: both fetches are cache-backed queries. The dashboard aggregate shares
+ * `queryKeys.dashboard.data()` with DashboardPage (one network call feeds both);
+ * the submission/evaluation bundle is keyed per (track, group), so switching
+ * pages or tracks within staleTime renders instantly from cache.
  *
  * Multi-track students (more than one active enrollment this term) get a
  * `selectedEnrollmentId`/`setSelectedEnrollmentId` pair so the page can offer a
  * track switcher; single-track students never see it.
  */
+
+interface SubmissionBundle {
+  soloSubmissions: SubmissionRecord[];
+  groupSubmissions: Record<string, SubmissionRecord>;
+  evaluations: EvaluationRecord[];
+}
+
 export function useStudentTrackData() {
   const { user } = useAuth();
-  const [initializing, setInitializing] = useState(true);
-  const [enrollments, setEnrollments] = useState<EnrollmentWithTrack[]>([]);
+  const queryClient = useQueryClient();
   const [selectedEnrollmentId, setSelectedEnrollmentId] = useState<string | null>(null);
-  const [group, setGroup] = useState<GroupData | null>(null);
-  const [soloSubmissions, setSoloSubmissions] = useState<SubmissionRecord[]>([]);
-  const [groupSubmissions, setGroupSubmissions] = useState<Record<string, SubmissionRecord>>({});
-  const [evaluations, setEvaluations] = useState<EvaluationRecord[]>([]);
-  const [loadingSubmissions, setLoadingSubmissions] = useState(false);
 
-  useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      setInitializing(true);
-      try {
-        const res: any = await api.get('/users/dashboard-data');
-        if (!mounted) return;
-        if (res.success && res.data) {
-          const active: EnrollmentWithTrack[] = (res.data.enrollments || []).filter(
-            (e: EnrollmentWithTrack) => e.status === 'active' && e.trackId
-          );
-          setEnrollments(active);
-          setGroup(res.data.group || null);
-          setSelectedEnrollmentId(prev => prev ?? active[0]?._id ?? null);
-        }
-      } catch (error) {
-        console.error('Failed to load dashboard data:', error);
-      } finally {
-        if (mounted) setInitializing(false);
-      }
-    };
-    load();
-    return () => {
-      mounted = false;
-    };
-  }, [user?.id]);
+  const dashboardQuery = useDashboardData(!!user);
+
+  const enrollments: EnrollmentWithTrack[] = useMemo(
+    () =>
+      ((dashboardQuery.data?.enrollments || []) as EnrollmentWithTrack[]).filter(
+        (e) => e.status === 'active' && e.trackId
+      ),
+    [dashboardQuery.data]
+  );
+  const group: GroupData | null = dashboardQuery.data?.group || null;
 
   const activeEnrollment = useMemo(
     () => enrollments.find(e => e._id === selectedEnrollmentId) || enrollments[0] || null,
@@ -72,15 +63,13 @@ export function useStudentTrackData() {
   const isGroupMember = !!activeEnrollment?.groupId;
   const isLeader = isGroupMember ? !!group && getId(group.leaderId) === getId(user?.id) : true;
 
-  const loadSubmissionData = useCallback(async () => {
-    if (!track) {
-      setSoloSubmissions([]);
-      setGroupSubmissions({});
-      setEvaluations([]);
-      return;
-    }
-    setLoadingSubmissions(true);
-    try {
+  const groupId = isGroupMember ? group?._id : undefined;
+
+  const bundleQuery = useQuery<SubmissionBundle>({
+    queryKey: queryKeys.submissions.studentBundle(trackId ?? '', groupId),
+    enabled: !!track,
+    staleTime: staleTimes.standard,
+    queryFn: async () => {
       const [soloRes, evalRes] = await Promise.all([
         api.get('/submissions/my').catch(() => null) as Promise<any>,
         api.get('/student-evaluations/my').catch(() => null) as Promise<any>,
@@ -90,40 +79,41 @@ export function useStudentTrackData() {
       // envelope — and also returns some group-owned rows from a legacy path, so
       // filter those out; group submissions are fetched below per-component instead.
       const soloList: SubmissionRecord[] = Array.isArray(soloRes?.submissions) ? soloRes.submissions : [];
-      setSoloSubmissions(soloList.filter(s => !s.groupId));
+      const soloSubmissions = soloList.filter(s => !s.groupId);
 
       // /student-evaluations/my responds with { success, evaluations } — no data envelope.
-      const evalList: EvaluationRecord[] =
+      const evaluations: EvaluationRecord[] =
         evalRes?.success && Array.isArray(evalRes.evaluations) ? evalRes.evaluations : [];
-      setEvaluations(evalList);
 
-      if (isGroupMember && group?._id && components.length) {
+      const groupSubmissions: Record<string, SubmissionRecord> = {};
+      if (groupId && components.length) {
         const results = await Promise.all(
           components.map(async c => {
             try {
-              const r: any = await api.get(`/group-submissions/${group._id}`, { componentKey: c.key });
+              const r: any = await api.get(`/group-submissions/${groupId}`, { componentKey: c.key });
               return r?.success && r.data ? ([c.key, r.data as SubmissionRecord] as const) : null;
             } catch {
               return null; // 404 = no submission yet for this component, expected
             }
           })
         );
-        const map: Record<string, SubmissionRecord> = {};
         results.forEach(entry => {
-          if (entry) map[entry[0]] = entry[1];
+          if (entry) groupSubmissions[entry[0]] = entry[1];
         });
-        setGroupSubmissions(map);
-      } else {
-        setGroupSubmissions({});
       }
-    } finally {
-      setLoadingSubmissions(false);
-    }
-  }, [track, isGroupMember, group?._id, components]);
 
-  useEffect(() => {
-    loadSubmissionData();
-  }, [loadSubmissionData]);
+      return { soloSubmissions, groupSubmissions, evaluations };
+    },
+  });
+
+  const soloSubmissions = bundleQuery.data?.soloSubmissions ?? [];
+  const groupSubmissions = bundleQuery.data?.groupSubmissions ?? {};
+  const evaluations = bundleQuery.data?.evaluations ?? [];
+
+  const reload = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: queryKeys.submissions.all }),
+    [queryClient]
+  );
 
   const submissionByComponent = useMemo(() => {
     const map: Record<string, { type: 'solo' | 'group'; record: SubmissionRecord }> = {};
@@ -144,7 +134,7 @@ export function useStudentTrackData() {
 
   return {
     user,
-    initializing,
+    initializing: dashboardQuery.isLoading,
     enrollments,
     selectedEnrollmentId,
     setSelectedEnrollmentId,
@@ -158,9 +148,9 @@ export function useStudentTrackData() {
     soloSubmissions,
     groupSubmissions,
     evaluations,
-    loadingSubmissions,
+    loadingSubmissions: bundleQuery.isLoading && !!track,
     submissionByComponent,
     evaluationComponentByKey,
-    reload: loadSubmissionData,
+    reload,
   };
 }

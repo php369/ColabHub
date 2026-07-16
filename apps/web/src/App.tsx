@@ -63,7 +63,12 @@ import { ROUTES } from './utils/constants';
 import './utils/themePreloader';
 import './styles/dashboard-theme.css';
 
-// Create React Query client
+// Create React Query client — P9A.1 policy:
+// - keys come from src/lib/queryKeys.ts (never inline);
+// - per-domain staleTime deviations live in `staleTimes` there (config 10m /
+//   standard 2m / live 30s), passed by each domain's hooks; 5 min is the default;
+// - refetchOnWindowFocus stays OFF globally until 9A.2's dirty-form guard
+//   exists — a focus refetch must never clobber in-progress form input (item 7).
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

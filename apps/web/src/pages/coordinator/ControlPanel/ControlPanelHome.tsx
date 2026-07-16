@@ -6,13 +6,16 @@ import { useTermTracks } from './hooks/useTermTracks';
 import { ControlPanelLanding } from './components/Dashboard/ControlPanelLanding';
 import { GradeReleaseSection } from './components/Dashboard/GradeReleaseSection';
 import { ConfirmationModal } from '../../../components/ui/ConfirmationModal';
+import { SkeletonStatRow, SkeletonList } from '../../../components/ui/skeletons';
 import { TrackOption } from './types';
 import { toast } from 'sonner';
 
 export function ControlPanelHome() {
     const navigate = useNavigate();
-    const { windows, fetchWindows } = useWindowManagement();
-    const { trackOptions, fetchActiveTermTracks } = useTermTracks();
+    // P9A.1: both hooks are cache-backed queries that fetch themselves —
+    // no fetch-on-mount effects, so tab returns render instantly from cache.
+    const { windows, windowsLoading } = useWindowManagement();
+    const { trackOptions, loading: tracksLoading } = useTermTracks();
 
     // Grade Release Logic
     const {
@@ -24,11 +27,6 @@ export function ControlPanelHome() {
 
     const [showGradeReleaseModal, setShowGradeReleaseModal] = useState(false);
     const [gradeReleaseTrack, setGradeReleaseTrack] = useState<TrackOption | null>(null);
-
-    useEffect(() => {
-        fetchWindows();
-        fetchActiveTermTracks();
-    }, [fetchWindows, fetchActiveTermTracks]);
 
     useEffect(() => {
         if (trackOptions.length > 0) {
@@ -51,6 +49,17 @@ export function ControlPanelHome() {
         setShowGradeReleaseModal(false);
         setGradeReleaseTrack(null);
     };
+
+    // First-ever load only (no cached data): shaped skeleton instead of
+    // rendering the landing with zero-counts that pop in a beat later (O4).
+    if (windowsLoading || tracksLoading) {
+        return (
+            <div className="space-y-6">
+                <SkeletonStatRow count={3} className="lg:grid-cols-3" />
+                <SkeletonList count={3} />
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-6">

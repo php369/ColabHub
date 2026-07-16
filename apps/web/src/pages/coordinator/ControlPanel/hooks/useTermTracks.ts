@@ -1,65 +1,79 @@
-import { useState, useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../../../../utils/api';
+import { queryKeys, staleTimes } from '../../../../lib/queryKeys';
 import { Term, ProjectType, TrackOption } from '../types';
 
 /**
  * Fetches the active term, its finalized tracks, and project-type labels — the
  * shared data source every window-management screen picks a track from (P2).
  * Only finalized tracks are offered: window creation reads a locked DOM.
+ *
+ * P9A.1: cache-backed via TanStack Query (`queryKeys.terms.activeTracks()`).
+ * The query runs automatically on first mount and every ControlPanel screen
+ * after that renders instantly from cache (tracks are admin config — 10 min
+ * staleTime). No consumer needs a fetch-on-mount effect anymore.
  */
+
+export interface ActiveTermTracksData {
+  activeTerm: Term | null;
+  projectTypes: ProjectType[];
+  trackOptions: TrackOption[];
+}
+
+/** Standalone so route-intent prefetching can warm this exact query (9A.4+). */
+export async function fetchActiveTermTracksData(): Promise<ActiveTermTracksData> {
+  const [termsRes, typesRes] = await Promise.all([
+    api.get<Term[]>('/terms?status=active'),
+    api.get<ProjectType[]>('/terms/project-types'),
+  ]);
+
+  const projectTypes = typesRes.success && Array.isArray(typesRes.data) ? typesRes.data : [];
+
+  const activeTerms = termsRes.success && Array.isArray(termsRes.data) ? termsRes.data : [];
+  const term = activeTerms[0] ?? null;
+
+  if (!term) {
+    return { activeTerm: null, projectTypes, trackOptions: [] };
+  }
+
+  const detailRes = await api.get<Term>(`/terms/${term._id}`);
+  const activeTerm = detailRes.success && detailRes.data ? detailRes.data : term;
+
+  const trackOptions: TrackOption[] = (activeTerm.tracks ?? [])
+    .filter(track => track.status === 'finalized')
+    .map(track => {
+      const projectType = projectTypes.find(pt => pt._id === track.projectTypeId) ?? {
+        _id: track.projectTypeId,
+        code: 'UNKNOWN',
+        label: 'Unknown',
+        active: true,
+      };
+      return {
+        track,
+        term: activeTerm,
+        projectType,
+        label: `${projectType.label} — ${activeTerm.academicYear} ${activeTerm.name}`,
+      };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label));
+
+  return { activeTerm, projectTypes, trackOptions };
+}
+
 export const useTermTracks = () => {
-  const [activeTerm, setActiveTerm] = useState<Term | null>(null);
-  const [projectTypes, setProjectTypes] = useState<ProjectType[]>([]);
-  const [trackOptions, setTrackOptions] = useState<TrackOption[]>([]);
-  const [loading, setLoading] = useState(false);
+  const query = useQuery({
+    queryKey: queryKeys.terms.activeTracks(),
+    queryFn: fetchActiveTermTracksData,
+    staleTime: staleTimes.config,
+  });
 
-  const fetchActiveTermTracks = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [termsRes, typesRes] = await Promise.all([
-        api.get<Term[]>('/terms?status=active'),
-        api.get<ProjectType[]>('/terms/project-types'),
-      ]);
-
-      const types = typesRes.success && Array.isArray(typesRes.data) ? typesRes.data : [];
-      setProjectTypes(types);
-
-      const activeTerms = termsRes.success && Array.isArray(termsRes.data) ? termsRes.data : [];
-      const term = activeTerms[0] ?? null;
-
-      if (!term) {
-        setActiveTerm(null);
-        setTrackOptions([]);
-        return;
-      }
-
-      const detailRes = await api.get<Term>(`/terms/${term._id}`);
-      const fullTerm = detailRes.success && detailRes.data ? detailRes.data : term;
-      setActiveTerm(fullTerm);
-
-      const options: TrackOption[] = (fullTerm.tracks ?? [])
-        .filter(track => track.status === 'finalized')
-        .map(track => {
-          const projectType = types.find(pt => pt._id === track.projectTypeId) ?? {
-            _id: track.projectTypeId,
-            code: 'UNKNOWN',
-            label: 'Unknown',
-            active: true,
-          };
-          return {
-            track,
-            term: fullTerm,
-            projectType,
-            label: `${projectType.label} — ${fullTerm.academicYear} ${fullTerm.name}`,
-          };
-        })
-        .sort((a, b) => a.label.localeCompare(b.label));
-
-      setTrackOptions(options);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  return { activeTerm, projectTypes, trackOptions, loading, fetchActiveTermTracks };
+  return {
+    activeTerm: query.data?.activeTerm ?? null,
+    projectTypes: query.data?.projectTypes ?? [],
+    trackOptions: query.data?.trackOptions ?? [],
+    /** True only when there is no cached data yet (first-ever load). */
+    loading: query.isLoading,
+    /** Explicit refresh for pull-to-refresh style actions; mount fetches are automatic. */
+    refetch: query.refetch,
+  };
 };

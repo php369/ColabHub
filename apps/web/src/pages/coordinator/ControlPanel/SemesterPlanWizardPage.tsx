@@ -126,7 +126,8 @@ const generateDefaultSchedule = (components: DomComponent[]) => {
 export function SemesterPlanWizardPage() {
     const navigate = useNavigate();
     const { createWindowsBulk } = useWindowManagement();
-    const { trackOptions, loading: tracksLoading, fetchActiveTermTracks } = useTermTracks();
+    // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
+    const { trackOptions, loading: tracksLoading } = useTermTracks();
 
     const [currentStep, setCurrentStep] = useState(0);
     const [maxStepReached, setMaxStepReached] = useState(0);
@@ -138,10 +139,6 @@ export function SemesterPlanWizardPage() {
     const [loading, setLoading] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [showConflictModal, setShowConflictModal] = useState(false);
-
-    useEffect(() => {
-        fetchActiveTermTracks();
-    }, [fetchActiveTermTracks]);
 
     const selectedTrackOption = useMemo(
         () => trackOptions.find(option => option.track._id === selectedTrackId),

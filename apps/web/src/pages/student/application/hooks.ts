@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
+import { queryKeys } from '../../../lib/queryKeys';
 import type {
   EnrollmentInfo,
   PhaseState,
@@ -17,17 +18,19 @@ import type {
  * goes through /api/v1/application-phase (+ /applications for submissions).
  */
 
+// P9A.1: keys live in the app-wide registry (src/lib/queryKeys.ts) so other
+// surfaces can invalidate application-phase data precisely; the local aliases
+// keep this file's call sites unchanged.
 const PHASE_KEYS = {
-  enrollments: ['application-phase', 'enrollments'] as const,
-  state: (trackId: string) => ['application-phase', 'state', trackId] as const,
-  marketplace: (trackId: string, filters: Record<string, string>) =>
-    ['application-phase', 'marketplace', trackId, filters] as const,
-  joinIncoming: ['application-phase', 'join-requests', 'incoming'] as const,
-  joinOutgoing: (trackId?: string) => ['application-phase', 'join-requests', 'outgoing', trackId] as const,
-  meetings: (trackId?: string) => ['application-phase', 'meeting-requests', trackId] as const,
-  windows: (trackId: string) => ['windows', trackId] as const,
-  eligibleSourceProjects: ['application-phase', 'carry-forward', 'eligible-projects'] as const,
-  myCarryForward: (trackId: string) => ['application-phase', 'carry-forward', 'mine', trackId] as const,
+  enrollments: queryKeys.applicationPhase.enrollments(),
+  state: queryKeys.applicationPhase.state,
+  marketplace: queryKeys.applicationPhase.marketplace,
+  joinIncoming: queryKeys.applicationPhase.joinIncoming(),
+  joinOutgoing: queryKeys.applicationPhase.joinOutgoing,
+  meetings: queryKeys.applicationPhase.meetingRequests,
+  windows: queryKeys.windows.byTrack,
+  eligibleSourceProjects: queryKeys.applicationPhase.eligibleSourceProjects(),
+  myCarryForward: queryKeys.applicationPhase.myCarryForward,
 };
 
 export function useMyEnrollments() {

@@ -24,6 +24,8 @@ export { ProgressIndicator } from './ProgressIndicator';
 export { QuickActionCard } from './QuickActionCard';
 
 // Shadcn Primitives
+export * from './skeleton';
+export * from './skeletons';
 export * from './table';
 export * from './tabs';
 export * from './dropdown-menu';

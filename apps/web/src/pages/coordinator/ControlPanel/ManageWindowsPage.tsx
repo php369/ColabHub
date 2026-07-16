@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Plus, Calendar, ChevronDown } from 'lucide-react';
 
@@ -28,20 +28,19 @@ export function ManageWindowsPage() {
     const [formLoading, setFormLoading] = useState(false);
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [selectedWindowIds, setSelectedWindowIds] = useState<string[]>([]);
-    const [isInitialLoad, setIsInitialLoad] = useState(true);
 
-    // Hooks
+    // Hooks — P9A.1: both are cache-backed queries that fetch themselves; no
+    // fetch-on-mount effect, so revisiting this tab renders instantly from cache.
     const {
         windows,
         windowsLoading,
-        fetchWindows,
         createWindow,
         deleteWindow,
         deleteMultipleWindows,
         prepareEditWindow
     } = useWindowManagement();
 
-    const { trackOptions, fetchActiveTermTracks } = useTermTracks();
+    const { trackOptions, loading: tracksLoading } = useTermTracks();
 
     const {
         windowForm,
@@ -49,15 +48,6 @@ export function ManageWindowsPage() {
         resetForm,
         validateForm
     } = useWindowForm(windows);
-
-    // Load initial data
-    useEffect(() => {
-        const load = async () => {
-            await Promise.all([fetchWindows(), fetchActiveTermTracks()]);
-            setIsInitialLoad(false);
-        };
-        load();
-    }, [fetchWindows, fetchActiveTermTracks]);
 
     const selectedTrackComponents = useMemo(() => {
         const option = trackOptions.find(t => t.track._id === windowForm.trackId);
@@ -215,7 +205,7 @@ export function ManageWindowsPage() {
             <WindowsList
                 windows={windows}
                 trackOptions={trackOptions}
-                windowsLoading={isInitialLoad || windowsLoading}
+                windowsLoading={windowsLoading || tracksLoading}
                 showInactiveWindows={showInactiveWindows}
                 onShowInactiveToggle={setShowInactiveWindows}
                 onEditWindow={handleEditWindow}

@@ -139,7 +139,8 @@ function TermComparisonChart({ rows }: { rows: TermComparisonRow[] }) {
 }
 
 export function AnalyticsPage() {
-  const { trackOptions, fetchActiveTermTracks } = useTermTracks();
+  // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
+  const { trackOptions } = useTermTracks();
   const [selectedTrackId, setSelectedTrackId] = useState('');
   const [facultyRows, setFacultyRows] = useState<FacultyRow[]>([]);
   const [studentRows, setStudentRows] = useState<StudentRow[]>([]);
@@ -147,8 +148,6 @@ export function AnalyticsPage() {
   const [distribution, setDistribution] = useState<MarkDistribution | null>(null);
   const [termComparison, setTermComparison] = useState<TermComparisonRow[]>([]);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => { fetchActiveTermTracks(); }, [fetchActiveTermTracks]);
 
   useEffect(() => {
     if (!selectedTrackId && trackOptions.length > 0) setSelectedTrackId(trackOptions[0].track._id);

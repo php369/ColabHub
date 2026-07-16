@@ -1,65 +1,51 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, Trash2, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
-import { apiClient } from '../../utils/api';
+import { Bell, CheckCheck, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotificationStream } from '../../hooks/useNotificationStream';
+import {
+  NotificationItem,
+  useNotificationList,
+  useInvalidateNotifications,
+  useMarkNotificationRead,
+  useMarkAllNotificationsRead,
+  useClearNotifications,
+} from '../../hooks/api/useNotifications';
 import { notificationDeepLink } from '../../utils/notificationLink';
 import { Button } from '../../components/ui/Button';
-
-interface NotificationItem {
-  _id: string;
-  templateKey: string;
-  subject?: string;
-  body: string;
-  readAt?: string;
-  createdAt: string;
-}
+import { SkeletonList } from '../../components/ui/skeletons';
 
 const PAGE_SIZE = 20;
 
+/**
+ * Full paginated notifications page (D23). P9A.1: pages are cached per skip
+ * offset (back/forward pagination is instant within staleTime); mark-read /
+ * mark-all / clear are optimistic across every cached notification list
+ * (bell included) with rollback on failure.
+ */
 export function NotificationsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [items, setItems] = useState<NotificationItem[]>([]);
-  const [total, setTotal] = useState(0);
   const [skip, setSkip] = useState(0);
-  const [loading, setLoading] = useState(true);
 
-  const fetchPage = useCallback(() => {
-    setLoading(true);
-    apiClient.get<{ items: NotificationItem[]; total: number }>('/notifications', { limit: PAGE_SIZE, skip })
-      .then((res) => {
-        setItems(res.data?.items ?? []);
-        setTotal(res.data?.total ?? 0);
-      })
-      .finally(() => setLoading(false));
-  }, [skip]);
+  const listQuery = useNotificationList({ limit: PAGE_SIZE, skip }, !!user);
+  const items = listQuery.data?.items ?? [];
+  const total = listQuery.data?.total ?? 0;
 
-  useEffect(() => { fetchPage(); }, [fetchPage]);
-  useNotificationStream(!!user, () => { if (skip === 0) fetchPage(); });
+  const invalidateNotifications = useInvalidateNotifications();
+  const markRead = useMarkNotificationRead();
+  const markAllRead = useMarkAllNotificationsRead();
+  const clearNotifications = useClearNotifications();
 
-  const markRead = async (item: NotificationItem) => {
-    if (item.readAt) return;
-    await apiClient.patch(`/notifications/${item._id}/read`, {});
-    setItems((prev) => prev.map((n) => (n._id === item._id ? { ...n, readAt: new Date().toISOString() } : n)));
-  };
+  useNotificationStream(!!user, () => { if (skip === 0) invalidateNotifications(); });
 
-  const markAllRead = async () => {
-    await apiClient.patch('/notifications/read-all', {});
-    setItems((prev) => prev.map((n) => ({ ...n, readAt: n.readAt ?? new Date().toISOString() })));
-  };
-
-  const clearAll = async () => {
+  const clearAll = () => {
     if (!window.confirm('Clear all notifications? This cannot be undone.')) return;
-    await apiClient.delete('/notifications');
-    setItems([]);
-    setTotal(0);
-    setSkip(0);
+    clearNotifications.mutate(undefined, { onSuccess: () => setSkip(0) });
   };
 
   const openItem = (item: NotificationItem) => {
-    markRead(item);
+    if (!item.readAt) markRead.mutate(item._id);
     navigate(notificationDeepLink(item.templateKey, user?.role));
   };
 
@@ -73,7 +59,7 @@ export function NotificationsPage() {
           <Bell className="w-6 h-6" /> Notifications
         </h1>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={markAllRead} className="gap-2">
+          <Button variant="outline" size="sm" onClick={() => markAllRead.mutate()} className="gap-2">
             <CheckCheck className="w-4 h-4" /> Mark all read
           </Button>
           <Button variant="outline" size="sm" onClick={clearAll} className="gap-2 text-rose-600 hover:bg-rose-50">
@@ -83,8 +69,8 @@ export function NotificationsPage() {
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-        {loading ? (
-          <div className="p-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-slate-400" /></div>
+        {listQuery.isLoading ? (
+          <SkeletonList count={5} className="p-4" />
         ) : items.length === 0 ? (
           <div className="p-12 text-center text-slate-400">No notifications.</div>
         ) : (

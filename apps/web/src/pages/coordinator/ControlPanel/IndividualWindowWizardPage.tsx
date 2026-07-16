@@ -35,8 +35,9 @@ const WIZARD_STEPS = Object.freeze([
 
 export function IndividualWindowWizardPage() {
     const navigate = useNavigate();
-    const { createWindow, windows, fetchWindows, windowsLoading } = useWindowManagement();
-    const { trackOptions, loading: tracksLoading, fetchActiveTermTracks } = useTermTracks();
+    // P9A.1: cache-backed queries fetch themselves — no fetch-on-mount effect.
+    const { createWindow, windows, windowsLoading } = useWindowManagement();
+    const { trackOptions, loading: tracksLoading } = useTermTracks();
 
     // State
     const [currentStep, setCurrentStep] = useState(0);
@@ -55,11 +56,6 @@ export function IndividualWindowWizardPage() {
     const [minDateConstraint, setMinDateConstraint] = useState<any>(now(getLocalTimeZone()));
     const [maxDateConstraint, setMaxDateConstraint] = useState<any>(undefined);
     const [suggestionMessage, setSuggestionMessage] = useState<string>('');
-
-    useEffect(() => {
-        fetchWindows();
-        fetchActiveTermTracks();
-    }, [fetchWindows, fetchActiveTermTracks]);
 
     const selectedTrackOption = useMemo(
         () => trackOptions.find(option => option.track._id === selectedTrackId),

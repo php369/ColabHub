@@ -64,7 +64,8 @@ function formatDate(iso: string): string {
 }
 
 export function PanelsPage() {
-  const { trackOptions, fetchActiveTermTracks, loading: tracksLoading } = useTermTracks();
+  // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
+  const { trackOptions, loading: tracksLoading } = useTermTracks();
   const [selectedTrackId, setSelectedTrackId] = useState<string>('');
   const [overview, setOverview] = useState<Overview | null>(null);
   const [conflicts, setConflicts] = useState<any[]>([]);
@@ -86,8 +87,6 @@ export function PanelsPage() {
   );
   const selectedOption: TrackOption | undefined = externalTracks.find(o => o.track._id === selectedTrackId);
   const isPublished = (overview?.panels ?? []).some(p => p.status === 'published');
-
-  useEffect(() => { fetchActiveTermTracks(); }, [fetchActiveTermTracks]);
 
   useEffect(() => {
     if (!selectedTrackId && externalTracks.length > 0) {

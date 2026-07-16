@@ -1,6 +1,8 @@
 import { useState, useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from '../../../../utils/api';
+import { queryKeys, staleTimes } from '../../../../lib/queryKeys';
 import { Window, WindowForm, WindowType } from '../types';
 import { convertLocalDateTimeToISO, formatToLocalDateTime } from '../utils/dateTimeUtils';
 
@@ -13,30 +15,33 @@ export interface WindowPayload {
   endDate: string;
 }
 
+/**
+ * Coordinator window CRUD. P9A.1: the windows list is a cached query
+ * (`queryKeys.windows.control()`) — ControlPanel screens render instantly from
+ * cache on revisit instead of refetching into an empty list on every mount
+ * (the O4 pop-in). Mutations invalidate the key; the list refetches in the
+ * background while stale data stays on screen.
+ */
 export const useWindowManagement = () => {
-  const [windows, setWindows] = useState<Window[]>([]);
-  const [windowsLoading, setWindowsLoading] = useState(false);
+  const queryClient = useQueryClient();
   const [loading, setLoading] = useState(false);
 
-  const fetchWindows = useCallback(async () => {
-    setWindowsLoading(true);
-    try {
+  const windowsQuery = useQuery({
+    queryKey: queryKeys.windows.control(),
+    queryFn: async (): Promise<Window[]> => {
       const response = await api.get('/control/windows');
       if (response.success && response.data) {
-        setWindows(Array.isArray(response.data) ? response.data : []);
-      } else {
-        setWindows([]);
+        return Array.isArray(response.data) ? response.data : [];
       }
-    } catch (error: any) {
-      console.error('Error fetching windows:', error);
-      if (error.message?.includes('Too many requests')) {
-        toast.error('Rate limit reached. Please wait a moment before refreshing.');
-      }
-      setWindows([]);
-    } finally {
-      setWindowsLoading(false);
-    }
-  }, []);
+      return [];
+    },
+    staleTime: staleTimes.standard,
+  });
+
+  const refreshWindows = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: queryKeys.windows.all }),
+    [queryClient]
+  );
 
   const createWindow = useCallback(async (
     windowForm: WindowForm,
@@ -52,7 +57,7 @@ export const useWindowManagement = () => {
         const response = await api.put(`/control/windows/${editingWindow._id}`, { startDate, endDate });
 
         if (response.success) {
-          await fetchWindows();
+          await refreshWindows();
           toast.success('Window updated successfully');
           return true;
         } else {
@@ -72,7 +77,7 @@ export const useWindowManagement = () => {
       const response = await api.post('/control/windows', payload);
 
       if (response.success) {
-        await fetchWindows();
+        await refreshWindows();
         toast.success('Window created successfully');
         return true;
       } else {
@@ -86,7 +91,7 @@ export const useWindowManagement = () => {
     } finally {
       setLoading(false);
     }
-  }, [fetchWindows]);
+  }, [refreshWindows]);
 
   // Generic bulk-create helper — used by both the semester plan wizard and (in principle) any
   // other bulk-creation flow. Each payload is POSTed independently; partial failures are reported
@@ -110,7 +115,7 @@ export const useWindowManagement = () => {
         } else {
           toast.success(`Created ${successful} window${successful > 1 ? 's' : ''}, ${failed} failed`);
         }
-        await fetchWindows();
+        await refreshWindows();
         return true;
       } else {
         toast.error('Failed to create any windows. Check for existing/overlapping windows.');
@@ -123,7 +128,7 @@ export const useWindowManagement = () => {
     } finally {
       setLoading(false);
     }
-  }, [fetchWindows]);
+  }, [refreshWindows]);
 
   const deleteWindow = useCallback(async (windowId: string) => {
     try {
@@ -131,7 +136,7 @@ export const useWindowManagement = () => {
 
       if (response.success) {
         toast.success('Window deleted successfully');
-        await fetchWindows();
+        await refreshWindows();
         return true;
       } else {
         toast.error(response.error?.message || 'Failed to delete window');
@@ -141,7 +146,7 @@ export const useWindowManagement = () => {
       toast.error(error.message || 'Failed to delete window');
       return false;
     }
-  }, [fetchWindows]);
+  }, [refreshWindows]);
 
   const deleteMultipleWindows = useCallback(async (windowIds: string[]) => {
     try {
@@ -149,7 +154,7 @@ export const useWindowManagement = () => {
 
       if (response.success) {
         toast.success(`Successfully deleted ${windowIds.length} windows`);
-        await fetchWindows();
+        await refreshWindows();
         return true;
       } else {
         toast.error(response.error?.message || 'Failed to delete windows');
@@ -160,7 +165,7 @@ export const useWindowManagement = () => {
       toast.error(error.message || 'Failed to delete windows');
       return false;
     }
-  }, [fetchWindows]);
+  }, [refreshWindows]);
 
   const prepareEditWindow = useCallback((window: Window): WindowForm => {
     const startDate = new Date(window.startDate);
@@ -176,10 +181,11 @@ export const useWindowManagement = () => {
   }, []);
 
   return {
-    windows,
-    windowsLoading,
+    windows: windowsQuery.data ?? [],
+    /** True only on the first-ever load (no cached data). */
+    windowsLoading: windowsQuery.isLoading,
     loading,
-    fetchWindows,
+    refreshWindows,
     createWindow,
     createWindowsBulk,
     deleteWindow,

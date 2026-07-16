@@ -1,0 +1,140 @@
+/**
+ * Query-key registry (P9A.1) — the single source of truth for every TanStack
+ * Query cache key in the app. One typed factory per domain so invalidation is
+ * precise and greppable: `queryClient.invalidateQueries({ queryKey: queryKeys.windows.all })`
+ * hits every windows query; `queryKeys.windows.byTrack(id)` hits exactly one.
+ *
+ * Conventions:
+ * - Every domain exposes `all` (the root segment) for broad invalidation.
+ * - Factories return `as const` tuples — never build keys inline in components.
+ * - Params that change the response belong in the key (filters, pagination);
+ *   params that don't (e.g. an auth token) never do.
+ */
+
+export const queryKeys = {
+  /** /users/dashboard-data + active-term lookups shown on the home pages. */
+  dashboard: {
+    all: ['dashboard'] as const,
+    data: () => ['dashboard', 'data'] as const,
+  },
+
+  /** Terms, tracks, project types — admin-configured, changes rarely. */
+  terms: {
+    all: ['terms'] as const,
+    active: () => ['terms', 'active'] as const,
+    detail: (termId: string) => ['terms', 'detail', termId] as const,
+    list: (status?: string) => ['terms', 'list', status ?? 'any'] as const,
+    projectTypes: () => ['terms', 'project-types'] as const,
+    /** Active term + its finalized tracks + project-type labels (useTermTracks). */
+    activeTracks: () => ['terms', 'active-tracks'] as const,
+  },
+
+  /** Assessment/application/etc. windows. */
+  windows: {
+    all: ['windows'] as const,
+    control: () => ['windows', 'control'] as const,
+    byTrack: (trackId: string) => ['windows', trackId] as const,
+  },
+
+  /** Groups and group membership. */
+  groups: {
+    all: ['groups'] as const,
+    mine: () => ['groups', 'mine'] as const,
+    detail: (groupId: string) => ['groups', 'detail', groupId] as const,
+  },
+
+  /** P3 application-phase surfaces (split flow, marketplace, join requests). */
+  applicationPhase: {
+    all: ['application-phase'] as const,
+    enrollments: () => ['application-phase', 'enrollments'] as const,
+    state: (trackId: string) => ['application-phase', 'state', trackId] as const,
+    marketplace: (trackId: string, filters: Record<string, string>) =>
+      ['application-phase', 'marketplace', trackId, filters] as const,
+    joinIncoming: () => ['application-phase', 'join-requests', 'incoming'] as const,
+    joinOutgoing: (trackId?: string) =>
+      ['application-phase', 'join-requests', 'outgoing', trackId] as const,
+    meetingRequests: (trackId?: string) =>
+      ['application-phase', 'meeting-requests', trackId] as const,
+    eligibleSourceProjects: () =>
+      ['application-phase', 'carry-forward', 'eligible-projects'] as const,
+    myCarryForward: (trackId: string) =>
+      ['application-phase', 'carry-forward', 'mine', trackId] as const,
+  },
+
+  /** Faculty-side application triage. */
+  applications: {
+    all: ['applications'] as const,
+    faculty: (filters?: Record<string, string>) =>
+      ['applications', 'faculty', filters ?? {}] as const,
+  },
+
+  /** Meetings + MoM lifecycle. */
+  meetings: {
+    all: ['meetings'] as const,
+    mine: () => ['meetings', 'mine'] as const,
+    detail: (meetingId: string) => ['meetings', 'detail', meetingId] as const,
+  },
+
+  /** Submissions (solo + group) and the student's per-track bundle. */
+  submissions: {
+    all: ['submissions'] as const,
+    my: () => ['submissions', 'my'] as const,
+    /** Composite: solo submissions + evaluations + per-component group submissions
+     *  for one (track, group) pair — what useStudentTrackData renders from. */
+    studentBundle: (trackId: string, groupId?: string) =>
+      ['submissions', 'student-bundle', trackId, groupId ?? 'solo'] as const,
+  },
+
+  /** StudentEvaluation reads (grades). */
+  evaluations: {
+    all: ['evaluations'] as const,
+    my: () => ['evaluations', 'my'] as const,
+    releasedCount: (trackId: string) => ['evaluations', 'released-count', trackId] as const,
+  },
+
+  /** Notification center (bell + page). List params are part of the key. */
+  notifications: {
+    all: ['notifications'] as const,
+    list: (params: { limit: number; skip?: number }) =>
+      ['notifications', 'list', params.limit, params.skip ?? 0] as const,
+  },
+
+  /** External evaluation panels (P6). */
+  panels: {
+    all: ['panels'] as const,
+    byTrack: (trackId: string) => ['panels', trackId] as const,
+    duties: () => ['panels', 'duties'] as const,
+    conflicts: (trackId: string) => ['panels', 'conflicts', trackId] as const,
+  },
+
+  /** Admin/coordinator: audit viewer, analytics, exports, system config. */
+  admin: {
+    all: ['admin'] as const,
+    audit: (filters?: Record<string, string>) => ['admin', 'audit', filters ?? {}] as const,
+    analytics: (kind: string, params?: Record<string, string>) =>
+      ['admin', 'analytics', kind, params ?? {}] as const,
+    systemConfig: () => ['admin', 'system-config'] as const,
+    notificationChannels: () => ['admin', 'notification-channels'] as const,
+  },
+
+  /** Public, unauthenticated data (institute info for legal/landing pages). */
+  publicData: {
+    all: ['public'] as const,
+    instituteInfo: () => ['public', 'institute-info'] as const,
+  },
+} as const;
+
+/**
+ * Per-domain staleTime policy (ms). The QueryClient default stays 5 min;
+ * these are the deliberate deviations — pass them where a domain's hooks
+ * create queries. `refetchOnWindowFocus` stays OFF globally until 9A.2's
+ * dirty-form guard exists (P9A_PLAN 9A.1 note).
+ */
+export const staleTimes = {
+  /** Admin-configured, changes rarely mid-session: tracks, DOM, project types. */
+  config: 10 * 60 * 1000,
+  /** Default-ish live data: dashboards, lists the user acts on. */
+  standard: 2 * 60 * 1000,
+  /** Hot data that other actors mutate: notifications, panel marks sync. */
+  live: 30 * 1000,
+} as const;
