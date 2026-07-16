@@ -123,7 +123,7 @@ export function HelpSupportPage() {
                                     </div>
                                 </a>
                                 <a
-                                    href="mailto:support@srmap.edu.in"
+                                    href={supportEmail ? `mailto:${supportEmail}` : undefined}
                                     className="block p-3 bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
                                 >
                                     <div className="flex items-center gap-2">
