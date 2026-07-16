@@ -54,18 +54,13 @@ import { ViewOnlyDashboard } from './ViewOnlyDashboard';
 
 
 
-interface GroupData {
-  _id: string;
-  groupCode: string;
-  groupName?: string;
-  leaderId: string;
-  members: any[];
-  status: 'forming' | 'complete' | 'applied' | 'approved' | 'frozen';
-  projectType: string;
-  semester: string;
-  year: number;
-}
-
+/**
+ * P9A.4: /users/dashboard-data now returns one summary per active track
+ * enrollment (`tracks[]`, see `studentDashboardService.ts`) instead of a
+ * single flattened `group` — a student can hold more than one active
+ * enrollment at once (D3). `StudentDashboard` owns the full per-track shape;
+ * this interface only types what `DashboardPage` itself touches.
+ */
 interface DashboardData {
   user: {
     _id: string;
@@ -75,15 +70,10 @@ interface DashboardData {
     department?: string;
     studentId?: string;
     facultyId?: string;
-    assignedProject?: any;
-    assignedFaculty?: any;
   };
-  group?: GroupData;
+  tracks?: any[];
   applications?: any[];
   studentStatus?: {
-    hasGroup: boolean;
-    hasProject: boolean;
-    hasFaculty: boolean;
     applicationsCount: number;
     approvedApplications: number;
   };

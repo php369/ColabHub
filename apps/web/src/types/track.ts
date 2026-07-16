@@ -21,7 +21,9 @@ export interface DomComponent {
 
 export interface TermTrack {
   _id: string;
-  termId: string;
+  /** Optional: the P9A.4 dashboard aggregate builds a lean per-track summary
+   *  that omits fields no consumer of `useStudentTrackData` actually reads. */
+  termId?: string;
   projectTypeId: string;
   dom: {
     components: DomComponent[];
@@ -36,10 +38,10 @@ export interface TermTrack {
     maxGroupsPerFaculty: number;
     maxApplicationsPerStudent: number;
   };
-  visibility: {
+  visibility?: {
     internalMarksVisibleToStudents: boolean;
   };
-  fieldLimits: Array<{ field: string; minChars?: number; maxChars?: number }>;
-  domLocked: boolean;
-  status: 'draft' | 'finalized' | 'archived';
+  fieldLimits?: Array<{ field: string; minChars?: number; maxChars?: number }>;
+  domLocked?: boolean;
+  status?: 'draft' | 'finalized' | 'archived';
 }

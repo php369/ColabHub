@@ -29,6 +29,13 @@ import {
  * Multi-track students (more than one active enrollment this term) get a
  * `selectedEnrollmentId`/`setSelectedEnrollmentId` pair so the page can offer a
  * track switcher; single-track students never see it.
+ *
+ * P9A.4: the aggregate now returns one summary per track (`data.tracks[]`,
+ * see `studentDashboardService.ts`) instead of a single flattened `group` —
+ * for a student enrolled in two tracks, the old flat shape always resolved
+ * `group`/`isLeader` against whichever enrollment the backend happened to
+ * find first, regardless of which track was selected. `group` below is now
+ * looked up from the *active* enrollment's own summary.
  */
 
 interface SubmissionBundle {
@@ -43,20 +50,36 @@ export function useStudentTrackData() {
   const [selectedEnrollmentId, setSelectedEnrollmentId] = useState<string | null>(null);
 
   const dashboardQuery = useDashboardData(!!user);
+  const trackSummaries: any[] = dashboardQuery.data?.tracks ?? [];
 
   const enrollments: EnrollmentWithTrack[] = useMemo(
-    () =>
-      ((dashboardQuery.data?.enrollments || []) as EnrollmentWithTrack[]).filter(
-        (e) => e.status === 'active' && e.trackId
-      ),
-    [dashboardQuery.data]
+    () => trackSummaries.map((t: any): EnrollmentWithTrack => ({
+      _id: t.enrollmentId,
+      trackId: {
+        _id: t.trackId,
+        projectTypeId: t.trackCode ?? t.trackLabel ?? '',
+        dom: t.dom,
+        groupRules: t.groupRules,
+      } as TermTrack,
+      groupId: t.group?._id,
+      projectId: t.project?._id,
+      facultyId: t.faculty?._id,
+      status: 'active',
+      applicationPath: t.applicationPath,
+    })),
+    [trackSummaries]
   );
-  const group: GroupData | null = dashboardQuery.data?.group || null;
 
   const activeEnrollment = useMemo(
     () => enrollments.find(e => e._id === selectedEnrollmentId) || enrollments[0] || null,
     [enrollments, selectedEnrollmentId]
   );
+  const activeTrackSummary = useMemo(
+    () => trackSummaries.find((t: any) => t.enrollmentId === activeEnrollment?._id) ?? null,
+    [trackSummaries, activeEnrollment]
+  );
+  const group: GroupData | null = activeTrackSummary?.group ?? null;
+
   const track: TermTrack | null = activeEnrollment?.trackId || null;
   const trackId = track?._id;
   const components: DomComponent[] = useMemo(() => sortedComponents(track), [track]);

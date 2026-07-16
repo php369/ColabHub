@@ -4,7 +4,6 @@ import multer from 'multer';
 import { authenticate, authorize } from '../middleware/auth';
 import { asyncHandler } from '../middleware/errorHandler';
 import { User } from '../models/User';
-import { Group } from '../models/Group';
 import { StorageService } from '../services/storageService';
 import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
@@ -390,35 +389,21 @@ router.get('/dashboard-data', authenticate, asyncHandler(async (req: Request, re
             }
         };
 
-        // For students, group/project/faculty resolve per-term via Enrollment (P1)
+        // For students, group/project/faculty/windows resolve per-track via
+        // Enrollment (P1) — a student can hold more than one active enrollment
+        // at once (D3), so P9A.4 builds one summary per track instead of
+        // flattening to a single group.
         if (userRole === 'student') {
-            const { getActiveEnrollments } = await import('../services/enrollmentService');
-            const enrollments = await getActiveEnrollments(new mongoose.Types.ObjectId(userId));
-            dashboardData.enrollments = enrollments;
+            const { getStudentDashboardTracks } = await import('../services/studentDashboardService');
+            dashboardData.tracks = await getStudentDashboardTracks(new mongoose.Types.ObjectId(userId));
 
-            const withGroup = enrollments.find(e => e.groupId);
-            if (withGroup?.groupId) {
-                const group = await Group.findById(withGroup.groupId)
-                    .populate('leaderId', 'name email studentId')
-                    .populate('members', 'name email studentId')
-                    .populate('assignedProjectId', 'title brief description')
-                    .populate('assignedFacultyId', 'name email facultyId cabinLocation');
-
-                dashboardData.group = group;
-            }
-
-            // Get application status
+            // Recent-applications panel stays flat (spans all tracks, not track-scoped).
             const { getApplicationsForUser } = await import('../services/applicationService');
             const applications = await getApplicationsForUser(new mongoose.Types.ObjectId(userId));
             dashboardData.applications = applications;
-
-            // Determine student status from enrollments
             dashboardData.studentStatus = {
-                hasGroup: enrollments.some(e => !!e.groupId),
-                hasProject: enrollments.some(e => !!e.projectId),
-                hasFaculty: enrollments.some(e => !!e.facultyId),
                 applicationsCount: applications.length,
-                approvedApplications: applications.filter((app: any) => app.status === 'approved').length
+                approvedApplications: applications.filter((app: any) => app.status === 'approved').length,
             };
         }
 

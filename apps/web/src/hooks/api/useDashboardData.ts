@@ -8,10 +8,12 @@ import { queryKeys, staleTimes } from '../../lib/queryKeys';
  * useStudentTrackData read this endpoint — one query key means one network
  * call feeds both, and either can invalidate for the other.
  *
- * The response shape is the endpoint's own (user, group, enrollments,
- * applications, studentStatus, …) — consumers pick the slices they render.
- * If the primary endpoint fails, falls back to the legacy /groups/my-group
- * so the group card still renders (pre-P1 behavior, kept intentionally).
+ * The response shape is the endpoint's own (user, tracks[], applications,
+ * studentStatus, …) — consumers pick the slices they render. P9A.4 removed
+ * the legacy /groups/my-group fallback: silently substituting a partial
+ * `{group}` shape on aggregate failure is an O2 violation — it renders a
+ * "not enrolled" empty state for the wrong reason. DashboardPage's isError
+ * branch (9A.3) is the correct handling for a real failure.
  */
 export function useDashboardData(enabled: boolean) {
   return useQuery<any>({
@@ -19,16 +21,9 @@ export function useDashboardData(enabled: boolean) {
     enabled,
     staleTime: staleTimes.standard,
     queryFn: async () => {
-      try {
-        const res = await api.get('/users/dashboard-data');
-        if (res.success && res.data) return res.data;
-        throw new Error(res.error?.message || 'Failed to load dashboard data');
-      } catch (err) {
-        // Legacy fallback: still show the group if only the aggregate failed.
-        const groupRes = await api.get('/groups/my-group').catch(() => null);
-        if (groupRes?.success && groupRes.data) return { group: groupRes.data };
-        throw err;
-      }
+      const res = await api.get('/users/dashboard-data');
+      if (res.success && res.data) return res.data;
+      throw new Error(res.error?.message || 'Failed to load dashboard data');
     },
   });
 }

@@ -1,12 +1,17 @@
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { Inbox } from 'lucide-react';
-// GlassCard removed
+import {
+    Inbox, Users, User as UserIcon, GraduationCap, MapPin, Award, ArrowRight,
+    Crown, Clock, CheckCircle2, CircleDot, ClipboardList,
+} from 'lucide-react';
 import { api } from '../../utils/api';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
+import { GlassCard } from '../../components/ui/GlassCard';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { RubricsViewer } from '../../components/RubricsViewer';
 import { StudentPanelCard } from './StudentPanelCard';
 
 interface StudentDashboardProps {
@@ -15,28 +20,75 @@ interface StudentDashboardProps {
     refreshData: () => void;
 }
 
+interface TrackWindow {
+    windowType: 'proposal' | 'application' | 'submission' | 'assessment' | 'grade_release';
+    componentKey?: string;
+    componentName?: string;
+    startDate: string;
+    endDate: string;
+    state: 'open' | 'upcoming' | 'closed';
+}
+
+interface TrackSummary {
+    enrollmentId: string;
+    trackId: string;
+    trackCode?: string;
+    trackLabel?: string;
+    dom: { components: Array<{ key: string; name: string; kind: 'internal' | 'external'; conductedMarks: number; convertedWeight: number; order: number }> };
+    groupRules: { maxSize: number; allowSolo: boolean };
+    applicationPath?: 'solo' | 'group';
+    group: {
+        _id: string;
+        groupCode: string;
+        groupName?: string;
+        status: string;
+        leaderId: any;
+        members: any[];
+        effectiveMaxSize: number;
+    } | null;
+    faculty: { _id: string; name: string; email: string; cabinLocation?: string } | null;
+    project: { _id: string; projectId: string; title: string; brief: string } | null;
+    windows: TrackWindow[];
+}
+
+const WINDOW_TYPE_LABEL: Record<TrackWindow['windowType'], string> = {
+    proposal: 'Proposal window',
+    application: 'Application window',
+    submission: 'Submission',
+    assessment: 'Assessment',
+    grade_release: 'Grade release',
+};
+
+function windowLabel(w: TrackWindow): string {
+    const base = WINDOW_TYPE_LABEL[w.windowType];
+    return w.componentName && (w.windowType === 'submission' || w.windowType === 'assessment' || w.windowType === 'grade_release')
+        ? `${w.componentName} — ${base}`
+        : base;
+}
+
+const getLeaderId = (leaderId: any) => {
+    if (!leaderId) return null;
+    if (typeof leaderId === 'object' && leaderId._id) return leaderId._id;
+    return leaderId;
+};
+
+/**
+ * P9A.4 — the student home page becomes a lifecycle-aware landing page.
+ * One card-stack per active track enrollment (a student can hold more than
+ * one at once, D3): pre-formation CTA → group/solo card → faculty card
+ * → project card, plus a "what's next" windows timeline per track. Group
+ * capacity always reads `group.effectiveMaxSize` (maxSizeOverride if an
+ * extension was granted, else the track's own `groupRules.maxSize`) — never
+ * a hardcoded number.
+ */
 export function StudentDashboard({ user, dashboardData, refreshData }: StudentDashboardProps) {
     const navigate = useNavigate();
-    const group = dashboardData?.group;
-    const [memberToRemove, setMemberToRemove] = useState<{ id: string; name: string } | null>(null);
+    const tracks: TrackSummary[] = dashboardData?.tracks ?? [];
+    const [memberToRemove, setMemberToRemove] = useState<{ groupId: string; id: string; name: string } | null>(null);
 
-    const getLeaderId = (leaderId: any) => {
-        if (!leaderId) return null;
-        if (typeof leaderId === 'object' && leaderId._id) return leaderId._id;
-        return leaderId;
-    };
-
-    const isGroupLeader = group && user && (
-        getLeaderId(group.leaderId) === user.id ||
-        String(getLeaderId(group.leaderId)) === String(user.id)
-    );
-
-    const handleRemoveMember = async (memberId: string) => {
+    const handleRemoveMember = async (groupId: string, memberId: string) => {
         try {
-            const response = await api.post(`/groups/${group?._id}/remove-member`, {
-                memberId
-            });
-
+            const response = await api.post(`/groups/${groupId}/remove-member`, { memberId });
             if (response.success) {
                 toast.success('Member removed successfully');
                 refreshData();
@@ -50,18 +102,11 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
         }
     };
 
-    const groupStatusColors = {
-        forming: 'bg-yellow-500/10 text-yellow-500',
-        complete: 'bg-purple-500/10 text-purple-500',
-        applied: 'bg-blue-500/10 text-blue-500',
-        approved: 'bg-green-500/10 text-green-500',
-        frozen: 'bg-gray-500/10 text-gray-500',
-    } as const;
-
     const appStatusColors = {
         pending: 'bg-yellow-500/10 text-yellow-500',
         approved: 'bg-green-500/10 text-green-500',
         rejected: 'bg-red-500/10 text-red-500',
+        released: 'bg-slate-500/10 text-slate-500',
     } as const;
 
     return (
@@ -73,159 +118,273 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                 description={`Are you sure you want to remove ${memberToRemove?.name} from the group?`}
                 confirmText="Remove"
                 destructive
-                onConfirm={() => memberToRemove && handleRemoveMember(memberToRemove.id)}
+                onConfirm={() => memberToRemove && handleRemoveMember(memberToRemove.groupId, memberToRemove.id)}
             />
+
             {/* External evaluation panel (P6) — renders nothing until published */}
             <StudentPanelCard />
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Group Info or Solo Info */}
-                {/* Group Info or Solo Info */}
-                {group ? (
-                    <div className="p-6 rounded-xl border border-slate-200 bg-white shadow-sm">
-                        <div className="flex items-center justify-between mb-6">
-                            <h3 className="text-lg font-semibold text-slate-900">Group Information</h3>
-                            <span className={`px-3 py-1 rounded-full text-xs font-semibold ${groupStatusColors[group.status as keyof typeof groupStatusColors] || groupStatusColors.forming}`}>
-                                {group.status.charAt(0).toUpperCase() + group.status.slice(1)}
-                            </span>
-                        </div>
+            {tracks.length === 0 ? (
+                <EmptyState
+                    variant="empty"
+                    icon={GraduationCap}
+                    title="No active enrollment"
+                    description="You're not enrolled in any track this term yet."
+                    subDescription="Once a coordinator uploads eligibility for a track, it'll show up here."
+                />
+            ) : (
+                tracks.map(track => (
+                    <TrackCard
+                        key={track.enrollmentId}
+                        track={track}
+                        user={user}
+                        onNavigateToApplication={() => navigate('/dashboard/application')}
+                        onRequestRemoveMember={(id, name) => track.group && setMemberToRemove({ groupId: track.group._id, id, name })}
+                    />
+                ))
+            )}
 
-                        <div className="space-y-6">
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                                    <p className="text-sm text-slate-500">Group Code</p>
-                                    <p className="text-2xl font-bold text-primary font-mono mt-1">{group.groupCode}</p>
-                                </div>
-                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                                    <p className="text-sm text-slate-500">Your Role</p>
-                                    <p className="text-lg font-semibold text-slate-900 mt-1">
-                                        {isGroupLeader ? '👑 Group Leader' : '👤 Member'}
-                                    </p>
-                                </div>
-                            </div>
+            <div className="p-6 rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div className="flex items-center justify-between mb-6">
+                    <h3 className="text-lg font-semibold text-slate-900">Recent Applications</h3>
+                    <span className="text-xs font-medium px-2 py-1 rounded-md bg-slate-100 text-slate-500">
+                        Total: {dashboardData?.applications?.length || 0}
+                    </span>
+                </div>
 
-                            <div>
-                                <p className="text-sm font-medium text-slate-500 mb-3">Members ({group.members.length} / 4)</p>
-                                <div className="space-y-3">
-                                    {group.members.map((member: any) => (
-                                        <div key={member._id} className="flex items-center justify-between p-3 rounded-lg bg-slate-50/50 border border-slate-100 hover:bg-slate-50 transition-colors">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-lg">
-                                                    {member.name ? member.name.charAt(0).toUpperCase() : '?'}
-                                                </div>
-                                                <div>
-                                                    <p className="text-sm font-medium text-slate-900 flex items-center gap-1">
-                                                        {member.name || 'Unknown'}
-                                                        {member._id === getLeaderId(group.leaderId) && '👑'}
-                                                    </p>
-                                                    <p className="text-xs text-slate-500">{member.email || member.studentId}</p>
-                                                </div>
-                                            </div>
-                                            {isGroupLeader && member._id !== getLeaderId(group.leaderId) && (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    onClick={() => setMemberToRemove({ id: member._id, name: member.name || 'this member' })}
-                                                    className="text-red-400 hover:text-red-500 hover:bg-red-500/10 h-8 w-8"
-                                                    title="Remove member"
-                                                >
-                                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                                    </svg>
-                                                </Button>
-                                            )}
-                                        </div>
-                                    ))}
+                {dashboardData?.applications?.length > 0 ? (
+                    <div className="space-y-4">
+                        {dashboardData.applications.map((application: any) => (
+                            <div key={application._id} className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                                <div className="flex items-center justify-between mb-2">
+                                    <h4 className="font-medium text-slate-900 line-clamp-1">{application.projectId?.title}</h4>
+                                    <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${appStatusColors[application.status as keyof typeof appStatusColors] || appStatusColors.pending}`}>
+                                        {application.status}
+                                    </span>
                                 </div>
+                                {application.projectId?.facultyName && (
+                                    <p className="text-xs text-slate-500">Faculty: {application.projectId.facultyName}</p>
+                                )}
+                                <p className="text-xs text-slate-400 mt-2">Applied on {new Date(application.createdAt || Date.now()).toLocaleDateString()}</p>
                             </div>
-                        </div>
+                        ))}
                     </div>
                 ) : (
-                    <div className="p-6 rounded-xl border border-slate-200 bg-white shadow-sm">
-                        <div className="flex items-center justify-between mb-6">
-                            <h3 className="text-lg font-semibold text-slate-900">Student Information</h3>
-                            <span className={`px-3 py-1 rounded-full text-xs font-semibold ${dashboardData?.user?.assignedProject ? 'bg-green-500/10 text-green-500' : 'bg-blue-500/10 text-blue-500'}`}>
-                                {dashboardData?.user?.assignedProject ? 'Project Assigned' : 'Solo Student'}
-                            </span>
+                    <EmptyState
+                        variant="empty"
+                        size="sm"
+                        icon={Inbox}
+                        title="No applications yet"
+                        description="Browse open projects and apply to get started."
+                        action={
+                            <Button variant="link" onClick={() => navigate('/dashboard/application')} className="text-primary hover:text-primary/80 p-0 h-auto font-normal">
+                                Browse Projects
+                            </Button>
+                        }
+                    />
+                )}
+
+                {dashboardData?.studentStatus && (
+                    <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-2 gap-4 text-center">
+                        <div>
+                            <p className="text-2xl font-bold text-primary">{dashboardData.studentStatus.approvedApplications}</p>
+                            <p className="text-xs text-slate-500 uppercase tracking-wider">Approved</p>
                         </div>
-
-                        <div className="space-y-6">
-                            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                                <p className="text-sm text-slate-500">Student ID</p>
-                                <p className="text-xl font-semibold text-slate-900 mt-1">{dashboardData?.user?.studentId || 'Not set'}</p>
-                            </div>
-
-                            {dashboardData?.user?.assignedProject && (
-                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                                    <p className="text-sm text-slate-500 mb-2">Assigned Project</p>
-                                    <p className="text-lg font-semibold text-slate-900">{dashboardData.user.assignedProject.title}</p>
-                                    <p className="text-sm text-slate-500 mt-1">{dashboardData.user.assignedProject.brief}</p>
-                                </div>
-                            )}
+                        <div>
+                            <p className="text-2xl font-bold text-slate-900">{dashboardData.studentStatus.applicationsCount}</p>
+                            <p className="text-xs text-slate-500 uppercase tracking-wider">Applied</p>
                         </div>
                     </div>
                 )}
-
-                {/* Application Status */}
-                <div className="space-y-6">
-                    {/* Application Status */}
-                    <div className="space-y-6">
-                        <div className="p-6 rounded-xl border border-slate-200 bg-white shadow-sm h-full">
-                            <div className="flex items-center justify-between mb-6">
-                                <h3 className="text-lg font-semibold text-slate-900">Recent Applications</h3>
-                                <span className="text-xs font-medium px-2 py-1 rounded-md bg-slate-100 text-slate-500">
-                                    Total: {dashboardData?.applications?.length || 0}
-                                </span>
-                            </div>
-
-                            {dashboardData?.applications?.length > 0 ? (
-                                <div className="space-y-4">
-                                    {dashboardData.applications.map((application: any) => (
-                                        <div key={application._id} className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                                            <div className="flex items-center justify-between mb-2">
-                                                <h4 className="font-medium text-slate-900 line-clamp-1">{application.projectId?.title}</h4>
-                                                <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${appStatusColors[application.status as keyof typeof appStatusColors] || appStatusColors.pending}`}>
-                                                    {application.status}
-                                                </span>
-                                            </div>
-                                            {application.projectId?.facultyName && (
-                                                <p className="text-xs text-slate-500">Faculty: {application.projectId.facultyName}</p>
-                                            )}
-                                            <p className="text-xs text-slate-400 mt-2">Applied on {new Date(application.createdAt || Date.now()).toLocaleDateString()}</p>
-                                        </div>
-                                    ))}
-                                </div>
-                            ) : (
-                                <EmptyState
-                                    variant="empty"
-                                    size="sm"
-                                    icon={Inbox}
-                                    title="No applications yet"
-                                    description="Browse open projects and apply to get started."
-                                    action={
-                                        <Button variant="link" onClick={() => navigate('/dashboard/application')} className="text-primary hover:text-primary/80 p-0 h-auto font-normal">
-                                            Browse Projects
-                                        </Button>
-                                    }
-                                />
-                            )}
-
-                            {dashboardData?.studentStatus && (
-                                <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-2 gap-4 text-center">
-                                    <div>
-                                        <p className="text-2xl font-bold text-primary">{dashboardData.studentStatus.approvedApplications}</p>
-                                        <p className="text-xs text-slate-500 uppercase tracking-wider">Approved</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-2xl font-bold text-slate-900">{dashboardData.studentStatus.applicationsCount}</p>
-                                        <p className="text-xs text-slate-500 uppercase tracking-wider">Applied</p>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
             </div>
+        </div>
+    );
+}
+
+function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember }: {
+    track: TrackSummary;
+    user: any;
+    onNavigateToApplication: () => void;
+    onRequestRemoveMember: (id: string, name: string) => void;
+}) {
+    const isGroupLeader = track.group && user && String(getLeaderId(track.group.leaderId)) === String(user.id);
+    const isPreFormation = !track.applicationPath && !track.group;
+    const trackName = track.trackLabel || track.trackCode || 'Your track';
+
+    return (
+        <div className="space-y-4">
+            <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900">{trackName}</h2>
+                {track.project && (
+                    <Badge variant="success" size="sm">Project assigned</Badge>
+                )}
+            </div>
+
+            {track.windows.length > 0 && <WindowsTimeline windows={track.windows} />}
+
+            {isPreFormation ? (
+                <GlassCard className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Choose how you'll work</h3>
+                        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                            Pick solo or team up with classmates to start your {trackName} application.
+                        </p>
+                    </div>
+                    <Button onClick={onNavigateToApplication} className="gap-2 shrink-0">
+                        Get started <ArrowRight className="w-4 h-4" />
+                    </Button>
+                </GlassCard>
+            ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {track.group ? (
+                        <GroupCard group={track.group} isGroupLeader={!!isGroupLeader} onRemoveMember={onRequestRemoveMember} />
+                    ) : (
+                        <GlassCard className="p-6">
+                            <div className="flex items-center gap-2 mb-2">
+                                <UserIcon className="w-4 h-4 text-primary" />
+                                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Solo project</h3>
+                            </div>
+                            <p className="text-sm text-slate-500 dark:text-slate-400">
+                                {track.project ? 'Working individually on your assigned project.' : 'Your application is being processed — check the Application tab for status.'}
+                            </p>
+                        </GlassCard>
+                    )}
+
+                    {track.faculty && (
+                        <GlassCard className="p-6">
+                            <div className="flex items-center gap-2 mb-3">
+                                <GraduationCap className="w-4 h-4 text-primary" />
+                                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Faculty Mentor</h3>
+                            </div>
+                            <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{track.faculty.name}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">{track.faculty.email}</p>
+                            {track.faculty.cabinLocation && (
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 flex items-center gap-1.5">
+                                    <MapPin className="w-3.5 h-3.5" /> {track.faculty.cabinLocation}
+                                </p>
+                            )}
+                        </GlassCard>
+                    )}
+
+                    {track.project && (
+                        <GlassCard className="p-6 lg:col-span-2">
+                            <div className="flex items-center gap-2 mb-3">
+                                <Award className="w-4 h-4 text-primary" />
+                                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Project</h3>
+                                <span className="font-mono text-[10px] text-slate-400 ml-auto">{track.project.projectId}</span>
+                            </div>
+                            <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{track.project.title}</p>
+                            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{track.project.brief}</p>
+                        </GlassCard>
+                    )}
+                </div>
+            )}
+
+            <RubricsViewer components={track.dom.components} className="pt-2" />
+        </div>
+    );
+}
+
+function GroupCard({ group, isGroupLeader, onRemoveMember }: {
+    group: NonNullable<TrackSummary['group']>;
+    isGroupLeader: boolean;
+    onRemoveMember: (id: string, name: string) => void;
+}) {
+    const groupStatusColors = {
+        forming: 'bg-yellow-500/10 text-yellow-500',
+        complete: 'bg-purple-500/10 text-purple-500',
+        applied: 'bg-blue-500/10 text-blue-500',
+        approved: 'bg-green-500/10 text-green-500',
+        frozen: 'bg-gray-500/10 text-gray-500',
+    } as const;
+
+    return (
+        <GlassCard className="p-6">
+            <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                    <Users className="w-4 h-4 text-primary" />
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {group.groupName || group.groupCode}
+                    </h3>
+                </div>
+                <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${groupStatusColors[group.status as keyof typeof groupStatusColors] || groupStatusColors.forming}`}>
+                    {group.status.charAt(0).toUpperCase() + group.status.slice(1)}
+                </span>
+            </div>
+
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
+                {group.members.length} / {group.effectiveMaxSize} members
+            </p>
+
+            <div className="space-y-2">
+                {group.members.map((member: any) => (
+                    <div key={member._id} className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50/50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm shrink-0">
+                                {member.name ? member.name.charAt(0).toUpperCase() : '?'}
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-sm font-medium text-slate-900 dark:text-slate-100 flex items-center gap-1 truncate">
+                                    {member.name || 'Unknown'}
+                                    {member._id === getLeaderId(group.leaderId) && <Crown className="w-3 h-3 text-amber-500 shrink-0" />}
+                                </p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{member.email || member.studentId}</p>
+                            </div>
+                        </div>
+                        {isGroupLeader && member._id !== getLeaderId(group.leaderId) && (
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => onRemoveMember(member._id, member.name || 'this member')}
+                                className="text-red-400 hover:text-red-500 hover:bg-red-500/10 h-7 w-7 shrink-0"
+                                title="Remove member"
+                            >
+                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </Button>
+                        )}
+                    </div>
+                ))}
+            </div>
+        </GlassCard>
+    );
+}
+
+function WindowsTimeline({ windows }: { windows: TrackWindow[] }) {
+    const stateIcon = { open: CircleDot, upcoming: Clock, closed: CheckCircle2 } as const;
+    const stateColor = {
+        open: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/50',
+        upcoming: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/50',
+        closed: 'text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800',
+    } as const;
+
+    // "What's next": open windows first, then the nearest upcoming, then closed history.
+    const ordered = [
+        ...windows.filter(w => w.state === 'open'),
+        ...windows.filter(w => w.state === 'upcoming'),
+        ...windows.filter(w => w.state === 'closed'),
+    ];
+
+    return (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+            <ClipboardList className="w-4 h-4 text-slate-400 shrink-0" />
+            {ordered.map((w, idx) => {
+                const Icon = stateIcon[w.state];
+                const dateLabel = w.state === 'upcoming'
+                    ? new Date(w.startDate).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })
+                    : new Date(w.endDate).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+                return (
+                    <span
+                        key={`${w.windowType}-${w.componentKey ?? 'none'}-${idx}`}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border shrink-0 ${stateColor[w.state]}`}
+                    >
+                        <Icon className="w-3.5 h-3.5" />
+                        {windowLabel(w)}
+                        <span className="opacity-60">· {w.state === 'upcoming' ? 'opens' : w.state === 'open' ? 'closes' : 'closed'} {dateLabel}</span>
+                    </span>
+                );
+            })}
         </div>
     );
 }
