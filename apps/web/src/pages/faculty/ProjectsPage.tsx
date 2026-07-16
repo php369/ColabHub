@@ -1,34 +1,53 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useMemo } from 'react';
 import { cn } from '../../utils/cn';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, AlertCircle, CalendarClock, BookOpen, AlertTriangle, Loader2 } from 'lucide-react';
+import { Plus, CalendarClock, Brain } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { toast } from 'sonner';
-import { Skeleton } from '../../components/ui/skeleton';
 import { useWindowStatus } from '../../hooks/useWindowStatus';
 import { api } from '../../utils/api';
+import { queryKeys, staleTimes } from '../../lib/queryKeys';
+import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { Project } from './types';
 import { ProjectCard } from './components/ProjectCard';
 import { ProjectForm } from './components/ProjectForm';
-import { PhaseEmptyState } from './components/PhaseEmptyState';
-import { ProjectDetailsModal } from './components/ProjectDetailsModal';
 import { ActiveProposalEmptyState } from './components/ActiveProposalEmptyState';
+import { ProjectDetailsModal } from './components/ProjectDetailsModal';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 
+/**
+ * P9A.6: data layer migrated to TanStack Query (was raw useEffect+api.*,
+ * with the initial-load branch a bare `return null` under a false "parent
+ * Suspense handles it" comment — this page is not lazy-Suspended at the point
+ * that branch renders, so it was a genuine blank-frame flicker, same bug
+ * class 9A.1 found and fixed on DashboardPage).
+ *
+ * `PhaseEmptyState` converted to the canonical `EmptyState` (P9A.3 mapping).
+ * `ActiveProposalEmptyState` kept as-is per the mapping doc's own caution
+ * ("has a custom CTA layout — audit on migration, don't transplant
+ * blindly"): it's a bespoke, feature-checkpoint CTA for the highest-value
+ * empty state on this page (a faculty member's very first proposal) — folding
+ * it into the generic EmptyState shape would lose real content, not just
+ * chrome, for zero functional gain.
+ *
+ * `useWindowStatus` (proposal-window status) is left on its existing
+ * fetch — P5's evidence log already flagged it as shared, legacy, and
+ * intentionally untouched (also consumed by the P6-quarantined
+ * ExternalEvaluators tab); migrating it is a separate, riskier change
+ * outside this sweep's scope.
+ */
 export function FacultyProjectsPage() {
   const { user } = useAuth();
   const { isProposalOpen, loading: windowLoading, windows } = useWindowStatus();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [viewingProject, setViewingProject] = useState<Project | null>(null);
-  const [initializing, setInitializing] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
 
-  // Get active proposal windows
-  // Memoize to prevent re-renders if the underlying windows object changes reference but not content
   const activeProposalWindows = useMemo(() => windows.filter(
     w => w.windowType === 'proposal' && isProposalOpen(w.projectType)
   ), [windows, isProposalOpen]);
@@ -36,41 +55,23 @@ export function FacultyProjectsPage() {
   const availableTypes = useMemo(() => activeProposalWindows.map(w => w.projectType), [activeProposalWindows]);
   const hasActiveWindow = activeProposalWindows.length > 0;
 
-  const fetchProjects = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await api.get('/projects/faculty');
-      if (response.success && response.data) {
-        const projectsData = Array.isArray(response.data) ? response.data : [];
-        setProjects(projectsData);
-      } else {
-        setProjects([]);
-      }
-    } catch (error: any) {
-      console.error('Failed to fetch projects:', error);
-      if (!error.message?.includes('Too many requests')) {
-        toast.error('Failed to fetch projects');
-      }
-      setProjects([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const projectsQuery = useApiQuery<Project[]>(
+    queryKeys.projects.faculty(),
+    () => api.get('/projects/faculty'),
+    { staleTime: staleTimes.standard }
+  );
+  const projects = projectsQuery.data ?? [];
+  const initializing = (projectsQuery.isLoading && !projectsQuery.data) || windowLoading;
 
-  useEffect(() => {
-    const initializeData = async () => {
-      setInitializing(true);
-      try {
-        await fetchProjects();
-      } catch (error) {
-        console.error('Error initializing projects data:', error);
-      } finally {
-        setInitializing(false);
-      }
-    };
+  const saveProject = useApiMutation<unknown, { id?: string; payload: Record<string, unknown> }>(
+    ({ id, payload }) => (id ? api.put(`/projects/${id}`, payload) : api.post('/projects', payload)),
+    { invalidates: [queryKeys.projects.all] }
+  );
 
-    initializeData();
-  }, [fetchProjects]);
+  const deleteProject = useApiMutation<unknown, string>(
+    (projectId) => api.delete(`/projects/${projectId}`),
+    { successMessage: 'Project deleted successfully', invalidates: [queryKeys.projects.all] }
+  );
 
   const handleCreateProject = async (data: any) => {
     if (projects.length >= 5 && !editingProject) {
@@ -78,51 +79,28 @@ export function FacultyProjectsPage() {
       return;
     }
 
-    try {
-      const payload = {
-        title: data.title,
-        brief: data.brief,
-        prerequisites: data.prerequisites, // Fix: Changed typo in previous implementation plan if any
-        type: data.projectType,
-        department: data.department
-      };
+    const payload = {
+      title: data.title,
+      brief: data.brief,
+      prerequisites: data.prerequisites,
+      type: data.projectType,
+      department: data.department,
+    };
 
-      const response = editingProject
-        ? await api.put(`/projects/${editingProject._id}`, payload)
-        : await api.post('/projects', payload);
-
-      if (response.success) {
+    saveProject.mutate({ id: editingProject?._id, payload }, {
+      onSuccess: () => {
         toast.success(editingProject ? 'Project updated successfully' : 'Project created successfully');
         setShowModal(false);
         setEditingProject(null);
-        fetchProjects();
-      } else {
-        toast.error(response.error?.message || 'Failed to save project');
-      }
-    } catch (error: any) {
-      console.error('Failed to save project:', error);
-      toast.error(error.message || 'Failed to save project');
-    }
+      },
+    });
   };
 
-  const handleDelete = async (projectId: string) => {
-    if (!confirm('Are you sure you want to delete this project?')) {
-      return;
-    }
+  const handleDelete = (project: Project) => setDeleteTarget(project);
 
-    try {
-      const response = await api.delete(`/projects/${projectId}`);
-
-      if (response.success) {
-        toast.success('Project deleted successfully');
-        fetchProjects();
-      } else {
-        toast.error(response.error?.message || 'Failed to delete project');
-      }
-    } catch (error: any) {
-      console.error('Failed to delete project:', error);
-      toast.error(error.message || 'Failed to delete project');
-    }
+  const confirmDelete = () => {
+    if (!deleteTarget) return;
+    deleteProject.mutate(deleteTarget._id, { onSettled: () => setDeleteTarget(null) });
   };
 
   const handleOpenCreateModal = () => {
@@ -140,21 +118,20 @@ export function FacultyProjectsPage() {
     setShowModal(true);
   };
 
-  // Loading Skeleton
-  if (initializing || windowLoading) {
-    return null; // Parent Suspense / PageLoader handles the initial skeleton
+  if (initializing) {
+    return <DashboardPageSkeleton />;
   }
 
-  if (!hasActiveWindow && projects.length === 0 && !initializing && !windowLoading && !loading) {
+  if (!hasActiveWindow && projects.length === 0) {
     return (
       <div className="w-full flex flex-col items-center justify-center -m-8 h-[calc(100vh-4rem)] lg:h-[calc(100vh-5rem)] overflow-hidden bg-transparent">
-        <PhaseEmptyState />
+        <ProposalWindowNotOpenState />
         <ProjectForm
           open={showModal}
           onOpenChange={setShowModal}
           project={editingProject}
           onSubmit={handleCreateProject}
-          loading={loading}
+          loading={saveProject.isPending}
           userDepartment={user?.profile?.department}
           availableTypes={availableTypes}
         />
@@ -214,13 +191,9 @@ export function FacultyProjectsPage() {
             "w-full flex flex-col",
             (hasActiveWindow || projects.length > 0) ? "mt-8 flex-1" : "items-center justify-center flex-1"
           )}>
-            {loading ? (
-              <div className="flex items-center justify-center min-h-[40vh]">
-                <Loader2 className="w-8 h-8 text-orange-600 animate-spin" />
-              </div>
-            ) : projects.length === 0 ? (
+            {projects.length === 0 ? (
               !hasActiveWindow ? (
-                <PhaseEmptyState />
+                <ProposalWindowNotOpenState />
               ) : (
                 <ActiveProposalEmptyState onCreate={handleOpenCreateModal} />
               )
@@ -231,7 +204,7 @@ export function FacultyProjectsPage() {
                     key={project._id}
                     project={project}
                     onEdit={handleEdit}
-                    onDelete={handleDelete}
+                    onDelete={() => handleDelete(project)}
                     onView={(project) => {
                       setViewingProject(project);
                       setShowDetailsModal(true);
@@ -250,7 +223,7 @@ export function FacultyProjectsPage() {
         onOpenChange={setShowModal}
         project={editingProject}
         onSubmit={handleCreateProject}
-        loading={loading}
+        loading={saveProject.isPending}
         userDepartment={user?.profile?.department}
         availableTypes={availableTypes}
       />
@@ -260,6 +233,32 @@ export function FacultyProjectsPage() {
         onOpenChange={setShowDetailsModal}
         project={viewingProject}
       />
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="Delete project?"
+        description={`This permanently deletes "${deleteTarget?.title ?? 'this project'}". This cannot be undone.`}
+        confirmText="Delete"
+        destructive
+        onConfirm={confirmDelete}
+      />
     </div>
+  );
+}
+
+/** P9A.3 mapping: PhaseEmptyState → canonical EmptyState (single consumer, both call sites here). */
+function ProposalWindowNotOpenState() {
+  return (
+    <EmptyState
+      variant="not-yet-open"
+      theme="orange"
+      size="lg"
+      icon={Brain}
+      subtitle="Research Portal"
+      title="Project Proposals"
+      description="The proposal submission window has not been scheduled yet."
+      subDescription="You are encouraged to brainstorm your next breakthrough research ideas while proposals remains locked."
+    />
   );
 }
