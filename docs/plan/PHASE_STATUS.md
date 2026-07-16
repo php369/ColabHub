@@ -23,7 +23,7 @@ behaviors demonstrated).
 | P8 | Audit UI, analytics, exports, view-only, notifications | DONE | 2026-07-16 | 29e6efc |
 | P9A | UX polish (D26) — decomposed into 9A.1–9A.8, see [P9A_PLAN.md](P9A_PLAN.md) | NOT STARTED | — | — |
 | P9A.1 | State-layer foundation (TanStack Query core) | DONE | 2026-07-16 | 804a7b5 |
-| P9A.2 | Session & form safety (item 7) | NOT STARTED | — | — |
+| P9A.2 | Session & form safety (item 7) | DONE | 2026-07-16 | fddb022 |
 | P9A.3 | Shared UI kit: empty states, shadcn convergence, responsive shell | NOT STARTED | — | — |
 | P9A.4 | Student home rebuild (item 19) | NOT STARTED | — | — |
 | P9A.5 | Faculty home rebuild (item 20) | NOT STARTED | — | — |
@@ -1032,3 +1032,109 @@ Evidence (commit `804a7b5`; sub-phase of P9A per [P9A_PLAN.md](P9A_PLAN.md)):
   effects mean a remount within staleTime cannot show loading UI by construction; the devtools
   registry-key criterion is verified by the registry being the only key source on migrated
   surfaces (grep: no inline key arrays remain there).
+
+### P9A.2 — Session & form safety, item 7 + O3 (2026-07-16)
+
+Evidence (commit `fddb022`; sub-phase of P9A per [P9A_PLAN.md](P9A_PLAN.md)). Plan validated and
+this evidence reviewed against the phase's verify criteria by the advisor (Fable 5) per the
+model-usage-policy checkpoints, both before and after implementation:
+
+- **O3 root cause, found by reading the live code (not assumed):** `hooks/useUserRefresh.ts` polls
+  `authStore.refreshUserData()` every 5 minutes for any authenticated session; the old
+  `refreshUserData()` hard-logged-out on **any** 401 from `/auth/me` without ever attempting a
+  silent refresh first. The access token is a 15-minute JWT; the only proactive renewal was an
+  in-tab `setTimeout` well-documented to be throttled/delayed in backgrounded tabs. So: a
+  backgrounded tab misses its proactive refresh window, the token genuinely expires, and the next
+  5-minute poll's 401 wiped a session that had a perfectly valid 30-day refresh token sitting right
+  there — with "keep me signed in" checked. Backend verified separately: `POST /auth/refresh`
+  (`routes/auth.ts` + `services/jwtService.ts`) is stateless JWT verification, no rotation/
+  single-use/revocation-list logic, `JWT_REFRESH_EXPIRES_IN` honored at its full 30d — the bug was
+  100% frontend.
+- **Second, independent bug also fixed:** three uncoordinated storage writers for the same
+  session existed simultaneously — `utils/session.ts`'s `SessionManager` (always `localStorage`),
+  `utils/persistent-auth.ts`'s `PersistentAuth` (`localStorage` **or** `sessionStorage` by
+  `rememberMe`), and `authStore`'s zustand `persist` middleware (unconditionally `localStorage`,
+  ignoring `rememberMe` entirely — so a "don't remember me" login still survived a browser restart
+  via this third writer). Collapsed to one authority; see below.
+- **New `apps/web/src/lib/sessionAuthority.ts`** — single storage-location decision (`rememberMe`
+  → `localStorage` else `sessionStorage`, one key, always cleared from the other storage on
+  `save()`), single refresh scheduler (proactive timer + visibility-regain fallback, both
+  dispatching one `srm-session:refresh-needed` event), single refresh HTTP call
+  (`refreshTokens()`, single-flighted through the pre-existing `tokenRefreshQueue` so concurrent
+  callers share one network round trip; on a definitive 4xx rejection the session is cleared, on a
+  network error it's left intact). **`migrateLegacy()`** adopts the old `persistent-auth.ts`
+  `auth_session` blob (if present) into the new scheme on first read, then scrubs every retired
+  key from both storages — including the old zustand `auth-store` localStorage blob — so
+  currently-logged-in production users are not logged out by this deploy (verified: migration +
+  scrub tests in `sessionAuthority.test.ts`).
+- **`utils/api.ts` — the one 401-handling path in the app:** `ApiClient.makeRequest` now attempts
+  exactly one silent `sessionAuthority.refreshTokens()` + request replay on any 401 (excluding
+  `/auth/refresh`/`/auth/google` themselves, so a rejected refresh can't try to refresh itself); on
+  a definitive failure it dispatches a universal `srm-session:refresh-failed` DOM event and throws
+  an error tagged `{code:'SESSION_EXPIRED', refreshFailed:true}` — every call site in the app gets
+  this fix for free, not just `refreshUserData`. `handleResponse` now attaches `.code`/`.status` to
+  every thrown error so callers match structured codes instead of message-substring guessing (the
+  old `refreshUserData` matched `'401'`/`'not found'`/`'access revoked'` substrings — a real
+  footgun, since any unrelated error message containing "not found" would trigger a logout).
+- **`stores/authStore.ts` rewritten:** dropped the zustand `persist` middleware entirely — state
+  now rehydrates from `sessionAuthority` via `checkAuth()` at boot only; `checkAuth()` shrank from
+  ~230 lines of manual dual-system reconciliation to ~35, since 401-retry no longer needs
+  hand-written handling. `refreshUserData()` only hard-logs-out on a structured `USER_NOT_FOUND`
+  code (the account is actually gone); a `refreshFailed` error instead sets a new soft
+  `sessionExpired` flag. `logout()` takes `{redirect?: boolean}` so a background-triggered session
+  loss (cross-tab clear excepted — that still hard-redirects, correctly, since it means an
+  explicit logout happened elsewhere) never forces a hard navigate out from under the user.
+  `AuthContext.tsx`'s duplicate `'session-expired'` listener (racing authStore's own) removed.
+- **`SessionExpiredOverlay` + `utils/googleOAuth.ts`:** a definitively-failed background refresh
+  renders an in-place re-auth prompt — the route tree stays mounted underneath, no forced
+  `navigate()`. `googleOAuth.ts` (extracted from the old inline `LoginPage` OAuth-URL builder, now
+  shared by both `LoginPage` and the overlay) captures the current route as `returnTo` before the
+  Google redirect; `AuthCallbackPage` consumes it so re-auth lands the user back on the same route
+  they were on, not a hardcoded `/dashboard`.
+- **Dirty-form guard + drafts (item 7):** new `lib/formGuard.ts` (pure reducer) +
+  `contexts/FormGuardContext.tsx` (`useFormGuard`, `useAnyFormDirty`, `useIsFormDirty`) arms a
+  native `beforeunload` prompt while any registered form is dirty. New `lib/draftStore.ts`
+  (sessionStorage, namespaced per user+form) + `hooks/useDraftForm.ts`. Wired into
+  `FeedbackWidget.tsx` as the representative adoption (draft restore affordance + guard).
+  **Scope decision, carried forward explicitly in [P9A_PLAN.md](P9A_PLAN.md)'s 9A.6/9A.7 sections
+  (not silently dropped):** the other named forms (student application/proposal, MoM summary,
+  meeting request, grading modals) are still on raw `useEffect`/`useState`, not yet query-migrated
+  — wiring drafts/guard into them now would touch each file twice ahead of their own sweep-phase
+  migration. Likewise `useAnyFormDirty`/`useIsFormDirty` have no consumers yet — item 7a's
+  "suppress query-invalidation-triggered refetches while dirty" is the primitive, not yet
+  demonstrated against a real query; wiring it is now an explicit carry-forward line item in both
+  sweep phases.
+- **React-router constraint (documented, not worked around):** routing here is a plain
+  `<BrowserRouter>`; `useBlocker`/`unstable_usePrompt` require a data router
+  (`<RouterProvider>`/`createBrowserRouter`), which this sub-phase does not migrate to (out of
+  proportion for a session-safety phase). The dirty-form guard therefore only arms the native
+  `beforeunload` prompt — covers tab close/refresh and this app's own `window.location.href`
+  navigations (which do fire `beforeunload`) — with no in-app confirm on a `<Link>`/programmatic
+  `navigate()`. Verified this doesn't leave a gap for 9A.2's own scope: the one place the old code
+  forced a background navigate (`logout()`'s hard redirect) is now itself eliminated for the
+  soft-expiry path (overlay keeps the page mounted instead), so there is no remaining background
+  navigate for the guard to intercept within this phase.
+- **Legacy systems retired:** `utils/session.ts` and `utils/persistent-auth.ts` deleted; `grep -rn
+  "sessionManager\|persistentAuth\|utils/session'\|utils/persistent-auth'" apps/web/src` returns
+  zero matches (verified directly, not just claimed) — exactly one session authority remains.
+- **Tests:** `apps/web` vitest **38/38** across 6 files — new: `formGuard.test.ts` (7, reducer
+  transitions + referential-stability no-ops), `draftStore.test.ts` (6, round-trip/namespacing/
+  corrupt-entry safety), `sessionAuthority.test.ts` (11: rememberMe storage-location split,
+  cross-storage-clear on `save()`, 28-day inactivity eviction, legacy migration + scrub including
+  the zustand blob, refresh success/4xx-clear/network-error-keeps-session/no-session-no-network-call),
+  `authStore.test.ts` (5, O3 regression: `refreshUserData` soft-flags instead of logging out on a
+  `refreshFailed` error, hard-logs-out only on `USER_NOT_FOUND`, `checkAuth` restore/no-session
+  paths, `logout({redirect:false})` doesn't navigate). "Keep-me-logged-in survives a restart" is
+  substantiated by `sessionAuthority.test.ts` re-importing the module fresh (`vi.resetModules()`)
+  against real jsdom `localStorage` — the closest this sandbox can get to an actual browser
+  restart without a browser-automation tool.
+- **Builds:** `pnpm --filter web build:check` (tsc + vite) green; `apps/api` `tsc
+  -p tsconfig.build.json` green (untouched by this phase, verified anyway); `apps/api` jest
+  **150/150** (`RESEND_API_KEY` blanked per the documented sandbox condition — pre-existing,
+  unrelated to this phase, same as every phase since P5R).
+- ⚠️ No live browser click-through this session (standing caveat, same as P2–P5/P9A.1) — the
+  "keep me signed in survives a browser restart" and "idle → re-auth → same page/draft" claims are
+  substantiated by the unit tests above plus direct code reading, not an actual clicked-through
+  browser session. The advisor reviewed both the plan and this evidence and returned a **GO**
+  verdict conditioned on the two carry-forward notes above being written into P9A_PLAN.md (done)
+  rather than silently deferred.
