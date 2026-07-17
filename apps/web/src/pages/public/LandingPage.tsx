@@ -4,7 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { ROUTES } from '../../utils/constants';
 import { ScrollReveal as Reveal } from '../../components/ui/ScrollReveal';
 import TiltedCard from '../../components/ui/TiltedCard';
-import { Button, Badge } from '../../components/ui';
+import { Badge } from '../../components/ui';
 import { getAcademicYear } from '../../utils/academicYear';
 
 export function LandingPage() {
@@ -53,6 +53,16 @@ export function LandingPage() {
             </div>
           </div>
 
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/branding/ColabHub.svg"
+              alt="ColabHub"
+              className="h-8 w-8 object-contain animate-fade-in"
+            />
+            <span className="font-geist font-bold text-xl tracking-tight text-slate-900 dark:text-white">
+              ColabHub
+            </span>
+          </div>
         </nav>
 
         {/* 2. Hero Content (z-10) */}

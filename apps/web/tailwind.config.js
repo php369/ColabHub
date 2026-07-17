@@ -87,6 +87,10 @@ export default {
   				'Inter',
   				'system-ui',
   				'sans-serif'
+  			],
+  			geist: [
+  				'Geist',
+  				'sans-serif'
   			]
   		},
   		animation: {
