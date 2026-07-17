@@ -86,7 +86,7 @@ export function LoginPage() {
           <div className="mb-10 text-center flex flex-col items-center">
             <div className="flex items-center justify-center gap-3 mb-8">
               <div className="w-12 h-12 bg-[#F2F3F5] rounded-2xl flex items-center justify-center shadow-[4px_4px_8px_#b8b9be,-4px_-4px_8px_#ffffff]">
-                <img src="/branding/ColabHub.svg" alt="ColabHub" className="w-7 h-7 object-contain" />
+                <img src="/branding/ColabHub-logo.svg" alt="ColabHub" className="w-7 h-7 object-contain" />
               </div>
               <span className="text-xl font-geist font-bold text-slate-800 tracking-tight">ColabHub</span>
             </div>
