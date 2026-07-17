@@ -207,21 +207,21 @@ export function Sidebar() {
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex flex-col w-64 fixed inset-y-0 left-0 z-40 bg-[#f7f7f7]">
         {/* Logo and Brand */}
-        <div className="px-6 pt-6 pb-4">
+        <div className="px-6 pt-6 pb-6">
           <div className="flex items-center space-x-2.5">
             <img
               src="/branding/ColabHub-Logo.svg"
               alt="ColabHub"
               className="w-7 h-7 object-contain flex-shrink-0"
             />
-            <span className="font-geist font-bold text-lg tracking-tight text-slate-900 leading-none">
+            <span className="font-geist font-bold text-2xl tracking-tight text-slate-900 leading-none">
               ColabHub
             </span>
           </div>
         </div>
 
         {/* Institution Info */}
-        <div className="px-7 pb-4 flex flex-col space-y-1.5">
+        <div className="px-7 pb-5 flex flex-col space-y-1.5">
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
             Institution
           </div>
@@ -234,10 +234,10 @@ export function Sidebar() {
           )}
         </div>
 
-        <div className="border-b border-slate-200/40 mx-6 mb-2" />
+        <div className="border-b border-slate-200/40 mx-6" />
 
         {/* Navigation */}
-        <nav className="flex-1 px-4 space-y-1 overflow-y-auto py-4 relative">
+        <nav className="flex-1 px-4 space-y-1 overflow-y-auto pt-5 pb-4 relative">
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider px-3 mb-2">Navigation</div>
 
           {/* Glass Surface Active Indicator */}
@@ -424,21 +424,21 @@ export function Sidebar() {
                 )}
               >
                 {/* Logo and Brand */}
-                <div className="px-6 pt-6 pb-4">
+                <div className="px-6 pt-6 pb-6">
                   <div className="flex items-center space-x-2.5">
                     <img
                       src="/branding/ColabHub-Logo.svg"
                       alt="ColabHub"
                       className="w-9 h-9 object-contain shadow-sm rounded-lg flex-shrink-0"
                     />
-                    <span className="font-geist font-bold text-xl tracking-tight text-text leading-none">
+                    <span className="font-geist font-bold text-3xl tracking-tight text-text leading-none">
                       ColabHub
                     </span>
                   </div>
                 </div>
 
                 {/* Institution Info */}
-                <div className="px-7 pb-4 flex flex-col space-y-1.5">
+                <div className="px-7 pb-5 flex flex-col space-y-1.5">
                   <div className="text-xs font-semibold text-textSecondary uppercase tracking-wider">
                     Institution
                   </div>
@@ -451,10 +451,10 @@ export function Sidebar() {
                   )}
                 </div>
 
-                <div className="border-b border-border/10 mx-6 mb-2" />
+                <div className="border-b border-border/10 mx-6" />
 
                 {/* Navigation */}
-                <nav className="flex-1 px-4 py-6 space-y-2 overflow-y-auto">
+                <nav className="flex-1 px-4 pt-5 pb-6 space-y-2 overflow-y-auto">
                   {navigationItems.map(item => {
                     const IconComponent =
                       IconComponents[item.icon as keyof typeof IconComponents];

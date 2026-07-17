@@ -59,7 +59,7 @@ export function LandingPage() {
               alt="ColabHub"
               className="h-8 w-8 object-contain animate-fade-in"
             />
-            <span className="font-geist font-bold text-xl tracking-tight text-slate-900 dark:text-white">
+            <span className="font-geist font-bold text-2xl tracking-tight text-slate-900 dark:text-white leading-none">
               ColabHub
             </span>
           </div>
