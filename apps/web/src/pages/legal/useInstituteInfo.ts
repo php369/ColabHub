@@ -7,6 +7,10 @@ export interface InstituteInfo {
   supportEmail?: string;
 }
 
+export interface InstituteInfoResult extends InstituteInfo {
+  isLoading: boolean;
+}
+
 /** Generic, non-hardcoded fallback (D1) — used only until the fetch resolves or if it fails. */
 const FALLBACK: InstituteInfo = {
   instituteName: 'the university',
@@ -17,8 +21,9 @@ const FALLBACK: InstituteInfo = {
  * the unauthenticated `/public/institute-info` endpoint, which itself sources
  * from `SystemConfig` (D1) — never hardcoded here.
  */
-export function useInstituteInfo(): InstituteInfo {
+export function useInstituteInfo(): InstituteInfoResult {
   const [info, setInfo] = useState<InstituteInfo>(FALLBACK);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -28,11 +33,16 @@ export function useInstituteInfo(): InstituteInfo {
           setInfo(response.data as InstituteInfo);
         }
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  return info;
+  return { ...info, isLoading };
 }

@@ -84,7 +84,7 @@ const GlassSurface = ({
 
 export function Sidebar() {
   const { user } = useAuth();
-  const { instituteName } = useInstituteInfo();
+  const { instituteName, isLoading } = useInstituteInfo();
   const location = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -206,26 +206,35 @@ export function Sidebar() {
     <>
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex flex-col w-64 fixed inset-y-0 left-0 z-40 bg-[#f7f7f7]">
-        {/* Logo */}
-        <div className="flex flex-col justify-center h-24 px-6 border-b border-slate-200/40">
-          <div className="flex flex-col space-y-1">
-            <div className="flex items-center space-x-3">
-              <img
-                src="/branding/ColabHub-Logo.svg"
-                alt="ColabHub"
-                className="w-8 h-8 object-contain flex-shrink-0"
-              />
-              <span className="font-geist font-bold text-base tracking-tight text-slate-900 leading-none">
-                ColabHub
-              </span>
-            </div>
-            <div className="pl-11">
-              <span className="font-sans font-bold text-base tracking-tight text-slate-900 truncate block">
-                {instituteName || 'University'}
-              </span>
-            </div>
+        {/* Logo and Brand */}
+        <div className="px-6 pt-6 pb-4">
+          <div className="flex items-center space-x-2.5">
+            <img
+              src="/branding/ColabHub-Logo.svg"
+              alt="ColabHub"
+              className="w-7 h-7 object-contain flex-shrink-0"
+            />
+            <span className="font-geist font-bold text-lg tracking-tight text-slate-900 leading-none">
+              ColabHub
+            </span>
           </div>
         </div>
+
+        {/* Institution Info */}
+        <div className="px-7 pb-4 flex flex-col space-y-1.5">
+          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+            Institution
+          </div>
+          {isLoading ? (
+            <div className="h-5 w-32 bg-slate-200/80 animate-pulse rounded-md" />
+          ) : (
+            <div className="text-sm font-bold text-slate-600 tracking-tight truncate">
+              {instituteName}
+            </div>
+          )}
+        </div>
+
+        <div className="border-b border-slate-200/40 mx-6 mb-2" />
 
         {/* Navigation */}
         <nav className="flex-1 px-4 space-y-1 overflow-y-auto py-4 relative">
@@ -414,26 +423,35 @@ export function Sidebar() {
                   'w-full' // Override specific widths from desktop logic
                 )}
               >
-                {/* Logo */}
-                <div className="flex flex-col justify-center h-24 px-6 border-b border-border/10">
-                  <div className="flex flex-col space-y-1">
-                    <div className="flex items-center space-x-3">
-                      <img
-                        src="/branding/ColabHub-Logo.svg"
-                        alt="ColabHub"
-                        className="w-10 h-10 object-contain shadow-sm rounded-lg flex-shrink-0"
-                      />
-                      <span className="font-geist font-bold text-lg tracking-tight text-text leading-none">
-                        ColabHub
-                      </span>
-                    </div>
-                    <div className="pl-[52px]">
-                      <span className="font-sans font-bold text-lg tracking-tight text-text truncate block">
-                        {instituteName || 'University'}
-                      </span>
-                    </div>
+                {/* Logo and Brand */}
+                <div className="px-6 pt-6 pb-4">
+                  <div className="flex items-center space-x-2.5">
+                    <img
+                      src="/branding/ColabHub-Logo.svg"
+                      alt="ColabHub"
+                      className="w-9 h-9 object-contain shadow-sm rounded-lg flex-shrink-0"
+                    />
+                    <span className="font-geist font-bold text-xl tracking-tight text-text leading-none">
+                      ColabHub
+                    </span>
                   </div>
                 </div>
+
+                {/* Institution Info */}
+                <div className="px-7 pb-4 flex flex-col space-y-1.5">
+                  <div className="text-xs font-semibold text-textSecondary uppercase tracking-wider">
+                    Institution
+                  </div>
+                  {isLoading ? (
+                    <div className="h-6 w-36 bg-slate-200/60 dark:bg-white/10 animate-pulse rounded-md" />
+                  ) : (
+                    <div className="text-base font-bold text-textSecondary dark:text-slate-300 tracking-tight truncate">
+                      {instituteName}
+                    </div>
+                  )}
+                </div>
+
+                <div className="border-b border-border/10 mx-6 mb-2" />
 
                 {/* Navigation */}
                 <nav className="flex-1 px-4 py-6 space-y-2 overflow-y-auto">
