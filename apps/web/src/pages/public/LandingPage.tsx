@@ -53,9 +53,9 @@ export function LandingPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5">
             <img
-              src="/branding/ColabHub-logo.svg"
+              src="/branding/ColabHub-Logo.svg"
               alt="ColabHub"
               className="h-8 w-8 object-contain animate-fade-in"
             />
