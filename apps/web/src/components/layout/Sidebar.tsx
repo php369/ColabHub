@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useAuthStore } from '../../stores/authStore';
 import { ROLE_NAVIGATION, ROUTES } from '../../utils/constants';
 import { cn } from '../../utils/cn';
+import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
 import {
   HomeIcon,
   FileTextIcon,
@@ -83,6 +84,7 @@ const GlassSurface = ({
 
 export function Sidebar() {
   const { user } = useAuth();
+  const { instituteName } = useInstituteInfo();
   const location = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -205,18 +207,27 @@ export function Sidebar() {
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex flex-col w-64 fixed inset-y-0 left-0 z-40 bg-[#f7f7f7]">
         {/* Logo */}
-        <div className="flex flex-col justify-center h-20 px-6">
-          <div className="flex items-center space-x-3">
-            <img
-              src="/branding/srm-icon.svg"
-              alt="SRM University-AP"
-              className="w-8 h-8"
-            />
+        <div className="flex flex-col justify-center py-5 px-6 border-b border-slate-200/40">
+          <div className="flex flex-col space-y-3">
+            {/* Row 1: Logo & Brand */}
+            <div className="flex items-center space-x-2">
+              <img
+                src="/branding/ColabHub-Logo.svg"
+                alt="ColabHub"
+                className="w-7 h-7 object-contain"
+              />
+              <span className="font-geist font-bold text-lg tracking-tight text-slate-900">
+                ColabHub
+              </span>
+            </div>
+            {/* Row 2: Portal Info & University */}
             <div>
-              <h1 className="text-sm font-bold text-slate-900 tracking-tight">
+              <h1 className="text-xs font-bold text-slate-700 tracking-tight uppercase">
                 Project Portal
               </h1>
-              <p className="text-[10px] uppercase tracking-wider font-semibold text-slate-500">SRM University-AP</p>
+              <p className="text-[10px] tracking-wider font-medium text-slate-500 uppercase mt-0.5 truncate">
+                {instituteName || 'University'}
+              </p>
             </div>
           </div>
         </div>
@@ -409,17 +420,27 @@ export function Sidebar() {
                 )}
               >
                 {/* Logo */}
-                <div className="flex items-center justify-start px-6 h-20 border-b border-border/10">
-                  <div className="flex items-center space-x-3">
-                    <img
-                      src="/branding/srm-icon.svg"
-                      alt="SRM University-AP"
-                      className="w-10 h-10 shadow-lg rounded-lg"
-                    />
+                <div className="flex flex-col justify-center py-5 px-6 border-b border-border/10">
+                  <div className="flex flex-col space-y-3">
+                    {/* Row 1: Logo & Brand */}
+                    <div className="flex items-center space-x-2">
+                      <img
+                        src="/branding/ColabHub-Logo.svg"
+                        alt="ColabHub"
+                        className="w-8 h-8 object-contain shadow-sm rounded-lg"
+                      />
+                      <span className="font-geist font-bold text-xl tracking-tight text-text">
+                        ColabHub
+                      </span>
+                    </div>
+                    {/* Row 2: Portal Info & University */}
                     <div>
-                      <h1 className="text-xl font-bold text-primary">
+                      <h1 className="text-xs font-bold text-textSecondary tracking-tight uppercase">
                         Project Portal
                       </h1>
+                      <p className="text-[10px] tracking-wider font-medium text-textSecondary uppercase mt-0.5 truncate">
+                        {instituteName || 'University'}
+                      </p>
                     </div>
                   </div>
                 </div>

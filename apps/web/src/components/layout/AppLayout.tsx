@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Sidebar } from './Sidebar';
 import { UserOnboardingModal } from '../modals/UserOnboardingModal';
 import { useAuth } from '../../contexts/AuthContext';
+import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
 import Lenis from 'lenis';
 
 import { useUserRefresh } from '../../hooks/useUserRefresh';
@@ -19,6 +20,7 @@ interface AppLayoutProps {
 
 export function AppLayout({ children }: AppLayoutProps) {
   const [isMobile, setIsMobile] = useState(false);
+  const { instituteName } = useInstituteInfo();
   const location = useLocation();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
@@ -104,11 +106,13 @@ export function AppLayout({ children }: AppLayoutProps) {
         {/* Mobile Header */}
         {isMobile && (
           <div className="sticky top-0 z-30 flex items-center justify-between px-4 h-16 bg-white/80 backdrop-blur-md border-b border-slate-200/60 shadow-sm transition-all duration-200">
-            <div className="flex items-center gap-3">
-              <img src="/branding/srm-icon.svg" alt="SRM Logo" className="w-8 h-8" />
+            <div className="flex items-center gap-2.5">
+              <img src="/branding/ColabHub-Logo.svg" alt="ColabHub Logo" className="w-8 h-8 object-contain" />
               <div className="flex flex-col">
-                <span className="text-sm font-bold text-slate-900 leading-tight">Project Portal</span>
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">SRM University-AP</span>
+                <span className="text-sm font-geist font-bold text-slate-900 leading-tight">ColabHub</span>
+                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider truncate max-w-[150px]">
+                  {instituteName || 'University'}
+                </span>
               </div>
             </div>
             <div className="flex items-center gap-2">
