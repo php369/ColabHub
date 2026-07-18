@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as Popover from '@radix-ui/react-popover';
-import { AlertCircle, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { AlertCircle, CalendarDays, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import {
     Select,
@@ -264,8 +264,12 @@ export function FloatingDateField({
     const shownError = error ?? localError;
     const navBtn =
         'flex h-8 w-8 items-center justify-center rounded-lg text-[#7A736A] transition-colors hover:bg-[#F3EFE8] hover:text-[#2E2A26] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B85C38]/40 disabled:cursor-not-allowed disabled:text-[#D8D2C6] disabled:hover:bg-transparent disabled:hover:text-[#D8D2C6]';
-    const selectClass =
-        'cursor-pointer appearance-none rounded-lg bg-transparent py-1 pl-2 pr-5 text-sm font-bold text-[#2E2A26] transition-colors hover:bg-[#F3EFE8] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B85C38]/40';
+    // shadcn Select, re-outlined in the onboarding palette (never the default black ring)
+    const calSelectTrigger =
+        'h-8 w-auto gap-1 rounded-lg border-[#E7E0D4] bg-white px-2.5 py-0 text-sm font-bold text-[#2E2A26] shadow-none transition-colors hover:border-[#C9BFAF] focus-visible:ring-2 focus-visible:ring-[#B85C38]/40 focus-visible:ring-offset-0 focus-visible:border-[#B85C38] data-[state=open]:border-[#B85C38]';
+    const calSelectContent = 'z-[10000] max-h-60 rounded-xl border-[#E7E0D4] bg-white';
+    const calSelectItem =
+        'rounded-lg text-sm font-medium text-[#2E2A26] focus:bg-[#F3EFE8] focus:text-[#2E2A26] data-[disabled]:text-[#D8D2C6]';
 
     return (
         <div>
@@ -311,41 +315,48 @@ export function FloatingDateField({
                                 <button type="button" onClick={() => shiftMonth(-1)} aria-label="Previous month" className={navBtn}>
                                     <ChevronLeft className="h-4 w-4" />
                                 </button>
-                                <div className="flex items-center">
-                                    <div className="relative">
-                                        <select
-                                            value={view.month}
-                                            onChange={(e) => setView((v) => ({ ...v, month: Number(e.target.value) }))}
-                                            aria-label="Month"
-                                            className={selectClass}
-                                        >
+                                <div className="flex items-center gap-1.5">
+                                    <Select
+                                        value={String(view.month)}
+                                        onValueChange={(v) => setView((s) => ({ ...s, month: Number(v) }))}
+                                    >
+                                        <SelectTrigger aria-label="Month" className={calSelectTrigger}>
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent className={calSelectContent}>
                                             {MONTHS.map((m, i) => (
-                                                <option key={m} value={i} disabled={view.year === today.getFullYear() && i > today.getMonth()}>
+                                                <SelectItem
+                                                    key={m}
+                                                    value={String(i)}
+                                                    disabled={view.year === today.getFullYear() && i > today.getMonth()}
+                                                    className={calSelectItem}
+                                                >
                                                     {m}
-                                                </option>
+                                                </SelectItem>
                                             ))}
-                                        </select>
-                                        <ChevronDown className="pointer-events-none absolute right-1 top-1/2 h-3 w-3 -translate-y-1/2 text-[#A8A094]" />
-                                    </div>
-                                    <div className="relative">
-                                        <select
-                                            value={view.year}
-                                            onChange={(e) => {
-                                                const year = Number(e.target.value);
-                                                setView((v) => ({
-                                                    year,
-                                                    month: year === today.getFullYear() ? Math.min(v.month, today.getMonth()) : v.month,
-                                                }));
-                                            }}
-                                            aria-label="Year"
-                                            className={selectClass}
-                                        >
+                                        </SelectContent>
+                                    </Select>
+                                    <Select
+                                        value={String(view.year)}
+                                        onValueChange={(v) => {
+                                            const year = Number(v);
+                                            setView((s) => ({
+                                                year,
+                                                month: year === today.getFullYear() ? Math.min(s.month, today.getMonth()) : s.month,
+                                            }));
+                                        }}
+                                    >
+                                        <SelectTrigger aria-label="Year" className={calSelectTrigger}>
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent className={calSelectContent}>
                                             {years.map((y) => (
-                                                <option key={y} value={y}>{y}</option>
+                                                <SelectItem key={y} value={String(y)} className={calSelectItem}>
+                                                    {y}
+                                                </SelectItem>
                                             ))}
-                                        </select>
-                                        <ChevronDown className="pointer-events-none absolute right-1 top-1/2 h-3 w-3 -translate-y-1/2 text-[#A8A094]" />
-                                    </div>
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                                 <button type="button" onClick={() => shiftMonth(1)} disabled={atCurrentMonth} aria-label="Next month" className={navBtn}>
                                     <ChevronRight className="h-4 w-4" />

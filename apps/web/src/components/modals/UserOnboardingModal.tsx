@@ -411,8 +411,12 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                         </div>
                                     )}
 
-                                    {/* Body zone (scrollable) */}
-                                    <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2 sm:px-8 lg:px-0">
+                                    {/* Body zone (scrollable). overflow-x is hidden outright — the step
+                                        slide animation offsets content ±28px, which would otherwise flash
+                                        a horizontal scrollbar (and, by eating height, a vertical one too)
+                                        on every transition. scrollbar-gutter keeps layout stable when a
+                                        real vertical scrollbar does appear. */}
+                                    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-2 sm:px-8 lg:px-0 [scrollbar-color:#D8D2C6_transparent] [scrollbar-gutter:stable] [scrollbar-width:thin]">
                                         <div className="flex min-h-full flex-col">
                                             <div className={cn('w-full', currentStep === 'welcome' && 'my-auto')}>
                                     <AnimatePresence mode="wait" custom={direction}>
@@ -719,16 +723,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                     {/* Action bar zone (pinned) */}
                                     <div className="shrink-0 border-t border-[#EFE9DF] bg-[#FFFDF9] px-5 pt-4 pb-[max(env(safe-area-inset-bottom),1rem)] shadow-[0_-10px_20px_-14px_rgba(28,54,65,0.18)] sm:px-8 lg:px-0">
                                         {currentStep === 'welcome' ? (
-                                            <div className="space-y-2.5">
-                                                <button type="button" onClick={handleNext} className={cn(ctaClass, 'group w-full')}>
-                                                    Let's go
-                                                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                                                </button>
-                                                <p className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[#A8A094]">
-                                                    <Clock className="h-3 w-3" />
-                                                    About a minute · saves as you type
-                                                </p>
-                                            </div>
+                                            <button type="button" onClick={handleNext} className={cn(ctaClass, 'group w-full')}>
+                                                Let's go
+                                                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                                            </button>  
                                         ) : (
                                             <div className="flex items-center gap-2.5">
                                                 <button
