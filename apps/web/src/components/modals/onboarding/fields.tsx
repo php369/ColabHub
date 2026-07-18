@@ -1,4 +1,6 @@
-import { AlertCircle, Check } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import * as Popover from '@radix-ui/react-popover';
+import { AlertCircle, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import {
     Select,
@@ -138,6 +140,254 @@ export function FloatingSelect({
                 />
             </div>
             <FieldError message={error} />
+        </div>
+    );
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+const isoToText = (iso: string | null | undefined): string => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+};
+
+/**
+ * Floating-label date field matching the FloatingInput anatomy exactly:
+ * - Masked typing — digits flow into dd/mm/yyyy (e.g. "08122003" → 08/12/2003)
+ * - Calendar popover with month + year dropdowns for direct navigation
+ * - Emits ISO `yyyy-mm-ddT00:00:00` (or null while incomplete/invalid)
+ * - Past dates only (up to today), back to `minYear`
+ */
+export function FloatingDateField({
+    label,
+    value,
+    onChange,
+    error,
+    minYear = 1950,
+}: {
+    label: string;
+    value: string | null;
+    onChange: (iso: string | null) => void;
+    error?: string;
+    minYear?: number;
+}) {
+    const today = useMemo(() => {
+        const t = new Date();
+        t.setHours(23, 59, 59, 999);
+        return t;
+    }, []);
+    const [text, setText] = useState(() => isoToText(value));
+    const [localError, setLocalError] = useState<string>();
+    const [open, setOpen] = useState(false);
+    const selected = value ? new Date(value) : null;
+    const [view, setView] = useState(() => {
+        const base = selected && !Number.isNaN(selected.getTime()) ? selected : new Date();
+        return { month: base.getMonth(), year: base.getFullYear() };
+    });
+
+    // External updates (e.g. a restored draft) — sync only complete values so
+    // partial typing is never clobbered.
+    useEffect(() => {
+        const t = isoToText(value);
+        if (t && t !== text) setText(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [value]);
+
+    const commit = (day: number, month: number, year: number) => {
+        setLocalError(undefined);
+        setView({ month: month - 1, year });
+        onChange(`${year}-${pad2(month)}-${pad2(day)}T00:00:00`);
+    };
+
+    const handleText = (raw: string) => {
+        const digits = raw.replace(/\D/g, '').slice(0, 8);
+        setText(
+            digits.length > 4
+                ? `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+                : digits.length > 2
+                    ? `${digits.slice(0, 2)}/${digits.slice(2)}`
+                    : digits
+        );
+        if (digits.length === 8) {
+            const day = Number(digits.slice(0, 2));
+            const month = Number(digits.slice(2, 4));
+            const year = Number(digits.slice(4));
+            const d = new Date(year, month - 1, day);
+            const realDate =
+                d.getDate() === day && d.getMonth() === month - 1 && d.getFullYear() === year &&
+                year >= minYear;
+            if (realDate && d <= today) {
+                commit(day, month, year);
+                return;
+            }
+            setLocalError(realDate ? "Date can't be in the future" : 'Enter a valid date (dd/mm/yyyy)');
+            if (value) onChange(null);
+        } else {
+            setLocalError(undefined);
+            if (value) onChange(null);
+        }
+    };
+
+    const pickDay = (day: number) => {
+        commit(day, view.month + 1, view.year);
+        setText(`${pad2(day)}/${pad2(view.month + 1)}/${view.year}`);
+        setOpen(false);
+    };
+
+    const years: number[] = [];
+    for (let y = today.getFullYear(); y >= minYear; y--) years.push(y);
+
+    const firstOffset = (new Date(view.year, view.month, 1).getDay() + 6) % 7; // Monday-first grid
+    const daysInMonth = new Date(view.year, view.month + 1, 0).getDate();
+    const isSelected = (day: number) =>
+        !!selected && !Number.isNaN(selected.getTime()) &&
+        selected.getDate() === day && selected.getMonth() === view.month && selected.getFullYear() === view.year;
+    const isDisabled = (day: number) => new Date(view.year, view.month, day) > today;
+
+    const shiftMonth = (delta: number) => {
+        setView((v) => {
+            const m = v.month + delta;
+            if (m < 0) return { month: 11, year: v.year - 1 };
+            if (m > 11) return { month: 0, year: v.year + 1 };
+            return { ...v, month: m };
+        });
+    };
+
+    // The view can never navigate past the current month — future dates are
+    // unreachable in the calendar UI, not just disabled.
+    const atCurrentMonth = view.year === today.getFullYear() && view.month === today.getMonth();
+
+    const shownError = error ?? localError;
+    const navBtn =
+        'flex h-8 w-8 items-center justify-center rounded-lg text-[#7A736A] transition-colors hover:bg-[#F3EFE8] hover:text-[#2E2A26] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B85C38]/40 disabled:cursor-not-allowed disabled:text-[#D8D2C6] disabled:hover:bg-transparent disabled:hover:text-[#D8D2C6]';
+    const selectClass =
+        'cursor-pointer appearance-none rounded-lg bg-transparent py-1 pl-2 pr-5 text-sm font-bold text-[#2E2A26] transition-colors hover:bg-[#F3EFE8] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B85C38]/40';
+
+    return (
+        <div>
+            <div className="relative">
+                <input
+                    value={text}
+                    onChange={(e) => handleText(e.target.value)}
+                    onBlur={() => {
+                        const digits = text.replace(/\D/g, '');
+                        if (digits.length > 0 && digits.length < 8) {
+                            setLocalError('Enter a complete date (dd/mm/yyyy)');
+                        }
+                    }}
+                    placeholder=" "
+                    inputMode="numeric"
+                    className="peer h-14 w-full rounded-xl border-0 bg-[#F3EFE8] px-4 pb-1.5 pr-12 pt-5 text-base font-medium tracking-wide text-[#2E2A26] outline-none transition-colors focus:bg-[#EFE9DF] sm:text-[15px]"
+                />
+                <span
+                    className={cn(
+                        'pointer-events-none absolute inset-x-3 bottom-0 h-[2px] origin-left scale-x-0 rounded-full bg-[#B85C38] transition-transform duration-200 ease-out peer-focus:scale-x-100',
+                        open && 'scale-x-100',
+                        shownError && 'scale-x-100 bg-[#D26A55]'
+                    )}
+                />
+                <label className={FLOAT_LABEL}>{label}</label>
+                <Popover.Root open={open} onOpenChange={setOpen}>
+                    <Popover.Trigger asChild>
+                        <button
+                            type="button"
+                            aria-label="Open calendar"
+                            className="absolute right-2.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[#7A736A] transition-colors hover:bg-[#E7E0D4]/60 hover:text-[#B85C38] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B85C38]/40"
+                        >
+                            <CalendarDays className="h-4 w-4" />
+                        </button>
+                    </Popover.Trigger>
+                    <Popover.Portal>
+                        <Popover.Content
+                            align="end"
+                            sideOffset={8}
+                            className="z-[9999] w-[292px] rounded-2xl border border-[#E7E0D4] bg-white p-3 shadow-[0_20px_50px_-16px_rgba(28,54,65,0.3)]"
+                        >
+                            <div className="flex items-center justify-between gap-1">
+                                <button type="button" onClick={() => shiftMonth(-1)} aria-label="Previous month" className={navBtn}>
+                                    <ChevronLeft className="h-4 w-4" />
+                                </button>
+                                <div className="flex items-center">
+                                    <div className="relative">
+                                        <select
+                                            value={view.month}
+                                            onChange={(e) => setView((v) => ({ ...v, month: Number(e.target.value) }))}
+                                            aria-label="Month"
+                                            className={selectClass}
+                                        >
+                                            {MONTHS.map((m, i) => (
+                                                <option key={m} value={i} disabled={view.year === today.getFullYear() && i > today.getMonth()}>
+                                                    {m}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <ChevronDown className="pointer-events-none absolute right-1 top-1/2 h-3 w-3 -translate-y-1/2 text-[#A8A094]" />
+                                    </div>
+                                    <div className="relative">
+                                        <select
+                                            value={view.year}
+                                            onChange={(e) => {
+                                                const year = Number(e.target.value);
+                                                setView((v) => ({
+                                                    year,
+                                                    month: year === today.getFullYear() ? Math.min(v.month, today.getMonth()) : v.month,
+                                                }));
+                                            }}
+                                            aria-label="Year"
+                                            className={selectClass}
+                                        >
+                                            {years.map((y) => (
+                                                <option key={y} value={y}>{y}</option>
+                                            ))}
+                                        </select>
+                                        <ChevronDown className="pointer-events-none absolute right-1 top-1/2 h-3 w-3 -translate-y-1/2 text-[#A8A094]" />
+                                    </div>
+                                </div>
+                                <button type="button" onClick={() => shiftMonth(1)} disabled={atCurrentMonth} aria-label="Next month" className={navBtn}>
+                                    <ChevronRight className="h-4 w-4" />
+                                </button>
+                            </div>
+
+                            <div className="mt-2 grid grid-cols-7 text-center">
+                                {WEEKDAYS.map((d) => (
+                                    <span key={d} className="py-1 text-[10.5px] font-bold uppercase tracking-wide text-[#A8A094]">{d}</span>
+                                ))}
+                            </div>
+                            <div className="grid grid-cols-7 gap-y-0.5">
+                                {Array.from({ length: firstOffset }).map((_, i) => (
+                                    <span key={`blank-${i}`} />
+                                ))}
+                                {Array.from({ length: daysInMonth }).map((_, i) => {
+                                    const day = i + 1;
+                                    const disabled = isDisabled(day);
+                                    return (
+                                        <button
+                                            key={day}
+                                            type="button"
+                                            disabled={disabled}
+                                            onClick={() => pickDay(day)}
+                                            className={cn(
+                                                'mx-auto flex h-9 w-9 items-center justify-center rounded-full text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B85C38]/40',
+                                                isSelected(day)
+                                                    ? 'bg-[#B85C38] text-white shadow-md'
+                                                    : 'text-[#2E2A26] hover:bg-[#F3EFE8]',
+                                                disabled && 'cursor-not-allowed text-[#D8D2C6] hover:bg-transparent'
+                                            )}
+                                        >
+                                            {day}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </Popover.Content>
+                    </Popover.Portal>
+                </Popover.Root>
+            </div>
+            <FieldError message={shownError} />
         </div>
     );
 }

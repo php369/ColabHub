@@ -6,7 +6,6 @@ import { DEPARTMENTS, SPECIALISATIONS, INITIALS, DESIGNATIONS, GENDERS, isStuden
 import { toast } from 'sonner';
 import { useFormGuard } from '../../contexts/FormGuardContext';
 import { useDraftForm } from '../../hooks/useDraftForm';
-import { CompactDatePicker } from '../ui/CompactDatePicker';
 import {
     ArrowLeft,
     ArrowRight,
@@ -17,16 +16,14 @@ import {
     Clock,
     GraduationCap,
     Hash,
-    Info,
     Lock,
     Pencil,
     Phone,
     ShieldAlert,
 } from 'lucide-react';
-import { now, getLocalTimeZone } from "@internationalized/date";
 import { cn } from '../../lib/utils';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
-import { FieldError, FloatingInput, FloatingSelect, GroupLabel, PillGroup } from './onboarding/fields';
+import { FieldError, FloatingDateField, FloatingInput, FloatingSelect, GroupLabel, PillGroup } from './onboarding/fields';
 import { ClusterHero, ContextBand, DiplomaSigning, JourneyScene } from './onboarding/illustrations';
 
 interface UserOnboardingModalProps {
@@ -379,11 +376,11 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                     {phase !== 'form' ? (
                         <SuccessScreen firstName={firstName} onDone={() => setPhase('leaving')} />
                     ) : (
-                        <div className="flex-1 overflow-y-auto" onKeyDown={handleStepKeyDown}>
-                            <div className="flex min-h-full flex-col px-5 pt-7 sm:px-8 lg:px-14 lg:py-10 pb-[max(env(safe-area-inset-bottom),2rem)]">
-                                <div className="flex w-full flex-1 flex-col lg:mx-auto lg:my-auto lg:max-w-[520px] lg:flex-none">
+                        <div className="flex min-h-0 flex-1 flex-col lg:items-center lg:justify-center lg:px-14" onKeyDown={handleStepKeyDown}>
+                            <div className="flex min-h-0 w-full flex-1 flex-col lg:h-[640px] lg:max-h-[calc(100dvh-5rem)] lg:max-w-[520px] lg:flex-none">
+                                    {/* Header zone (fixed) */}
                                     {currentStep !== 'welcome' && (
-                                        <div className="mb-6">
+                                        <div className="shrink-0 px-5 pb-4 pt-6 sm:px-8 lg:px-0 lg:pt-0">
                                             <div className="flex items-center justify-between">
                                                 <span className="flex items-center gap-1.5 rounded-full bg-[#E3EDEF] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#3E6570]">
                                                     <RoleIcon className="h-3 w-3" />
@@ -414,6 +411,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                         </div>
                                     )}
 
+                                    {/* Body zone (scrollable) */}
+                                    <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2 sm:px-8 lg:px-0">
+                                        <div className="flex min-h-full flex-col">
+                                            <div className={cn('w-full', currentStep === 'welcome' && 'my-auto')}>
                                     <AnimatePresence mode="wait" custom={direction}>
                                         <motion.div
                                             key={currentStep}
@@ -424,7 +425,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                             transition={{ x: stepSpring, opacity: { duration: 0.16 } }}
                                         >
                                             {currentStep === 'welcome' && (
-                                                <div className="flex flex-col items-center pt-1 text-center lg:pt-0">
+                                                <div className="flex flex-col items-center pb-2 pt-5 text-center lg:pt-0">
                                                     <ClusterHero className="w-[240px] sm:w-[264px]" />
                                                     <h1 id="onboarding-title" className="mt-5 font-heading text-[1.7rem] font-extrabold leading-tight tracking-tight text-[#2E2A26] sm:text-3xl">
                                                         Let's set up your profile
@@ -461,11 +462,12 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                         ))}
                                                     </div>
 
-                                                    <div className="mt-6 flex max-w-sm items-start gap-2.5 rounded-xl border border-[#DCE7EA] bg-[#EEF4F5] px-3.5 py-2.5 text-left">
-                                                        <Info className="mt-px h-3.5 w-3.5 shrink-0 text-[#3E6570]" />
-                                                        <p className="text-xs font-medium leading-relaxed text-[#4A6A74]">
-                                                            Please fill in your official details exactly as they appear in your
-                                                            institution's records — they can't be changed after submission.
+                                                    <div className="mt-6 w-full max-w-sm">
+                                                        <svg className="mx-auto mb-4 h-[2px] w-44" viewBox="0 0 176 2" aria-hidden="true">
+                                                            <line x1="1" y1="1" x2="175" y2="1" stroke="#C9BFAF" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="1 8" />
+                                                        </svg>
+                                                        <p className="text-center text-xs font-medium leading-relaxed text-[#5C554C]">
+                                                            Please ensure your official details exactly match your institution's records. They cannot be modified after submission.
                                                         </p>
                                                     </div>
                                                 </div>
@@ -574,19 +576,12 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                                     onChange={(e) => set('facultyId', e.target.value)}
                                                                     error={errors.facultyId && !draft.facultyId.trim() ? errors.facultyId : undefined}
                                                                 />
-                                                                <div>
-                                                                    <GroupLabel>Date of joining *</GroupLabel>
-                                                                    <CompactDatePicker
-                                                                        label=""
-                                                                        value={draft.dateOfJoining}
-                                                                        onChange={(v) => set('dateOfJoining', v)}
-                                                                        className={errors.dateOfJoining && !draft.dateOfJoining ? 'border-red-400' : ''}
-                                                                        hideTime={true}
-                                                                        disableMinValueDefault={true}
-                                                                        maxValue={now(getLocalTimeZone())}
-                                                                    />
-                                                                    <FieldError message={!draft.dateOfJoining ? errors.dateOfJoining : undefined} />
-                                                                </div>
+                                                                <FloatingDateField
+                                                                    label="Date of joining"
+                                                                    value={draft.dateOfJoining}
+                                                                    onChange={(v) => set('dateOfJoining', v)}
+                                                                    error={errors.dateOfJoining && !draft.dateOfJoining ? errors.dateOfJoining : undefined}
+                                                                />
                                                             </div>
                                                         </>
                                                     )}
@@ -717,8 +712,12 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                             )}
                                         </motion.div>
                                     </AnimatePresence>
+                                            </div>
+                                        </div>
+                                    </div>
 
-                                    <div className="mt-auto pt-8 lg:mt-0">
+                                    {/* Action bar zone (pinned) */}
+                                    <div className="shrink-0 border-t border-[#EFE9DF] bg-[#FFFDF9] px-5 pt-4 pb-[max(env(safe-area-inset-bottom),1rem)] shadow-[0_-10px_20px_-14px_rgba(28,54,65,0.18)] sm:px-8 lg:px-0">
                                         {currentStep === 'welcome' ? (
                                             <div className="space-y-2.5">
                                                 <button type="button" onClick={handleNext} className={cn(ctaClass, 'group w-full')}>
@@ -765,7 +764,6 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                             </div>
                                         )}
                                     </div>
-                                </div>
                             </div>
                         </div>
                     )}
