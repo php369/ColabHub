@@ -96,8 +96,14 @@ export function LandingPage() {
           </Reveal>
 
           <Reveal duration={1.1} direction="up" initiallyInView fullWidth>
-            <p className="text-xl md:text-2xl text-slate-600 mb-12 max-w-3xl mx-auto leading-relaxed font-light dark:text-slate-400">
-              A unified platform for managing academic projects, research, mentorship, evaluations, and institutional collaboration.
+            <p className="text-xl md:text-2xl text-slate-600 mb-4 max-w-3xl mx-auto leading-relaxed font-light dark:text-slate-400">
+              ColabHub is a secure academic collaboration platform connecting universities, students, faculty, and administrators in a single place.
+            </p>
+          </Reveal>
+
+          <Reveal duration={1.0} direction="up" initiallyInView fullWidth delay={0.1}>
+            <p className="text-sm text-slate-500 mb-12 max-w-2xl mx-auto leading-relaxed dark:text-slate-500">
+              Sign in securely with Google to verify your identity and access your institution's dashboard.
             </p>
           </Reveal>
 
