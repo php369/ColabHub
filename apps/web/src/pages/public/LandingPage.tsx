@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, BookOpen, Users, Globe } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -9,10 +10,21 @@ import { getAcademicYear } from '../../utils/academicYear';
 
 export function LandingPage() {
   const { isAuthenticated, isLoading } = useAuth();
+  const navigate = useNavigate();
+  const [isTransitioning, setIsTransitioning] = useState(false);
   const CONTACT_EMAIL = 'hello@colabhub.in';
 
+  const handleNavigate = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
+    e.preventDefault();
+    if (isTransitioning) return;
+    setIsTransitioning(true);
+    setTimeout(() => {
+      navigate(path);
+    }, 400); // 400ms soft transition fade
+  };
+
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col overflow-x-hidden relative" style={{ willChange: 'scroll-position' }}>
+    <div className={`min-h-screen bg-slate-50 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col overflow-x-hidden relative transition-opacity duration-500 ${isTransitioning ? 'opacity-0' : 'opacity-100'}`} style={{ willChange: 'scroll-position', transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)' }}>
 
       {/* 
         --- BACKGROUND LAYER (z-0) --- 
@@ -91,14 +103,15 @@ export function LandingPage() {
 
           <Reveal duration={1.0} direction="up" initiallyInView fullWidth>
             <div className="flex flex-col sm:flex-row gap-8 justify-center items-center mb-12 relative z-30">
-              <Link
-                to={isAuthenticated ? ROUTES.DASHBOARD : ROUTES.LOGIN}
+              <a
+                href={isAuthenticated ? ROUTES.DASHBOARD : ROUTES.LOGIN}
+                onClick={(e) => handleNavigate(e, isAuthenticated ? ROUTES.DASHBOARD : ROUTES.LOGIN)}
                 className="relative inline-flex group overflow-hidden rounded-full p-[2px] transition-transform duration-300 active:scale-95"
               >
                 <div className="absolute inset-[-1000%] animate-[spin_3s_linear_infinite] bg-[conic-gradient(from_90deg_at_50%_50%,transparent_0%,#f5bb3e_50%,transparent_100%)] opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
                 <div className="absolute inset-[-1000%] animate-[spin_3s_linear_infinite] bg-[conic-gradient(from_90deg_at_50%_50%,transparent_0%,#f5bb3e_50%,transparent_100%)] opacity-70 group-hover:opacity-100" />
 
-                 <span className="relative inline-flex h-full w-full cursor-pointer items-center justify-center rounded-full bg-slate-50/90 dark:bg-slate-900/90 px-8 py-4 text-sm font-bold text-slate-900 dark:text-white backdrop-blur-3xl transition-all duration-500 group-hover:bg-[#f5bb3e] dark:group-hover:bg-[#f5bb3e] group-hover:text-slate-900">
+                <span className="relative inline-flex h-full w-full cursor-pointer items-center justify-center rounded-full bg-slate-50/90 dark:bg-slate-900/90 px-8 py-4 text-sm font-bold text-slate-900 dark:text-white backdrop-blur-3xl transition-all duration-500 group-hover:bg-[#f5bb3e] dark:group-hover:bg-[#f5bb3e] group-hover:text-slate-900">
                   <span className="mr-2">
                     {isLoading ? (
                       <span className="w-5 h-5 border-2 border-slate-900/20 border-t-slate-900 rounded-full animate-spin" />
@@ -110,7 +123,7 @@ export function LandingPage() {
                   </span>
                   {!isLoading && <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />}
                 </span>
-              </Link>
+              </a>
             </div>
           </Reveal>
         </div>
