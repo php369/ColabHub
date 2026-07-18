@@ -17,6 +17,7 @@ import {
     Clock,
     GraduationCap,
     Hash,
+    Info,
     Lock,
     Pencil,
     Phone,
@@ -24,6 +25,7 @@ import {
 } from 'lucide-react';
 import { now, getLocalTimeZone } from "@internationalized/date";
 import { cn } from '../../lib/utils';
+import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
 import { FieldError, FloatingInput, FloatingSelect, GroupLabel, PillGroup } from './onboarding/fields';
 import { ClusterHero, ContextBand, DiplomaSigning, JourneyScene } from './onboarding/illustrations';
 
@@ -78,6 +80,7 @@ const stepSpring = { type: 'spring' as const, stiffness: 420, damping: 38 };
 export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const { user, updateUser } = useAuthStore();
     const isStudent = isStudentRole(user?.role);
+    const { instituteName, isLoading: instituteLoading } = useInstituteInfo();
 
     // P9A.8 + P9A.2 (item 7): the wizard's in-progress input (including which
     // step the user is on) survives a background token refresh, an inactivity
@@ -308,6 +311,8 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     };
 
     const RoleIcon = isStudent ? GraduationCap : Briefcase;
+    const roleText = isStudent ? 'Student onboarding' : 'Faculty onboarding';
+    const brandSubtitle = instituteLoading ? roleText : `${instituteName} · ${roleText}`;
 
     const ctaClass =
         'flex h-[52px] items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-[15px] font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B85C38]/40 focus-visible:ring-offset-2';
@@ -329,16 +334,14 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
         >
             {/* ---- Desktop left panel: illustrative context ---- */}
             <aside className="relative hidden w-[40%] min-w-[360px] max-w-[540px] shrink-0 flex-col justify-between overflow-hidden bg-[#1C3641] px-10 py-9 lg:flex xl:px-12">
-                <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F3EDE2] shadow-md">
-                        <img src="/branding/srm-icon.svg" alt="" className="h-6 w-6" />
+                <div>
+                    <div className="flex items-center gap-2.5">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F3EDE2] shadow-md">
+                            <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-6 w-6 object-contain" />
+                        </div>
+                        <span className="font-geist text-xl font-bold tracking-tight text-[#F3EDE2]">ColabHub</span>
                     </div>
-                    <div>
-                        <p className="font-heading text-[15px] font-bold tracking-tight text-[#F3EDE2]">Project Portal</p>
-                        <p className="text-[11px] font-medium text-[#9FC1CB]">
-                            {isStudent ? 'Student onboarding' : 'Faculty onboarding'}
-                        </p>
-                    </div>
+                    <p className="mt-2 text-[11.5px] font-medium text-[#9FC1CB]">{brandSubtitle}</p>
                 </div>
 
                 <JourneyScene
@@ -369,7 +372,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
             <section className="relative flex min-w-0 flex-1 flex-col">
                 {/* Mobile context layer: the same illustrated world, behind and above the card */}
                 <div className="shrink-0 lg:hidden">
-                    <ContextBand />
+                    <ContextBand subtitle={brandSubtitle} />
                 </div>
 
                 <div className="relative z-10 -mt-7 flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[28px] bg-[#FFFDF9] shadow-[0_-16px_40px_-20px_rgba(28,54,65,0.45)] lg:mt-0 lg:rounded-none lg:shadow-none">
@@ -423,8 +426,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                             {currentStep === 'welcome' && (
                                                 <div className="flex flex-col items-center pt-1 text-center lg:pt-0">
                                                     <ClusterHero className="w-[240px] sm:w-[264px]" />
-                                                    <p className="mt-5 text-sm font-bold text-[#B85C38]">Hey there 👋</p>
-                                                    <h1 id="onboarding-title" className="mt-1.5 font-heading text-[1.7rem] font-extrabold leading-tight tracking-tight text-[#2E2A26] sm:text-3xl">
+                                                    <h1 id="onboarding-title" className="mt-5 font-heading text-[1.7rem] font-extrabold leading-tight tracking-tight text-[#2E2A26] sm:text-3xl">
                                                         Let's set up your profile
                                                     </h1>
                                                     <p className="mx-auto mt-2.5 max-w-sm text-sm font-medium leading-relaxed text-[#7A736A]">
@@ -457,6 +459,14 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                                 {label}
                                                             </span>
                                                         ))}
+                                                    </div>
+
+                                                    <div className="mt-6 flex max-w-sm items-start gap-2.5 rounded-xl border border-[#DCE7EA] bg-[#EEF4F5] px-3.5 py-2.5 text-left">
+                                                        <Info className="mt-px h-3.5 w-3.5 shrink-0 text-[#3E6570]" />
+                                                        <p className="text-xs font-medium leading-relaxed text-[#4A6A74]">
+                                                            Please fill in your official details exactly as they appear in your
+                                                            institution's records — they can't be changed after submission.
+                                                        </p>
                                                     </div>
                                                 </div>
                                             )}

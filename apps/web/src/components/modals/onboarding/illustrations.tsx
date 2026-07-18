@@ -156,7 +156,7 @@ export function JourneyScene({ step, labels, className }: { step: number; labels
 /* Mobile context band: the same world, simplified and ambient   */
 /* ------------------------------------------------------------ */
 
-export function ContextBand() {
+export function ContextBand({ subtitle }: { subtitle?: string }) {
     return (
         <div className="relative h-[168px] w-full overflow-hidden bg-gradient-to-br from-[#1C3641] via-[#234450] to-[#2E5561]">
             <svg viewBox="0 0 375 168" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full" aria-hidden="true">
@@ -177,11 +177,16 @@ export function ContextBand() {
                 <Sparkle x={140} y={34} size={4} color={INK.tealLight} delay={1.6} />
                 <Sparkle x={330} y={120} size={5} color={INK.terra} delay={2.4} />
             </svg>
-            <div className="absolute left-5 top-5 flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3EDE2] shadow-md">
-                    <img src="/branding/srm-icon.svg" alt="" className="h-5 w-5" />
+            <div className="absolute left-5 top-5">
+                <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3EDE2] shadow-md">
+                        <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-5 w-5 object-contain" />
+                    </div>
+                    <span className="font-geist text-[17px] font-bold tracking-tight text-[#F3EDE2]">ColabHub</span>
                 </div>
-                <span className="font-heading text-sm font-bold tracking-tight text-[#F3EDE2]">Project Portal</span>
+                {subtitle && (
+                    <p className="mt-1.5 max-w-[16rem] truncate text-[11px] font-medium text-[#9FC1CB]">{subtitle}</p>
+                )}
             </div>
         </div>
     );
