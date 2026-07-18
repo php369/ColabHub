@@ -2,7 +2,7 @@ import { LegalPageLayout, LegalSection } from './LegalPageLayout';
 import { useInstituteInfo } from './useInstituteInfo';
 
 const LAST_UPDATED = 'July 16, 2026';
-const CONTACT_EMAIL = 'hello@poojanhp.com';
+const CONTACT_EMAIL = 'support@colabhub.in';
 
 export function PrivacyPolicyPage() {
   const { instituteName } = useInstituteInfo();

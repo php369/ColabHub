@@ -11,7 +11,7 @@ import { redirectToGoogleLogin } from '../../utils/googleOAuth';
 export function LoginPage() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
-  const CONTACT_EMAIL = 'hello@colabhub.in';
+  const CONTACT_EMAIL = 'support@colabhub.in';
   const [rememberMe, setRememberMe] = useState(true);
 
   useEffect(() => {

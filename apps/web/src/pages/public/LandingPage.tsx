@@ -12,7 +12,7 @@ export function LandingPage() {
   const { isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
   const [isTransitioning, setIsTransitioning] = useState(false);
-  const CONTACT_EMAIL = 'hello@colabhub.in';
+  const CONTACT_EMAIL = 'support@colabhub.in';
 
   const handleNavigate = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
     e.preventDefault();
