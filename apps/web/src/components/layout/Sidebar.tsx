@@ -209,12 +209,12 @@ export function Sidebar() {
         {/* Logo and Brand */}
         <div className="px-6 pt-6 pb-6">
           <div className="flex items-center space-x-2.5">
-            <img
+             <img
               src="/branding/ColabHub-Logo.svg"
               alt="ColabHub"
-              className="w-7 h-7 object-contain flex-shrink-0"
+              className="w-6 h-6 object-contain flex-shrink-0"
             />
-            <span className="font-geist font-bold text-2xl tracking-tight text-slate-900 leading-none">
+            <span className="font-geist font-bold text-xl tracking-tight text-slate-900 leading-none">
               ColabHub
             </span>
           </div>
@@ -426,12 +426,12 @@ export function Sidebar() {
                 {/* Logo and Brand */}
                 <div className="px-6 pt-6 pb-6">
                   <div className="flex items-center space-x-2.5">
-                    <img
+                     <img
                       src="/branding/ColabHub-Logo.svg"
                       alt="ColabHub"
-                      className="w-9 h-9 object-contain shadow-sm rounded-lg flex-shrink-0"
+                      className="w-8 h-8 object-contain shadow-sm rounded-lg flex-shrink-0"
                     />
-                    <span className="font-geist font-bold text-3xl tracking-tight text-text leading-none">
+                    <span className="font-geist font-bold text-2xl tracking-tight text-text leading-none">
                       ColabHub
                     </span>
                   </div>
