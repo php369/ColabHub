@@ -1,4 +1,5 @@
 import { DatePicker } from "@heroui/date-picker";
+import { I18nProvider } from "@react-aria/i18n";
 import { parseZonedDateTime, ZonedDateTime, now, getLocalTimeZone } from "@internationalized/date";
 import { cn } from "../../lib/utils";
 
@@ -17,37 +18,10 @@ interface CompactDatePickerProps {
 }
 
 /**
- * Format a date string to dd/mm/yyyy, hh:mm AM/PM format
- */
-const formatDateDisplay = (dateStr: string, hideTime?: boolean): string => {
-    try {
-        const date = new Date(dateStr);
-        if (isNaN(date.getTime())) return '';
-
-        const day = String(date.getDate()).padStart(2, '0');
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const year = date.getFullYear();
-
-        let hours = date.getHours();
-        const minutes = String(date.getMinutes()).padStart(2, '0');
-        const ampm = hours >= 12 ? 'PM' : 'AM';
-        hours = hours % 12;
-        hours = hours ? hours : 12; // 0 should be 12
-
-        if (hideTime) {
-            return `${day}/${month}/${year}`;
-        }
-
-        return `${day}/${month}/${year}, ${hours}:${minutes} ${ampm}`;
-    } catch {
-        return '';
-    }
-};
-
-/**
  * A styled DatePicker using HeroUI with:
- * - Custom dd/mm/yyyy display format
- * - Time fields at the bottom
+ * - Editable dd/mm/yyyy segments — digits typed in flow (e.g. "08122003")
+ *   auto-format and advance across day/month/year as you type
+ * - Month & year dropdowns in the calendar header for direct navigation
  */
 export function CompactDatePicker({
     label,
@@ -82,7 +56,7 @@ export function CompactDatePicker({
         const year = val.year;
         const month = String(val.month).padStart(2, '0');
         const day = String(val.day).padStart(2, '0');
-        
+
         if (hideTime) {
             onChange(`${year}-${month}-${day}T00:00:00`);
         } else {
@@ -96,9 +70,6 @@ export function CompactDatePicker({
     // Default min value is NOW if not provided
     const effectiveMinValue = disableMinValueDefault ? minValue : (minValue || now(getLocalTimeZone()));
 
-    // Custom formatted display string (dd/mm/yyyy)
-    const displayValue = value ? formatDateDisplay(value, hideTime) : '';
-
     return (
         <div className="relative group">
             {/* Color Indicator Line */}
@@ -109,82 +80,73 @@ export function CompactDatePicker({
                 />
             )}
 
-            <DatePicker
-                label={label}
-                value={getPickerValue()}
-                onChange={handleChange}
-                minValue={effectiveMinValue}
-                maxValue={maxValue}
-                isRequired={isRequired}
-                errorMessage={errorMessage}
-                isInvalid={!!errorMessage}
+            {/* en-IN locale guarantees dd/mm/yyyy segment order regardless of browser locale */}
+            <I18nProvider locale="en-IN">
+                <DatePicker
+                    label={label}
+                    value={getPickerValue()}
+                    onChange={handleChange}
+                    minValue={effectiveMinValue}
+                    maxValue={maxValue}
+                    isRequired={isRequired}
+                    errorMessage={errorMessage}
+                    isInvalid={!!errorMessage}
 
-                // Core Settings
-                hideTimeZone
-                hourCycle={12}
-                granularity={hideTime ? "day" : "minute"}
+                    // Core Settings
+                    hideTimeZone
+                    hourCycle={12}
+                    granularity={hideTime ? "day" : "minute"}
+                    shouldForceLeadingZeros
+                    showMonthAndYearPickers
 
-                // Appearance
-                variant="bordered"
-                labelPlacement="outside"
-                
-                // Popover styling
-                popoverProps={{
-                    placement: "bottom",
-                    shouldFlip: false,
-                    classNames: {
-                        base: "z-[9999]"
-                    }
-                }}
+                    // Appearance
+                    variant="bordered"
+                    labelPlacement="outside"
 
-                // Calendar styling 
-                calendarProps={{
-                    classNames: {
-                        base: "bg-white shadow-xl rounded-xl border border-slate-200",
-                        headerWrapper: "pt-4 bg-white",
-                        header: "text-slate-700 font-semibold",
-                        prevButton: "text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-full",
-                        nextButton: "text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-full",
-                        gridWrapper: "pb-4",
-                        gridHeader: "bg-slate-50/50",
-                        gridHeaderCell: "text-slate-500 text-xs font-semibold",
-                        cellButton: [
-                            "hover:bg-slate-100 rounded-full",
-                            "data-[selected=true]:bg-primary-600 data-[selected=true]:text-white data-[selected=true]:shadow-md",
-                        ].join(" "),
-                    }
-                }}
+                    // Popover styling
+                    popoverProps={{
+                        placement: "bottom",
+                        shouldFlip: false,
+                        classNames: {
+                            base: "z-[9999]"
+                        }
+                    }}
 
-                // Styling for the picker - similar to CompactDateRangePicker
-                classNames={{
-                    base: cn("w-full max-w-lg", className),
-                    label: "text-slate-700 font-semibold text-sm",
-                    inputWrapper: cn(
-                        "bg-white shadow-sm rounded-xl h-12 border-slate-200",
-                        "hover:border-slate-300 focus-within:border-primary-500",
-                        errorMessage && "border-red-300",
-                        color && "pl-3"
-                    ),
-                    // Hide the default segments
-                    segment: "opacity-0",
-                    // Time input styling
-                    timeInputLabel: "text-slate-600 font-medium text-xs uppercase tracking-wide mb-1",
-                    // timeInput: "bg-slate-100 rounded-lg shadow-sm px-3 py-2",
-                }}
-            />
+                    // Calendar styling
+                    calendarProps={{
+                        classNames: {
+                            base: "bg-white shadow-xl rounded-xl border border-slate-200",
+                            headerWrapper: "pt-4 bg-white",
+                            header: "text-slate-700 font-semibold",
+                            prevButton: "text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-full",
+                            nextButton: "text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-full",
+                            gridWrapper: "pb-4",
+                            gridHeader: "bg-slate-50/50",
+                            gridHeaderCell: "text-slate-500 text-xs font-semibold",
+                            cellButton: [
+                                "hover:bg-slate-100 rounded-full",
+                                "data-[selected=true]:bg-primary-600 data-[selected=true]:text-white data-[selected=true]:shadow-md",
+                            ].join(" "),
+                        }
+                    }}
 
-            {/* Custom display overlay showing dd/mm/yyyy format */}
-            {displayValue && (
-                <div
-                    className={cn(
-                        "absolute pointer-events-none left-0 right-12 h-12 flex items-center px-3 text-sm text-slate-700",
-                        label ? "top-[26px]" : "top-0"
-                    )}
-                    aria-hidden="true"
-                >
-                    {displayValue}
-                </div>
-            )}
+                    // Styling for the picker - similar to CompactDateRangePicker
+                    classNames={{
+                        base: cn("w-full max-w-lg", className),
+                        label: "text-slate-700 font-semibold text-sm",
+                        inputWrapper: cn(
+                            "bg-white shadow-sm rounded-xl h-12 border-slate-200",
+                            "hover:border-slate-300 focus-within:border-primary-500",
+                            errorMessage && "border-red-300",
+                            color && "pl-3"
+                        ),
+                        // Editable segments: typed digits flow across dd/mm/yyyy
+                        segment: "text-sm font-medium text-slate-700 data-[placeholder=true]:text-slate-400 data-[editable=true]:text-slate-700",
+                        // Time input styling
+                        timeInputLabel: "text-slate-600 font-medium text-xs uppercase tracking-wide mb-1",
+                    }}
+                />
+            </I18nProvider>
         </div>
     );
 }
