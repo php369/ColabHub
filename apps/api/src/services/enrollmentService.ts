@@ -41,6 +41,22 @@ export async function isEnrolledInTrack(
 }
 
 /**
+ * Emails already actively enrolled in a track — lets the eligibility upload UI
+ * flag re-uploads against the specific (term, track) chosen, instead of the
+ * flat User.role (which no longer encodes track membership, D2).
+ */
+export async function getEnrolledEmailsForTrack(
+  trackId: string | mongoose.Types.ObjectId
+): Promise<string[]> {
+  const enrollments = await Enrollment.find({ trackId, status: 'active' })
+    .populate('userId', 'email')
+    .select('userId');
+  return enrollments
+    .map((e: any) => e.userId?.email as string | undefined)
+    .filter((email): email is string => !!email);
+}
+
+/**
  * Upsert an enrollment (idempotent: re-uploading an eligibility sheet must not
  * duplicate rows). Returns whether it was newly created.
  */

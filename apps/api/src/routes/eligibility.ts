@@ -7,11 +7,16 @@ import {
   uploadViewOnlyEmails,
   parseEmailCSV
 } from '../services/eligibilityUploadService';
+import { getEnrolledEmailsForTrack } from '../services/enrollmentService';
 import { asyncHandler } from '../middleware/errorHandler';
 import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
 
 const router: Router = Router();
+
+const objectIdParamSchema = z.object({
+  trackId: z.string().regex(/^[a-f\d]{24}$/i, 'A valid trackId is required'),
+});
 
 // Validation schemas (P1: student rows map to a term + track, D2;
 // 'view-only' is the new provisioning category, D11)
@@ -229,6 +234,34 @@ router.post('/view-only/upload', authenticate, authorize('admin'), asyncHandler(
       }
     });
   }
+}));
+
+/**
+ * GET /eligibility/track-roster/:trackId
+ * Emails already actively enrolled in this track — the admin upload UI uses
+ * this to flag re-uploads against the specific (term, track) selected, since
+ * track membership lives in Enrollment, not the flat User.role (D2).
+ */
+router.get('/track-roster/:trackId', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const validationResult = objectIdParamSchema.safeParse(req.params);
+  if (!validationResult.success) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'A valid trackId is required',
+        details: validationResult.error.errors
+      }
+    });
+  }
+
+  const { trackId } = validationResult.data;
+  const emails = await getEnrolledEmailsForTrack(trackId);
+
+  res.json({
+    success: true,
+    data: { trackId, emails }
+  });
 }));
 
 export default router;

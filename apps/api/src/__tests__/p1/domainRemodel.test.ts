@@ -27,7 +27,7 @@ import {
 } from '../../services/termPlanService';
 import { generateProjectId, findUnknownTokens, nextSequence } from '../../services/projectIdService';
 import { uploadStudentEligibility, uploadViewOnlyEmails } from '../../services/eligibilityUploadService';
-import { getActiveEnrollments, isEnrolledInTrack } from '../../services/enrollmentService';
+import { getActiveEnrollments, isEnrolledInTrack, getEnrolledEmailsForTrack } from '../../services/enrollmentService';
 import { checkUserAuthorization } from '../../services/authService';
 import { StudentEvaluationService } from '../../services/studentEvaluationService';
 import { createGroup, joinGroup } from '../../services/groupService';
@@ -229,6 +229,28 @@ describe('P1 core domain remodel', () => {
       const active = await getActiveEnrollments(user!._id);
       expect(active).toHaveLength(1);
       expect(active[0].trackId._id.toString()).toBe(track._id.toString());
+    });
+
+    it('reports enrolled emails per track for eligibility re-upload checks', async () => {
+      const { term, track } = await seedTermAndTrack();
+      const otherProjectType = await ProjectType.create({ code: `OT${++seq}`, label: 'Other Test Type' });
+      const otherTrack = await addTrack(term._id.toString(), {
+        projectTypeId: otherProjectType._id.toString(),
+        dom: CLASSIC_DOM as any,
+        groupRules: { allowSolo: true, minSize: 1, maxSize: 3, maxGroupsPerFaculty: 10, maxApplicationsPerStudent: 3 },
+      });
+      const emails = [uniqueEmail('stu'), uniqueEmail('stu')];
+
+      await uploadStudentEligibility(emails, term._id.toString(), track._id.toString(), 'admin');
+      await uploadStudentEligibility([uniqueEmail('stu')], term._id.toString(), otherTrack._id.toString(), 'admin');
+
+      const roster = await getEnrolledEmailsForTrack(track._id.toString());
+      expect(roster.sort()).toEqual([...emails].sort());
+
+      const otherRoster = await getEnrolledEmailsForTrack(otherTrack._id.toString());
+      expect(otherRoster).toHaveLength(1);
+      expect(otherRoster[0]).not.toBe(emails[0]);
+      expect(otherRoster[0]).not.toBe(emails[1]);
     });
 
     it('rejects emails outside the configured domain', async () => {

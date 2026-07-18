@@ -1,26 +1,20 @@
 import { useState, useRef, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users, GraduationCap, UploadCloud, FileText, AlertCircle, Check, Loader2, Download, ArrowLeft, Layout, ClipboardCheck, FileUp, X } from 'lucide-react';
+import { Users, GraduationCap, Eye, UploadCloud, AlertCircle, Check, Loader2, Download, ArrowLeft, Layout, ClipboardCheck, FileUp, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { GlassCard } from '../../components/ui';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "../../components/ui/table";
-import { fadeUp, staggerContainer } from '../../utils/animations';
 import { apiClient } from '../../utils/api';
 import { useInstituteInfo } from '../legal/useInstituteInfo';
+import { useTerms } from './TermPlan/hooks/useTerms';
+import { useTermDetail } from './TermPlan/hooks/useTermDetail';
+import { TermTrackDTO } from './TermPlan/types';
 
-type UserType = 'student' | 'faculty';
-type ProjectType = 'IDP' | 'UROP' | 'CAPSTONE';
+type UserType = 'student' | 'faculty' | 'view-only';
 
 interface ParsedRow {
     rowNumber: number;
@@ -42,16 +36,34 @@ interface ValidationResult {
 // Steps Configuration
 const STEPS = [
     { id: 1, title: 'User Type', icon: Users },
-    { id: 2, title: 'Category', icon: Layout },
+    { id: 2, title: 'Track', icon: Layout },
     { id: 3, title: 'Upload', icon: FileUp },
     { id: 4, title: 'Review', icon: ClipboardCheck }
 ];
 
+/** A track's project-type code + label — projectTypeId is populated on GET /terms/:id. */
+function trackDisplay(track: TermTrackDTO): { code: string; label: string } {
+    const pt = track.projectTypeId;
+    if (typeof pt === 'string') return { code: pt, label: pt };
+    return { code: pt.code, label: pt.label };
+}
+
+function formatRoleDisplayName(role?: string): string {
+    switch (role) {
+        case 'student': return 'Student';
+        case 'faculty': return 'Faculty';
+        case 'admin': return 'Admin';
+        case 'view-only': return 'View-only (Dean/HOD)';
+        default: return role ?? 'Unknown';
+    }
+}
+
 export function EligibilityUpload() {
     // State
+    const navigate = useNavigate();
     const [currentStep, setCurrentStep] = useState(1);
     const [userType, setUserType] = useState<UserType | null>(null);
-    const [projectType, setProjectType] = useState<ProjectType | null>(null);
+    const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
     const [csvFile, setCsvFile] = useState<File | null>(null);
     const [csvData, setCsvData] = useState('');
     const [dragActive, setDragActive] = useState(false);
@@ -59,10 +71,20 @@ export function EligibilityUpload() {
     const [result, setResult] = useState<any>(null);
     const [error, setError] = useState<string | null>(null);
     const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
-    const [showPreview, setShowPreview] = useState(true);
     const { allowedEmailDomains } = useInstituteInfo();
 
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    // Term plan is the single source of truth for what a student can be
+    // enrolled into — the active term's finalized tracks, exactly like the
+    // coordinator's window-management screens (P2). Draft tracks aren't
+    // offered: their DOM isn't locked yet, so there's nothing stable to
+    // enroll a student against.
+    const { terms, loading: termsLoading } = useTerms();
+    const activeTerm = terms.find(t => t.status === 'active') ?? null;
+    const { term: activeTermDetail, loading: tracksLoading } = useTermDetail(activeTerm?._id);
+    const finalizedTracks = (activeTermDetail?.tracks ?? []).filter(t => t.status === 'finalized');
+    const selectedTrack = finalizedTracks.find(t => t._id === selectedTrackId) ?? null;
 
     // P9A.7: shared with the master-control modules (same cache key) for
     // duplicate-check prep — reuses whatever's already cached instead of a
@@ -79,9 +101,25 @@ export function EligibilityUpload() {
             .map((u) => [u.email.toLowerCase(), u.role])
     );
 
+    // Track membership lives in Enrollment now, not the flat User.role (D2) —
+    // this is what tells us a student is a *re-upload* onto this exact
+    // (term, track) rather than a brand-new enrollment for an existing student.
+    const trackRosterQuery = useApiQuery<{ trackId: string; emails: string[] }>(
+        queryKeys.admin.eligibility({ trackId: selectedTrackId ?? '' }),
+        () => apiClient.get(`/eligibility/track-roster/${selectedTrackId}`),
+        { enabled: userType === 'student' && !!selectedTrackId, staleTime: staleTimes.standard }
+    );
+    const enrolledEmails = new Set(trackRosterQuery.data?.emails ?? []);
+
     const uploadMutation = useApiMutation<any, { endpoint: string; payload: Record<string, unknown> }>(
         ({ endpoint, payload }) => apiClient.post(endpoint, payload),
-        { invalidates: [queryKeys.admin.users()], errorToast: false }
+        {
+            invalidates: [
+                queryKeys.admin.users(),
+                ...(userType === 'student' && selectedTrackId ? [queryKeys.admin.eligibility({ trackId: selectedTrackId })] : []),
+            ],
+            errorToast: false,
+        }
     );
 
     // Helpers
@@ -96,11 +134,11 @@ export function EligibilityUpload() {
                 setUserType(null);
                 setCurrentStep(1);
             } else if (currentStep === 3) {
-                if (userType === 'faculty') {
+                if (userType !== 'student') {
                     setUserType(null);
                     setCurrentStep(1);
                 } else {
-                    setProjectType(null);
+                    setSelectedTrackId(null);
                     setCurrentStep(2);
                 }
             } else if (currentStep === 4) {
@@ -119,7 +157,7 @@ export function EligibilityUpload() {
     const resetFlow = () => {
         setCurrentStep(1);
         setUserType(null);
-        setProjectType(null);
+        setSelectedTrackId(null);
         setCsvFile(null);
         setCsvData('');
         setValidationResult(null);
@@ -158,25 +196,24 @@ export function EligibilityUpload() {
                     rowErrors.push(`Email domain must be one of: ${allowedEmailDomains.join(', ')}`);
                 }
             }
-            
-            if (rowErrors.length === 0 && existingUsers.has(email)) {
-                isDuplicate = true;
+
+            if (rowErrors.length === 0) {
                 const currentRole = existingUsers.get(email);
 
-                if (userType === 'faculty') {
-                    if (currentRole === 'faculty') {
-                        rowErrors.push('Already registered as Faculty');
-                    } else {
-                        rowErrors.push(`Already registered as ${currentRole?.replace('-student', '').toUpperCase()}`);
-                    }
-                } else {
-                    const targetRole = `${projectType?.toLowerCase()}-student`;
-                    if (currentRole === targetRole) {
-                        rowErrors.push('Already registered for this category');
-                    } else {
-                        rowErrors.push(`Mismatch: Registered as ${currentRole?.replace('-student', '').toUpperCase()}`);
-                    }
+                if (currentRole && currentRole !== userType) {
+                    // Roles are flat now (D2) — a bulk upload must never silently
+                    // reassign someone already provisioned under a different role.
+                    isDuplicate = true;
+                    rowErrors.push(`Already registered as ${formatRoleDisplayName(currentRole)}`);
+                } else if (userType === 'student' && enrolledEmails.has(email)) {
+                    isDuplicate = true;
+                    rowErrors.push('Already enrolled in this track');
+                } else if (currentRole && currentRole === userType && userType !== 'student') {
+                    isDuplicate = true;
+                    rowErrors.push(`Already registered as ${formatRoleDisplayName(currentRole)}`);
                 }
+                // currentRole === 'student' && userType === 'student' && not yet
+                // enrolled in *this* track: a valid, brand-new enrollment.
             }
 
             const isValid = rowErrors.length === 0;
@@ -279,8 +316,23 @@ export function EligibilityUpload() {
         setError(null);
 
         try {
-            const endpoint = userType === 'faculty' ? '/eligibility/faculty/upload' : '/eligibility/upload';
-            const payload = userType === 'faculty' ? { csvData } : { csvData, projectType };
+            let endpoint: string;
+            let payload: Record<string, unknown>;
+
+            if (userType === 'student') {
+                if (!activeTerm || !selectedTrackId) {
+                    throw new Error('Select a term track before uploading');
+                }
+                endpoint = '/eligibility/upload';
+                payload = { csvData, termId: activeTerm._id, trackId: selectedTrackId };
+            } else if (userType === 'faculty') {
+                endpoint = '/eligibility/faculty/upload';
+                payload = { csvData };
+            } else {
+                endpoint = '/eligibility/view-only/upload';
+                payload = { csvData };
+            }
+
             const data = await uploadMutation.mutateAsync({ endpoint, payload });
             setResult(data);
         } catch (err: any) {
@@ -302,7 +354,7 @@ export function EligibilityUpload() {
                 return (
                     <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-4">
                         <h2 className="text-xl font-heading font-black text-slate-800 mb-6 text-center tracking-tight">Who are you uploading for?</h2>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 px-4 pb-2">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-4 pb-2">
                             <motion.button
                                 whileHover={{ scale: 1.02, backgroundColor: 'rgba(248, 250, 252, 1)' }}
                                 whileTap={{ scale: 0.98 }}
@@ -314,7 +366,7 @@ export function EligibilityUpload() {
                                 </div>
                                 <div className="text-center">
                                     <h3 className="text-xl font-bold text-[#154259] mb-1">Students</h3>
-                                    <p className="text-sm text-slate-500 leading-relaxed font-medium">Upload eligibility list for student<br />project applications</p>
+                                    <p className="text-sm text-slate-500 leading-relaxed font-medium">Enroll students into a<br />term track</p>
                                 </div>
                             </motion.button>
 
@@ -332,51 +384,106 @@ export function EligibilityUpload() {
                                     <p className="text-sm text-slate-500 leading-relaxed font-medium">Upload faculty roster for<br />project supervision</p>
                                 </div>
                             </motion.button>
+
+                            <motion.button
+                                whileHover={{ scale: 1.02, backgroundColor: 'rgba(248, 250, 252, 1)' }}
+                                whileTap={{ scale: 0.98 }}
+                                onClick={() => { setUserType('view-only'); setCurrentStep(3); }}
+                                className={`group p-8 rounded-[28px] border-2 transition-all duration-500 relative flex flex-col items-center gap-5 ${userType === 'view-only' ? 'border-primary bg-primary/5 ring-4 ring-primary/5' : 'border-slate-100 bg-white hover:border-primary/20'}`}
+                            >
+                                <div className={`p-5 rounded-[20px] transition-all duration-500 ${userType === 'view-only' ? 'bg-primary text-white shadow-xl shadow-primary/20' : 'bg-slate-50 text-slate-400 group-hover:bg-primary group-hover:text-white group-hover:shadow-lg'}`}>
+                                    <Eye className="w-10 h-10" />
+                                </div>
+                                <div className="text-center">
+                                    <h3 className="text-xl font-bold text-[#154259] mb-1">View-only</h3>
+                                    <p className="text-sm text-slate-500 leading-relaxed font-medium">Institute-wide read-only<br />access for Deans/HODs</p>
+                                </div>
+                            </motion.button>
                         </div>
                     </motion.div>
                 );
 
-            case 2:
-                const categories = [
-                    { id: 'IDP', name: 'IDP', fullName: 'Interdisciplinary Project' },
-                    { id: 'UROP', name: 'UROP', fullName: 'Undergraduate Research Opportunity program' },
-                    { id: 'CAPSTONE', name: 'Capstone', fullName: 'Capstone Project' }
-                ] as const;
+            case 2: {
+                if (termsLoading || (activeTerm && tracksLoading)) {
+                    return (
+                        <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="flex items-center justify-center py-24">
+                            <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                        </motion.div>
+                    );
+                }
+
+                if (!activeTerm) {
+                    return (
+                        <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants}>
+                            <EmptyState
+                                size="sm"
+                                variant="empty"
+                                title="No active term"
+                                description="Create and activate a term in Term Plan before uploading student eligibility."
+                                action={<Button onClick={() => navigate('/dashboard/admin/terms')}>Go to Term Plan</Button>}
+                            />
+                        </motion.div>
+                    );
+                }
+
+                if (finalizedTracks.length === 0) {
+                    return (
+                        <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants}>
+                            <EmptyState
+                                size="sm"
+                                variant="empty"
+                                title="No finalized tracks yet"
+                                description={`"${activeTerm.academicYear} ${activeTerm.name}" has no finalized tracks. Finalize a track's DOM in Term Plan before uploading students.`}
+                                action={<Button onClick={() => navigate('/dashboard/admin/terms')}>Go to Term Plan</Button>}
+                            />
+                        </motion.div>
+                    );
+                }
 
                 return (
                     <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-8">
-                        <h2 className="text-xl font-heading font-black text-slate-800 text-center tracking-tight">Select Project Category</h2>
+                        <h2 className="text-xl font-heading font-black text-slate-800 text-center tracking-tight">Select Term Track</h2>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 px-6 pb-6">
-                            {categories.map((cat) => (
-                                <motion.button
-                                    key={cat.id}
-                                    whileHover={{ scale: 1.03, translateY: -4 }}
-                                    whileTap={{ scale: 0.97 }}
-                                    onClick={() => { setProjectType(cat.id as ProjectType); handleNext(); }}
-                                    className={`relative p-6 rounded-[28px] border-2 transition-all duration-500 flex flex-col items-center text-center gap-4 h-full min-h-[180px] justify-center ${projectType === cat.id ? 'border-primary bg-primary/5 shadow-inner' : 'border-slate-50 bg-slate-50/50 hover:bg-white hover:border-primary/20'}`}
-                                >
-                                    <div className={`font-black text-2xl uppercase tracking-wider transition-all duration-500 mb-2 ${projectType === cat.id ? 'text-[#154259]' : 'text-slate-400'}`}>
-                                        {cat.name}
-                                    </div>
-                                    <div className="flex flex-col justify-center min-h-[48px]">
-                                        <p className={`font-bold text-base leading-tight px-1 ${projectType === cat.id ? 'text-[#154259]' : 'text-slate-500'}`}>{cat.fullName}</p>
-                                    </div>
-                                    {projectType === cat.id && (
-                                        <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="absolute top-4 right-4 bg-primary text-white p-1 rounded-full">
-                                            <Check className="w-3 h-3" />
-                                        </motion.div>
-                                    )}
-                                </motion.button>
-                            ))}
+                            {finalizedTracks.map((track) => {
+                                const { code, label } = trackDisplay(track);
+                                return (
+                                    <motion.button
+                                        key={track._id}
+                                        whileHover={{ scale: 1.03, translateY: -4 }}
+                                        whileTap={{ scale: 0.97 }}
+                                        onClick={() => { setSelectedTrackId(track._id); handleNext(); }}
+                                        className={`relative p-6 rounded-[28px] border-2 transition-all duration-500 flex flex-col items-center text-center gap-4 h-full min-h-[180px] justify-center ${selectedTrackId === track._id ? 'border-primary bg-primary/5 shadow-inner' : 'border-slate-50 bg-slate-50/50 hover:bg-white hover:border-primary/20'}`}
+                                    >
+                                        <div className={`font-black text-2xl uppercase tracking-wider transition-all duration-500 mb-2 ${selectedTrackId === track._id ? 'text-[#154259]' : 'text-slate-400'}`}>
+                                            {code}
+                                        </div>
+                                        <div className="flex flex-col justify-center min-h-[48px]">
+                                            <p className={`font-bold text-base leading-tight px-1 ${selectedTrackId === track._id ? 'text-[#154259]' : 'text-slate-500'}`}>{label}</p>
+                                            <p className="text-xs font-bold text-slate-400 uppercase tracking-wide mt-1">{activeTerm.academicYear} · {activeTerm.name}</p>
+                                        </div>
+                                        {selectedTrackId === track._id && (
+                                            <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="absolute top-4 right-4 bg-primary text-white p-1 rounded-full">
+                                                <Check className="w-3 h-3" />
+                                            </motion.div>
+                                        )}
+                                    </motion.button>
+                                );
+                            })}
                         </div>
                     </motion.div>
                 );
+            }
 
             case 3:
                 return (
                     <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-6 pb-2">
                         <div className="text-center space-y-1.5">
                             <h2 className="text-2xl font-black text-[#154259] tracking-tight">Upload CSV File</h2>
+                            {userType === 'student' && selectedTrack && activeTerm && (
+                                <span className="inline-flex items-center gap-2 px-4 py-1.5 bg-primary/5 border border-primary/10 rounded-full text-xs font-bold uppercase tracking-wider text-[#154259]">
+                                    {trackDisplay(selectedTrack).code} · {activeTerm.academicYear} {activeTerm.name}
+                                </span>
+                            )}
                         </div>
 
                         <div className={`mx-6 relative border-2 border-dashed rounded-[32px] p-10 transition-all duration-700 group ${dragActive ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-slate-100 bg-slate-50/30 hover:border-primary/30 hover:bg-white'}`}
@@ -402,7 +509,8 @@ export function EligibilityUpload() {
                                         variant="outline"
                                         onClick={() => {
                                             const primaryDomain = allowedEmailDomains?.[0] || 'institution.edu';
-                                            const template = `email\n${userType === 'student' ? 'student' : 'faculty'}@${primaryDomain}`;
+                                            const samplePrefix = userType === 'student' ? 'student' : userType === 'faculty' ? 'faculty' : 'hod';
+                                            const template = `email\n${samplePrefix}@${primaryDomain}`;
                                             const blob = new Blob([template], { type: 'text/csv' });
                                             const url = URL.createObjectURL(blob);
                                             const a = document.createElement('a'); a.href = url; a.download = 'template.csv'; a.click();
