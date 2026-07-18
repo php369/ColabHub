@@ -5,6 +5,7 @@ export interface InstituteInfo {
   instituteName: string;
   instituteShortName?: string;
   supportEmail?: string;
+  allowedEmailDomains?: string[];
 }
 
 export interface InstituteInfoResult extends InstituteInfo {

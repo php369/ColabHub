@@ -57,13 +57,13 @@ export function AuthCallbackPage() {
       try {
         await login({ code, state: state || undefined });
 
-        // Show success state for 3 seconds before redirecting
+        // Show success state for 2 seconds before redirecting
         setAuthState('success');
 
         const returnTo = consumeReturnTo();
         setTimeout(() => {
           navigate(returnTo || ROUTES.DASHBOARD, { replace: true });
-        }, 3000);
+        }, 2000);
 
       } catch (err) {
         console.error('Login failed:', err);
@@ -120,7 +120,7 @@ export function AuthCallbackPage() {
                 <div className="absolute inset-0 rounded-full border-4 border-slate-100"></div>
                 <div className="absolute inset-0 rounded-full border-4 border-t-primary border-r-transparent border-b-transparent border-l-transparent animate-spin"></div>
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <img src="/branding/srm-icon.svg" alt="SRM" className="w-10 h-10 opacity-50" />
+                  <img src="/branding/ColabHub-Favicon.svg" alt="ColabHub" className="w-10 h-10 opacity-50" />
                 </div>
               </div>
               <div className="space-y-2">
@@ -155,13 +155,13 @@ export function AuthCallbackPage() {
                 />
               </div>
               <div className="space-y-2">
-                <h2 className="text-2xl font-bold text-slate-900">Welcome Back!</h2>
+                <h2 className="text-2xl font-bold text-slate-900">Just a moment!</h2>
                 <p className="text-slate-500">Successfully authenticated. Redirecting to dashboard...</p>
               </div>
               <motion.div
                 initial={{ width: 0 }}
                 animate={{ width: "100%" }}
-                transition={{ duration: 3 }}
+                transition={{ duration: 2 }}
                 className="h-1 bg-green-100 rounded-full overflow-hidden max-w-[200px] mx-auto"
               >
                 <div className="h-full bg-green-500 w-full origin-left" />
@@ -217,7 +217,7 @@ export function AuthCallbackPage() {
 
                     {error.code === 'DOMAIN_RESTRICTION_FAILED' && (
                       <p className="mt-4 text-xs text-slate-400">
-                        Must use an @srmap.edu.in email address
+                        Must use a valid institution email address
                       </p>
                     )}
                   </div>

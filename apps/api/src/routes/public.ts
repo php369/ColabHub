@@ -19,6 +19,7 @@ router.get('/institute-info', asyncHandler(async (_req: Request, res: Response) 
       instituteShortName: config.instituteShortName,
       logoUrl: config.logoUrl,
       supportEmail: config.supportEmail,
+      allowedEmailDomains: config.allowedEmailDomains,
     },
   });
 }));

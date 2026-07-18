@@ -9,7 +9,7 @@ import { getAcademicYear } from '../../utils/academicYear';
 
 export function LandingPage() {
   const { isAuthenticated, isLoading } = useAuth();
-  const CONTACT_EMAIL = 'hello@poojanhp.com';
+  const CONTACT_EMAIL = 'hello@colabhub.in';
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col overflow-x-hidden relative" style={{ willChange: 'scroll-position' }}>
@@ -37,21 +37,7 @@ export function LandingPage() {
 
         {/* 1. Navigation (z-10) */}
         <nav className="w-full px-6 py-8 lg:px-12 flex items-center justify-between bg-transparent z-10 relative">
-          <div className="flex items-center gap-3">
-            <img
-              src="/branding/srm-icon.svg"
-              alt="SRM University-AP"
-              className="h-10 w-10"
-            />
-            <div className="flex flex-col">
-              <span className="font-bold text-xl tracking-tight text-slate-900 dark:text-white leading-none">
-                SRM University AP
-              </span>
-              <span className="text-sm text-slate-500 font-medium tracking-wide uppercase mt-1">
-                Amaravathi
-              </span>
-            </div>
-          </div>
+          <div />
 
           <div className="flex items-center gap-1.5">
             <img

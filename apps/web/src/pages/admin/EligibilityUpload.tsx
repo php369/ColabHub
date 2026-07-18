@@ -17,6 +17,7 @@ import {
 } from "../../components/ui/table";
 import { fadeUp, staggerContainer } from '../../utils/animations';
 import { apiClient } from '../../utils/api';
+import { useInstituteInfo } from '../legal/useInstituteInfo';
 
 type UserType = 'student' | 'faculty';
 type ProjectType = 'IDP' | 'UROP' | 'CAPSTONE';
@@ -59,6 +60,7 @@ export function EligibilityUpload() {
     const [error, setError] = useState<string | null>(null);
     const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
     const [showPreview, setShowPreview] = useState(true);
+    const { allowedEmailDomains } = useInstituteInfo();
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -148,11 +150,16 @@ export function EligibilityUpload() {
             const rowErrors: string[] = [];
             let isDuplicate = false;
 
-            if (!email || !email.includes('@')) {
+            if (!email || !email.includes('@') || !email.includes('.')) {
                 rowErrors.push('Invalid email format');
-            } else if (!email.endsWith('@srmap.edu.in')) {
-                rowErrors.push('Email must end with @srmap.edu.in');
-            } else if (existingUsers.has(email)) {
+            } else if (allowedEmailDomains && allowedEmailDomains.length > 0) {
+                const domainStr = email.split('@').pop()?.toLowerCase() || '';
+                if (!allowedEmailDomains.some(d => d.toLowerCase() === domainStr)) {
+                    rowErrors.push(`Email domain must be one of: ${allowedEmailDomains.join(', ')}`);
+                }
+            }
+            
+            if (rowErrors.length === 0 && existingUsers.has(email)) {
                 isDuplicate = true;
                 const currentRole = existingUsers.get(email);
 
@@ -394,7 +401,8 @@ export function EligibilityUpload() {
                                     <Button
                                         variant="outline"
                                         onClick={() => {
-                                            const template = `email\n${userType === 'student' ? 'student' : 'faculty'}@srmap.edu.in`;
+                                            const primaryDomain = allowedEmailDomains?.[0] || 'institution.edu';
+                                            const template = `email\n${userType === 'student' ? 'student' : 'faculty'}@${primaryDomain}`;
                                             const blob = new Blob([template], { type: 'text/csv' });
                                             const url = URL.createObjectURL(blob);
                                             const a = document.createElement('a'); a.href = url; a.download = 'template.csv'; a.click();
@@ -409,7 +417,7 @@ export function EligibilityUpload() {
                                 <div className="mt-4 px-6 py-4 bg-amber-50/40 rounded-[20px] border border-amber-100/50 flex items-center gap-3 max-w-[420px]">
                                     <AlertCircle className="w-5 h-5 text-amber-500/80 shrink-0" />
                                     <p className="text-sm text-amber-800/80 font-semibold leading-relaxed">
-                                        Emails must end with <span className="font-bold underline decoration-amber-200">@srmap.edu.in</span>
+                                        {allowedEmailDomains && allowedEmailDomains.length > 0 ? `Emails must end with @${allowedEmailDomains.join(', @')}` : 'Please ensure all emails are valid institution addresses.'}
                                     </p>
                                 </div>
                             </div>

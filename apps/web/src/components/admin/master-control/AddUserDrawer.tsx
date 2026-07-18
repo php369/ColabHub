@@ -25,6 +25,7 @@ import {
 import { apiClient } from '@/utils/api';
 import { useApiMutation } from '@/hooks/api/useApiQuery';
 import { queryKeys } from '@/lib/queryKeys';
+import { useInstituteInfo } from '@/pages/legal/useInstituteInfo';
 
 interface AddUserDrawerProps {
     open: boolean;
@@ -69,8 +70,14 @@ export default function AddUserDrawer({ open, onClose, existingUsers }: AddUserD
         }
     }, [open]);
 
+    const { allowedEmailDomains } = useInstituteInfo();
+
     // Validation helpers
-    const isEmailValid = email.trim().toLowerCase().endsWith('@srmap.edu.in') && email.trim().includes('@');
+    const domainStr = email.split('@').pop()?.toLowerCase() || '';
+    const isDomainAllowed = allowedEmailDomains && allowedEmailDomains.length > 0 
+        ? allowedEmailDomains.some(d => domainStr === d.toLowerCase())
+        : true;
+    const isEmailValid = email.trim().includes('@') && email.trim().includes('.') && isDomainAllowed;
     const existingUserMatch = existingUsers.find(u => u.email.toLowerCase() === email.trim().toLowerCase());
     const isDuplicate = !!existingUserMatch;
 
@@ -253,7 +260,7 @@ export default function AddUserDrawer({ open, onClose, existingUsers }: AddUserD
                                     </label>
                                     <Input
                                         type="email"
-                                        placeholder="user@srmap.edu.in"
+                                        placeholder={`user@${allowedEmailDomains?.[0] || 'institution.edu'}`}
                                         value={email}
                                         onChange={(e) => {
                                             setEmail(e.target.value);
@@ -271,7 +278,7 @@ export default function AddUserDrawer({ open, onClose, existingUsers }: AddUserD
                                         {!isEmailValid ? (
                                             <div className="p-3.5 bg-rose-50 border border-rose-100 rounded-xl flex items-start gap-2.5 text-rose-700 text-xs font-semibold leading-relaxed">
                                                 <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-                                                <span>Invalid email format. Email must end with <span className="font-bold underline">@srmap.edu.in</span></span>
+                                                <span>Invalid email format. {allowedEmailDomains && allowedEmailDomains.length > 0 ? <>Must end with one of: <span className="font-bold underline">@{allowedEmailDomains.join(', @')}</span></> : 'Please enter a valid email address.'}</span>
                                             </div>
                                         ) : isDuplicate ? (
                                             <div className="p-3.5 bg-amber-50 border border-amber-100 rounded-xl flex items-start gap-2.5 text-amber-800 text-xs font-semibold leading-relaxed">

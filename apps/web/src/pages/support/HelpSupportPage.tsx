@@ -110,7 +110,7 @@ export function HelpSupportPage() {
                             </h2>
                             <div className="space-y-2">
                                 <a
-                                    href="https://srmap.edu.in"
+                                    href="#"
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="block p-3 bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
