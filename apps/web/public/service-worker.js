@@ -8,6 +8,13 @@ const CACHE_NAME = `srm-portal-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `srm-portal-runtime-${CACHE_VERSION}`;
 const API_CACHE = `srm-portal-api-${CACHE_VERSION}`;
 
+// This file lives in public/ and is copied to dist/ untouched by Vite's
+// build — the esbuild console-stripping in vite.config.ts never reaches it.
+// Same production convention as the rest of the app: silence routine logs,
+// keep real failures visible. Debug locally by serving via `localhost`.
+const DEBUG = self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
+const log = (...args) => { if (DEBUG) console.log(...args); };
+
 // Assets to cache on install
 const STATIC_ASSETS = [
   '/',
@@ -32,18 +39,18 @@ const API_CACHE_MAX_AGE = 5 * 60 * 1000; // 5 minutes
  * Install Event - Cache static assets
  */
 self.addEventListener('install', (event) => {
-  console.log('[Service Worker] Installing...');
+  log('[Service Worker] Installing...');
   
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log('[Service Worker] Caching static assets');
+      log('[Service Worker] Caching static assets');
       return cache.addAll(STATIC_ASSETS).catch((error) => {
         console.error('[Service Worker] Failed to cache static assets:', error);
         // Continue even if some assets fail to cache
         return Promise.resolve();
       });
     }).then(() => {
-      console.log('[Service Worker] Installed successfully');
+      log('[Service Worker] Installed successfully');
       return self.skipWaiting(); // Activate immediately
     })
   );
@@ -53,7 +60,7 @@ self.addEventListener('install', (event) => {
  * Activate Event - Clean up old caches
  */
 self.addEventListener('activate', (event) => {
-  console.log('[Service Worker] Activating...');
+  log('[Service Worker] Activating...');
   
   event.waitUntil(
     caches.keys().then((cacheNames) => {
@@ -62,13 +69,13 @@ self.addEventListener('activate', (event) => {
           if (cacheName !== CACHE_NAME && 
               cacheName !== RUNTIME_CACHE && 
               cacheName !== API_CACHE) {
-            console.log('[Service Worker] Deleting old cache:', cacheName);
+            log('[Service Worker] Deleting old cache:', cacheName);
             return caches.delete(cacheName);
           }
         })
       );
     }).then(() => {
-      console.log('[Service Worker] Activated successfully');
+      log('[Service Worker] Activated successfully');
       return self.clients.claim(); // Take control immediately
     })
   );
@@ -167,7 +174,7 @@ async function handleApiRequest(request) {
       const age = Date.now() - parseInt(cachedAt || '0', 10);
       
       if (age < API_CACHE_MAX_AGE) {
-        console.log('[Service Worker] Serving API from cache:', request.url);
+        log('[Service Worker] Serving API from cache:', request.url);
         
         // Add header to indicate cached response
         const headers = new Headers(cachedResponse.headers);
@@ -218,7 +225,7 @@ async function handleNavigationRequest(request) {
     const cachedResponse = await caches.match(request);
     
     if (cachedResponse) {
-      console.log('[Service Worker] Serving navigation from cache:', request.url);
+      log('[Service Worker] Serving navigation from cache:', request.url);
       return cachedResponse;
     }
     
@@ -304,7 +311,7 @@ async function handleStaticRequest(request) {
   const cachedResponse = await caches.match(request);
   
   if (cachedResponse) {
-    console.log('[Service Worker] Serving static asset from cache:', request.url);
+    log('[Service Worker] Serving static asset from cache:', request.url);
     return cachedResponse;
   }
   
@@ -341,7 +348,7 @@ async function handleStaticRequest(request) {
  * Background Sync - Retry failed requests when online
  */
 self.addEventListener('sync', (event) => {
-  console.log('[Service Worker] Background sync:', event.tag);
+  log('[Service Worker] Background sync:', event.tag);
   
   if (event.tag === 'sync-submissions') {
     event.waitUntil(syncSubmissions());
@@ -356,14 +363,14 @@ self.addEventListener('sync', (event) => {
  * Sync pending submissions
  */
 async function syncSubmissions() {
-  console.log('[Service Worker] Syncing submissions...');
+  log('[Service Worker] Syncing submissions...');
   
   try {
     // Get pending submissions from IndexedDB or cache
     // This would require integration with your app's storage
     
     // For now, just log
-    console.log('[Service Worker] Submissions synced');
+    log('[Service Worker] Submissions synced');
     
     // Notify the app
     const clients = await self.clients.matchAll();
@@ -383,7 +390,7 @@ async function syncSubmissions() {
  * Sync notifications
  */
 async function syncNotifications() {
-  console.log('[Service Worker] Syncing notifications...');
+  log('[Service Worker] Syncing notifications...');
   
   try {
     // Fetch latest notifications
@@ -411,7 +418,7 @@ async function syncNotifications() {
  * Push Notifications
  */
 self.addEventListener('push', (event) => {
-  console.log('[Service Worker] Push notification received');
+  log('[Service Worker] Push notification received');
   
   const data = event.data ? event.data.json() : {};
   
@@ -436,7 +443,7 @@ self.addEventListener('push', (event) => {
  * Notification Click
  */
 self.addEventListener('notificationclick', (event) => {
-  console.log('[Service Worker] Notification clicked:', event.action);
+  log('[Service Worker] Notification clicked:', event.action);
   
   event.notification.close();
   
@@ -452,7 +459,7 @@ self.addEventListener('notificationclick', (event) => {
  * Message Handler - Communicate with the app
  */
 self.addEventListener('message', (event) => {
-  console.log('[Service Worker] Message received:', event.data);
+  log('[Service Worker] Message received:', event.data);
   
   if (event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
@@ -502,4 +509,4 @@ async function getCacheSize() {
   return totalSize;
 }
 
-console.log('[Service Worker] Loaded successfully');
+log('[Service Worker] Loaded successfully');
