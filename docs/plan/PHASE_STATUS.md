@@ -30,7 +30,7 @@ behaviors demonstrated).
 | P9A.6 | Surface sweep I: student + faculty + shared pages | DONE | 2026-07-16 | 29a36c8 |
 | P9A.7 | Surface sweep II: coordinator + admin + view-only pages | DONE | 2026-07-16 | f838106 |
 | P9A.8 | Final polish + phase-level verification (item 34) | DONE | 2026-07-16 | 433b175 |
-| P9B.1 | Code hardening + R2 storage cutover, no paid infra (D27) | CODE DONE — awaiting owner R2 setup + deploy | 2026-07-19 | — |
+| P9B.1 | Code hardening + R2 storage cutover, no paid infra (D27) | CODE DONE — awaiting owner R2 setup + deploy | 2026-07-19 | b72d91c |
 | QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26, moved after 9B.1 by D27) | NOT STARTED | — | — |
 | P9B.2 | Load tests, Redis shared rate limiting, paid infra migration (D27) | NOT STARTED | — | — |
 
