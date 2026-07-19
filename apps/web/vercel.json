@@ -2,7 +2,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
-  "installCommand": "node prebuild.cjs && rm -rf node_modules && npm install --legacy-peer-deps --ignore-scripts",
+  "installCommand": "node prebuild.cjs && corepack enable && corepack prepare pnpm@10.20.0 --activate && cd ../.. && pnpm install --frozen-lockfile",
   "devCommand": "npm run dev",
   "rewrites": [
     {

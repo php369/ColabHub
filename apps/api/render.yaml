@@ -1,13 +1,25 @@
-# NOTE: the live Render service is configured through the dashboard; this file
-# documents the expected deploy shape + full env var contract (updated 9B.1 —
-# Supabase vars replaced by Cloudflare R2, D18).
+# NOTE: the live Render service is configured through the dashboard, NOT this
+# Blueprint file — dashboard Build/Start Command and env vars are authoritative;
+# keep them in sync with this file by hand. Updated 9B.1 (Supabase → Cloudflare
+# R2, D18) and again after the 2026-07-19 TS5108 build break: the dashboard's
+# actual Build Command was `npm install -g pnpm@9 && pnpm install --recursive
+# && pnpm --filter @srm-portal/api build` — no --frozen-lockfile, and a pnpm
+# major version (9) that doesn't match the repo's pinned `packageManager:
+# pnpm@10.20.0` — so a fresh install could silently re-resolve a newer
+# TypeScript than the one pinned/tested in the committed lockfile, and did:
+# whatever version Render picked up had removed "moduleResolution": "node"
+# entirely. Fixed at the root by pinning typescript to an exact version (no
+# caret) in every package.json; the Build Command below closes the platform
+# gap too so this class of drift can't recur. If the dashboard's Build Command
+# doesn't already match, paste this in:
+#   cd ../.. && corepack enable && corepack prepare pnpm@10.20.0 --activate && pnpm install --frozen-lockfile && pnpm --filter @srm-portal/api build
 services:
   - type: web
     name: srm-portal-api
     runtime: node
     region: singapore
     plan: free # → standard at 9B.2 (D16/D27)
-    buildCommand: npm install && npm run build
+    buildCommand: cd ../.. && corepack enable && corepack prepare pnpm@10.20.0 --activate && pnpm install --frozen-lockfile && pnpm --filter @srm-portal/api build
     startCommand: npm start
     healthCheckPath: /api/v1/status/ready
     envVars:
