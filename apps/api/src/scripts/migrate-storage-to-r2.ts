@@ -1,7 +1,15 @@
 /**
- * One-time storage migration (D18, P9B.1): copy every file still living on
- * Supabase Storage into Cloudflare R2 and rewrite the DB references from
- * absolute Supabase public URLs to `r2://<key>` object refs.
+ * MOOT as of 2026-07-19: the Supabase project held zero files at cutover
+ * time, so this never needed to run — the owner deleted the Supabase
+ * account and its env vars outright rather than leave an unused resource
+ * around. Kept only as a reference implementation in case a future storage
+ * migration needs the same "parse legacy URL → copy bytes → rewrite DB
+ * field" shape; running it today is a safe no-op (zero Supabase URLs to
+ * find in the DB).
+ *
+ * Original purpose (D18, P9B.1): copy every file still living on Supabase
+ * Storage into Cloudflare R2 and rewrite the DB references from absolute
+ * Supabase public URLs to `r2://<key>` object refs.
  *
  * Usage:  pnpm --filter @srm-portal/api migrate-storage      (dry run)
  *         pnpm --filter @srm-portal/api migrate-storage --yes (execute)

@@ -30,7 +30,7 @@ behaviors demonstrated).
 | P9A.6 | Surface sweep I: student + faculty + shared pages | DONE | 2026-07-16 | 29a36c8 |
 | P9A.7 | Surface sweep II: coordinator + admin + view-only pages | DONE | 2026-07-16 | f838106 |
 | P9A.8 | Final polish + phase-level verification (item 34) | DONE | 2026-07-16 | 433b175 |
-| P9B.1 | Code hardening + R2 storage cutover, no paid infra (D27) | CODE DONE — awaiting owner R2 setup + deploy | 2026-07-19 | b72d91c |
+| P9B.1 | Code hardening + R2 storage cutover, no paid infra (D27) | DONE | 2026-07-19 | b72d91c |
 | QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26, moved after 9B.1 by D27) | NOT STARTED | — | — |
 | P9B.2 | Load tests, Redis shared rate limiting, paid infra migration (D27) | NOT STARTED | — | — |
 
@@ -1977,11 +1977,29 @@ the owner runs it next, then purchases plans for 9B.2). Every claim verified by:
   overlap today, second instance after 9B.2).
 - **Deferred to 9B.2 (D27):** load tests on paid infra, Redis-backed shared rate limiting
   (only meaningful multi-instance), presigned direct uploads if load tests demand,
-  `MONGODB_MAX_POOL_SIZE=25`, D25 worker decision. Operator-side items outstanding for
-  this phase's cutover: create the R2 bucket + API token, set env vars locally/on Render,
-  set the bucket CORS policy (portal origins, GET), deploy, run `migrate-storage --yes`,
-  spot-check upload/download flows (the D26/D27 QA pass).
-- ⚠️ Not live-verified against a real R2 bucket in this session — the owner's R2 API token
-  didn't exist yet; verified via full compilation, the 167-test suite (StorageService
-  mocked at module boundary exactly as since P4), and code reading. The owner's QA pass +
-  migration run is the live verification, per D27.
+  `MONGODB_MAX_POOL_SIZE=25`, D25 worker decision.
+- **Cutover completed and live-verified (2026-07-19, post-session):** owner created the R2
+  bucket + API token, set env vars on Render, redeployed. Live check —
+  `GET /api/v1/status/ready` → `{"ready":true,"checks":{"database":"ok","storage":"ok"}}`,
+  the `storage: ok` being a real `HeadBucket` call, not just env-var presence. Migration
+  script (`migrate-storage-to-r2.ts`) turned out to be unnecessary: the Supabase project
+  held zero files at cutover time, so there was nothing to copy — the owner deleted the
+  Supabase account and its env vars outright rather than leave an unused resource around.
+  Two platform-level deploy bugs surfaced and fixed in the same pass (both outside this
+  phase's original scope, found via the actual Render/Vercel deploy logs): (1) Render's
+  dashboard `NODE_ENV` was never set to `production` (unrelated to this repo — a
+  pre-existing dashboard gap), which had left `/api/v1/debug/logs` serving unauthenticated
+  request/response logs and `/debug/oauth` leaking the OAuth client ID prefix; fixed by
+  setting it and confirmed `/api/v1/debug/logs` now 404s. (2) Render's Build Command ran
+  `pnpm install --recursive` with no `--frozen-lockfile` and a mismatched global `pnpm@9`
+  (repo pins `pnpm@10.20.0`), which silently re-resolved a newer TypeScript than the one
+  in the committed lockfile and broke the build (`TS5108: moduleResolution=node10 removed`);
+  root-caused and fixed by pinning `typescript` to an exact version (no caret) in every
+  `package.json` plus correcting the Build Command. The same lockfile-bypass bug existed
+  independently in `apps/web/vercel.json` (`npm install --legacy-peer-deps --ignore-scripts`,
+  ignoring `pnpm-lock.yaml` entirely) — switched to `pnpm install --frozen-lockfile`,
+  confirmed on the next Vercel build (no more `npm warn deprecated` noise, since Vercel is
+  now installing the actually-tested dependency graph). Also fixed in the same pass: a
+  stale `site.webmanifest` icon reference (`srm-icon.svg`, deleted pre-rebrand) and three
+  route-specific `<link rel="preload">` tags in the single shared `index.html` that were
+  firing (and going unused) on every route except their one target route.
