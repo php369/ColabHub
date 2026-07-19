@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { User, IUser } from '../models/User';
 import { verifyAccessToken, extractTokenFromHeader } from '../services/jwtService';
+import { getAuthContext } from '../services/roleService';
 import type { EffectiveRole } from '../services/authService';
 import { logger } from '../utils/logger';
 
@@ -43,9 +43,10 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     // Verify token
     const payload = verifyAccessToken(token);
 
-    // Find user in database to ensure they still exist
-    const user = await User.findById(payload.userId) as IUser | null;
-    if (!user) {
+    // Single cached resolver (9B.1): ≤2 queries cold, 0 warm — replaces the
+    // former User re-fetch + per-request dynamic import + probe cascade.
+    const ctx = await getAuthContext(payload.userId);
+    if (!ctx) {
       res.status(401).json({
         success: false,
         error: {
@@ -57,19 +58,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
       return;
     }
 
-    // Get enhanced role information
-    const { getEnhancedUserRole } = await import('../services/roleService');
-    const roleInfo = await getEnhancedUserRole(user._id);
-
-    // Attach user to request with enhanced role information
-    req.user = {
-      id: user._id.toString(),
-      email: user.email,
-      name: user.name,
-      role: (roleInfo?.effectiveRole || user.role) as EffectiveRole,
-      isGroupLeader: roleInfo?.isGroupLeader || false,
-      isCoordinator: roleInfo?.isCoordinator || false,
-    };
+    req.user = { ...ctx };
 
     next();
 
@@ -219,21 +208,9 @@ export const optionalAuth = async (req: Request, _res: Response, next: NextFunct
     // Verify token
     const payload = verifyAccessToken(token);
 
-    // Find user in database
-    const user = await User.findById(payload.userId) as IUser | null;
-    if (user) {
-      // Get enhanced role information
-      const { getEnhancedUserRole } = await import('../services/roleService');
-      const roleInfo = await getEnhancedUserRole(user._id);
-
-      req.user = {
-        id: user._id.toString(),
-        email: user.email,
-        name: user.name,
-        role: (roleInfo?.effectiveRole || user.role) as EffectiveRole,
-        isGroupLeader: roleInfo?.isGroupLeader || false,
-        isCoordinator: roleInfo?.isCoordinator || false,
-      };
+    const ctx = await getAuthContext(payload.userId);
+    if (ctx) {
+      req.user = { ...ctx };
     }
 
     next();

@@ -29,10 +29,13 @@
     "reset-db": "tsx src/scripts/reset-database.ts",
     "migrate-meeting-status": "tsx src/scripts/migrate-meeting-status.ts",
     "create-admin": "tsx src/scripts/create-admin.ts",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "migrate-storage": "tsx src/scripts/migrate-storage-to-r2.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.39.0",
+    "@aws-sdk/client-s3": "^3.1090.0",
+    "@aws-sdk/s3-request-presigner": "^3.1090.0",
+    "@sentry/node": "^10.66.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/compression": "^1.8.1",
     "@types/cors": "^2.8.17",

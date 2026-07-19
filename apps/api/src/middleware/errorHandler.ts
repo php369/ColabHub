@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 import { logger } from '../utils/logger';
+import { captureException } from '../config/sentry';
 
 export interface AppError extends Error {
   statusCode?: number;
@@ -113,6 +114,7 @@ export const errorHandler = (
 
   if (statusCode >= 500) {
     logger.error('Server Error:', errorLog);
+    captureException(error); // no-op without SENTRY_DSN
   } else {
     logger.warn('Client Error:', errorLog);
   }

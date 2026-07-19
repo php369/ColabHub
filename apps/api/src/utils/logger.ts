@@ -2,9 +2,14 @@ import winston from 'winston';
 import path from 'path';
 import fs from 'fs';
 
-// Ensure logs directory exists
+// File transports are development-only (9B.1 readiness sweep item 6): Render's
+// disk is ephemeral — files written there vanish on every deploy/restart, so
+// production logs go to stdout as JSON for the platform's log capture (wire a
+// free-tier sink like Axiom/Better Stack to Render's log stream for retention).
+const isProduction = process.env.NODE_ENV === 'production';
+
 const logsDir = path.join(process.cwd(), 'logs');
-if (!fs.existsSync(logsDir)) {
+if (!isProduction && !fs.existsSync(logsDir)) {
   fs.mkdirSync(logsDir, { recursive: true });
 }
 
@@ -25,48 +30,37 @@ const fileFormat = winston.format.combine(
   winston.format.json()
 );
 
-// Create Winston logger
+// Create Winston logger — stdout-only in production, files + console in dev
 export const logger = winston.createLogger({
   level: process.env.LOG_LEVEL || 'info',
   format: fileFormat,
   defaultMeta: { service: 'srm-portal-api' },
-  transports: [
-    // Error logs
-    new winston.transports.File({
-      filename: path.join(logsDir, 'error.log'),
-      level: 'error',
-      maxsize: 5242880, // 5MB
-      maxFiles: 5,
-    }),
-    // Combined logs
-    new winston.transports.File({
-      filename: path.join(logsDir, 'combined.log'),
-      maxsize: 5242880, // 5MB
-      maxFiles: 5,
-    }),
-  ],
+  transports: isProduction
+    ? [
+        new winston.transports.Console({
+          format: winston.format.combine(
+            winston.format.timestamp(),
+            winston.format.json()
+          ),
+        }),
+      ]
+    : [
+        new winston.transports.File({
+          filename: path.join(logsDir, 'error.log'),
+          level: 'error',
+          maxsize: 5242880, // 5MB
+          maxFiles: 5,
+        }),
+        new winston.transports.File({
+          filename: path.join(logsDir, 'combined.log'),
+          maxsize: 5242880, // 5MB
+          maxFiles: 5,
+        }),
+        new winston.transports.Console({
+          format: consoleFormat,
+        }),
+      ],
 });
-
-// Add console transport in development
-if (process.env.NODE_ENV !== 'production') {
-  logger.add(
-    new winston.transports.Console({
-      format: consoleFormat,
-    })
-  );
-}
-
-// Add console transport in production with JSON format
-if (process.env.NODE_ENV === 'production') {
-  logger.add(
-    new winston.transports.Console({
-      format: winston.format.combine(
-        winston.format.timestamp(),
-        winston.format.json()
-      ),
-    })
-  );
-}
 
 // Create a stream object for Morgan HTTP logging
 export const loggerStream = {

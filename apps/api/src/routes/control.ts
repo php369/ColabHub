@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { logger } from '../utils/logger';
 import { authenticate } from '../middleware/auth';
 import { Window } from '../models/Window';
 import { Submission } from '../models/Submission';
@@ -65,7 +66,7 @@ router.get('/windows', authenticate, isCoordinatorOrAdmin, async (req: Request, 
       data: windows
     });
   } catch (error: any) {
-    console.error('Get windows error:', error);
+    logger.error('Get windows error:', error);
     res.status(500).json({
       success: false,
       error: {
@@ -172,8 +173,8 @@ router.post('/windows', authenticate, isCoordinatorOrAdmin, async (req: Request,
       data: window
     });
   } catch (error: any) {
-    console.error('Create window error:', error);
-    console.error('Error details:', {
+    logger.error('Create window error:', error);
+    logger.error('Error details:', {
       name: error.name,
       message: error.message,
       stack: error.stack
@@ -230,7 +231,7 @@ router.put('/windows/:id', authenticate, isCoordinatorOrAdmin, async (req: Reque
       data: window
     });
   } catch (error: any) {
-    console.error('Update window error:', error);
+    logger.error('Update window error:', error);
     res.status(400).json({
       success: false,
       error: {
@@ -274,7 +275,7 @@ router.post('/grades/release', authenticate, isCoordinatorOrAdmin, async (req: R
       data: { count: result.modifiedCount }
     });
   } catch (error: any) {
-    console.error('Release grades error:', error);
+    logger.error('Release grades error:', error);
     res.status(500).json({
       success: false,
       error: {
@@ -341,7 +342,7 @@ router.post('/grades/release-final', authenticate, isCoordinatorOrAdmin, async (
       }
     });
   } catch (error: any) {
-    console.error('Release final grades error:', error);
+    logger.error('Release final grades error:', error);
     res.status(500).json({
       success: false,
       error: {
@@ -367,7 +368,7 @@ router.post('/windows/update-statuses', authenticate, isCoordinatorOrAdmin, asyn
       data: result
     });
   } catch (error: any) {
-    console.error('Update window statuses error:', error);
+    logger.error('Update window statuses error:', error);
     res.status(500).json({
       success: false,
       error: {
@@ -396,7 +397,7 @@ router.get('/scheduler/status', authenticate, isCoordinatorOrAdmin, async (_req:
       data: status
     });
   } catch (error: any) {
-    console.error('Get scheduler status error:', error);
+    logger.error('Get scheduler status error:', error);
     res.status(500).json({
       success: false,
       error: {
@@ -531,7 +532,7 @@ router.get('/stats', authenticate, isCoordinatorAdminOrViewOnly, async (req: Req
       }
     });
   } catch (error: any) {
-    console.error('Get stats error:', error);
+    logger.error('Get stats error:', error);
     res.status(500).json({
       success: false,
       error: {
@@ -575,7 +576,7 @@ router.get('/users/stats', authenticate, isCoordinatorAdminOrViewOnly, async (_r
       totalAdmins
     });
   } catch (error: any) {
-    console.error('Get user stats error:', error);
+    logger.error('Get user stats error:', error);
     res.status(500).json({ message: 'Failed to get user statistics' });
   }
 });

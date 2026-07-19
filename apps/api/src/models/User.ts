@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { invalidateAuthContext } from '../services/authContextCache';
 
 /**
  * Base user roles (P1). Project-type membership is NOT a role: it resolves per-term
@@ -31,7 +32,7 @@ export interface IUser extends Document {
   coordinatorProjectTypeId?: mongoose.Types.ObjectId;
   /** Faculty cabin/office location, shown to students (P4 wires the UI) */
   cabinLocation?: string;
-  /** Faculty digital signature image (Supabase URL), attached to approved MoM PDFs (D13/item 28) */
+  /** Faculty digital signature image (storage object ref), attached to approved MoM PDFs (D13/item 28) */
   signatureUrl?: string;
 
   lastSeen: Date;
@@ -170,6 +171,15 @@ const UserSchema = new Schema<IUser>({
 UserSchema.index({ role: 1, isCoordinator: 1 });
 UserSchema.index({ department: 1 });
 UserSchema.index({ lastSeen: -1 });
+
+// Any user-doc save may change role/coordinator flags — drop the cached auth
+// context (9B.1) so permission changes take effect immediately, not after 60s.
+UserSchema.post('save', function () {
+  invalidateAuthContext(this._id);
+});
+UserSchema.post('findOneAndUpdate', function (doc: { _id?: mongoose.Types.ObjectId } | null) {
+  invalidateAuthContext(doc?._id);
+});
 
 export const User = mongoose.model<IUser>('User', UserSchema);
 export default User;

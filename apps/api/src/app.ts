@@ -12,6 +12,7 @@ import { monitoring } from './utils/monitoring';
 import { compressionMiddleware } from './middleware/compression';
 import { payloadGuard } from './middleware/payloadGuard';
 import { auditSafetyNet } from './middleware/auditSafetyNet';
+import { presignFileUrls } from './middleware/presignFileUrls';
 
 // Import models to register them with Mongoose
 import './models';
@@ -26,6 +27,11 @@ import './models';
  */
 export function createApp(): Express {
   const app = express();
+
+  // Render terminates TLS at a single proxy hop; without this, req.ip is the
+  // proxy's address, so every anonymous request shares one rate-limit bucket
+  // and express-rate-limit's X-Forwarded-For validation fails.
+  app.set('trust proxy', 1);
 
   app.get('/health', (_req: Request, res: Response) => {
     res.status(200).json({
@@ -81,6 +87,7 @@ export function createApp(): Express {
   }));
 
   app.use(requestIdMiddleware);
+  app.use(presignFileUrls);
   app.use(auditSafetyNet);
   app.use(compressionMiddleware);
   app.use(performanceMonitoring);

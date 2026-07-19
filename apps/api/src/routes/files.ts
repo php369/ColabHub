@@ -3,16 +3,14 @@ import { Router } from 'express';
 const router: Router = Router();
 
 /**
- * Legacy PDF route - redirect to Supabase Storage
- * This route is kept for backward compatibility but files are now served directly from Supabase
+ * Legacy PDF route from the pre-refactor era. File links in API responses are
+ * absolute URLs (presigned R2 GET links since D18; legacy Supabase public
+ * URLs for pre-migration documents) — nothing routes through here anymore.
  */
-router.get('/pdf/*', (req, res) => {
-  // Since Supabase Storage provides direct public URLs, 
-  // this route should not be needed anymore
+router.get('/pdf/*', (_req, res) => {
   res.status(410).json({
     success: false,
-    error: 'This endpoint is deprecated. Files are now served directly from Supabase Storage.',
-    message: 'Please use the direct Supabase Storage URLs provided in submission data.'
+    error: 'This endpoint is deprecated. Use the file URLs provided in submission data.',
   });
 });
 

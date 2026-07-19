@@ -5,6 +5,17 @@ import { resolve } from 'path';
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
+
+  // Production log hygiene (9B.1): strip debug-level console calls and
+  // `debugger` statements from minified builds. warn/error are deliberately
+  // KEPT — they surface real failures in user consoles and feed Sentry.
+  // Dev builds are unminified, so all logs remain available locally.
+  // (The old terserOptions block below did nothing: minify is 'esbuild',
+  // which ignores terser settings.)
+  esbuild: {
+    pure: ['console.log', 'console.debug', 'console.info', 'console.trace'],
+    drop: ['debugger'],
+  },
   
   // Path resolution
   resolve: {
@@ -32,8 +43,10 @@ export default defineConfig({
     // Output directory
     outDir: 'dist',
     
-    // Generate source maps for production debugging
-    sourcemap: true,
+    // 'hidden': maps are still generated (usable locally / uploadable to
+    // Sentry) but bundles carry no sourceMappingURL comment, so browsers
+    // don't fetch them and the readable source isn't one click away (9B.1).
+    sourcemap: 'hidden',
     
     // Minification
     minify: 'esbuild',
@@ -90,18 +103,6 @@ export default defineConfig({
     
     // Asset inlining threshold (4kb)
     assetsInlineLimit: 4096,
-    
-    // Terser options for additional minification
-    terserOptions: {
-      compress: {
-        drop_console: true, // Remove console.log in production
-        drop_debugger: true,
-        pure_funcs: ['console.log', 'console.info', 'console.debug'],
-      },
-      mangle: {
-        safari10: true,
-      },
-    },
   },
 
   // CSS optimization

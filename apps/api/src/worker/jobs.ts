@@ -2,6 +2,7 @@ import { WindowService } from '../services/windowService';
 import { purgeExpiredNotifications } from '../services/notifications/retentionService';
 import { runDigestJob } from '../services/notifications/digestService';
 import { runDeadlineReminders } from '../services/deadlineReminderService';
+import { acquireJobLock } from './jobLock';
 import { logger } from '../utils/logger';
 
 /**
@@ -95,6 +96,13 @@ function fallbackIntervalFor(job: JobDefinition): number {
 
 async function runSafely(job: JobDefinition): Promise<void> {
   try {
+    // Leader lock (9B.1, D24): only one instance runs each firing — matters
+    // during Render's zero-downtime deploy overlap and once a second
+    // API/worker instance exists (9B.2).
+    if (!(await acquireJobLock(job.name))) {
+      logger.debug(`Worker job "${job.name}" skipped — another instance holds the lock`);
+      return;
+    }
     await job.run();
   } catch (error) {
     logger.error(`Worker job "${job.name}" failed:`, error);

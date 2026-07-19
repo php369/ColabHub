@@ -5,7 +5,25 @@ import { TermTrack } from '../models/TermTrack';
 import { Enrollment } from '../models/Enrollment';
 import { Window } from '../models/Window';
 import { Project } from '../models/Project';
-import mongoose from 'mongoose';
+import mongoose, { Schema } from 'mongoose';
+import { logger } from '../utils/logger';
+
+// Atomic per-(track, component) sequence for submission IDs (9B.1) — mirrors
+// projectIdService's counter so concurrent submissions can never collide.
+interface ISubmissionIdCounter extends mongoose.Document {
+  trackId: mongoose.Types.ObjectId;
+  componentKey: string;
+  seq: number;
+}
+
+const SubmissionIdCounterSchema = new Schema<ISubmissionIdCounter>({
+  trackId: { type: Schema.Types.ObjectId, ref: 'TermTrack', required: true },
+  componentKey: { type: String, required: true },
+  seq: { type: Number, required: true, default: 0 },
+});
+SubmissionIdCounterSchema.index({ trackId: 1, componentKey: 1 }, { unique: true });
+
+const SubmissionIdCounter = mongoose.model<ISubmissionIdCounter>('SubmissionIdCounter', SubmissionIdCounterSchema);
 
 export interface CreateSubmissionData {
   groupId?: string; // For group submissions
@@ -23,14 +41,14 @@ export interface CreateSubmissionData {
     name: string;
     size: number;
     contentType: string;
-    storagePath: string; // Supabase storage path
+    storagePath: string; // Storage object key
   };
   presentationFile?: {
     url: string;
     name: string;
     size: number;
     contentType: string;
-    storagePath: string; // Supabase storage path
+    storagePath: string; // Storage object key
   };
   metadata?: {
     ipAddress: string;
@@ -58,7 +76,7 @@ export class SubmissionService {
       const isMember = memberIds.includes(userId);
 
       if (!isMember) {
-        console.log('Member check failed:', {
+        logger.debug('Member check failed:', {
           userId,
           memberIds,
           leaderId: group.leaderId.toString()
@@ -73,7 +91,7 @@ export class SubmissionService {
 
       const isLeader = leaderIdStr === userId;
       if (!isLeader) {
-        console.log('Leader check failed:', {
+        logger.debug('Leader check failed:', {
           userId,
           leaderId: leaderIdStr,
           match: leaderIdStr === userId
@@ -90,7 +108,7 @@ export class SubmissionService {
 
       return { canSubmit: true };
     } catch (error) {
-      console.error('Error in canUserSubmit:', error);
+      logger.error('Error in canUserSubmit:', error);
       return { canSubmit: false, reason: 'Error checking eligibility' };
     }
   }
@@ -199,7 +217,7 @@ export class SubmissionService {
 
       return uniqueSubmissions;
     } catch (error) {
-      console.error('Error fetching faculty submissions:', error);
+      logger.error('Error fetching faculty submissions:', error);
       return [];
     }
   }
@@ -379,7 +397,7 @@ export class SubmissionService {
     if (data.groupId && group && group.status !== 'frozen') {
       group.status = 'frozen';
       await group.save();
-      console.log(`Group ${group._id} status updated to frozen after submission`);
+      logger.debug(`Group ${group._id} status updated to frozen after submission`);
     }
 
     return submission;
@@ -506,19 +524,37 @@ export class SubmissionService {
   }
 
   /**
-   * Generate unique submission ID
+   * Generate unique submission ID via an atomic counter (9B.1 readiness sweep
+   * item 2 — the old `countDocuments + 1` produced duplicate IDs under
+   * deadline-burst concurrency; same upsert+$inc pattern as projectIdService).
    */
   private static async generateSubmissionId(
     trackId: string | mongoose.Types.ObjectId,
     componentKey: string
   ): Promise<string> {
     const prefix = `SUB-${componentKey.toUpperCase()}`;
-    const count = await Submission.countDocuments({
-      trackId,
-      componentKey
-    });
+    const counter = await SubmissionIdCounter.findOneAndUpdate(
+      { trackId, componentKey },
+      { $inc: { seq: 1 } },
+      { new: true, upsert: true }
+    );
 
-    return `${prefix}-${String(count + 1).padStart(5, '0')}`;
+    let seq = counter.seq;
+    if (seq === 1) {
+      // Freshly created counter on a track that may already hold pre-counter
+      // submissions: continue their sequence instead of restarting at 1.
+      const existing = await Submission.countDocuments({ trackId, componentKey });
+      if (existing >= seq) {
+        const bumped = await SubmissionIdCounter.findOneAndUpdate(
+          { trackId, componentKey },
+          { $max: { seq: existing + 1 } },
+          { new: true }
+        );
+        seq = bumped?.seq ?? existing + 1;
+      }
+    }
+
+    return `${prefix}-${String(seq).padStart(5, '0')}`;
   }
 
   /**
@@ -538,7 +574,8 @@ export class SubmissionService {
       })
         .populate('projectId')
         .populate('facultyId')
-        .sort({ submittedAt: -1 });
+        .sort({ submittedAt: -1 })
+        .lean();
 
       // Transform solo submissions to consistent format
       soloSubmissions.forEach(submission => {
@@ -569,7 +606,7 @@ export class SubmissionService {
       // First find groups where the student is a member
       const userGroups = await Group.find({
         members: studentId
-      });
+      }).select('_id').lean();
 
       if (userGroups.length > 0) {
         const groupIds = userGroups.map(group => group._id);
@@ -583,7 +620,8 @@ export class SubmissionService {
         const groupSubmissions = await GroupSubmission.find(groupQuery)
           .populate('submittedBy', 'name email')
           .populate('groupId')
-          .sort({ submittedAt: -1 });
+          .sort({ submittedAt: -1 })
+          .lean();
 
         // Transform group submissions to consistent format
         groupSubmissions.forEach(submission => {
@@ -609,7 +647,7 @@ export class SubmissionService {
 
       return allSubmissions;
     } catch (error) {
-      console.error('Error fetching all student submissions:', error);
+      logger.error('Error fetching all student submissions:', error);
       return [];
     }
   }
@@ -706,7 +744,7 @@ export class SubmissionService {
 
       return allSubmissions;
     } catch (error) {
-      console.error('Error fetching all faculty submissions:', error);
+      logger.error('Error fetching all faculty submissions:', error);
       return [];
     }
   }

@@ -4,18 +4,24 @@ process.on('warning', (warning) => {
   if (warning.name === 'DeprecationWarning' && warning.message.includes('punycode')) {
     return; // Ignore punycode deprecation warnings
   }
-  console.warn(warning.name, warning.message);
+  // logger is import-hoisted, so it's initialized by the time a warning fires
+  logger.warn(`${warning.name}: ${warning.message}`);
 });
 
 import { validateOAuthConfig } from './config/environment';
-import { connectDatabase } from './config/database';
+import { connectDatabase, mongoose } from './config/database';
 import { logger } from './utils/logger';
 import { createApp } from './app';
 import { initializeJobs, shutdownJobs } from './worker/jobs';
 import { monitoring } from './utils/monitoring';
+import { initSentry } from './config/sentry';
 
 async function startServer() {
   try {
+    // Error tracking first, so startup failures are captured too (no-op
+    // without SENTRY_DSN)
+    initSentry();
+
     // Validate OAuth configuration
     validateOAuthConfig();
 
@@ -44,33 +50,50 @@ async function startServer() {
 
     logger.info(`🔧 Binding Configuration: isOnRender=${isOnRender}, shouldBindToAllInterfaces=${shouldBindToAllInterfaces}`);
 
+    let server: import('http').Server;
     if (shouldBindToAllInterfaces) {
-      app.listen(PORT, () => {
+      server = app.listen(PORT, () => {
         logger.info(`🚀 Server running on port ${PORT} (all interfaces - 0.0.0.0)`);
         logger.info(`📊 Health check: /health`);
         logger.info(`📚 API docs: /docs`);
       });
     } else {
-      app.listen(PORT, 'localhost', () => {
+      server = app.listen(PORT, 'localhost', () => {
         logger.info(`🚀 Server running on localhost:${PORT}`);
         logger.info(`📊 Health check: http://localhost:${PORT}/health`);
         logger.info(`📚 API docs: http://localhost:${PORT}/docs`);
       });
     }
 
-
-    // Graceful shutdown
-    process.on('SIGTERM', () => {
-      logger.info('SIGTERM received, shutting down gracefully');
+    // Graceful drain (9B.1): Render sends SIGTERM on every deploy. Stop
+    // accepting new connections, let in-flight requests finish, then close
+    // Mongo and exit — with a hard 15s ceiling in case something hangs
+    // (long-lived SSE connections would otherwise hold close() open forever).
+    let shuttingDown = false;
+    const gracefulShutdown = (signal: string) => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      logger.info(`${signal} received, draining connections`);
       shutdownJobs();
-      process.exit(0);
-    });
 
-    process.on('SIGINT', () => {
-      logger.info('SIGINT received, shutting down gracefully');
-      shutdownJobs();
-      process.exit(0);
-    });
+      const forceExit = setTimeout(() => {
+        logger.warn('Graceful shutdown timed out after 15s, forcing exit');
+        process.exit(0);
+      }, 15_000);
+      forceExit.unref();
+
+      server.close(() => {
+        void mongoose.connection.close().finally(() => {
+          logger.info('Shutdown complete');
+          process.exit(0);
+        });
+      });
+      // Idle keep-alive sockets and SSE streams won't close on their own
+      server.closeIdleConnections?.();
+    };
+
+    process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+    process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
   } catch (error) {
     logger.error('Failed to start server:', error);

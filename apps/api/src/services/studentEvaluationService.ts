@@ -236,7 +236,8 @@ export class StudentEvaluationService {
     try {
       const groups = await Group.find({ assignedFacultyId: facultyId })
         .populate('members', 'name email studentId')
-        .populate('assignedProjectId', 'title projectId');
+        .populate('assignedProjectId', 'title projectId')
+        .lean();
 
       const groupIds = groups.map(g => g._id);
 
@@ -250,12 +251,14 @@ export class StudentEvaluationService {
           .populate('groupId')
           .populate('studentId', 'name email studentId')
           .populate('submittedBy', 'name email')
-          .sort({ submittedAt: -1 }),
+          .sort({ submittedAt: -1 })
+          .lean(),
         groupIds.length
           ? GroupSubmission.find({ groupId: { $in: groupIds } })
               .populate('groupId')
               .populate('submittedBy', 'name email')
               .sort({ submittedAt: -1 })
+              .lean()
           : Promise.resolve([] as any[]),
       ]);
 
@@ -267,8 +270,8 @@ export class StudentEvaluationService {
       });
 
       const combined = [
-        ...submissions.map(s => ({ source: 'submission', ...s.toJSON() })),
-        ...(groupSubmissions as any[]).map(s => ({ source: 'group-submission', ...s.toJSON() })),
+        ...submissions.map(s => ({ source: 'submission', ...s })),
+        ...(groupSubmissions as any[]).map(s => ({ source: 'group-submission', ...s })),
       ];
 
       return {

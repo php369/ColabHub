@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { invalidateAuthContext } from '../services/authContextCache';
 
 export interface IGroup extends Document {
   _id: mongoose.Types.ObjectId;
@@ -174,6 +175,17 @@ GroupSchema.virtual('memberIds').get(function () {
 
 // Additional indexes for performance
 GroupSchema.index({ status: 1, trackId: 1 });
+
+// Leadership changes must drop the leader's cached auth context (9B.1) so
+// leader-only actions unlock immediately instead of after the 60s TTL.
+// Covers creation + any save (leader transfer) and findByIdAndDelete
+// (dissolution — every dissolve site uses it).
+GroupSchema.post('save', function () {
+  invalidateAuthContext(this.leaderId);
+});
+GroupSchema.post('findOneAndDelete', function (doc: { leaderId?: mongoose.Types.ObjectId } | null) {
+  invalidateAuthContext(doc?.leaderId);
+});
 
 export const Group = mongoose.model<IGroup>('Group', GroupSchema);
 export default Group;

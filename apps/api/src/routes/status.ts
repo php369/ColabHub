@@ -87,9 +87,10 @@ router.get('/', async (_req: Request, res: Response) => {
     
     // Check file storage configuration
     const fileStorageConfigured = !!(
-      config.SUPABASE_URL && 
-      config.SUPABASE_SERVICE_ROLE_KEY && 
-      config.SUPABASE_ANON_KEY
+      config.R2_ACCOUNT_ID &&
+      config.R2_ACCESS_KEY_ID &&
+      config.R2_SECRET_ACCESS_KEY &&
+      config.R2_BUCKET
     );
     
     // Determine overall status
@@ -119,8 +120,8 @@ router.get('/', async (_req: Request, res: Response) => {
         },
         fileStorage: {
           configured: fileStorageConfigured,
-          provider: 'supabase',
-          url: config.SUPABASE_URL || 'not-configured'
+          provider: 'cloudflare-r2',
+          bucket: config.R2_BUCKET || 'not-configured'
         }
       },
       system: {
@@ -165,41 +166,52 @@ router.get('/', async (_req: Request, res: Response) => {
  *         description: Service is not ready
  */
 router.get('/ready', async (_req: Request, res: Response) => {
+  // Real dependency probe (9B.1 readiness sweep item 8): pings Mongo AND R2,
+  // each behind a short timeout so the probe itself can't hang. Point uptime
+  // monitoring here, not at /health (which answers even when Mongo is down).
+  const withTimeout = <T>(p: Promise<T>, ms: number, label: string): Promise<T> =>
+    Promise.race([
+      p,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${label} probe timed out after ${ms}ms`)), ms).unref?.()),
+    ]);
+
+  const checks: Record<string, 'ok' | string> = { database: 'ok', storage: 'ok' };
+
   try {
-    // Check critical dependencies
-    await mongoose.connection.db?.admin().ping();
-    
-    // Check if required environment variables are set
-    const requiredEnvVars = [
-      'MONGODB_URI',
-      'JWT_SECRET',
-      'GOOGLE_CLIENT_ID',
-      'GOOGLE_CLIENT_SECRET'
-    ];
-    
-    const missingEnvVars = requiredEnvVars.filter(envVar => !process.env[envVar]);
-    
-    if (missingEnvVars.length > 0) {
-      return res.status(503).json({
-        ready: false,
-        message: 'Missing required environment variables',
-        missing: missingEnvVars
-      });
-    }
-    
-    res.status(200).json({
-      ready: true,
-      timestamp: new Date().toISOString()
-    });
-    
+    await withTimeout(
+      Promise.resolve(mongoose.connection.db?.admin().ping()),
+      2000,
+      'mongodb'
+    );
   } catch (error) {
-    logger.error('Readiness check failed:', error);
-    res.status(503).json({
-      ready: false,
-      message: 'Readiness check failed',
-      error: config.NODE_ENV === 'development' ? (error as Error).message : 'Service not ready'
-    });
+    checks.database = (error as Error).message;
   }
+
+  try {
+    const { r2Client, STORAGE_BUCKET } = await import('../config/r2');
+    const { HeadBucketCommand } = await import('@aws-sdk/client-s3');
+    await withTimeout(
+      r2Client.send(new HeadBucketCommand({ Bucket: STORAGE_BUCKET })),
+      3000,
+      'r2'
+    );
+  } catch (error) {
+    checks.storage = (error as Error).message;
+  }
+
+  const ready = checks.database === 'ok' && checks.storage === 'ok';
+  if (!ready) {
+    logger.error('Readiness check failed:', checks);
+  }
+
+  res.status(ready ? 200 : 503).json({
+    ready,
+    checks: config.NODE_ENV === 'development' ? checks : {
+      database: checks.database === 'ok' ? 'ok' : 'failed',
+      storage: checks.storage === 'ok' ? 'ok' : 'failed',
+    },
+    timestamp: new Date().toISOString()
+  });
 });
 
 /**

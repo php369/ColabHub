@@ -2,92 +2,57 @@ import { Group } from '../models/Group';
 import { User } from '../models/User';
 import mongoose from 'mongoose';
 import { logger } from '../utils/logger';
+import {
+  AuthContext,
+  getCachedAuthContext,
+  setCachedAuthContext,
+} from './authContextCache';
+
+export type { AuthContext } from './authContextCache';
+export { invalidateAuthContext, clearAuthContextCache } from './authContextCache';
 
 /**
- * Check if a student is a group leader
- * @param userId - User ID to check
- * @returns true if user is a group leader
+ * Resolve everything the auth middleware needs about a user in ≤2 queries,
+ * cached in-process for 60s (9B.1 readiness sweep item 1 — replaces the
+ * former getEnhancedUserRole cascade that re-fetched the User and probed
+ * coordinator status with separate queries on every request).
+ * Returns null when the user no longer exists.
  */
-export async function isGroupLeader(userId: string | mongoose.Types.ObjectId): Promise<boolean> {
-    try {
-        const objectId = typeof userId === 'string' ? new mongoose.Types.ObjectId(userId) : userId;
+export async function getAuthContext(userId: string): Promise<AuthContext | null> {
+  const cached = getCachedAuthContext(userId);
+  if (cached) return cached;
 
-        const group = await Group.findOne({
-            leaderId: objectId,
-            status: { $in: ['forming', 'complete', 'applied', 'approved', 'frozen'] }
-        });
+  const user = await User.findById(userId)
+    .select('email name role isCoordinator')
+    .lean();
+  if (!user) return null;
 
-        return !!group;
-    } catch (error) {
-        logger.error('Error checking group leader status:', error);
-        return false;
-    }
+  // Coordinator derives from the already-loaded doc (no second User query);
+  // the only extra query is the Group-leader probe, and only for students.
+  const isCoordinatorRole = user.role === 'admin' || (user.role === 'faculty' && !!user.isCoordinator);
+  const groupLeader = user.role === 'student'
+    ? !!(await Group.findOne({
+        leaderId: user._id,
+        status: { $in: ['forming', 'complete', 'applied', 'approved', 'frozen'] }
+      }).select('_id').lean())
+    : false;
+
+  const ctx: AuthContext = {
+    id: user._id.toString(),
+    email: user.email,
+    name: user.name,
+    role: user.role === 'faculty' && isCoordinatorRole ? 'coordinator' : user.role,
+    isGroupLeader: groupLeader,
+    isCoordinator: isCoordinatorRole,
+  };
+
+  setCachedAuthContext(userId, ctx);
+  return ctx;
 }
 
 /**
- * Check if a faculty member is a coordinator
- * @param userId - User ID to check
- * @returns true if user is a coordinator
- */
-export async function isCoordinator(userId: string | mongoose.Types.ObjectId): Promise<boolean> {
-    try {
-        const user = await User.findById(userId);
-        if (!user) {
-            return false;
-        }
-
-        // Check if user is faculty with isCoordinator flag or is admin
-        return (user.role === 'faculty' && user.isCoordinator) || user.role === 'admin';
-    } catch (error) {
-        logger.error('Error checking coordinator status:', error);
-        return false;
-    }
-}
-
-/**
- * Get enhanced user role information including sub-roles.
- * External-evaluator status is no longer a role concern: panel membership is
- * data on the P6 Panel model, resolved by panelService where needed.
- */
-export async function getEnhancedUserRole(userId: string | mongoose.Types.ObjectId) {
-    try {
-        const user = await User.findById(userId);
-        if (!user) {
-            return null;
-        }
-
-        const [groupLeader, coordinator] = await Promise.all([
-            user.role === 'student' ? isGroupLeader(userId) : Promise.resolve(false),
-            user.role === 'faculty' ? isCoordinator(userId) : Promise.resolve(false)
-        ]);
-
-        // Admin users should have coordinator privileges
-        const isCoordinatorRole = user.role === 'admin' || coordinator;
-
-        // Determine effective role: admin stays admin, otherwise use coordinator if applicable
-        let effectiveRole: import('./authService').EffectiveRole = user.role;
-        if (user.role === 'faculty' && isCoordinatorRole) {
-            effectiveRole = 'coordinator';
-        }
-
-        return {
-            baseRole: user.role,
-            isGroupLeader: groupLeader,
-            isCoordinator: isCoordinatorRole,
-            effectiveRole: effectiveRole
-        };
-    } catch (error) {
-        logger.error('Error getting enhanced user role:', error);
-        return null;
-    }
-}
-
-/**
- * Assign Group_Leader role to a student when they create a group
- * This is handled automatically by the Group model, but this function
- * can be used to verify or update the status
- * @param userId - User ID
- * @param groupId - Group ID
+ * Verify a user really is the leader of a group (used by groupService after
+ * group creation as a consistency assertion).
  */
 export async function assignGroupLeaderRole(
     userId: string | mongoose.Types.ObjectId,

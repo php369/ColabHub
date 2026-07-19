@@ -52,7 +52,8 @@ configurable, auditable, production-ready product deployable per-university (sin
 | D23 | **In-app notification center + SSE realtime delivery** (decided 2026-07-15). Notifications get first-class UI in P8: header bell icon with unread badge, dropdown panel (recent ~15), full paginated notifications page, mark-read / mark-all-read / clear-all, deep links to the source entity. Delivery: `GET /api/v1/notifications/stream` (SSE) fanned out via Redis pub/sub; **MongoDB stays the source of truth** — clients fetch unread on connect/reconnect, so missed pub/sub events (Redis restart) cost nothing. Retention: TTL-based purge (read > 90 days, all > 180 days; admin-configurable) keeps the collection well under 1 GB at any scale — M10 is unaffected (~400 B/doc, ≈0.5 GB/yr at 3k users even without purge). In-app and email are separate channels; the D19 matrix decides per event which fire. |
 | D24 | **Redis adopted from P8** (decided 2026-07-15): Render Key Value **free** instance (25 MB, ephemeral, same region as the API), env var `REDIS_URL`. Scope: SSE pub/sub fan-out (P8), then shared rate limiting + cross-instance hot-read cache (P9B). Explicitly **not** used for: notification storage (ephemeral + 25 MB) or the scheduler leader lock — the lock stays a MongoDB `findOneAndUpdate` TTL lock (atomic + persistent; a Redis restart losing the lock could double-run cron jobs). The 60s in-process role cache (readiness item 1) also stays in-process — local memory beats a network hop; Redis caching is only for data needing cross-instance consistency. Every Redis-backed feature must degrade gracefully to an in-process fallback when Redis is down: Redis is an accelerator, never a source of truth. |
 | D25 | **Worker instance is deploy-ready but evidence-gated** (decided 2026-07-15). P8/P9 build a separate worker entrypoint (`worker.ts`: node-cron jobs, email/digest dispatch, export generation — behind one module boundary, publishing completion events to Redis pub/sub). Launch at 3k with **one** Render Standard (API); post-LaTeX the heavy work (async email, admin exports, ms-level pdf-lib stamping) doesn't justify a second instance up front, and idle SSE connections are cheap. Flip the worker on as a second Standard ($25/mo) if 9B load tests show contention (API p95 > 400 ms during job runs) — a Render-dashboard action, not a refactor. Becomes recommended regardless at 10k. |
-| D26 | **Phase 9 split: 9A (UX polish) → manual QA gate → 9B (production hardening & infra)** (decided 2026-07-15). After 9A the owner manually tests every feature end-to-end; bugs found are fixed as 9A follow-ups before 9B starts. Amends D16: **paid infra purchase moves to 9B start** (9A + QA run on existing infra; the free Redis instance arrives with P8 at $0). One accepted re-test: uploads move to R2 presigned URLs in 9B, so upload flows get a short second manual pass after that cutover. |
+| D26 | **Phase 9 split: 9A (UX polish) → manual QA gate → 9B (production hardening & infra)** (decided 2026-07-15). After 9A the owner manually tests every feature end-to-end; bugs found are fixed as 9A follow-ups before 9B starts. Amends D16: **paid infra purchase moves to 9B start** (9A + QA run on existing infra; the free Redis instance arrives with P8 at $0). One accepted re-test: uploads move to R2 presigned URLs in 9B, so upload flows get a short second manual pass after that cutover. *Amended by D27: QA gate deferred to after 9B.1.* |
+| D27 | **9B split: 9B.1 (code hardening, no paid infra) → owner QA gate → 9B.2 (purchase + load-test)** (decided 2026-07-19, owner). 9B.1 executes everything that needs no paid subscription: the R2 storage cutover (R2 is pay-as-you-go, already enabled on the owner's Cloudflare account), the readiness sweep's code fixes (auth-path DB amplification, submission-ID race, `.lean()` sweep, env-driven `maxPoolSize`, production log transports, Sentry wiring, real `/ready` probe, scheduler leader lock, graceful SIGTERM drain, `trust proxy`). 9B.2 (after the owner purchases Render Standard, Atlas M10, Vercel Pro, Resend Pro) covers: load tests at 3k/10k profiles on production infra, Redis-backed shared rate limiting (only matters multi-instance), presigned **direct-from-browser uploads** if load tests demand it (presigned *downloads* land in 9B.1), `maxPoolSize` bump to 25, D25 worker decision, cutover checklist. The D26 manual QA gate moves to **between 9B.1 and 9B.2** at the owner's request (2026-07-19) — one QA pass covers 9A polish + the R2 upload/download flows together. |
 
 ---
 
@@ -415,10 +416,14 @@ horizontal page scroll; Lighthouse/UX spot checks on the rebuilt home pages.
 **9A follow-up commits** — Phase 9B does not start until the owner signs off. Record the sign-off
 date in PHASE_STATUS.md.
 
-### Phase 9B — Production hardening & paid infra (D26)
+### Phase 9B — Production hardening & paid infra (D26, split by D27)
 **Objective:** 10k-user readiness, load-tested performance, storage migration, paid infra.
-**Purchase point (D16 as amended):** buy the paid plans at 9B start — load tests must run on
-production infra.
+**Split (D27, 2026-07-19):** **9B.1** = everything below that needs no paid subscription
+(R2 cutover + all readiness-sweep code fixes) — executed before the QA gate. **9B.2** =
+load tests, Redis shared rate limiting, paid-infra migration, D25 worker decision — after
+the owner purchases plans. The D26 QA gate sits between them.
+**Purchase point (D16 as amended by D27):** buy the paid plans at 9B.2 start — load tests must
+run on production infra.
 - **Readiness sweep (carried over from the 2026-05-11 audits — re-verified still present on
   2026-07-14; details in [Capacity & infrastructure plan](#capacity--infrastructure-plan-2026-07-14)):**
   1. **Auth-path DB amplification:** `authenticate` still fires 4–5 Mongo queries per request
@@ -450,7 +455,7 @@ production infra.
   11. **Staging environment:** free-tier Render service + Vercel preview as a smoke-test gate for
       production deploys.
   12. **Google OAuth Internal app** under SRM Workspace (removes the 100-user Testing-mode cap and
-      Calendar-scope verification) — free, but chase IT early (D16).
+      Calendar-scope verification) — free, but chase IT early (D16). User said: I am sticking to my personal gmail account, I have submitted the oauth for verification, its currenlty in production mode, so limit is off, and calendar is accessible, its just not verified.
 - **Redis-backed shared state (D24):** move rate limiting from the in-process
   `middleware/userRateLimit.ts` store to Redis (shared across instances, survives deploys within
   TTL windows; in-process fallback when Redis is down); add a Redis hot-read cache **only** where

@@ -53,14 +53,17 @@ export const downloadFile = async (url: string, filename?: string) => {
     const link = document.createElement('a');
     link.style.display = 'none';
     
-    // If filename is not provided, extract from URL
+    // If filename is not provided, extract from URL (pathname only — presigned
+    // R2 URLs carry signature query params that must not leak into the name)
     if (!filename) {
-      const urlParts = url.split('/');
-      filename = urlParts[urlParts.length - 1] || 'download.pdf';
+      filename = getFilenameFromUrl(url, 'download.pdf');
     }
-    
-    // For Supabase URLs, we need to fetch the file and create a blob
-    if (url.includes('supabase')) {
+
+    // Storage URLs (R2 presigned since D18, legacy Supabase before it) are
+    // cross-origin: the `download` attribute is ignored there, so fetch the
+    // bytes and save via a blob URL instead. Requires the R2 bucket's CORS
+    // policy to allow GET from the portal origin.
+    if (url.includes('.r2.cloudflarestorage.com') || url.includes('supabase')) {
       const response = await fetch(url);
       if (!response.ok) throw new Error('Failed to fetch file');
       

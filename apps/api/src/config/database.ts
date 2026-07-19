@@ -7,7 +7,9 @@ export async function connectDatabase(): Promise<void> {
     // Configure mongoose options with optimized connection pooling
     const options = {
       // Connection pool settings
-      maxPoolSize: 10,        // Maximum number of connections in the pool
+      // Env-driven (9B.1): default 10 fits free/shared Atlas; set
+      // MONGODB_MAX_POOL_SIZE=25 when M10 is purchased (9B.2 sweep item 5)
+      maxPoolSize: config.MONGODB_MAX_POOL_SIZE,
       minPoolSize: 2,         // Minimum number of connections to maintain
       maxIdleTimeMS: 30000,   // Close idle connections after 30 seconds
       
@@ -49,17 +51,9 @@ export async function connectDatabase(): Promise<void> {
       logger.info('MongoDB reconnected');
     });
 
-    // Graceful shutdown
-    process.on('SIGINT', async () => {
-      try {
-        await mongoose.connection.close();
-        logger.info('MongoDB connection closed through app termination');
-        process.exit(0);
-      } catch (error) {
-        logger.error('Error closing MongoDB connection:', error);
-        process.exit(1);
-      }
-    });
+    // Shutdown (including SIGINT/SIGTERM) is owned by index.ts's graceful
+    // drain, which closes the HTTP server first and then this connection —
+    // a competing process.exit() here would cut off in-flight requests.
 
   } catch (error) {
     logger.error('Failed to connect to MongoDB:', error);

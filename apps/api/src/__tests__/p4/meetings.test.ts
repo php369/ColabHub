@@ -52,7 +52,13 @@ jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
 jest.mock('../../services/storageService', () => ({
-  StorageService: { uploadFile: jest.fn() },
+  R2_URL_SCHEME: 'r2://',
+  StorageService: {
+    uploadFile: jest.fn(),
+    downloadObject: jest.fn(),
+    isObjectRef: (v: unknown) => typeof v === 'string' && v.startsWith('r2://'),
+    keyFromRef: (v: string) => v.replace(/^r2:\/\//, ''),
+  },
 }));
 const mockedUploadFile = StorageService.uploadFile as jest.Mock;
 

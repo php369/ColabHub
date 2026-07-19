@@ -12,6 +12,21 @@ import { initializeTheme, setupSystemThemeListener } from './utils/themeInitiali
 // Service Worker registration
 import * as serviceWorkerRegistration from './utils/serviceWorkerRegistration'
 
+// Error tracking (9B.1) — dynamic import keeps Sentry out of the main bundle
+// entirely when no DSN is configured (the default in dev)
+const sentryDsn = import.meta.env.VITE_SENTRY_DSN as string | undefined
+if (sentryDsn) {
+  import('@sentry/react')
+    .then((Sentry) => {
+      Sentry.init({
+        dsn: sentryDsn,
+        environment: import.meta.env.MODE,
+        tracesSampleRate: 0,
+      })
+    })
+    .catch(() => { /* error tracking must never break the app */ })
+}
+
 // Initialize theme immediately to prevent FOUC
 initializeTheme()
 

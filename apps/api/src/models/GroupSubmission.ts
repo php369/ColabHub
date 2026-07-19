@@ -13,14 +13,14 @@ export interface IGroupSubmission extends Document {
     name: string;
     size: number;
     contentType: string;
-    storagePath: string; // Supabase storage path
+    storagePath: string; // Storage object key
   };
   presentationFile?: {
     url: string;
     name: string;
     size: number;
     contentType: string;
-    storagePath: string; // Supabase storage path
+    storagePath: string; // Storage object key
   };
   presentationUrl?: string; // Optional presentation URL (alternative to file)
   comments?: string; // Optional comments from the group

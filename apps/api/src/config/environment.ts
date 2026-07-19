@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import dotenv from 'dotenv';
+import { logger } from '../utils/logger';
 
 // Load environment variables from .env file only if not in production
 // This prevents local .env from overriding production environment variables
@@ -35,10 +36,15 @@ const envSchema = z.object({
   // Google Cloud Console.
   GOOGLE_CALENDAR_REDIRECT_URI: z.string().url().optional(),
 
-  // Supabase
-  SUPABASE_URL: z.string().min(1, 'Supabase URL is required'),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1, 'Supabase Service Role Key is required'),
-  SUPABASE_ANON_KEY: z.string().min(1, 'Supabase Anon Key is required'),
+  // Cloudflare R2 storage (D18 — replaced Supabase Storage in P9B.1).
+  // Credentials come from an R2 API token with Object Read & Write on the
+  // bucket; the account ID forms the S3-compatible endpoint.
+  R2_ACCOUNT_ID: z.string().min(1, 'Cloudflare R2 account ID is required'),
+  R2_ACCESS_KEY_ID: z.string().min(1, 'Cloudflare R2 access key ID is required'),
+  R2_SECRET_ACCESS_KEY: z.string().min(1, 'Cloudflare R2 secret access key is required'),
+  R2_BUCKET: z.string().min(1).default('srm-portal-files'),
+  // How long presigned download links stay valid (seconds)
+  R2_SIGNED_URL_TTL_SECONDS: z.string().transform(Number).default('3600'),
 
   // App Configuration
   FRONTEND_URL: z.string().url('Invalid Frontend URL').default('http://localhost:5173').transform(url => url.replace(/\/$/, '')),
@@ -58,15 +64,22 @@ const envSchema = z.object({
 
   // Input hardening (P0): global JSON body limit; large uploads go through multer
   JSON_BODY_LIMIT: z.string().default('1mb'),
+
+  // Error tracking (9B.1) — absent DSN means Sentry is a no-op
+  SENTRY_DSN: z.string().optional().transform(v => v || undefined),
+
+  // Mongoose connection pool (9B.1) — default 10 on free Atlas; raise to 25
+  // when M10 is purchased (9B.2)
+  MONGODB_MAX_POOL_SIZE: z.string().transform(Number).default('10'),
 });
 
 // Validate environment variables
 const parseResult = envSchema.safeParse(process.env);
 
 if (!parseResult.success) {
-  console.error('❌ Invalid environment variables:');
+  logger.error('❌ Invalid environment variables:');
   parseResult.error.issues.forEach((issue) => {
-    console.error(`  ${issue.path.join('.')}: ${issue.message}`);
+    logger.error(`  ${issue.path.join('.')}: ${issue.message}`);
   });
   process.exit(1);
 }
@@ -75,28 +88,28 @@ export const config = parseResult.data;
 
 // OAuth Configuration Validation and Logging
 export function validateOAuthConfig() {
-  console.log('🔐 OAuth Configuration:');
-  console.log(`  Client ID: ${config.GOOGLE_CLIENT_ID.substring(0, 20)}...`);
-  console.log(`  Redirect URI: ${config.GOOGLE_REDIRECT_URI}`);
-  console.log(`  Frontend URL: ${config.FRONTEND_URL}`);
+  logger.info('🔐 OAuth Configuration:');
+  logger.info(`  Client ID: ${config.GOOGLE_CLIENT_ID.substring(0, 20)}...`);
+  logger.info(`  Redirect URI: ${config.GOOGLE_REDIRECT_URI}`);
+  logger.info(`  Frontend URL: ${config.FRONTEND_URL}`);
 
   // Validate redirect URI format
   try {
     new URL(config.GOOGLE_REDIRECT_URI);
   } catch (error) {
-    console.error('❌ Invalid GOOGLE_REDIRECT_URI format');
+    logger.error('❌ Invalid GOOGLE_REDIRECT_URI format');
     process.exit(1);
   }
 
   // Check if redirect URI matches expected pattern
   const expectedRedirectUri = `${config.FRONTEND_URL}/auth/callback`;
   if (config.GOOGLE_REDIRECT_URI !== expectedRedirectUri) {
-    console.warn(`⚠️  Redirect URI mismatch:`);
-    console.warn(`  Configured: ${config.GOOGLE_REDIRECT_URI}`);
-    console.warn(`  Expected:   ${expectedRedirectUri}`);
+    logger.warn(`⚠️  Redirect URI mismatch:`);
+    logger.warn(`  Configured: ${config.GOOGLE_REDIRECT_URI}`);
+    logger.warn(`  Expected:   ${expectedRedirectUri}`);
   }
 
-  console.log('✅ OAuth configuration validated');
+  logger.info('✅ OAuth configuration validated');
 }
 
 // Export individual configs for convenience
@@ -112,9 +125,10 @@ export const {
   GOOGLE_CLIENT_SECRET,
   GOOGLE_REDIRECT_URI,
   GOOGLE_CALENDAR_REDIRECT_URI,
-  SUPABASE_URL,
-  SUPABASE_SERVICE_ROLE_KEY,
-  SUPABASE_ANON_KEY,
+  R2_ACCOUNT_ID,
+  R2_ACCESS_KEY_ID,
+  R2_SECRET_ACCESS_KEY,
+  R2_BUCKET,
   FRONTEND_URL,
   ALLOWED_ORIGINS,
   ADMIN_EMAIL,

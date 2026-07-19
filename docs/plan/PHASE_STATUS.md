@@ -30,8 +30,9 @@ behaviors demonstrated).
 | P9A.6 | Surface sweep I: student + faculty + shared pages | DONE | 2026-07-16 | 29a36c8 |
 | P9A.7 | Surface sweep II: coordinator + admin + view-only pages | DONE | 2026-07-16 | f838106 |
 | P9A.8 | Final polish + phase-level verification (item 34) | DONE | 2026-07-16 | 433b175 |
-| QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26) | NOT STARTED | — | — |
-| P9B | Production hardening & paid infra (D26) | NOT STARTED | — | — |
+| P9B.1 | Code hardening + R2 storage cutover, no paid infra (D27) | CODE DONE — awaiting owner R2 setup + deploy | 2026-07-19 | — |
+| QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26, moved after 9B.1 by D27) | NOT STARTED | — | — |
+| P9B.2 | Load tests, Redis shared rate limiting, paid infra migration (D27) | NOT STARTED | — | — |
 
 ---
 
@@ -1907,3 +1908,80 @@ rather than papered over.
 **Manual QA gate (D26) begins now.** Per the master plan: the owner tests every feature
 end-to-end (all roles, all flows P0–P9A) on the deployed app; bugs found are logged, fixed, and
 verified as 9A follow-up commits; Phase 9B does not start until sign-off is recorded here.
+
+### P9B.1 — Code hardening + R2 storage cutover (2026-07-19, D18/D27)
+
+Executed as one pass at the owner's request (QA gate deferred to after this phase per D27;
+the owner runs it next, then purchases plans for 9B.2). Every claim verified by: API
+`tsc -p tsconfig.build.json` green, web `build:check` (tsc + vite) green, API jest
+**167/167** (20 suites, includes the previously-known Resend-env flake workaround
+`RESEND_API_KEY=` per the P5/P5R evidence entries). Evidence:
+
+- **Supabase fully removed (D18):** `@supabase/supabase-js` uninstalled; `config/supabase.ts`
+  deleted; `grep -ri supabase apps/` returns only explanatory comments, the migration script's
+  legacy-URL parser, and the web `pdfUtils` legacy-URL branch. New `config/r2.ts` (S3Client,
+  endpoint `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`, region auto) +
+  `storageService.ts` rewritten on `@aws-sdk/client-s3`: PutObject uploads into the same
+  folder layout, stored refs are `r2://<key>` (private bucket — no permanent public URLs,
+  fixing readiness sweep item 4), DeleteObject/HeadObject for delete/exists,
+  `downloadObject` for the MoM stamping re-fetch (`meetingService.fetchStoredFile` handles
+  both `r2://` refs and legacy Supabase URLs).
+- **Presigned downloads with zero frontend changes:** new `middleware/presignFileUrls.ts`
+  wraps `res.json` and rewrites every `r2://` string in any response to a time-limited
+  presigned GET URL (`R2_SIGNED_URL_TTL_SECONDS`, default 1h); bodies without the marker pay
+  one `String.includes`. Legacy Supabase public URLs pass through untouched (D18's
+  read-fallback window). Presigned **uploads** (direct-from-browser) deliberately deferred
+  to 9B.2 per D27 — server-side multer uploads are fine at 3k and the validation
+  (type/size caps) stays server-owned.
+- **Migration script:** `pnpm --filter @srm-portal/api migrate-storage [--yes]`
+  (`scripts/migrate-storage-to-r2.ts`) — dry-run by default; copies Supabase objects to R2
+  under identical keys via public-URL fetch (no SDK), rewrites
+  Submission/GroupSubmission/MeetingLog/User fields to `r2://` refs, idempotent
+  (HEAD-checks R2, skips non-Supabase values). NOT run in this session — Supabase DNS is
+  unresolvable from this sandbox (documented since P4) and the owner's R2 credentials
+  didn't exist yet.
+- **Auth-path DB amplification (sweep item 1):** `authenticate` is now one cached resolver —
+  `roleService.getAuthContext` (new `services/authContextCache.ts`, 60s TTL, 10k-entry
+  bound): 1 lean `User.findById` + (students only) 1 lean Group-leader probe cold, **0
+  queries warm**, vs 4–5 before; per-request `await import()` removed. Cache invalidation
+  hooks on Group save/findOneAndDelete (leadership) and User save/findOneAndUpdate
+  (role/coordinator flips) so permission changes apply immediately, not after 60s.
+  `getEnhancedUserRole` deleted (auth middleware was its only caller).
+- **Submission-ID race (sweep item 2):** `generateSubmissionId` now uses an atomic
+  `SubmissionIdCounter` upsert+`$inc` per (track, component) — the projectIdService pattern —
+  seeded from the legacy `countDocuments` on first use so existing sequences continue.
+  Repo-wide check: no other `countDocuments + 1` ID generator remains.
+- **`.lean()` sweep (item 3, targeted):** applied to the auth-path queries, student dashboard
+  aggregate (`studentDashboardService`), `getAllStudentSubmissions`, and faculty
+  `getSubmissionsWithEvaluations` (its `.toJSON()` spreads dropped accordingly) — the
+  hottest read paths; broader opportunistic sweep continues as files are touched.
+- **Infra config:** `maxPoolSize` env-driven (`MONGODB_MAX_POOL_SIZE`, default 10 — set 25 at
+  9B.2/M10, item 5); Winston file transports now dev-only, production logs to stdout JSON
+  for Render capture (item 6); `/api/v1/status/ready` really probes Mongo ping + R2
+  HeadBucket behind 2–3s timeouts (item 8); `/status` reports the R2 provider/bucket.
+- **Two production bugs found by this phase's audit (not on the sweep list), fixed:**
+  (1) missing `app.set('trust proxy', 1)` behind Render's proxy — all anonymous requests
+  shared one IP-keyed rate-limit bucket, so login-window bursts would 429 every user at
+  once; (2) SIGTERM handler called `process.exit(0)` immediately, dropping in-flight
+  requests on every deploy — replaced with a real drain (`server.close` +
+  `closeIdleConnections`, Mongo close, 15s force-exit ceiling); `database.ts`'s competing
+  SIGINT exit removed.
+- **Sentry (item 7):** API — `config/sentry.ts`, initialized before startup, captures all
+  5xx paths via the central `errorHandler`; SPA — dynamic-import init in `main.tsx` behind
+  `VITE_SENTRY_DSN` (zero bundle cost when unset). Both no-ops without a DSN, same posture
+  as the Resend-less notification service.
+- **Scheduler leader lock (item 10, D24):** `worker/jobLock.ts` — Mongo
+  `findOneAndUpdate` TTL lock (4-min TTL: above cross-instance cron skew, below the 5-min
+  shortest job interval), fails open on Mongo errors; wired into `runSafely` so every job
+  firing runs on exactly one instance (protects against Render's zero-downtime deploy
+  overlap today, second instance after 9B.2).
+- **Deferred to 9B.2 (D27):** load tests on paid infra, Redis-backed shared rate limiting
+  (only meaningful multi-instance), presigned direct uploads if load tests demand,
+  `MONGODB_MAX_POOL_SIZE=25`, D25 worker decision. Operator-side items outstanding for
+  this phase's cutover: create the R2 bucket + API token, set env vars locally/on Render,
+  set the bucket CORS policy (portal origins, GET), deploy, run `migrate-storage --yes`,
+  spot-check upload/download flows (the D26/D27 QA pass).
+- ⚠️ Not live-verified against a real R2 bucket in this session — the owner's R2 API token
+  didn't exist yet; verified via full compilation, the 167-test suite (StorageService
+  mocked at module boundary exactly as since P4), and code reading. The owner's QA pass +
+  migration run is the live verification, per D27.

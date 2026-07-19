@@ -87,6 +87,7 @@ export async function getStudentDashboardTracks(
       .populate('members', 'name email studentId')
       .populate('assignedProjectId', 'title brief projectId')
       .populate('assignedFacultyId', 'name email facultyId cabinLocation')
+      .lean()
     : [];
   const groupById = new Map(groups.map(g => [String(g._id), g]));
 
@@ -99,10 +100,10 @@ export async function getStudentDashboardTracks(
   )];
   const [soloFaculty, soloProjects] = await Promise.all([
     soloFacultyIds.length
-      ? User.find({ _id: { $in: soloFacultyIds } }).select('name email facultyId cabinLocation')
+      ? User.find({ _id: { $in: soloFacultyIds } }).select('name email facultyId cabinLocation').lean()
       : Promise.resolve([]),
     soloProjectIds.length
-      ? Project.find({ _id: { $in: soloProjectIds } }).select('title brief projectId')
+      ? Project.find({ _id: { $in: soloProjectIds } }).select('title brief projectId').lean()
       : Promise.resolve([]),
   ]);
   const soloFacultyById = new Map(soloFaculty.map((f: any) => [String(f._id), f]));

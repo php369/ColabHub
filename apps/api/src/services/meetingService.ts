@@ -35,6 +35,21 @@ export class MeetingError extends Error {
   }
 }
 
+/**
+ * Fetch a stored file's bytes whether it's an `r2://` object ref (post-D18)
+ * or a legacy absolute Supabase public URL (pre-migration documents).
+ */
+async function fetchStoredFile(ref: string): Promise<{ data: Buffer; contentType: string }> {
+  if (StorageService.isObjectRef(ref)) {
+    return StorageService.downloadObject(ref);
+  }
+  const response = await axios.get(ref, { responseType: 'arraybuffer' });
+  return {
+    data: Buffer.from(response.data),
+    contentType: String(response.headers?.['content-type'] ?? 'application/octet-stream'),
+  };
+}
+
 interface StudentProjectContext {
   projectId: mongoose.Types.ObjectId;
   facultyId: mongoose.Types.ObjectId;
@@ -602,14 +617,14 @@ export async function approveMom(
   if (!meeting.momPdfUrl) throw new MeetingError('NOT_SUBMITTED', 'No MoM PDF is on file for this meeting');
 
   const faculty = await User.findById(facultyId).select('name signatureUrl');
-  const { data: sourcePdf } = await axios.get(meeting.momPdfUrl, { responseType: 'arraybuffer' });
+  const { data: sourcePdf } = await fetchStoredFile(meeting.momPdfUrl);
 
   let signature: { data: Buffer; contentType: string } | undefined;
   if (faculty?.signatureUrl) {
     try {
-      const response = await axios.get(faculty.signatureUrl, { responseType: 'arraybuffer' });
-      const contentType = String(response.headers?.['content-type'] ?? '').includes('jpeg') ? 'image/jpeg' : 'image/png';
-      signature = { data: Buffer.from(response.data), contentType };
+      const fetched = await fetchStoredFile(faculty.signatureUrl);
+      const contentType = fetched.contentType.includes('jpeg') ? 'image/jpeg' : 'image/png';
+      signature = { data: fetched.data, contentType };
     } catch (error) {
       logger.warn('Failed to fetch faculty signature image, falling back to a typed approval line:', error);
     }
@@ -618,7 +633,7 @@ export async function approveMom(
   let stamped: Buffer;
   try {
     stamped = await stampApprovalOnPdf({
-      pdf: Buffer.from(sourcePdf),
+      pdf: sourcePdf,
       approverName: faculty?.name ?? 'faculty',
       approvalDate: new Date(),
       notes: facultyNotes,
