@@ -1,10 +1,10 @@
 {
-  "name": "SRM-AP Project Management Portal",
-  "short_name": "SRM Portal",
-  "description": "Project management portal for SRM University-AP students and faculty",
+  "name": "ColabHub",
+  "short_name": "ColabHub",
+  "description": "A unified platform for managing academic projects, research, mentorship, evaluations, and institutional collaboration.",
   "icons": [
     {
-      "src": "/branding/srm-icon.svg",
+      "src": "/branding/ColabHub-Favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

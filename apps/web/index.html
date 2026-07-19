@@ -11,10 +11,13 @@
   <link rel="manifest" href="/site.webmanifest" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   
-  <!-- Preload critical branding assets -->
+  <!-- Preload branding assets used on every route (header/nav + favicon).
+       Route-specific images (landing hero, auth visual) are NOT preloaded
+       here: this is a single shared index.html across the whole SPA, so a
+       global preload for a route-specific asset is guaranteed to sit unused
+       on every other route and trigger the browser's unused-preload warning. -->
   <link rel="preload" as="image" href="/branding/ColabHub-Logo.svg" />
   <link rel="preload" as="image" href="/branding/ColabHub-Favicon.svg" />
-  <link rel="preload" as="image" href="/branding/auth-visual.webp" />
 
   <title>ColabHub</title>
 
@@ -54,9 +57,12 @@
   <!-- Theme color for mobile browsers -->
   <meta name="theme-color" content="#c89643" />
   <meta name="msapplication-TileColor" content="#c89643" />
-  <!-- Preload landing page hero images to prevent first-load flash -->
-  <link rel="preload" href="/7063.webp" as="image" type="image/webp" fetchpriority="high" />
-  <link rel="preload" href="/background.webp" as="image" type="image/webp" fetchpriority="high" />
+  <!-- Landing-page hero images: NOT preloaded here for the same reason as
+       above — same shared index.html on every route, so this preload was
+       firing (and going unused) on every non-landing page too. LandingPage
+       loads them directly via CSS background-image; still fast without the
+       hint, since they're above-the-fold on that route. -->
+
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
