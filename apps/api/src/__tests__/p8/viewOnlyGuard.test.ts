@@ -95,8 +95,7 @@ function getMountedApiPrefixes(): string[] {
  * reports them (so an unparameterized route's path is literally '/').
  *  - /auth/google, /auth/refresh, /auth/callback: unauthenticated by design
  *    — these ARE the login flow, so they run before any token exists.
- *  - logout, google-calendar connect/exchange/disconnect: session lifecycle
- *    and a user's own Calendar connection — self-scoped, not domain data.
+ *  - logout: session lifecycle, self-scoped.
  *  - feedback submission: deliberately open to every authenticated role
  *    (P0), self-scoped and already length/rate-capped.
  *  - the P3 join-request accept/decline/cancel routes have no explicit role
@@ -107,28 +106,27 @@ function getMountedApiPrefixes(): string[] {
  *    so this is safe by data model today, not by an explicit gate — flagged
  *    here rather than silently relied upon; a future authorization change
  *    to those services should re-add an explicit guard.
- *  - the notification-center mutations (mark-read/mark-all-read/clear) are
- *    self-scoped to the caller's own Notification rows (Wave E) — a
- *    view-only user still needs to be able to manage their own bell/inbox
- *    state, same as every other role. This is the same self-scoped-state
- *    carve-out the audit safety net already codifies for this exact path
- *    prefix (middleware/auditSafetyNet.ts's EXEMPT_PATH_PATTERNS).
+ *  - PATCH /users/me and PUT /users/name: self-scoped profile writes. A
+ *    view-only account still goes through the same first-login onboarding
+ *    wizard as every other role (name/contact/department on file for future
+ *    use), even though the role never writes portal domain data.
+ *
+ *  google-calendar and notifications are deliberately NOT allowlisted —
+ *  both routers carry their own view-only role block (router.use, see
+ *  routes/googleCalendar.ts and routes/notifications.ts) since neither
+ *  feature applies to this role at all, not even the self-scoped bits.
  */
 const ALLOWLIST = new Set<string>([
   'POST /api/v1/auth/google',
   'POST /api/v1/auth/refresh',
   'POST /api/v1/auth/callback',
   'POST /api/v1/auth/logout',
-  'POST /api/v1/google-calendar/exchange',
-  'DELETE /api/v1/google-calendar/disconnect',
   'POST /api/v1/feedback/',
   'POST /api/v1/application-phase/join-requests/:id/accept',
   'POST /api/v1/application-phase/join-requests/:id/decline',
   'POST /api/v1/application-phase/join-requests/:id/cancel',
-  'PATCH /api/v1/notifications/:id/read',
-  'PATCH /api/v1/notifications/read-all',
-  'DELETE /api/v1/notifications/',
-  'POST /api/v1/notifications/stream-token',
+  'PATCH /api/v1/users/me',
+  'PUT /api/v1/users/name',
 ]);
 
 describe('P8 Wave D — view-only zero-write guard', () => {
@@ -186,18 +184,33 @@ describe('P8 Wave D — view-only zero-write guard', () => {
     expect(failures).toEqual([]);
   }, 60000);
 
-  it('view-only cannot edit its own profile (D11 applies even to self-scoped fields)', async () => {
-    const patchRes = await request(app).patch('/api/v1/users/me').set('Authorization', `Bearer ${token}`).send({ name: 'Hacked Name' });
-    expect(patchRes.status).toBe(403);
-    expect(patchRes.body.error.code).toBe('VIEW_ONLY_READ_ONLY');
+  it('view-only can complete its own onboarding profile (self-scoped exception to D11)', async () => {
+    const patchRes = await request(app).patch('/api/v1/users/me').set('Authorization', `Bearer ${token}`).send({ name: 'Onboarded Name', mobileNumber: '9876543210' });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.data.user.name).toBe('Onboarded Name');
 
-    const putRes = await request(app).put('/api/v1/users/name').set('Authorization', `Bearer ${token}`).send({ name: 'Hacked Name' });
-    expect(putRes.status).toBe(403);
-    expect(putRes.body.error.code).toBe('VIEW_ONLY_READ_ONLY');
+    const putRes = await request(app).put('/api/v1/users/name').set('Authorization', `Bearer ${token}`).send({ name: 'Renamed Again' });
+    expect(putRes.status).toBe(200);
   });
 
-  it('view-only can still read (GET routes are unaffected)', async () => {
+  it('view-only can still read portal domain data (GET routes are unaffected there)', async () => {
     const res = await request(app).get('/api/v1/projects').set('Authorization', `Bearer ${token}`);
     expect(res.status).not.toBe(403);
+  });
+
+  it('view-only is blocked from Calendar sync and notifications entirely, including GET (feature is off, not just self-scoped writes)', async () => {
+    const calendarStatus = await request(app).get('/api/v1/google-calendar/status').set('Authorization', `Bearer ${token}`);
+    expect(calendarStatus.status).toBe(403);
+    expect(calendarStatus.body.error.code).toBe('VIEW_ONLY_READ_ONLY');
+
+    const calendarConnect = await request(app).get('/api/v1/google-calendar/connect').set('Authorization', `Bearer ${token}`);
+    expect(calendarConnect.status).toBe(403);
+
+    const notifList = await request(app).get('/api/v1/notifications').set('Authorization', `Bearer ${token}`);
+    expect(notifList.status).toBe(403);
+    expect(notifList.body.error.code).toBe('VIEW_ONLY_READ_ONLY');
+
+    const notifUnreadCount = await request(app).get('/api/v1/notifications/unread-count').set('Authorization', `Bearer ${token}`);
+    expect(notifUnreadCount.status).toBe(403);
   });
 });

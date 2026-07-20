@@ -22,7 +22,14 @@ export function AppLayout({ children }: AppLayoutProps) {
   const [isMobile, setIsMobile] = useState(false);
   const { instituteName } = useInstituteInfo();
   const { user } = useAuth();
-  const needsOnboarding = !!user && !user.name && user.role !== 'view-only';
+  // View-only accounts (Deans/HODs) go through the same onboarding wizard as
+  // everyone else — profile self-write is allowed for onboarding data
+  // collection even though the role is otherwise zero-write (D11).
+  const needsOnboarding = !!user && !user.name;
+  // View-only accounts (D11) never connect Calendar or receive notifications
+  // — both are personal productivity features, not institute-wide read
+  // access, so the bell that drives both is simply not shown to them.
+  const showNotificationBell = user?.role !== 'view-only';
   const location = useLocation();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
@@ -92,12 +99,7 @@ export function AppLayout({ children }: AppLayoutProps) {
     <div
       className="flex h-screen overflow-hidden bg-[#f7f7f7]"
     >
-      {/* User Onboarding Modal - user name check.
-          View-only accounts (D11) are excluded: they're a zero-write role and
-          can never PATCH /users/me to complete this wizard (the endpoint
-          403s them unconditionally), so forcing it on them would strand them
-          on a form they can never submit. Their name is seeded from Google
-          at login instead (see apps/api/src/routes/auth.ts). */}
+      {/* User Onboarding Modal - user name check */}
       <UserOnboardingModal isOpen={needsOnboarding} />
 
       {!needsOnboarding && (
@@ -121,7 +123,7 @@ export function AppLayout({ children }: AppLayoutProps) {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <NotificationBell />
+              {showNotificationBell && <NotificationBell />}
               <button
                 onClick={() => document.dispatchEvent(new CustomEvent('open-mobile-sidebar'))}
                 className={`flex items-center justify-center text-slate-600 hover:bg-slate-100 rounded-full transition-colors ${TOUCH_TARGET_CLASS}`}
@@ -134,7 +136,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         )}
 
         {/* Desktop notification bell — floats top-right of the viewport */}
-        {!isMobile && (
+        {!isMobile && showNotificationBell && (
           <div className="fixed top-6 right-6 z-40">
             <NotificationBell />
           </div>

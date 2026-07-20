@@ -15,24 +15,45 @@ import {
  */
 const router: express.Router = express.Router();
 
-router.get('/', authenticate, asyncHandler(async (req: Request, res: Response) => {
+// View-only accounts (D11) have institute-wide *read* access to portal
+// domain data, but notifications are personal event mail tied to actions
+// (applications, meetings, grading) this role never triggers or receives —
+// so the whole notification center is off, not just the write routes.
+// Skips /stream: that route is deliberately NOT header-authenticated (it's
+// EventSource-driven, so it takes a short-lived query-string token via
+// sseAuth below instead) — running `authenticate` in front of it would
+// reject every real subscriber with 401 before sseAuth ever runs.
+router.use((req: Request, res: Response, next: NextFunction) => {
+  if (req.path === '/stream') return next();
+  authenticate(req, res, () => {
+    if (req.user!.role === 'view-only') {
+      return res.status(403).json({
+        success: false,
+        error: { code: 'VIEW_ONLY_READ_ONLY', message: 'Notifications are not available for view-only accounts' },
+      });
+    }
+    next();
+  });
+});
+
+router.get('/', asyncHandler(async (req: Request, res: Response) => {
   const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
   const skip = req.query.skip ? parseInt(req.query.skip as string, 10) : undefined;
   const data = await listNotifications(req.user!.id, { limit, skip });
   res.json({ success: true, data });
 }));
 
-router.get('/unread-count', authenticate, asyncHandler(async (req: Request, res: Response) => {
+router.get('/unread-count', asyncHandler(async (req: Request, res: Response) => {
   const count = await getUnreadCount(req.user!.id);
   res.json({ success: true, data: { count } });
 }));
 
-router.patch('/read-all', authenticate, asyncHandler(async (req: Request, res: Response) => {
+router.patch('/read-all', asyncHandler(async (req: Request, res: Response) => {
   const updated = await markAllRead(req.user!.id);
   res.json({ success: true, data: { updated } });
 }));
 
-router.patch('/:id/read', authenticate, asyncHandler(async (req: Request, res: Response) => {
+router.patch('/:id/read', asyncHandler(async (req: Request, res: Response) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
     return res.status(400).json({ success: false, error: { code: 'INVALID_ID', message: 'Invalid notification ID' } });
   }
@@ -43,7 +64,7 @@ router.patch('/:id/read', authenticate, asyncHandler(async (req: Request, res: R
   res.json({ success: true });
 }));
 
-router.delete('/', authenticate, asyncHandler(async (req: Request, res: Response) => {
+router.delete('/', asyncHandler(async (req: Request, res: Response) => {
   const deleted = await clearAll(req.user!.id);
   res.json({ success: true, data: { deleted } });
 }));
@@ -54,7 +75,7 @@ router.delete('/', authenticate, asyncHandler(async (req: Request, res: Response
  * client fetches this via a normal authenticated request first, then opens
  * the stream with the token in the query string.
  */
-router.post('/stream-token', authenticate, asyncHandler(async (req: Request, res: Response) => {
+router.post('/stream-token', asyncHandler(async (req: Request, res: Response) => {
   const token = generateSseToken(req.user!.id);
   res.json({ success: true, data: { token, expiresIn: 60 } });
 }));

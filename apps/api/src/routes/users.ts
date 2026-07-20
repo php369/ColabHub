@@ -125,15 +125,11 @@ router.get('/profile', authenticate, asyncHandler(async (req: Request, res: Resp
  * Update current user's profile
  */
 router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Response) => {
-    // View-only (D11) is a zero-write role — including its own profile
-    // fields, which don't semantically apply to it (department/designation/
-    // studentId/facultyId belong to the roles it observes, not itself).
-    if (req.user!.role === 'view-only') {
-        return res.status(403).json({
-            success: false,
-            error: { code: 'VIEW_ONLY_READ_ONLY', message: 'View-only accounts cannot modify profile data' },
-        });
-    }
+    // View-only (D11) is otherwise a zero-write role, but its own profile is
+    // a documented self-scoped exception (same category as the calendar
+    // connection and notification-read state): it still goes through the
+    // onboarding wizard on first login so we have its name/contact/
+    // department on file, even though the role never writes portal data.
     const userId = req.user!.id;
     const { 
         name, 
@@ -247,12 +243,7 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
  * Update user's display name
  */
 router.put('/name', authenticate, asyncHandler(async (req: Request, res: Response) => {
-    if (req.user!.role === 'view-only') {
-        return res.status(403).json({
-            success: false,
-            error: { code: 'VIEW_ONLY_READ_ONLY', message: 'View-only accounts cannot modify profile data' },
-        });
-    }
+    // Self-scoped exception to D11's zero-write rule — see PATCH /me above.
     const userId = req.user!.id;
     const { name } = req.body;
 
