@@ -42,8 +42,9 @@ export async function fetchActiveTermTracksData(): Promise<ActiveTermTracksData>
   const trackOptions: TrackOption[] = (activeTerm.tracks ?? [])
     .filter(track => track.status === 'finalized')
     .map(track => {
-      const projectType = projectTypes.find(pt => pt._id === track.projectTypeId) ?? {
-        _id: track.projectTypeId,
+      const ptId = typeof track.projectTypeId === 'string' ? track.projectTypeId : track.projectTypeId._id;
+      const projectType = projectTypes.find(pt => pt._id === ptId) ?? {
+        _id: ptId,
         code: 'UNKNOWN',
         label: 'Unknown',
         active: true,

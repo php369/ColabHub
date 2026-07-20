@@ -22,7 +22,7 @@ export interface ProjectType {
 export interface TermTrack {
   _id: string;
   termId: string;
-  projectTypeId: string;
+  projectTypeId: string | ProjectType;
   validityFrom?: string;
   validityTo?: string;
   dom: {
