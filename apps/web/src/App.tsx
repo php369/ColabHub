@@ -20,6 +20,8 @@ import { AuthProvider } from './contexts/AuthContext';
 import { SidebarProvider } from './contexts/SidebarContext';
 import { FormGuardProvider } from './contexts/FormGuardContext';
 
+import { LegalPageSkeleton } from './pages/legal/LegalPageSkeleton';
+
 // Pages
 import { LandingPage } from './pages/public/LandingPage';
 import { LoginPage } from './pages/auth/LoginPage';
@@ -111,12 +113,12 @@ function App() {
                       <Route path={ROUTES.LOGIN} element={<LoginPage />} />
                       <Route path={ROUTES.AUTH_CALLBACK} element={<AuthCallbackPage />} />
                       <Route path="/privacy" element={
-                        <Suspense fallback={<PageLoader />}>
+                        <Suspense fallback={<LegalPageSkeleton />}>
                           <PrivacyPolicyPage />
                         </Suspense>
                       } />
                       <Route path="/terms" element={
-                        <Suspense fallback={<PageLoader />}>
+                        <Suspense fallback={<LegalPageSkeleton />}>
                           <TermsOfServicePage />
                         </Suspense>
                       } />

@@ -1,21 +1,59 @@
-import { LegalPageLayout, LegalSection } from './LegalPageLayout';
+import { LegalPageLayout, LegalSection, TocItem } from './LegalPageLayout';
 import { useInstituteInfo } from './useInstituteInfo';
+import {
+  Shield,
+  Calendar,
+  Database,
+  FileText,
+  Server,
+  Lock,
+  Key,
+  ShieldCheck,
+  Mail,
+  Activity,
+  Clock,
+  Globe,
+  UserCheck,
+} from 'lucide-react';
 
 const LAST_UPDATED = 'July 16, 2026';
 const CONTACT_EMAIL = 'support@colabhub.in';
+
+const PRIVACY_TOC: TocItem[] = [
+  { id: 'sec-1', heading: '1. Google Sign-In' },
+  { id: 'sec-2', heading: '2. Google Calendar' },
+  { id: 'sec-3', heading: '3. Information Collected' },
+  { id: 'sec-4', heading: '4. Data Usage' },
+  { id: 'sec-5', heading: '5. Storage & Cloud' },
+  { id: 'sec-6', heading: '6. OAuth Credentials' },
+  { id: 'sec-7', heading: '7. Tokens & Cookies' },
+  { id: 'sec-8', heading: '8. Security Safeguards' },
+  { id: 'sec-9', heading: '9. Email Notifications' },
+  { id: 'sec-10', heading: '10. Audit Logging' },
+  { id: 'sec-11', heading: '11. Data Retention' },
+  { id: 'sec-12', heading: '12. Service Providers' },
+  { id: 'sec-13', heading: '13. Rights & Contact' },
+];
 
 export function PrivacyPolicyPage() {
   const { instituteName } = useInstituteInfo();
 
   return (
-    <LegalPageLayout title="Privacy Policy" lastUpdated={LAST_UPDATED}>
-      <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-        This portal is operated and maintained by Poojan Patel for participating educational
-        institutions, including {instituteName}. This Privacy Policy explains what information we
-        collect, how we use it, where it is stored, and the choices available to users.
-      </p>
+    <LegalPageLayout
+      title="Privacy Policy"
+      lastUpdated={LAST_UPDATED}
+      badge="Privacy & Data Governance"
+      tocItems={PRIVACY_TOC}
+    >
+      <div className="rounded-3xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800/80 p-6 sm:p-8 shadow-sm backdrop-blur-md">
+        <p className="text-slate-700 dark:text-slate-300 leading-relaxed text-sm sm:text-[15px]">
+          This portal is operated and maintained by Poojan Patel for participating educational
+          institutions, including <strong className="text-slate-900 dark:text-white font-semibold">{instituteName}</strong>. This Privacy Policy explains what information we
+          collect, how we use it, where it is stored, and the choices available to users.
+        </p>
+      </div>
 
-      <LegalSection heading="1. Google Sign-In">
+      <LegalSection id="sec-1" heading="1. Google Sign-In" icon={Shield}>
         <p>
           When you sign in with Google, we receive your name, email address, profile information,
           and Google account identifier. We use this information to authenticate you, create or
@@ -29,12 +67,14 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="2. Optional Google Calendar access">
+      <LegalSection id="sec-2" heading="2. Optional Google Calendar access" icon={Calendar}>
         <p>
           Google Calendar access is optional and requires a separate OAuth consent process. The
           portal requests the{' '}
-          <code>https://www.googleapis.com/auth/calendar.events</code> scope only when you choose
-          to connect your calendar.
+          <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-xs text-amber-700 dark:text-amber-400">
+            https://www.googleapis.com/auth/calendar.events
+          </code>{' '}
+          scope only when you choose to connect your calendar.
         </p>
         <p>
           This permission allows the portal to create, update, and delete calendar events created
@@ -60,7 +100,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="3. Information we collect">
+      <LegalSection id="sec-3" heading="3. Information we collect" icon={Database}>
         <ul className="list-disc pl-5 space-y-2">
           <li>Account information such as name, email address, role, and institution eligibility.</li>
           <li>Academic information such as department, batch, enrollment, group, and project details.</li>
@@ -72,7 +112,7 @@ export function PrivacyPolicyPage() {
         </ul>
       </LegalSection>
 
-      <LegalSection heading="4. How we use information">
+      <LegalSection id="sec-4" heading="4. How we use information" icon={FileText}>
         <p>
           We use information to authenticate users, manage eligibility and access permissions,
           administer projects and assessments, coordinate meetings, synchronize portal-created
@@ -86,7 +126,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="5. Where information is stored">
+      <LegalSection id="sec-5" heading="5. Where information is stored" icon={Server}>
         <p>
           Structured information, including account records, project data, academic records,
           meeting data, audit records, and encrypted Calendar credentials, is stored in MongoDB
@@ -99,7 +139,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="6. OAuth credential storage">
+      <LegalSection id="sec-6" heading="6. OAuth credential storage" icon={Lock}>
         <p>
           Google Calendar access and refresh tokens are stored in MongoDB only after
           industry-standard authenticated encryption using server-side encryption keys. Refresh
@@ -108,7 +148,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="7. Sessions, tokens, and cookies">
+      <LegalSection id="sec-7" heading="7. Sessions, tokens, and cookies" icon={Key}>
         <p>
           The portal uses signed JSON Web Tokens for authentication. Access and refresh tokens are
           stored by the web application in browser storage and sent to the backend using
@@ -121,7 +161,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="8. Security">
+      <LegalSection id="sec-8" heading="8. Security" icon={ShieldCheck}>
         <p>
           We use HTTPS for network communications, authenticated backend access, role-based
           authorization, least-privilege access controls, signed authentication tokens, encrypted
@@ -136,7 +176,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="9. Transactional emails and notifications">
+      <LegalSection id="sec-9" heading="9. Transactional emails and notifications" icon={Mail}>
         <p>
           The portal may send transactional emails for actionable or deadline-related events, such
           as application decisions, meeting changes, reminders, and grade releases. Depending on
@@ -145,7 +185,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="10. Audit logging">
+      <LegalSection id="sec-10" heading="10. Audit logging" icon={Activity}>
         <p>
           Security-relevant and administrative actions are recorded in internal audit logs. These
           records may include the acting account, action, affected entity, timestamp, and relevant
@@ -154,13 +194,12 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="11. Retention">
+      <LegalSection id="sec-11" heading="11. Retention" icon={Clock}>
         <p>
           Academic records, including projects, submissions, evaluations, grades, and meeting records,
           may be retained according to the participating institution's academic and record-keeping
           requirements.
         </p>
-
         <p>
           Account data is retained while the account is active or while it is needed to provide the
           service, maintain security, or satisfy legitimate institutional requirements. Stored Google
@@ -169,9 +208,9 @@ export function PrivacyPolicyPage() {
           deletion of personal information where legally permissible and where deletion does not
           conflict with academic, legal, security, or contractual requirements.
         </p>
-</LegalSection>
+      </LegalSection>
 
-      <LegalSection heading="12. Service providers">
+      <LegalSection id="sec-12" heading="12. Service providers" icon={Globe}>
         <p>We may use the following service providers to operate the portal:</p>
         <ul className="list-disc pl-5 space-y-2">
           <li><strong>Google</strong> for authentication and optional Calendar integration.</li>
@@ -183,7 +222,7 @@ export function PrivacyPolicyPage() {
         </ul>
       </LegalSection>
 
-      <LegalSection heading="13. User rights and contact">
+      <LegalSection id="sec-13" heading="13. User rights and contact" icon={UserCheck}>
         <p>
           Subject to applicable law and institutional requirements, users may request access to,
           correction of, or deletion of their personal information. Requests should include enough
@@ -193,13 +232,13 @@ export function PrivacyPolicyPage() {
           Questions, privacy requests, and concerns may be sent to{' '}
           <a
             href={`mailto:${CONTACT_EMAIL}`}
-            className="underline hover:text-slate-900 dark:hover:text-white"
+            className="underline hover:text-slate-900 dark:hover:text-white font-medium text-amber-700 dark:text-amber-400"
           >
             {CONTACT_EMAIL}
           </a>
           .
         </p>
-        <p>Response target: within a reasonable time.</p>
+        <p className="text-xs text-slate-400">Response target: within a reasonable time.</p>
       </LegalSection>
     </LegalPageLayout>
   );

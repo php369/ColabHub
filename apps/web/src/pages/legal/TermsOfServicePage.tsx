@@ -1,29 +1,63 @@
 import { Link } from 'react-router-dom';
-import { LegalPageLayout, LegalSection } from './LegalPageLayout';
+import { LegalPageLayout, LegalSection, TocItem } from './LegalPageLayout';
 import { useInstituteInfo } from './useInstituteInfo';
+import {
+  UserCheck,
+  CheckCircle2,
+  FileCode,
+  GraduationCap,
+  Calendar,
+  Activity,
+  AlertTriangle,
+  ShieldAlert,
+  FileEdit,
+  Scale,
+  Mail,
+} from 'lucide-react';
 
 const LAST_UPDATED = 'July 16, 2026';
 const CONTACT_EMAIL = 'support@colabhub.in';
+
+const TOS_TOC: TocItem[] = [
+  { id: 'tos-1', heading: '1. Eligibility & Participation' },
+  { id: 'tos-2', heading: '2. Acceptable Use' },
+  { id: 'tos-3', heading: '3. Intellectual Property' },
+  { id: 'tos-4', heading: '4. Academic Records' },
+  { id: 'tos-5', heading: '5. Google Calendar' },
+  { id: 'tos-6', heading: '6. Availability & Maintenance' },
+  { id: 'tos-7', heading: '7. Suspension & Termination' },
+  { id: 'tos-8', heading: '8. Disclaimers & Liability' },
+  { id: 'tos-9', heading: '9. Changes to Terms' },
+  { id: 'tos-10', heading: '10. Governing Law' },
+  { id: 'tos-11', heading: '11. Contact' },
+];
 
 export function TermsOfServicePage() {
   const { instituteName } = useInstituteInfo();
 
   return (
-    <LegalPageLayout title="Terms of Service" lastUpdated={LAST_UPDATED}>
-      <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-        These Terms govern your use of the project management and academic workflow portal operated
-        and maintained by Poojan Patel for participating educational institutions, including{' '}
-        {instituteName}. By accessing or using the portal, you agree to these Terms and our{' '}
-        <Link
-          to="/privacy"
-          className="underline hover:text-slate-900 dark:hover:text-white"
-        >
-          Privacy Policy
-        </Link>
-        .
-      </p>
+    <LegalPageLayout
+      title="Terms of Service"
+      lastUpdated={LAST_UPDATED}
+      badge="Terms & Governance Agreement"
+      tocItems={TOS_TOC}
+    >
+      <div className="rounded-3xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800/80 p-6 sm:p-8 shadow-sm backdrop-blur-md">
+        <p className="text-slate-700 dark:text-slate-300 leading-relaxed text-sm sm:text-[15px]">
+          These Terms govern your use of the project management and academic workflow portal operated
+          and maintained by Poojan Patel for participating educational institutions, including{' '}
+          <strong className="text-slate-900 dark:text-white font-semibold">{instituteName}</strong>. By accessing or using the portal, you agree to these Terms and our{' '}
+          <Link
+            to="/privacy"
+            className="underline hover:text-slate-900 dark:hover:text-white font-medium text-amber-700 dark:text-amber-400"
+          >
+            Privacy Policy
+          </Link>
+          .
+        </p>
+      </div>
 
-      <LegalSection heading="1. Eligibility and institutional participation">
+      <LegalSection id="tos-1" heading="1. Eligibility and institutional participation" icon={UserCheck}>
         <p>
           Access is available to users who are authorized by a participating institution, including
           eligible students, faculty, coordinators, administrators, and other approved users.
@@ -36,7 +70,7 @@ export function TermsOfServicePage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="2. Acceptable use">
+      <LegalSection id="tos-2" heading="2. Acceptable use" icon={CheckCircle2}>
         <p>
           You agree to use the portal lawfully and only for its intended academic and administrative
           purposes. You must not:
@@ -52,7 +86,7 @@ export function TermsOfServicePage() {
         </ul>
       </LegalSection>
 
-      <LegalSection heading="3. User content and intellectual property">
+      <LegalSection id="tos-3" heading="3. User content and intellectual property" icon={FileCode}>
         <p>
           Users retain ownership of the work, reports, code, documents, and other content they
           submit, subject to any rights held by their group members, collaborators, sponsors, or
@@ -71,7 +105,7 @@ export function TermsOfServicePage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="4. Assessments and academic records">
+      <LegalSection id="tos-4" heading="4. Assessments and academic records" icon={GraduationCap}>
         <p>
           The portal provides workflow, communication, submission, assessment, and record-keeping
           functionality. Grades, evaluations, approvals, and academic decisions remain subject to
@@ -84,7 +118,7 @@ export function TermsOfServicePage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="5. Google Calendar integration">
+      <LegalSection id="tos-5" heading="5. Google Calendar integration" icon={Calendar}>
         <p>
           Google Calendar integration is optional and requires the user's separate authorization.
           When enabled, the portal may create, update, and delete events associated with meetings
@@ -93,7 +127,7 @@ export function TermsOfServicePage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="6. Availability and maintenance">
+      <LegalSection id="tos-6" heading="6. Availability and maintenance" icon={Activity}>
         <p>
           Planned maintenance may temporarily interrupt service availability. The portal may also
           be unavailable or degraded due to upgrades, security incidents, third-party service
@@ -101,7 +135,7 @@ export function TermsOfServicePage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="7. Suspension and termination">
+      <LegalSection id="tos-7" heading="7. Suspension and termination" icon={AlertTriangle}>
         <p>
           Access may be suspended or terminated if you violate these Terms, misuse the portal,
           create a security risk, lose institutional eligibility, or if the participating
@@ -114,7 +148,7 @@ export function TermsOfServicePage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="8. Disclaimers and limitation of liability">
+      <LegalSection id="tos-8" heading="8. Disclaimers and limitation of liability" icon={ShieldAlert}>
         <p>
           To the extent permitted by law, the portal is provided on an “as available” and “as is”
           basis. We do not guarantee that the portal will be uninterrupted, error-free, or suitable
@@ -128,7 +162,7 @@ export function TermsOfServicePage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="9. Changes to these Terms">
+      <LegalSection id="tos-9" heading="9. Changes to these Terms" icon={FileEdit}>
         <p>
           We may update these Terms from time to time. The “Last updated” date identifies the
           current version. Where appropriate, material changes may be communicated through the
@@ -137,7 +171,7 @@ export function TermsOfServicePage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="10. Governing law">
+      <LegalSection id="tos-10" heading="10. Governing law" icon={Scale}>
         <p>
           These Terms are governed by the laws of India, without regard to conflict-of-law rules.
           Any dispute will be subject to the jurisdiction of the courts competent under applicable
@@ -145,18 +179,18 @@ export function TermsOfServicePage() {
         </p>
       </LegalSection>
 
-      <LegalSection heading="11. Contact">
+      <LegalSection id="tos-11" heading="11. Contact" icon={Mail}>
         <p>
           Questions about these Terms may be sent to{' '}
           <a
             href={`mailto:${CONTACT_EMAIL}`}
-            className="underline hover:text-slate-900 dark:hover:text-white"
+            className="underline hover:text-slate-900 dark:hover:text-white font-medium text-amber-700 dark:text-amber-400"
           >
             {CONTACT_EMAIL}
           </a>
           .
         </p>
-        <p>Response target: within a reasonable time.</p>
+        <p className="text-xs text-slate-400">Response target: within a reasonable time.</p>
       </LegalSection>
     </LegalPageLayout>
   );
