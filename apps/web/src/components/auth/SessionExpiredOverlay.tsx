@@ -15,7 +15,7 @@ export function SessionExpiredOverlay() {
 
   if (!sessionExpired) return null;
 
-  const handleSignInAgain = () => {
+  const handleResumeSession = () => {
     redirectToGoogleLogin({
       returnTo: `${window.location.pathname}${window.location.search}`,
     });
@@ -30,16 +30,16 @@ export function SessionExpiredOverlay() {
           </svg>
         </div>
         <div className="space-y-1">
-          <h2 className="text-lg font-semibold text-slate-900">Your session has expired</h2>
+          <h2 className="text-lg font-semibold text-slate-900">Session paused due to inactivity</h2>
           <p className="text-sm text-slate-500">
-            Sign in again to continue — anything you were working on stays right here.
+            Click below to resume.
           </p>
         </div>
         <button
-          onClick={handleSignInAgain}
+          onClick={handleResumeSession}
           className="w-full py-2.5 px-4 bg-slate-900 text-white rounded-xl text-sm font-medium hover:bg-slate-800 transition-colors"
         >
-          Sign in again
+          Resume session
         </button>
       </div>
     </div>
