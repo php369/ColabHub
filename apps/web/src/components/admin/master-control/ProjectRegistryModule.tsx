@@ -111,8 +111,20 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
     );
 
     const projects = useMemo(() => {
-        const userMap = new Map((usersQuery.data?.users ?? []).map((u: any) => [u._id, u.name]));
-        return (projectsQuery.data ?? []).map((p) => {
+        const userList = Array.isArray(usersQuery.data?.users)
+            ? usersQuery.data.users
+            : Array.isArray(usersQuery.data)
+                ? usersQuery.data
+                : [];
+        const userMap = new Map(userList.map((u: any) => [u._id, u.name]));
+
+        const projectList: Project[] = Array.isArray(projectsQuery.data)
+            ? projectsQuery.data
+            : Array.isArray((projectsQuery.data as any)?.projects)
+                ? (projectsQuery.data as any).projects
+                : [];
+
+        return projectList.map((p) => {
             let finalFacultyName = 'Unknown Faculty';
             if (typeof p.facultyId === 'object' && (p.facultyId as any)?.name) {
                 finalFacultyName = (p.facultyId as any).name;

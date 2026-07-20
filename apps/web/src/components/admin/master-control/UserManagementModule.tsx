@@ -85,7 +85,11 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
         () => apiClient.get('/users'),
         { staleTime: staleTimes.standard }
     );
-    const users = usersQuery.data?.users ?? [];
+    const users: UserData[] = Array.isArray(usersQuery.data?.users)
+        ? usersQuery.data.users
+        : Array.isArray(usersQuery.data)
+            ? (usersQuery.data as any)
+            : [];
     const loading = usersQuery.isLoading;
 
     const updateRoleMutation = useApiMutation<unknown, { userId: string; role: string }>(
