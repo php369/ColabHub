@@ -13,6 +13,7 @@ import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Textarea } from '../../../components/ui/Textarea';
 import { Label } from '../../../components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
@@ -81,7 +82,7 @@ export function FacultyApplicationsPage() {
     queryKey: ['faculty-applications', status, projectFilter],
     queryFn: async () => {
       const params: Record<string, string> = {};
-      if (status) params.status = status;
+      if (status && status !== 'all') params.status = status;
       if (projectFilter) params.projectId = projectFilter;
       const res = await api.get<TriageApplication[]>('/applications/faculty', params);
       return res.success ? (res.data ?? []) : [];
@@ -171,25 +172,27 @@ export function FacultyApplicationsPage() {
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input className="pl-9" placeholder="Search applicants or projects…" value={q} onChange={e => setQ(e.target.value)} />
               </div>
-              <select
-                className="rounded-md border border-border bg-background px-3 py-2 text-sm"
-                value={status}
-                onChange={e => setStatus(e.target.value)}
-              >
-                <option value="pending">Pending</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-                <option value="released">Released</option>
-                <option value="">All statuses</option>
-              </select>
-              <select
-                className="rounded-md border border-border bg-background px-3 py-2 text-sm"
-                value={projectFilter}
-                onChange={e => setProjectFilter(e.target.value)}
-              >
-                <option value="">All my projects</option>
-                {myProjects?.map(p => <option key={p._id} value={p._id}>{p.title}</option>)}
-              </select>
+              <Select value={status} onValueChange={setStatus}>
+                <SelectTrigger className="w-[140px] h-10 bg-background">
+                  <SelectValue placeholder="Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="approved">Approved</SelectItem>
+                  <SelectItem value="rejected">Rejected</SelectItem>
+                  <SelectItem value="released">Released</SelectItem>
+                  <SelectItem value="all">All statuses</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={projectFilter} onValueChange={(val) => setProjectFilter(val === 'all' ? '' : val)}>
+                <SelectTrigger className="w-[200px] h-10 bg-background">
+                  <SelectValue placeholder="All my projects" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All my projects</SelectItem>
+                  {myProjects?.map(p => <SelectItem key={p._id} value={p._id}>{p.title}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
           </GlassCard>
 

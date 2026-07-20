@@ -4,6 +4,7 @@ import { api } from '../../../utils/api';
 import { useApiQuery } from '../../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../../lib/queryKeys';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { useTermTracks } from './hooks/useTermTracks';
 
 /**
@@ -199,13 +200,16 @@ export function AnalyticsPage() {
 
       <div className="space-y-2 max-w-md">
         <label className="text-sm font-semibold text-slate-600">Track</label>
-        <select
-          value={selectedTrackId} onChange={(e) => setSelectedTrackId(e.target.value)}
-          className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700"
-        >
-          {trackOptions.length === 0 && <option value="">No finalized tracks</option>}
-          {trackOptions.map((opt) => <option key={opt.track._id} value={opt.track._id}>{opt.label}</option>)}
-        </select>
+        <Select value={selectedTrackId} onValueChange={setSelectedTrackId}>
+          <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-white">
+            <SelectValue placeholder={trackOptions.length === 0 ? "No finalized tracks" : "Select a track"} />
+          </SelectTrigger>
+          <SelectContent>
+            {trackOptions.map((opt) => (
+              <SelectItem key={opt.track._id} value={opt.track._id}>{opt.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
@@ -295,12 +299,16 @@ export function AnalyticsPage() {
       <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-slate-700 font-bold"><BarChart3 className="w-5 h-5" /> Mark Distribution</div>
-          <select
-            value={selectedComponent} onChange={(e) => setSelectedComponent(e.target.value)}
-            className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700"
-          >
-            {components.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
-          </select>
+          <Select value={selectedComponent} onValueChange={setSelectedComponent}>
+            <SelectTrigger className="w-[180px] h-9 rounded-lg border-slate-200 bg-white">
+              <SelectValue placeholder="Select component" />
+            </SelectTrigger>
+            <SelectContent>
+              {components.map((c) => (
+                <SelectItem key={c.key} value={c.key}>{c.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         {!selectedComponent ? (
           <p className="text-slate-400 text-sm">Select a component to see its distribution.</p>

@@ -7,6 +7,7 @@ import { queryKeys, staleTimes } from '../../../lib/queryKeys';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { Textarea } from '../../../components/ui/Textarea';
 import { Label } from '../../../components/ui/label';
 import { EmptyState } from '../../../components/ui/EmptyState';
@@ -42,7 +43,7 @@ export function ExtensionApprovalsPage() {
     queryKeys.extensions.list(statusFilter),
     () => api.get<ExtensionRequest[]>(
       '/application-phase/extension-requests',
-      statusFilter ? { status: statusFilter } : undefined
+      statusFilter && statusFilter !== 'all' ? { status: statusFilter } : undefined
     ),
     { staleTime: staleTimes.standard }
   );
@@ -70,16 +71,17 @@ export function ExtensionApprovalsPage() {
           <Maximize2 className="h-5 w-5 text-primary" />
           <h1 className="text-xl font-semibold">Group-size extension requests</h1>
         </div>
-        <select
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm"
-          value={statusFilter}
-          onChange={e => setStatusFilter(e.target.value)}
-        >
-          <option value="pending">Pending</option>
-          <option value="approved">Approved</option>
-          <option value="rejected">Rejected</option>
-          <option value="">All</option>
-        </select>
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="w-[140px] h-9 bg-background">
+            <SelectValue placeholder="Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="pending">Pending</SelectItem>
+            <SelectItem value="approved">Approved</SelectItem>
+            <SelectItem value="rejected">Rejected</SelectItem>
+            <SelectItem value="all">All</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       {isLoading && <GlassCard className="p-8 text-center text-sm text-muted-foreground">Loading…</GlassCard>}

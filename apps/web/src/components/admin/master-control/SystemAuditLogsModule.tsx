@@ -26,6 +26,7 @@ import {
     Loader2
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface AuditLogEntry {
     _id: string;
@@ -154,14 +155,18 @@ const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
                         className="pl-9 w-56 h-10 bg-white"
                     />
                 </div>
-                <select
+                <Select
                     value={entityFilter}
-                    onChange={(e) => updateFilter(setEntityFilter)(e.target.value)}
-                    className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700"
+                    onValueChange={(val) => updateFilter(setEntityFilter)(val === 'all' ? '' : val)}
                 >
-                    <option value="">All entities</option>
-                    {facets.entities.map((e) => <option key={e} value={e}>{e}</option>)}
-                </select>
+                    <SelectTrigger className="w-44 h-10 bg-white">
+                        <SelectValue placeholder="All entities" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">All entities</SelectItem>
+                        {facets.entities.map((e) => <SelectItem key={e} value={e}>{e}</SelectItem>)}
+                    </SelectContent>
+                </Select>
                 <Input
                     type="date"
                     value={dateFrom}

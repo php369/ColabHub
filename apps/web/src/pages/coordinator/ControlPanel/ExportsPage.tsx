@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { Download, FileSpreadsheet, Users, Table2 } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { Button } from '../../../components/ui/Button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { useTermTracks } from './hooks/useTermTracks';
 
 /**
@@ -61,17 +62,20 @@ export function ExportsPage() {
 
       <div className="space-y-2">
         <label className="text-sm font-semibold text-slate-600">Track</label>
-        <select
+        <Select
           value={selectedTrackId}
-          onChange={(e) => setSelectedTrackId(e.target.value)}
+          onValueChange={setSelectedTrackId}
           disabled={tracksLoading || trackOptions.length === 0}
-          className="w-full h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700"
         >
-          {trackOptions.length === 0 && <option value="">No finalized tracks</option>}
-          {trackOptions.map((opt) => (
-            <option key={opt.track._id} value={opt.track._id}>{opt.label}</option>
-          ))}
-        </select>
+          <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-white">
+            <SelectValue placeholder={trackOptions.length === 0 ? "No finalized tracks" : "Select a track"} />
+          </SelectTrigger>
+          <SelectContent>
+            {trackOptions.map((opt) => (
+              <SelectItem key={opt.track._id} value={opt.track._id}>{opt.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

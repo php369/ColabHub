@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { Button } from '../../../components/ui/Button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { useApiQuery, useApiMutation } from '../../../hooks/api/useApiQuery';
@@ -174,16 +175,16 @@ export function PanelsPage() {
           </div>
         </div>
 
-        <select
-          value={selectedTrackId}
-          onChange={e => setSelectedTrackId(e.target.value)}
-          className="px-3 py-2 rounded-lg border border-border bg-surface text-text text-sm min-w-[240px]"
-        >
-          {externalTracks.length === 0 && <option value="">No external-evaluation tracks</option>}
-          {externalTracks.map(o => (
-            <option key={o.track._id} value={o.track._id}>{o.label}</option>
-          ))}
-        </select>
+        <Select value={selectedTrackId} onValueChange={setSelectedTrackId}>
+          <SelectTrigger className="min-w-[240px] h-10 border-border bg-surface text-text">
+            <SelectValue placeholder={externalTracks.length === 0 ? "No external-evaluation tracks" : "Select track"} />
+          </SelectTrigger>
+          <SelectContent>
+            {externalTracks.map(o => (
+              <SelectItem key={o.track._id} value={o.track._id}>{o.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       {externalTracks.length === 0 ? (

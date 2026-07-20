@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
 import { Bell, Save, Loader2, Mail } from 'lucide-react';
 import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { Button } from '../../components/ui/Button';
+import { Checkbox } from '../../components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { EmptyState } from '../../components/ui/EmptyState';
 
 /**
@@ -128,21 +129,31 @@ export function NotificationChannelsPage() {
                 <tr key={key} className="border-t border-slate-100">
                   <td className="py-2 px-4 font-mono text-xs text-slate-700">{key}</td>
                   <td className="py-2 px-4 text-center">
-                    <input type="checkbox" checked={channels[key].inApp} onChange={() => toggle(key, 'inApp')} className="w-4 h-4" />
+                    <div className="flex justify-center">
+                      <Checkbox checked={channels[key].inApp} onCheckedChange={() => toggle(key, 'inApp')} />
+                    </div>
                   </td>
                   <td className="py-2 px-4 text-center">
-                    <input type="checkbox" checked={channels[key].email} onChange={() => toggle(key, 'email')} className="w-4 h-4" />
+                    <div className="flex justify-center">
+                      <Checkbox checked={channels[key].email} onCheckedChange={() => toggle(key, 'email')} />
+                    </div>
                   </td>
                   <td className="py-2 px-4 text-center">
-                    <select
-                      value={channels[key].emailMode ?? 'immediate'}
-                      onChange={(e) => setEmailMode(key, e.target.value as 'immediate' | 'digest')}
-                      disabled={!channels[key].email}
-                      className="text-xs rounded-lg border border-slate-200 bg-white px-2 py-1 disabled:opacity-40"
-                    >
-                      <option value="immediate">Immediate</option>
-                      <option value="digest">Daily digest</option>
-                    </select>
+                    <div className="flex justify-center">
+                      <Select
+                        value={channels[key].emailMode ?? 'immediate'}
+                        onValueChange={(val) => setEmailMode(key, val as 'immediate' | 'digest')}
+                        disabled={!channels[key].email}
+                      >
+                        <SelectTrigger className="w-[125px] h-8 text-xs bg-white">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="immediate">Immediate</SelectItem>
+                          <SelectItem value="digest">Daily digest</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </td>
                 </tr>
               ))}
