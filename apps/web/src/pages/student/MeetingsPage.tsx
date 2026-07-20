@@ -16,6 +16,7 @@ import { Textarea } from '../../components/ui/Textarea';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
 import { CalendarConnectCard } from '../../components/meetings/CalendarConnectCard';
+import { MomPdfViewer } from '../../components/meetings/MomPdfViewer';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { validatePDF, formatFileSize } from '../../utils/fileValidator';
 import { cn } from '../../utils/cn';
@@ -64,6 +65,7 @@ export function MeetingsPage() {
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [showInternalModal, setShowInternalModal] = useState(false);
   const [momMeeting, setMomMeeting] = useState<MeetingRecord | null>(null);
+  const [momViewer, setMomViewer] = useState<{ meetingId: string; variant: 'draft' | 'signed'; title: string } | null>(null);
 
   const [rescheduleMeeting, setRescheduleMeeting] = useState<MeetingRecord | null>(null);
   const [rescheduleReason, setRescheduleReason] = useState('');
@@ -250,9 +252,14 @@ export function MeetingsPage() {
                   MoM submitted — awaiting faculty review
                 </div>
               )}
-              {meeting.status === 'approved' && meeting.momSignedPdfUrl && (
-                <Button variant="outline" size="sm" className="w-full" asChild>
-                  <a href={meeting.momSignedPdfUrl} target="_blank" rel="noopener noreferrer"><Eye className="w-3.5 h-3.5 mr-1.5" />View Signed MoM</a>
+              {meeting.status === 'approved' && meeting.hasMomSignedPdf && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => setMomViewer({ meetingId: meeting._id, variant: 'signed', title: 'Signed MoM' })}
+                >
+                  <Eye className="w-3.5 h-3.5 mr-1.5" />View Signed MoM
                 </Button>
               )}
             </div>
@@ -507,6 +514,15 @@ export function MeetingsPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {momViewer && (
+        <MomPdfViewer
+          meetingId={momViewer.meetingId}
+          variant={momViewer.variant}
+          title={momViewer.title}
+          onClose={() => setMomViewer(null)}
+        />
+      )}
     </div>
   );
 }

@@ -33,8 +33,9 @@ export interface MeetingRecord {
   location?: string;
   createdBy?: string;
   rejectionReason?: string;
-  momPdfUrl?: string;
-  momSignedPdfUrl?: string;
+  /** D28/Phase 10: MoM bytes are fetched via GET /meetings/:id/mom/file, never a raw URL field (see MeetingLog's toJSON transform). */
+  hasMomPdf?: boolean;
+  hasMomSignedPdf?: boolean;
   minutesOfMeeting?: string;
   attendees?: MeetingAttendee[];
   projectId?: { _id: string; title: string };

@@ -18,7 +18,7 @@ import { toast } from 'sonner';
 import { userService } from '../../services/userService';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
 import { CalendarConnectCard } from '../../components/meetings/CalendarConnectCard';
-import { SignatureCard } from '../../components/meetings/SignatureCard';
+import { MomPdfViewer } from '../../components/meetings/MomPdfViewer';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { cn } from '../../utils/cn';
 import {
@@ -39,6 +39,7 @@ const STATUS_LABEL: Record<string, string> = {
 /** P9A.6 data-layer migration: replaces raw useEffect+api.* with useMeetings (TanStack). */
 export function FacultyMeetingsPage() {
   const { user, updateUser } = useAuth();
+  const [momViewer, setMomViewer] = useState<{ meetingId: string; variant: 'draft' | 'signed'; title: string } | null>(null);
   // P9A.5 deep link (e.g. `?tab=logs&sub=pending` from the faculty home
   // "pending MoM approvals" card, `?tab=meetings&sub=upcoming` from "upcoming
   // meetings"): read once on mount to seed the initial tab/sub-tab.
@@ -428,7 +429,14 @@ export function FacultyMeetingsPage() {
                           </div>
                         </div>
                         <div className="flex gap-2">
-                          <Button variant="outline" size="sm" asChild><a href={log.momSignedPdfUrl} target="_blank" rel="noopener noreferrer"><Eye className="w-3.5 h-3.5 mr-1.5" />Signed PDF</a></Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={!log.hasMomSignedPdf}
+                            onClick={() => setMomViewer({ meetingId: log._id, variant: 'signed', title: 'Signed MoM' })}
+                          >
+                            <Eye className="w-3.5 h-3.5 mr-1.5" />Signed PDF
+                          </Button>
                         </div>
                       </CardContent>
                     </Card>
@@ -481,7 +489,6 @@ export function FacultyMeetingsPage() {
               </CardContent>
             </Card>
             <CalendarConnectCard />
-            <SignatureCard />
           </TabsContent>
         </AnimatePresence>
       </Tabs>
@@ -626,8 +633,13 @@ export function FacultyMeetingsPage() {
               </div>
               <div>
                 <h4 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2"><FileText className="w-4 h-4 text-slate-500" />Draft MoM (unsigned)</h4>
-                {selectedLog.momPdfUrl ? (
-                  <Button variant="outline" asChild><a href={selectedLog.momPdfUrl} target="_blank" rel="noopener noreferrer"><Eye className="w-4 h-4 mr-2" />Open Draft PDF</a></Button>
+                {selectedLog.hasMomPdf ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => setMomViewer({ meetingId: selectedLog._id, variant: 'draft', title: 'Draft MoM (unsigned)' })}
+                  >
+                    <Eye className="w-4 h-4 mr-2" />Open Draft PDF
+                  </Button>
                 ) : (
                   <p className="text-sm text-slate-500 whitespace-pre-wrap">{selectedLog.minutesOfMeeting || 'No content.'}</p>
                 )}
@@ -661,6 +673,15 @@ export function FacultyMeetingsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {momViewer && (
+        <MomPdfViewer
+          meetingId={momViewer.meetingId}
+          variant={momViewer.variant}
+          title={momViewer.title}
+          onClose={() => setMomViewer(null)}
+        />
+      )}
     </div>
   );
 }

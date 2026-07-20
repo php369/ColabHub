@@ -11,6 +11,10 @@ process.env.R2_ACCESS_KEY_ID = 'test-r2-access-key';
 process.env.R2_SECRET_ACCESS_KEY = 'test-r2-secret-key';
 process.env.R2_BUCKET = 'test-bucket';
 process.env.FRONTEND_URL = 'http://localhost:3000';
+// D28/Phase 10: fixed throwaway test cert (see __tests__/utils/testSigningCert.ts) — must be set
+// before config/environment.ts's zod parse runs, same reasoning as the vars above.
+process.env.MOM_SIGNING_CERT_P12_BASE64 = require('./utils/testSigningCert').TEST_SIGNING_CERT.p12Base64;
+process.env.MOM_SIGNING_CERT_PASSPHRASE = require('./utils/testSigningCert').TEST_SIGNING_CERT.passphrase;
 
 // Increase timeout for database operations
 jest.setTimeout(30000);

@@ -96,6 +96,10 @@ temp/
 !docs/**/*.md
 !CLAUDE.md
 
+# MoM signing certificates (D28/Phase 10) — private key material, never committed
+apps/api/.secrets/
+*.p12
+
 # OS generated files
 Thumbs.db
 .kiro

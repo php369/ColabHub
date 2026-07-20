@@ -17,6 +17,7 @@ import {
   getMomContext,
   submitMom,
   approveMom,
+  getMomFileForUser,
   listMeetingsForFaculty,
   listMeetingsForStudent,
   getMeetingForUser,
@@ -40,7 +41,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   MISSING_REQUIRED_FIELDS: 400, NO_ASSIGNEE: 400, NO_ASSIGNED_PROJECT: 400, NO_GROUP: 400,
   ATTENDANCE_REQUIRED: 400, INCOMPLETE_ATTENDANCE: 400, SLOT_IN_PAST: 400, MEETING_IN_PAST: 400,
   INVALID_FILE_TYPE: 400, FILE_TOO_LARGE: 400, REJECTION_FEEDBACK_REQUIRED: 400,
-  MOM_STAMP_FAILED: 502,
+  MOM_STAMP_FAILED: 502, MOM_SIGN_UNAVAILABLE: 503,
 };
 
 function handleError(res: Response, error: unknown, fallbackCode: string) {
@@ -252,14 +253,30 @@ router.get('/:id/mom', authenticate, authorize('student'), async (req: Request, 
         attendees: meeting.attendees,
         canUpload,
         status: meeting.status,
-        momPdfUrl: meeting.momPdfUrl,
-        momSignedPdfUrl: meeting.momSignedPdfUrl,
+        hasMomPdf: !!meeting.momPdfUrl,
+        hasMomSignedPdf: !!meeting.momSignedPdfUrl,
         minutesOfMeeting: meeting.minutesOfMeeting,
         rejectionReason: meeting.rejectionReason,
       },
     });
   } catch (error) {
     handleError(res, error, 'FETCH_MOM_CONTEXT_FAILED');
+  }
+});
+
+// Authenticated streaming endpoint (D28/Phase 10) — deliberately not a presigned R2 URL; see
+// the toJSON transform comment on MeetingLog for why. The web view-only renderer fetches bytes
+// from here via an authenticated fetch(), never a link the DOM/Network tab could be reopened.
+router.get('/:id/mom/file', authenticate, authorize('student', 'faculty', 'coordinator'), async (req: Request, res: Response) => {
+  try {
+    const variant = req.query.variant === 'draft' ? 'draft' : 'signed';
+    const file = await getMomFileForUser(req.params.id, req.user!.id, variant);
+    res.setHeader('Content-Type', file.contentType);
+    res.setHeader('Content-Disposition', `inline; filename="${file.filename}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(file.data);
+  } catch (error) {
+    handleError(res, error, 'MOM_FILE_FETCH_FAILED');
   }
 });
 

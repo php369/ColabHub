@@ -4,7 +4,7 @@ import mongoose, { Document, Schema } from 'mongoose';
  * The canonical meeting entity (P4 rewrite). Two kinds:
  *  - 'supervisor': faculty<->student(s), full lifecycle — faculty-controlled
  *    edit/cancel (item 27), faculty-marked attendance on end (item 12), leader
- *    MoM PDF upload + faculty approval with a stamped signature page (item 28, D20).
+ *    MoM PDF upload + faculty approval with a PAdES-signed approval page (item 28, D20/D28).
  *  - 'internal': student-only, scheduled among group members, no MoM/attendance
  *    surfaces at all (item 11) — facultyId is not required for these.
  *
@@ -39,7 +39,9 @@ export interface IMeetingLog extends Document {
   meetUrl?: string; // Google Meet URL for online meetings
   minutesOfMeeting?: string; // Optional short summary text alongside the uploaded MoM PDF
   momPdfUrl?: string; // Leader/solo-uploaded MoM PDF (D20 — manual upload, no generation)
-  momSignedPdfUrl?: string; // Same PDF with an appended faculty-approval page (pdf-lib stamp)
+  momSignedPdfUrl?: string; // Same PDF, PAdES-signed (D28/Phase 10 — was a pdf-lib visual stamp pre-Phase-10)
+  signingCertificateId?: mongoose.Types.ObjectId; // Which SigningCertificate signed momSignedPdfUrl (D28). Absent on pre-Phase-10 docs — not an error, just "not PKI-signed".
+  momPdfSha256?: string; // SHA-256 hash of the original (unsigned) momPdfUrl at sign time — shown on the /verify/:docId portal (D28)
   attendanceMarkedBy?: mongoose.Types.ObjectId; // Faculty who submitted attendance on ending the meeting
   attendanceMarkedAt?: Date;
   calendarEventIds: Array<{
@@ -149,6 +151,8 @@ const MeetingLogSchema = new Schema<IMeetingLog>({
   },
   momPdfUrl: { type: String, trim: true, maxlength: 2000 },
   momSignedPdfUrl: { type: String, trim: true, maxlength: 2000 },
+  signingCertificateId: { type: Schema.Types.ObjectId, ref: 'SigningCertificate' },
+  momPdfSha256: { type: String, trim: true, lowercase: true, maxlength: 64 },
   attendanceMarkedBy: {
     type: Schema.Types.ObjectId,
     ref: 'User',
@@ -202,6 +206,16 @@ const MeetingLogSchema = new Schema<IMeetingLog>({
   toJSON: {
     transform: (_doc: any, ret: any) => {
       delete ret.__v;
+      // D28/Phase 10: momPdfUrl/momSignedPdfUrl are r2:// refs that the global
+      // presignFileUrls middleware would otherwise turn into presigned URLs in
+      // every API response containing a meeting — exactly the DOM-exposed link
+      // the view-only renderer is designed to avoid. Clients fetch MoM bytes
+      // through the authenticated streaming endpoint (GET /:id/mom/file)
+      // instead; these booleans are enough for the UI to know what's on file.
+      ret.hasMomPdf = !!ret.momPdfUrl;
+      ret.hasMomSignedPdf = !!ret.momSignedPdfUrl;
+      delete ret.momPdfUrl;
+      delete ret.momSignedPdfUrl;
       return ret;
     }
   }
@@ -267,6 +281,7 @@ MeetingLogSchema.index({ facultyId: 1, status: 1 });
 MeetingLogSchema.index({ status: 1 });
 MeetingLogSchema.index({ createdBy: 1 });
 MeetingLogSchema.index({ meetingRequestId: 1 });
+MeetingLogSchema.index({ signingCertificateId: 1 }, { sparse: true });
 
 export const MeetingLog = mongoose.model<IMeetingLog>('MeetingLog', MeetingLogSchema);
 export default MeetingLog;

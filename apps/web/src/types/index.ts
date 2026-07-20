@@ -9,7 +9,6 @@ export interface User {
   studentId?: string;
   facultyId?: string;
   cabinLocation?: string;
-  signatureUrl?: string;
   firstName?: string;
   lastName?: string;
   gender?: 'Male' | 'Female' | 'Other';

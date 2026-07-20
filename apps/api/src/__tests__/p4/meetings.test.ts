@@ -2,20 +2,25 @@
  * Phase 4 verification (MASTER_PLAN): meetings & MoM system — faculty-controlled
  * lifecycle (item 27), faculty-marked attendance split from leader MoM (item 12),
  * reschedule requests (item 10), internal student-only meetings with no MoM/
- * attendance surfaces (item 11), manual-upload MoM with a stamped signature page
- * (item 28, D20/Phase 5R), and the P3 MeetingRequest -> P4 MeetingLog bridge.
+ * attendance surfaces (item 11), manual-upload MoM with a PAdES-signed approval
+ * page (item 28, D20/D28), and the P3 MeetingRequest -> P4 MeetingLog bridge.
  *
- * StorageService and the signature-image fetch (axios.get) are mocked — this is
- * a service-level test and must not depend on network access to the real
- * Supabase bucket. pdf-lib itself is NOT mocked: stampApprovalOnPdf runs for
- * real against a real (tiny, in-memory-generated) PDF, so these tests also
- * prove the stamping pipeline actually produces a valid PDF.
+ * StorageService is mocked — this is a service-level test and must not depend
+ * on network access to the real R2 bucket. Signing itself is NOT mocked: a
+ * real self-signed test certificate (see __tests__/utils/padesVerify.ts) signs
+ * a real PDF via the real @signpdf/signpdf pipeline (D28/Phase 10 — replaces
+ * the old pdf-lib-only visual stamp this comment used to describe), so these
+ * tests also prove the signing pipeline produces a cryptographically valid PDF.
  */
 import mongoose from 'mongoose';
 import axios from 'axios';
 import { PDFDocument } from 'pdf-lib';
 import { connectDatabase } from '../../config/database';
 import { SystemConfig } from '../../models/SystemConfig';
+import { SigningCertificate } from '../../models/SigningCertificate';
+import { TEST_SIGNING_CERT } from '../utils/testSigningCert';
+import { verifyPadesSignature } from '../utils/padesVerify';
+import forge from 'node-forge';
 import { User } from '../../models/User';
 import { ProjectType } from '../../models/ProjectType';
 import { Term } from '../../models/Term';
@@ -29,6 +34,7 @@ import { Notification } from '../../models/Notification';
 import { MeetingLog } from '../../models/MeetingLog';
 import { RescheduleRequest } from '../../models/RescheduleRequest';
 import { MeetingRequest } from '../../models/MeetingRequest';
+import { Window } from '../../models/Window';
 import { invalidateSystemConfigCache } from '../../services/systemConfigService';
 import { createTerm, addTrack, finalizeTrack } from '../../services/termPlanService';
 import { createGroup } from '../../services/groupService';
@@ -61,13 +67,6 @@ jest.mock('../../services/storageService', () => ({
   },
 }));
 const mockedUploadFile = StorageService.uploadFile as jest.Mock;
-
-const SIGNATURE_URL = 'https://mock-storage.test/signatures/prof-a.png';
-// A minimal valid 1x1 transparent PNG — real bytes so pdf-lib can embed it.
-const TINY_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-  'base64'
-);
 
 async function makeTestPdf(): Promise<Buffer> {
   const doc = await PDFDocument.create();
@@ -147,7 +146,6 @@ describe('P4 meetings & MoM system', () => {
     testPdfBytes = await makeTestPdf();
     // jest.config has resetMocks: true — mock implementations must be (re)installed per test.
     mockedAxios.get.mockImplementation(async (url: string) => {
-      if (url === SIGNATURE_URL) return { data: TINY_PNG, headers: { 'content-type': 'image/png' } };
       if (url.endsWith('.pdf')) return { data: testPdfBytes };
       throw new Error(`Unexpected axios.get in test: ${url}`);
     });
@@ -162,8 +160,20 @@ describe('P4 meetings & MoM system', () => {
       Term.deleteMany({}), TermTrack.deleteMany({}), Enrollment.deleteMany({}),
       Group.deleteMany({}), Project.deleteMany({}), Application.deleteMany({}),
       AuditLog.deleteMany({}), Notification.deleteMany({}), MeetingLog.deleteMany({}),
-      RescheduleRequest.deleteMany({}), MeetingRequest.deleteMany({}),
+      RescheduleRequest.deleteMany({}), MeetingRequest.deleteMany({}), SigningCertificate.deleteMany({}),
+      Window.deleteMany({}),
     ]);
+    // D28/Phase 10: the active SigningCertificate approveMom looks up — its p12/passphrase
+    // come from MOM_SIGNING_CERT_P12_BASE64/PASSPHRASE, set in __tests__/setup.ts from the same
+    // fixture, so signing runs for real against a matching key + DB record.
+    await SigningCertificate.create({
+      version: 1,
+      fingerprintSha256: TEST_SIGNING_CERT.fingerprint,
+      publicCertPem: TEST_SIGNING_CERT.pem,
+      notBefore: TEST_SIGNING_CERT.notBefore,
+      notAfter: TEST_SIGNING_CERT.notAfter,
+      status: 'active',
+    });
     invalidateSystemConfigCache();
     await SystemConfig.create({
       instituteName: 'Test University',
@@ -189,6 +199,19 @@ describe('P4 meetings & MoM system', () => {
       groupRules: { allowSolo: true, minSize: 1, maxSize: 4, maxGroupsPerFaculty: 5, maxApplicationsPerStudent: 2 },
     });
     track = await finalizeTrack(draft._id.toString());
+
+    // scheduleSupervisorMeeting/scheduleInternalMeeting gate on the application window having
+    // opened for the track (hasWindowOpened('application', trackId), meetingService.ts:158/219)
+    // — a real Window doc is required, not optional test scaffolding. createdBy is never read
+    // back by hasWindowOpened, so a throwaway ObjectId is fine here.
+    await Window.create({
+      windowType: 'application',
+      termId: track.termId,
+      trackId: track._id,
+      startDate: new Date(Date.now() - 86400000),
+      endDate: new Date(Date.now() + 365 * 86400000),
+      createdBy: new mongoose.Types.ObjectId(),
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -364,9 +387,8 @@ describe('P4 meetings & MoM system', () => {
     ).rejects.toMatchObject({ code: 'FILE_TOO_LARGE' });
   });
 
-  it('full MoM cycle: leader-only upload -> non-leader forbidden -> faculty reject with feedback -> resubmit -> approve with stamped signature', async () => {
+  it('full MoM cycle: leader-only upload -> non-leader forbidden -> faculty reject with feedback -> resubmit -> approve with a real PAdES signature', async () => {
     const faculty = await makeFaculty('Prof F');
-    await User.findByIdAndUpdate(faculty._id, { signatureUrl: SIGNATURE_URL });
     const leader = await makeStudent('Leader F');
     const member2 = await makeStudent('Member F2');
     const { project } = await makeAssignedGroupProject(faculty, leader, track, member2);
@@ -411,6 +433,19 @@ describe('P4 meetings & MoM system', () => {
     const approved = await approveMom(meeting._id.toString(), faculty._id.toString(), true, undefined);
     expect(approved.status).toBe('approved');
     expect(approved.momSignedPdfUrl).toMatch(/^https:\/\/mock-storage\.test\//);
+    expect(approved.momPdfSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(approved.signingCertificateId?.toString()).toBeTruthy();
+
+    // Prove the buffer that got "uploaded" (mocked) is a real, independently-verifiable
+    // PAdES signature — not just a status flip. D28/Phase 10 replaces the old pdf-lib visual
+    // stamp this integration test used to check for.
+    const signedCall = mockedUploadFile.mock.calls.find(([, filename]) => String(filename).startsWith('mom-signed-'));
+    expect(signedCall).toBeTruthy();
+    const signedBuffer = signedCall![0] as Buffer;
+    const testCert = forge.pki.certificateFromPem(TEST_SIGNING_CERT.pem);
+    const { messageDigestMatches, rsaSignatureValid } = verifyPadesSignature(signedBuffer, testCert);
+    expect(messageDigestMatches).toBe(true);
+    expect(rsaSignatureValid).toBe(true);
 
     const auditActions = (await AuditLog.find({ entity: 'MeetingLog', action: { $regex: '^meeting.mom' } })).map(a => a.action);
     expect(auditActions).toEqual(expect.arrayContaining(['meeting.mom-submit', 'meeting.mom-reject', 'meeting.mom-approve']));

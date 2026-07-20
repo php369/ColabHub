@@ -51,6 +51,7 @@ const CalendarCallbackPage = lazy(() => import('./pages/meetings/CalendarCallbac
 const AdminTermPlan = lazy(() => import('./pages/admin/TermPlan').then(m => ({ default: m.AdminTermPlan })));
 const PrivacyPolicyPage = lazy(() => import('./pages/legal/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
 const TermsOfServicePage = lazy(() => import('./pages/legal/TermsOfServicePage').then(m => ({ default: m.TermsOfServicePage })));
+const VerifyDocumentPage = lazy(() => import('./pages/legal/VerifyDocumentPage').then(m => ({ default: m.VerifyDocumentPage })));
 
 const MasterControlPage = lazy(() => import('./pages/admin/MasterControlPage').then(m => ({ default: m.MasterControlPage })));
 const FeedbackPage = lazy(() => import('./pages/admin/FeedbackPage').then(m => ({ default: m.FeedbackPage })));
@@ -119,6 +120,11 @@ function App() {
                       <Route path="/terms" element={
                         <Suspense fallback={<LegalPageSkeleton />}>
                           <TermsOfServicePage />
+                        </Suspense>
+                      } />
+                      <Route path="/verify/:docId" element={
+                        <Suspense fallback={<LegalPageSkeleton />}>
+                          <VerifyDocumentPage />
                         </Suspense>
                       } />
 

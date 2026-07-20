@@ -71,6 +71,14 @@ const envSchema = z.object({
   // Mongoose connection pool (9B.1) — default 10 on free Atlas; raise to 25
   // when M10 is purchased (9B.2)
   MONGODB_MAX_POOL_SIZE: z.string().transform(Number).default('10'),
+
+  // MoM cryptographic signing (D28/Phase 10). A single env var holds the *current* signing
+  // cert — rotation (once/Term) overwrites it in place via the Render dashboard; history of
+  // past cert versions lives in the SigningCertificate collection, not here. Absent means the
+  // signing pipeline fails closed with a clear error (same "log-only when absent" spirit as
+  // RESEND_API_KEY) rather than crashing the whole API on boot.
+  MOM_SIGNING_CERT_P12_BASE64: z.string().optional().transform(v => v || undefined),
+  MOM_SIGNING_CERT_PASSPHRASE: z.string().optional().transform(v => v || undefined),
 });
 
 // Validate environment variables
@@ -138,4 +146,6 @@ export const {
   RESEND_API_KEY,
   EMAIL_FROM,
   JSON_BODY_LIMIT,
+  MOM_SIGNING_CERT_P12_BASE64,
+  MOM_SIGNING_CERT_PASSPHRASE,
 } = config;

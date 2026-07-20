@@ -33,7 +33,7 @@ behaviors demonstrated).
 | P9B.1 | Code hardening + R2 storage cutover, no paid infra (D27) | DONE | 2026-07-19 | b72d91c |
 | QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26, moved after 9B.1 by D27) | NOT STARTED | — | — |
 | P9B.2 | Load tests, Redis shared rate limiting, paid infra migration (D27) | NOT STARTED | — | — |
-| P10 | Cryptographic MoM signatures (D28) | NOT STARTED | — | — |
+| P10 | Cryptographic MoM signatures (D28) | DONE (uncommitted) | 2026-07-20 | pending commit |
 
 ---
 
@@ -2004,3 +2004,73 @@ the owner runs it next, then purchases plans for 9B.2). Every claim verified by:
   stale `site.webmanifest` icon reference (`srm-icon.svg`, deleted pre-rebrand) and three
   route-specific `<link rel="preload">` tags in the single shared `index.html` that were
   firing (and going unused) on every route except their one target route.
+
+### P10 — Cryptographic MoM signatures (2026-07-20, D28)
+
+Full plan/spec in `mom_signing_new_implementation_plan.md`. **Not yet committed** — evidence below
+is against the working tree; fill in the commit hash once the owner asks for a commit.
+
+- **`@signpdf/signpdf` (not the deprecated `node-signpdf`)** + `@signpdf/signer-p12` +
+  `@signpdf/placeholder-pdf-lib` + `node-forge` + `qrcode` added to `apps/api`; `pdfjs-dist` added
+  to `apps/web` (code-split into its own chunk, confirmed via `vite build` output — not in the
+  main bundle).
+- **`SigningCertificate` model** (`models/SigningCertificate.ts`) — append-only cert-version
+  history, partial-unique index enforcing at most one `active` row, never stores private key
+  material. Design validated with the Fable advisor before implementation (schema shape, why the
+  collection is needed despite PAdES self-validation, rotation-script atomicity). `MeetingLog`
+  gained `signingCertificateId` (sparse index) + `momPdfSha256`.
+- **`User.signatureUrl` retired** — field, `POST /api/users/me/signature` route, and
+  `SignatureCard.tsx` all removed; `apps/web/src/types/index.ts` updated.
+- **`pdfStampService.ts` rewritten** (`stampAndSignMom`) — appends the same "Approval Record"
+  page (name, timestamp, doc hash, QR to the verify portal) but with no embedded signature image,
+  then adds a PAdES (`ETSI.CAdES.detached`) signature placeholder via `pdflibAddPlaceholder` and
+  signs with `@signpdf/signpdf` + `P12Signer` against the active cert's `.p12`
+  (`signingCertificateService.ts` resolves cert metadata from Mongo + key material from
+  `MOM_SIGNING_CERT_P12_BASE64`/`_PASSPHRASE`, fails closed with a clear error if either is
+  missing).
+- **Cryptographic correctness independently verified, not just trusted** — new
+  `__tests__/utils/padesVerify.ts` extracts `/ByteRange`+`/Contents`, parses the embedded PKCS#7
+  SignedData with `node-forge`, and checks (a) the `messageDigest` signed attribute matches a
+  freshly computed SHA-256 of the ByteRange-covered bytes and (b) the RSA signature over the
+  signed attributes verifies against the cert's public key. `__tests__/p10/pdfStampService.test.ts`
+  (3/3 passing): valid+independently-verifiable signature, tamper detection (flip one byte inside
+  the ByteRange span → `messageDigestMatches` flips to `false`), and rejection of a
+  corrupted/encrypted source PDF.
+- **`meetingService.approveMom` rewired** to the new pipeline; `MeetingLog.toJSON` now strips
+  `momPdfUrl`/`momSignedPdfUrl` (would otherwise get silently presigned by the existing
+  `presignFileUrls` middleware — exactly the DOM-exposed link the view-only renderer exists to
+  avoid) and exposes `hasMomPdf`/`hasMomSignedPdf` booleans instead. New authenticated streaming
+  route `GET /meetings/:id/mom/file?variant=draft|signed` (same participant-based authorization as
+  `getMeetingForUser`) replaces the presigned-URL exposure.
+- **Verification portal**: `GET /api/v1/public/verify/:docId` (unauthenticated, minimal — approver
+  name/date/cert version/doc hash only, no meeting content) + `apps/web` route
+  `/verify/:docId` (`VerifyDocumentPage.tsx`).
+- **View-only renderer** (`MomPdfViewer.tsx`): `pdfjs-dist` loaded via dynamic `import()`, fetches
+  bytes through the authenticated streaming route (never `URL.createObjectURL`), renders
+  canvas-only (no text/annotation layer), disables `contextmenu`, burns a per-viewer
+  name+timestamp watermark into each page's pixels. Wired into both `student/MeetingsPage.tsx` and
+  `faculty/MeetingsPage.tsx`, replacing the old `<a href={momSignedPdfUrl}>` links.
+- **Rotation**: `scripts/rotateSigningCertificate.ts` — generates a new self-signed ColabHub cert,
+  inserts it `active` first (partial-unique index rejects a second active row), only then retires
+  the previous one, audits via `audit()`. Actually run once against the real dev Atlas DB: cert
+  v1 generated and confirmed live (`MOM_SIGNING_CERT_P12_BASE64`/`_PASSPHRASE` still need pasting
+  into Render for staging/prod — that manual step was **not** done as part of this session).
+- **Verify:** API `tsc --noEmit` clean; web `build:check` (tsc + vite) clean, `pdfjs-dist` confirmed
+  in its own chunk; `__tests__/p10/*` 3/3 passing; `__tests__/p8/analytics.test.ts` +
+  `__tests__/p9a5/facultyDashboard.test.ts` re-run clean (both reference `momPdfUrl` directly on
+  Mongoose docs, unaffected by the `toJSON` change); `__tests__/p4/meetings.test.ts` **8/8
+  passing**, including the full MoM lifecycle test's real PAdES verification assertions (see
+  below).
+- **Pre-existing gap found and fixed (unrelated to D28, owner asked for it to be fixed here):**
+  `__tests__/p4/meetings.test.ts` failed on `main` before any P10 changes —
+  `scheduleSupervisorMeeting`/`scheduleInternalMeeting` throw `APPLICATION_WINDOW_NOT_OPEN` because
+  the test never seeded a matching `Window` document; confirmed via `git show
+  HEAD:apps/api/src/services/meetingService.ts` that the gating check predates this session. Fixed
+  by seeding a real `application`-type `Window` (`startDate` in the past, `trackId`/`termId`
+  matching the test's track) in `beforeEach`, matching the pattern already used in
+  `p9a4/studentDashboard.test.ts`. All 8 tests now pass, including the MoM cycle test's real
+  crypto verification (`verifyPadesSignature` against the buffer captured from the mocked
+  `StorageService.uploadFile` call).
+- **Outstanding manual steps for the owner** (see mom_signing_new_implementation_plan.md §1.3,
+  §4): paste `MOM_SIGNING_CERT_P12_BASE64`/`_PASSPHRASE` into Render for any non-dev environment;
+  decide/commit this working tree.

@@ -32,8 +32,6 @@ export interface IUser extends Document {
   coordinatorProjectTypeId?: mongoose.Types.ObjectId;
   /** Faculty cabin/office location, shown to students (P4 wires the UI) */
   cabinLocation?: string;
-  /** Faculty digital signature image (storage object ref), attached to approved MoM PDFs (D13/item 28) */
-  signatureUrl?: string;
 
   lastSeen: Date;
   createdAt: Date;
@@ -146,11 +144,6 @@ const UserSchema = new Schema<IUser>({
     type: String,
     trim: true,
     maxlength: 200
-  },
-  signatureUrl: {
-    type: String,
-    trim: true,
-    maxlength: 2000
   },
 
   lastSeen: {

@@ -27,6 +27,7 @@ export { Panel } from './Panel';
 export { PanelAssignment } from './PanelAssignment';
 export { ExternalMark } from './ExternalMark';
 export { CarryForwardRequest } from './CarryForwardRequest';
+export { SigningCertificate } from './SigningCertificate';
 
 // Export types separately
 export type { IUser, UserRole } from './User';

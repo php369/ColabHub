@@ -16,15 +16,17 @@ import {
   deleteEventForParticipants,
   CalendarEventRef,
 } from './googleCalendarService';
-import { stampApprovalOnPdf, PdfStampError } from './pdfStampService';
+import { stampAndSignMom, PdfStampError } from './pdfStampService';
+import { getActiveSigningCertificate } from './signingCertificateService';
 import { StorageService } from './storageService';
 import { logger } from '../utils/logger';
+import { FRONTEND_URL } from '../config/environment';
 
 /**
  * Central meeting lifecycle service (P4). Routes stay thin; every state
  * transition — schedule, faculty-controlled edit/cancel (item 27), end +
  * mandatory attendance (item 12), reschedule request/approve (item 10), MoM
- * upload/approve with a stamped signature page (item 28, D20) — lives here,
+ * upload/approve with a PAdES-signed approval page (item 28, D20/D28) — lives here,
  * audited and notified, mirroring the pattern set by
  * applicationPhaseService/joinRequestService.
  */
@@ -625,37 +627,38 @@ export async function approveMom(
 
   if (!meeting.momPdfUrl) throw new MeetingError('NOT_SUBMITTED', 'No MoM PDF is on file for this meeting');
 
-  const faculty = await User.findById(facultyId).select('name signatureUrl');
+  const faculty = await User.findById(facultyId).select('name email');
   const { data: sourcePdf } = await fetchStoredFile(meeting.momPdfUrl);
 
-  let signature: { data: Buffer; contentType: string } | undefined;
-  if (faculty?.signatureUrl) {
-    try {
-      const fetched = await fetchStoredFile(faculty.signatureUrl);
-      const contentType = fetched.contentType.includes('jpeg') ? 'image/jpeg' : 'image/png';
-      signature = { data: fetched.data, contentType };
-    } catch (error) {
-      logger.warn('Failed to fetch faculty signature image, falling back to a typed approval line:', error);
-    }
+  let cert: Awaited<ReturnType<typeof getActiveSigningCertificate>>;
+  try {
+    cert = await getActiveSigningCertificate();
+  } catch (error: any) {
+    throw new MeetingError('MOM_SIGN_UNAVAILABLE', error.message ?? 'MoM signing is not configured on this environment');
   }
 
-  let stamped: Buffer;
+  let signResult: Awaited<ReturnType<typeof stampAndSignMom>>;
   try {
-    stamped = await stampApprovalOnPdf({
+    signResult = await stampAndSignMom({
       pdf: sourcePdf,
       approverName: faculty?.name ?? 'faculty',
+      approverEmail: faculty?.email ?? '',
       approvalDate: new Date(),
+      documentId: meeting._id.toString(),
       notes: facultyNotes,
-      signature,
+      verifyBaseUrl: `${FRONTEND_URL}/verify`,
+      certificate: { p12: cert.p12, passphrase: cert.passphrase },
     });
   } catch (error) {
     if (error instanceof PdfStampError) throw new MeetingError('MOM_STAMP_FAILED', error.message);
     throw error;
   }
 
-  const upload = await StorageService.uploadFile(stamped, `mom-signed-${meeting._id}.pdf`, 'mom', 'application/pdf');
+  const upload = await StorageService.uploadFile(signResult.signedPdf, `mom-signed-${meeting._id}.pdf`, 'mom', 'application/pdf');
 
   meeting.momSignedPdfUrl = upload.url;
+  meeting.momPdfSha256 = signResult.originalPdfSha256;
+  meeting.signingCertificateId = cert.record._id;
   meeting.status = 'approved';
   meeting.reviewedBy = new mongoose.Types.ObjectId(facultyId);
   meeting.reviewedAt = new Date();
@@ -749,4 +752,61 @@ export async function getMeetingForUser(meetingId: string, userId: string) {
   if (!meeting) throw new MeetingError('MEETING_NOT_FOUND', 'Meeting not found');
   if (!isParticipant(meeting, userId)) throw new MeetingError('NOT_AUTHORIZED', 'You are not part of this meeting');
   return meeting;
+}
+
+/**
+ * Streams MoM PDF bytes server-side for the web view-only renderer (D28/Phase 10). Deliberately
+ * NOT a presigned R2 URL handed to the client — a presigned URL in the DOM can be opened directly
+ * in a new tab, bypassing the canvas renderer entirely. Same participant-based authorization as
+ * getMeetingForUser.
+ */
+export async function getMomFileForUser(
+  meetingId: string,
+  userId: string,
+  variant: 'draft' | 'signed'
+): Promise<{ data: Buffer; contentType: string; filename: string }> {
+  const meeting = await MeetingLog.findById(meetingId);
+  if (!meeting) throw new MeetingError('MEETING_NOT_FOUND', 'Meeting not found');
+  if (!isParticipant(meeting, userId)) throw new MeetingError('NOT_AUTHORIZED', 'You are not part of this meeting');
+
+  const ref = variant === 'signed' ? meeting.momSignedPdfUrl : meeting.momPdfUrl;
+  if (!ref) throw new MeetingError('NOT_SUBMITTED', `No ${variant} MoM PDF is on file for this meeting`);
+
+  const { data, contentType } = await fetchStoredFile(ref);
+  return { data, contentType: contentType || 'application/pdf', filename: `mom-${variant}-${meeting._id}.pdf` };
+}
+
+/**
+ * Public verification lookup for the QR code printed on a signed MoM (D28/Phase 10). Deliberately
+ * unauthenticated (it's meant to be reachable by anyone holding a printed/exported copy) and
+ * deliberately minimal — it confirms a signature was issued by this system without exposing
+ * meeting content, student names, or project details to an anonymous caller.
+ */
+export async function getMomVerificationInfo(meetingId: string) {
+  const meeting = await MeetingLog.findById(meetingId)
+    .populate('reviewedBy', 'name')
+    .populate('signingCertificateId', 'version fingerprintSha256 status notBefore notAfter');
+  if (!meeting || !meeting.momSignedPdfUrl) {
+    throw new MeetingError('MEETING_NOT_FOUND', 'No signed document found for this ID');
+  }
+
+  const cert = meeting.signingCertificateId as any;
+  const approver = meeting.reviewedBy as any;
+
+  return {
+    documentId: meeting._id.toString(),
+    signed: true,
+    approvedAt: meeting.reviewedAt,
+    approverName: approver?.name ?? undefined,
+    documentSha256: meeting.momPdfSha256,
+    certificate: cert
+      ? {
+          version: cert.version,
+          fingerprintSha256: cert.fingerprintSha256,
+          status: cert.status,
+          validFrom: cert.notBefore,
+          validTo: cert.notAfter,
+        }
+      : undefined,
+  };
 }
