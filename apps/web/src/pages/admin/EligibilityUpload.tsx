@@ -356,7 +356,7 @@ export function EligibilityUpload() {
                         <h2 className="text-xl font-heading font-black text-slate-800 mb-6 text-center tracking-tight">Who are you uploading for?</h2>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-4 pb-2">
                             <motion.button
-                                whileHover={{ scale: 1.02, backgroundColor: 'rgba(248, 250, 252, 1)' }}
+                                whileHover={{ backgroundColor: 'rgba(248, 250, 252, 1)' }}
                                 whileTap={{ scale: 0.98 }}
                                 onClick={() => { setUserType('student'); handleNext(); }}
                                 className={`group p-8 rounded-[28px] border-2 transition-all duration-500 relative flex flex-col items-center gap-5 ${userType === 'student' ? 'border-primary bg-primary/5 ring-4 ring-primary/5' : 'border-slate-100 bg-white hover:border-primary/20'}`}
@@ -371,7 +371,7 @@ export function EligibilityUpload() {
                             </motion.button>
 
                             <motion.button
-                                whileHover={{ scale: 1.02, backgroundColor: 'rgba(248, 250, 252, 1)' }}
+                                whileHover={{ backgroundColor: 'rgba(248, 250, 252, 1)' }}
                                 whileTap={{ scale: 0.98 }}
                                 onClick={() => { setUserType('faculty'); setCurrentStep(3); }}
                                 className={`group p-8 rounded-[28px] border-2 transition-all duration-500 relative flex flex-col items-center gap-5 ${userType === 'faculty' ? 'border-primary bg-primary/5 ring-4 ring-primary/5' : 'border-slate-100 bg-white hover:border-primary/20'}`}
@@ -386,7 +386,7 @@ export function EligibilityUpload() {
                             </motion.button>
 
                             <motion.button
-                                whileHover={{ scale: 1.02, backgroundColor: 'rgba(248, 250, 252, 1)' }}
+                                whileHover={{ backgroundColor: 'rgba(248, 250, 252, 1)' }}
                                 whileTap={{ scale: 0.98 }}
                                 onClick={() => { setUserType('view-only'); setCurrentStep(3); }}
                                 className={`group p-8 rounded-[28px] border-2 transition-all duration-500 relative flex flex-col items-center gap-5 ${userType === 'view-only' ? 'border-primary bg-primary/5 ring-4 ring-primary/5' : 'border-slate-100 bg-white hover:border-primary/20'}`}
@@ -449,7 +449,6 @@ export function EligibilityUpload() {
                                 return (
                                     <motion.button
                                         key={track._id}
-                                        whileHover={{ scale: 1.03, translateY: -4 }}
                                         whileTap={{ scale: 0.97 }}
                                         onClick={() => { setSelectedTrackId(track._id); handleNext(); }}
                                         className={`relative p-6 rounded-[28px] border-2 transition-all duration-500 flex flex-col items-center text-center gap-4 h-full min-h-[180px] justify-center ${selectedTrackId === track._id ? 'border-primary bg-primary/5 shadow-inner' : 'border-slate-50 bg-slate-50/50 hover:bg-white hover:border-primary/20'}`}

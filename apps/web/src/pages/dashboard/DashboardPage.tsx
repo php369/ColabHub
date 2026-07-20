@@ -157,9 +157,8 @@ export function DashboardPage() {
         {(() => {
           const { greeting, GreetingIcon, colorClass, bgClass, dateStr } = getGreetingInfo(activeAcademicYear);
           return (
-            <motion.div 
-              whileHover={{ scale: 1.02, y: -2 }}
-              className="flex items-center gap-3 bg-white/70 dark:bg-slate-900/70 border border-slate-200/50 dark:border-slate-800/50 shadow-sm rounded-xl p-3 backdrop-blur-md hover:shadow-md transition-all duration-300 self-end md:self-auto flex-shrink-0"
+            <motion.div
+              className="flex items-center gap-3 bg-white/70 dark:bg-slate-900/70 border border-slate-200/50 dark:border-slate-800/50 shadow-sm rounded-xl p-3 backdrop-blur-md hover:border-slate-300/70 dark:hover:border-slate-700 transition-colors duration-200 self-end md:self-auto flex-shrink-0"
             >
               <div className={`p-2.5 rounded-lg ${bgClass} flex items-center justify-center`}>
                 <GreetingIcon className={`w-5 h-5 ${colorClass}`} />

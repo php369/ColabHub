@@ -1,11 +1,12 @@
+import { format } from 'date-fns';
 import { CalendarClock, Plus, X } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
-import { Input } from '../../../components/ui/Input';
 import { Label } from '../../../components/ui/label';
 import { Textarea } from '../../../components/ui/Textarea';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { MeetingDateTimePicker } from '../../../components/ui/MeetingDateTimePicker';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
@@ -157,10 +158,10 @@ export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectI
             <Label>Proposed slots (future date &amp; time)</Label>
             {slots.map((slot, i) => (
               <div key={i} className="flex gap-2">
-                <Input
-                  type="datetime-local"
-                  value={slot}
-                  onChange={e => setSlots(prev => prev.map((s, j) => (j === i ? e.target.value : s)))}
+                <MeetingDateTimePicker
+                  className="flex-1"
+                  value={slot ? new Date(slot) : undefined}
+                  onChange={date => setSlots(prev => prev.map((s, j) => (j === i ? format(date, "yyyy-MM-dd'T'HH:mm:ss") : s)))}
                 />
                 {slots.length > 1 && (
                   <Button variant="outline" size="sm" onClick={() => setSlots(prev => prev.filter((_, j) => j !== i))}>

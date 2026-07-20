@@ -71,7 +71,7 @@ export function ProjectCard({ project, onEdit, onDelete, onView, isProposalOpen 
     const isDeletable = project.status !== 'assigned' && isProposalOpen;
 
     return (
-        <Card className="group relative overflow-hidden border transition-all hover:shadow-lg hover:border-orange-200 dark:hover:border-orange-900/30">
+        <Card className="group relative overflow-hidden border transition-colors hover:border-orange-200 dark:hover:border-orange-900/30">
             <div className="absolute top-0 left-0 w-1 h-full bg-orange-500 opacity-0 transition-opacity group-hover:opacity-100" />
 
             <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">

@@ -79,6 +79,8 @@ export function useStudentTrackData() {
     [trackSummaries, activeEnrollment]
   );
   const group: GroupData | null = activeTrackSummary?.group ?? null;
+  const faculty: { _id: string; name: string; email?: string; cabinLocation?: string } | null =
+    activeTrackSummary?.faculty ?? null;
 
   const track: TermTrack | null = activeEnrollment?.trackId || null;
   const trackId = track?._id;
@@ -166,6 +168,7 @@ export function useStudentTrackData() {
     trackId,
     components,
     group,
+    faculty,
     isGroupMember,
     isLeader,
     soloSubmissions,

@@ -1,14 +1,23 @@
 import { useMemo, useState } from 'react';
-import { Search, MapPin, CalendarPlus, CheckSquare, Square } from 'lucide-react';
+import { Search, MapPin, CalendarPlus, Eye, Check } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { Input } from '../../../components/ui/Input';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '../../../components/ui/select';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+} from '../../../components/ui/dialog';
 import { useMarketplace, useCreateJoinRequest } from './hooks';
 import { ApplicationFormDialog } from './ApplicationForm';
 import { MeetingRequestDialog } from './MeetingRequests';
 import { SkeletonListCard } from '../../../components/ui/skeletons';
+import { cn } from '../../../utils/cn';
 import type { MarketplaceFacultyEntry, MarketplaceProject, PhaseState } from './types';
+
+const ALL_VALUE = '__all__';
 
 /**
  * Item 5 — the marketplace: faculty-wise browsing with live vacancy counts and
@@ -39,6 +48,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
 
   const remaining = state.quota.remaining;
   const canSelect = windowOpen && remaining > 0;
+  const hasSelection = selected.length > 0;
 
   const toggle = (projectId: string) => {
     setSelected(prev => prev.includes(projectId)
@@ -47,8 +57,8 @@ export function Marketplace({ trackId, state, windowOpen }: {
   };
 
   return (
-    <div className="space-y-4">
-      <GlassCard className="p-4">
+    <div className="space-y-6">
+      <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-56 flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -59,52 +69,61 @@ export function Marketplace({ trackId, state, windowOpen }: {
               onChange={e => setQ(e.target.value)}
             />
           </div>
-          <select
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm"
-            value={department}
-            onChange={e => setDepartment(e.target.value)}
+
+          <Select
+            value={department || ALL_VALUE}
+            onValueChange={v => setDepartment(v === ALL_VALUE ? '' : v)}
           >
-            <option value="">All departments</option>
-            {departments.map(d => <option key={d} value={d}>{d}</option>)}
-          </select>
-          <select
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm"
-            value={availability}
-            onChange={e => setAvailability(e.target.value)}
+            <SelectTrigger className="w-[170px] shrink-0"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_VALUE}>All departments</SelectItem>
+              {departments.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={availability || ALL_VALUE}
+            onValueChange={v => setAvailability(v === ALL_VALUE ? '' : v)}
           >
-            <option value="">All projects</option>
-            <option value="open">Open for applications</option>
-            <option value="vacancy">Assigned with vacancies</option>
-          </select>
-          <select
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm"
-            value={sort}
-            onChange={e => setSort(e.target.value)}
-          >
-            <option value="faculty">Sort: Faculty A–Z</option>
-            <option value="recent">Sort: Newest projects</option>
-            <option value="vacancies">Sort: Most faculty slots</option>
-          </select>
+            <SelectTrigger className="w-[190px] shrink-0"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_VALUE}>All projects</SelectItem>
+              <SelectItem value="open">Open for applications</SelectItem>
+              <SelectItem value="vacancy">Assigned with vacancies</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select value={sort} onValueChange={setSort}>
+            <SelectTrigger className="w-[190px] shrink-0"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="faculty">Sort: Faculty A–Z</SelectItem>
+              <SelectItem value="recent">Sort: Newest projects</SelectItem>
+              <SelectItem value="vacancies">Sort: Most faculty slots</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
-        <div className="mt-3 flex items-center justify-between">
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
-            {market ? `${market.projectCount} projects across ${market.facultyCount} faculty` : ' '}
+            {market ? `${market.projectCount} projects across ${market.facultyCount} faculty` : ' '}
           </p>
           <div className="flex items-center gap-3">
             <span className="text-sm">
               Quota: <b>{state.quota.pending}</b>/{state.quota.max} pending · {remaining} left
             </span>
             <Button
-              variant="primary"
               size="sm"
-              disabled={!canSelect || selected.length === 0}
+              disabled={!canSelect || !hasSelection}
               onClick={() => setApplyOpen(true)}
+              className={cn(
+                hasSelection && canSelect && 'bg-terracotta text-white shadow-sm shadow-terracotta/30 hover:bg-terracotta-deep'
+              )}
             >
               Apply to {selected.length || ''} selected
             </Button>
           </div>
         </div>
-      </GlassCard>
+      </div>
 
       {isLoading && (
         <div className="space-y-3">
@@ -113,55 +132,58 @@ export function Marketplace({ trackId, state, windowOpen }: {
         </div>
       )}
 
-      {market?.faculty.map(entry => (
-        <GlassCard key={entry.faculty._id} className="p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="font-semibold">{entry.faculty.name}</h3>
-              <p className="text-xs text-muted-foreground">
-                {entry.faculty.designation ? `${entry.faculty.designation} · ` : ''}
-                {entry.faculty.department ?? ''}
-                {entry.faculty.cabinLocation && (
-                  <span className="ml-2 inline-flex items-center gap-1">
-                    <MapPin className="h-3 w-3" /> {entry.faculty.cabinLocation}
-                  </span>
-                )}
-              </p>
+      <div className="divide-y divide-slate-100">
+        {market?.faculty.map(entry => (
+          <div key={entry.faculty._id} className="py-5 first:pt-0">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-semibold">{entry.faculty.name}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {entry.faculty.designation ? `${entry.faculty.designation} · ` : ''}
+                  {entry.faculty.department ?? ''}
+                  {entry.faculty.cabinLocation && (
+                    <span className="ml-2 inline-flex items-center gap-1">
+                      <MapPin className="h-3 w-3" /> {entry.faculty.cabinLocation}
+                    </span>
+                  )}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant={entry.groupSlots.remaining > 0 ? 'success' : 'error'}>
+                  {entry.groupSlots.remaining > 0
+                    ? `${entry.groupSlots.remaining} of ${entry.groupSlots.max} group slots free`
+                    : 'No group slots left'}
+                </Badge>
+                <Button size="sm" variant="outline" disabled={!windowOpen} onClick={() => setMeetingFaculty(entry.faculty)}>
+                  <CalendarPlus className="mr-1 h-4 w-4" /> Request meeting
+                </Button>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <Badge variant={entry.groupSlots.remaining > 0 ? 'success' : 'error'}>
-                {entry.groupSlots.remaining > 0
-                  ? `${entry.groupSlots.remaining} of ${entry.groupSlots.max} group slots free`
-                  : 'No group slots left'}
-              </Badge>
-              <Button size="sm" variant="outline" disabled={!windowOpen} onClick={() => setMeetingFaculty(entry.faculty)}>
-                <CalendarPlus className="mr-1 h-4 w-4" /> Request meeting
-              </Button>
-            </div>
-          </div>
 
-          <div className="grid gap-3 md:grid-cols-2">
-            {entry.projects.map(project => (
-              <ProjectCard
-                key={project._id}
-                project={project}
-                selected={selected.includes(project._id)}
-                selectable={canSelect && project.vacancy.kind === 'open' && entry.groupSlots.remaining > 0}
-                onToggle={() => toggle(project._id)}
-                onRequestJoin={project.vacancy.kind === 'assigned' && (project.vacancy.memberVacancies ?? 0) > 0 && !state.group && project.assignedTo
-                  ? () => joinRequest.mutate({ kind: 'join-group', trackId, targetGroupId: project.assignedTo, targetProjectId: project._id })
-                  : undefined}
-                trackId={trackId}
-                hasGroup={!!state.group}
-                windowOpen={windowOpen}
-              />
-            ))}
+            <div className="grid gap-3 md:grid-cols-2">
+              {entry.projects.map(project => (
+                <ProjectCard
+                  key={project._id}
+                  project={project}
+                  facultyName={entry.faculty.name}
+                  selected={selected.includes(project._id)}
+                  selectable={canSelect && project.vacancy.kind === 'open' && entry.groupSlots.remaining > 0}
+                  onToggle={() => toggle(project._id)}
+                  onRequestJoin={project.vacancy.kind === 'assigned' && (project.vacancy.memberVacancies ?? 0) > 0 && !state.group && project.assignedTo
+                    ? () => joinRequest.mutate({ kind: 'join-group', trackId, targetGroupId: project.assignedTo, targetProjectId: project._id })
+                    : undefined}
+                  trackId={trackId}
+                  hasGroup={!!state.group}
+                  windowOpen={windowOpen}
+                />
+              ))}
+            </div>
           </div>
-        </GlassCard>
-      ))}
+        ))}
+      </div>
 
       {market && market.faculty.length === 0 && (
-        <GlassCard className="p-8 text-center">
+        <GlassCard hoverEffect={false} className="p-8 text-center">
           <p className="text-sm text-muted-foreground">No projects match your filters.</p>
         </GlassCard>
       )}
@@ -186,8 +208,9 @@ export function Marketplace({ trackId, state, windowOpen }: {
   );
 }
 
-function ProjectCard({ project, selected, selectable, onToggle, onRequestJoin, windowOpen }: {
+function ProjectCard({ project, facultyName, selected, selectable, onToggle, onRequestJoin, windowOpen }: {
   project: MarketplaceProject;
+  facultyName: string;
   selected: boolean;
   selectable: boolean;
   onToggle: () => void;
@@ -196,43 +219,112 @@ function ProjectCard({ project, selected, selectable, onToggle, onRequestJoin, w
   hasGroup: boolean;
   windowOpen: boolean;
 }) {
+  const [showDetail, setShowDetail] = useState(false);
+  const clickable = selectable || !!onRequestJoin;
+
+  const vacancyBadge = project.vacancy.kind === 'open'
+    ? <Badge variant="success" size="sm">Open</Badge>
+    : (
+      <Badge variant={(project.vacancy.memberVacancies ?? 0) > 0 ? 'info' : 'secondary'} size="sm">
+        {`Assigned · ${project.vacancy.memberCount ?? '?'}/${project.vacancy.memberCap ?? '?'} members`}
+        {(project.vacancy.memberVacancies ?? 0) > 0 ? ` · ${project.vacancy.memberVacancies} vacancy` : ''}
+      </Badge>
+    );
+
   return (
-    <div
-      className={`rounded-lg border p-4 transition ${selected ? 'border-primary bg-primary/5' : 'border-border'}`}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h4 className="text-sm font-semibold">{project.title}</h4>
-          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{project.brief}</p>
-          {project.researchAreas && project.researchAreas.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1">
-              {project.researchAreas.map(a => <Badge key={a} variant="outline" size="sm">{a}</Badge>)}
-            </div>
+    <>
+      <div
+        role={selectable ? 'checkbox' : undefined}
+        aria-checked={selectable ? selected : undefined}
+        tabIndex={clickable ? 0 : undefined}
+        onClick={() => { if (selectable) onToggle(); }}
+        onKeyDown={e => { if (selectable && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}
+        className={cn(
+          'group relative rounded-lg border border-l-4 p-4 pr-10 transition-colors',
+          selected
+            ? 'border-slate-200 border-l-terracotta bg-terracotta-light/40'
+            : 'border-slate-200 border-l-transparent bg-slate-50',
+          selectable && 'cursor-pointer hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta/40'
+        )}
+      >
+        <button
+          type="button"
+          aria-label="View project details"
+          onClick={e => { e.stopPropagation(); setShowDetail(true); }}
+          className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white hover:text-foreground"
+        >
+          <Eye className="h-4 w-4" />
+        </button>
+
+        {selected && (
+          <span className="absolute right-3 top-12 flex h-5 w-5 items-center justify-center rounded-full bg-terracotta text-white">
+            <Check className="h-3 w-3" strokeWidth={3} />
+          </span>
+        )}
+
+        <h4 className="pr-6 text-sm font-semibold">{project.title}</h4>
+        <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{project.brief}</p>
+        {project.researchAreas && project.researchAreas.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1">
+            {project.researchAreas.slice(0, 3).map(a => <Badge key={a} variant="outline" size="sm">{a}</Badge>)}
+            {project.researchAreas.length > 3 && (
+              <Badge variant="outline" size="sm">+{project.researchAreas.length - 3} more</Badge>
+            )}
+          </div>
+        )}
+        <div className="mt-3 flex items-center justify-between">
+          {vacancyBadge}
+          {onRequestJoin && (
+            <Button size="sm" variant="outline" disabled={!windowOpen} onClick={e => { e.stopPropagation(); onRequestJoin(); }}>
+              Request to join
+            </Button>
           )}
         </div>
-        {selectable && (
-          <button type="button" onClick={onToggle} aria-label="Select project">
-            {selected
-              ? <CheckSquare className="h-5 w-5 text-primary" />
-              : <Square className="h-5 w-5 text-muted-foreground" />}
-          </button>
-        )}
       </div>
-      <div className="mt-3 flex items-center justify-between">
-        {project.vacancy.kind === 'open'
-          ? <Badge variant="success" size="sm">Open</Badge>
-          : (
-            <Badge variant={(project.vacancy.memberVacancies ?? 0) > 0 ? 'info' : 'secondary'} size="sm">
-              {`Assigned · ${project.vacancy.memberCount ?? '?'}/${project.vacancy.memberCap ?? '?'} members`}
-              {(project.vacancy.memberVacancies ?? 0) > 0 ? ` · ${project.vacancy.memberVacancies} vacancy` : ''}
-            </Badge>
-          )}
-        {onRequestJoin && (
-          <Button size="sm" variant="outline" disabled={!windowOpen} onClick={onRequestJoin}>
-            Request to join
-          </Button>
-        )}
-      </div>
-    </div>
+
+      <Dialog open={showDetail} onOpenChange={setShowDetail}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{project.title}</DialogTitle>
+            <DialogDescription>{facultyName} · {project.department}</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">{project.brief}</p>
+            {project.researchAreas && project.researchAreas.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Research areas</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {project.researchAreas.map(a => <Badge key={a} variant="outline" size="sm">{a}</Badge>)}
+                </div>
+              </div>
+            )}
+            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+              <span className="text-xs font-medium text-muted-foreground">Project code</span>
+              <span className="text-xs font-semibold">{project.projectId}</span>
+            </div>
+            {vacancyBadge}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDetail(false)}>Close</Button>
+            {selectable && (
+              <Button
+                className={cn(!selected && 'bg-terracotta text-white hover:bg-terracotta-deep')}
+                variant={selected ? 'outline' : undefined}
+                onClick={() => { onToggle(); setShowDetail(false); }}
+              >
+                {selected ? 'Remove from selection' : 'Select this project'}
+              </Button>
+            )}
+            {onRequestJoin && (
+              <Button disabled={!windowOpen} onClick={() => { onRequestJoin(); setShowDetail(false); }}>
+                Request to join
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

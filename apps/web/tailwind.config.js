@@ -28,6 +28,11 @@ export default {
   				'800': '#7d5232',
   				'900': '#5a3b25'
   			},
+  			terracotta: {
+  				light: '#F6E8E0',
+  				DEFAULT: '#B85C38',
+  				deep: '#9E4C2C'
+  			},
   			primary: {
   				DEFAULT: 'hsl(var(--primary))',
   				foreground: 'hsl(var(--primary-foreground))'

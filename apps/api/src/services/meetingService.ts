@@ -213,12 +213,8 @@ export async function scheduleInternalMeeting(input: {
 }, actor?: AuditActor): Promise<IMeetingLog> {
   const group = await Group.findOne({ members: input.createdBy });
   if (!group) throw new MeetingError('NO_GROUP', 'Internal meetings require an active group');
-  if (!group.assignedProjectId) throw new MeetingError('NO_ASSIGNED_PROJECT', 'Group has no assigned project yet');
 
-  const project = await Project.findById(group.assignedProjectId).select('termId trackId');
-  if (!project) throw new MeetingError('PROJECT_NOT_FOUND', 'Project not found');
-
-  if (!(await hasWindowOpened('application', project.trackId))) {
+  if (!(await hasWindowOpened('application', group.trackId))) {
     throw new MeetingError('APPLICATION_WINDOW_NOT_OPEN', 'Meetings unlock once the application window opens for this term');
   }
 
@@ -226,8 +222,8 @@ export async function scheduleInternalMeeting(input: {
     type: 'internal',
     groupId: group._id,
     projectId: group.assignedProjectId,
-    termId: project.termId,
-    trackId: project.trackId,
+    termId: group.termId,
+    trackId: group.trackId,
     createdBy: input.createdBy,
     attendees: group.members.map(id => ({ studentId: id, present: false })),
     mode: input.mode,
@@ -245,7 +241,7 @@ export async function scheduleInternalMeeting(input: {
     action: 'meeting.schedule-internal',
     entity: 'MeetingLog',
     entityId: meeting._id,
-    termId: project.termId,
+    termId: group.termId,
   });
 
   return meeting;

@@ -297,7 +297,9 @@ export function Sidebar() {
                   const isCurrentPage = currentPath === item.path ||
                     (item.path !== ROUTES.DASHBOARD && currentPath.startsWith(item.path));
 
-                  // Use the item color if active, otherwise fallback to Slate if no color defined (though all have colors now)
+                  // "Single lamp" effect: only the active item is tinted by its
+                  // module color — inactive items stay neutral slate (set via the
+                  // NavLink's own className) so the sidebar isn't a wall of color.
                   const itemColor = (item as any).color || '#64748B';
 
                   return (
@@ -306,7 +308,7 @@ export function Sidebar() {
                         className={cn(
                           "flex-shrink-0 transition-colors duration-200",
                         )}
-                        style={{ color: itemColor }}
+                        style={isCurrentPage ? { color: itemColor } : undefined}
                       >
                         {IconComponent && <IconComponent className="w-5 h-5" />}
                       </div>
@@ -315,7 +317,7 @@ export function Sidebar() {
                           "ml-3 transition-transform duration-200",
                           isCurrentPage ? "font-bold" : ""
                         )}
-                        style={{ color: itemColor }}
+                        style={isCurrentPage ? { color: itemColor } : undefined}
                       >
                         {item.label}
                       </span>
@@ -504,11 +506,11 @@ export function Sidebar() {
                                 className={cn(
                                   "flex-shrink-0 transition-transform duration-300 group-hover:scale-110",
                                 )}
-                                style={{ color: itemColor }}
+                                style={isCurrentPage ? { color: itemColor } : undefined}
                               >
                                 {IconComponent && <IconComponent />}
                               </div>
-                              <span className="ml-4 tracking-wide" style={{ color: itemColor }}>{item.label}</span>
+                              <span className="ml-4 tracking-wide" style={isCurrentPage ? { color: itemColor } : undefined}>{item.label}</span>
                             </>
                           );
                         }}

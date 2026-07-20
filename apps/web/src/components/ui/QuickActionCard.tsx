@@ -40,10 +40,9 @@ export function QuickActionCard({
     <GlassCard
       variant="subtle"
       className={cn(
-        'relative p-6 cursor-pointer transition-all duration-300 group',
-        'hover:scale-[1.02] hover:shadow-lg active:scale-[0.98]',
+        'relative p-6 cursor-pointer transition-colors duration-200 group',
         variantClasses[variant],
-        disabled && 'opacity-50 cursor-not-allowed hover:scale-100 active:scale-100',
+        disabled && 'opacity-50 cursor-not-allowed',
         className
       )}
       onClick={disabled ? undefined : onClick}

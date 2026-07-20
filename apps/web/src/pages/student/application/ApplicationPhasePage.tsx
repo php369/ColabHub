@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
-import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '../../../components/ui/select';
+import { cn } from '../../../utils/cn';
 import { DashboardPageSkeleton } from '../../../components/common/DashboardSkeletons';
 import { useMyEnrollments, usePhaseState, useApplicationWindow, useRestartPhase } from './hooks';
 import type { EnrollmentInfo, TrackRef } from './types';
@@ -64,21 +67,21 @@ export function ApplicationPhasePage() {
             {trackLabel} · {termLabelOf(activeEnrollment)}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           {enrollments.length > 1 && (
-            <select
-              className="rounded-md border border-border bg-background px-3 py-2 text-sm"
-              value={trackId}
-              onChange={e => setSelectedTrackId(e.target.value)}
-            >
-              {enrollments.map(e => (
-                <option key={trackIdOf(e)} value={trackIdOf(e)}>{labelOf(e)}</option>
-              ))}
-            </select>
+            <Select value={trackId} onValueChange={setSelectedTrackId}>
+              <SelectTrigger className="w-[200px] shrink-0"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {enrollments.map(e => (
+                  <SelectItem key={trackIdOf(e)} value={trackIdOf(e)}>{labelOf(e)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
-          <Badge variant={windowOpen ? 'success' : 'warning'}>
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <span className={cn('h-1.5 w-1.5 rounded-full', windowOpen ? 'bg-emerald-500' : 'bg-amber-500')} />
             {windowOpen ? 'Application window open' : 'Application window closed'}
-          </Badge>
+          </span>
           {state?.enrollment.applicationPath && !isAccepted && (
             <Button variant="outline" size="sm" onClick={() => setShowRestart(true)}>
               <RotateCcw className="mr-1 h-4 w-4" /> Restart application

@@ -96,8 +96,7 @@ export const HeroMetrics = ({ stats, loading }: HeroMetricsProps) => {
                 <motion.div
                     key={idx}
                     variants={item}
-                    whileHover={{ y: -4, transition: { duration: 0.2 } }}
-                    className="bg-white rounded-2xl p-6 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-slate-100 hover:shadow-lg transition-all duration-300"
+                    className="bg-white rounded-2xl p-6 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-slate-100 hover:border-slate-200 hover:bg-slate-50/40 transition-colors duration-200"
                 >
                     <div className="flex justify-between items-start mb-4">
                         <div className={`p-3 rounded-xl ${metric.color}`}>

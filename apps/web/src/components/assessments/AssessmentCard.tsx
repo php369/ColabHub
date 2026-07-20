@@ -70,14 +70,13 @@ export function AssessmentCard({
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -4 }}
       transition={{ duration: 0.3 }}
       className={className}
     >
       <GlassCard
         variant="elevated"
         className={cn(
-          'p-6 cursor-pointer transition-all duration-300 hover:shadow-xl',
+          'p-6 cursor-pointer transition-colors duration-200',
           'border-l-4',
           assessment.status === 'published' ? 'border-l-primary' : 
           assessment.status === 'closed' ? 'border-l-warning' :

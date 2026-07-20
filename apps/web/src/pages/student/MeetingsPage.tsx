@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
-import { Video, Calendar, Users, Clock, XCircle, FileText, MapPin, Plus, AlertCircle, Link, RotateCcw, Eye, Upload, Lock } from 'lucide-react';
+import { Video, Calendar, Users, Clock, XCircle, FileText, MapPin, AlertCircle, RotateCcw, Eye, Upload, Lock, CalendarPlus } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
 
@@ -23,11 +23,13 @@ import { cn } from '../../utils/cn';
 import { useStudentTrackData } from './hooks/useStudentTrackData';
 import { useTrackWindows } from '../../hooks/useTrackWindows';
 import {
-  useStudentMeetings, useScheduleMeeting, useScheduleInternalMeeting,
+  useStudentMeetings, useScheduleInternalMeeting,
   useCancelMeeting, useRequestReschedule, useSubmitMom, MeetingRecord,
 } from '../../hooks/api/useMeetings';
 import { useFormGuard } from '../../contexts/FormGuardContext';
 import { useDraftForm } from '../../hooks/useDraftForm';
+import { useMyMeetingRequests } from './application/hooks';
+import { MeetingRequests, MeetingRequestDialog } from './application/MeetingRequests';
 
 const STATUS_LABEL: Record<string, string> = {
   scheduled: 'Scheduled',
@@ -48,7 +50,7 @@ export function MeetingsPage() {
   const { user } = useAuth();
   const userId = (user as any)?._id || (user as any)?.id;
 
-  const { isGroupMember: inGroup, isLeader, trackId, initializing: trackInitializing } = useStudentTrackData();
+  const { isGroupMember: inGroup, isLeader, trackId, faculty, initializing: trackInitializing } = useStudentTrackData();
   const meetingsQuery = useStudentMeetings(!!user);
   const meetings = meetingsQuery.data ?? [];
   const initializing = trackInitializing || (meetingsQuery.isLoading && !meetingsQuery.data);
@@ -57,13 +59,13 @@ export function MeetingsPage() {
   const applicationWindowOpen = hasOpened('application');
   const meetingsUnlocked = !windowsLoading && applicationWindowOpen;
 
-  const scheduleMeeting = useScheduleMeeting();
   const scheduleInternal = useScheduleInternalMeeting();
   const cancelMeeting = useCancelMeeting();
   const requestReschedule = useRequestReschedule();
+  const meetingRequestsQuery = useMyMeetingRequests(trackId);
 
-  const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [showInternalModal, setShowInternalModal] = useState(false);
+  const [showRequestModal, setShowRequestModal] = useState(false);
   const [momMeeting, setMomMeeting] = useState<MeetingRecord | null>(null);
   const [momViewer, setMomViewer] = useState<{ meetingId: string; variant: 'draft' | 'signed'; title: string } | null>(null);
 
@@ -73,12 +75,6 @@ export function MeetingsPage() {
 
   const [activeTab, setActiveTab] = useState<'upcoming' | 'past' | 'settings'>('upcoming');
 
-  const [scheduleForm, setScheduleForm] = useState({
-    meetingDate: '',
-    meetUrl: '',
-    mode: 'online' as 'online' | 'in-person',
-    location: '',
-  });
   const [internalForm, setInternalForm] = useState({
     meetingDate: '',
     meetUrl: '',
@@ -91,26 +87,7 @@ export function MeetingsPage() {
   const upcoming = supervisorMeetings.filter(m => ['scheduled', 'ended', 'mom-submitted', 'rejected'].includes(m.status));
   const past = supervisorMeetings.filter(m => ['approved', 'cancelled'].includes(m.status));
 
-  // --- Schedule (supervisor) -------------------------------------------------
-
-  const handleScheduleMeeting = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!scheduleForm.meetingDate) return toast.error('Please select a meeting date and time');
-    if (scheduleForm.mode === 'online' && !scheduleForm.meetUrl) return toast.error('Please provide a Google Meet URL');
-    if (scheduleForm.mode === 'in-person' && !scheduleForm.location) return toast.error('Please provide a location');
-
-    scheduleMeeting.mutate({
-      meetingDate: new Date(scheduleForm.meetingDate).toISOString(),
-      meetingLink: scheduleForm.meetUrl,
-      mode: scheduleForm.mode,
-      location: scheduleForm.location,
-    }, {
-      onSuccess: () => {
-        setShowScheduleModal(false);
-        setScheduleForm({ meetingDate: '', meetUrl: '', mode: 'online', location: '' });
-      },
-    });
-  };
+  // --- Schedule internal (group-only) -----------------------------------------
 
   const handleScheduleInternal = (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,7 +138,7 @@ export function MeetingsPage() {
     return (
       <motion.div layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} key={meeting._id}>
         <Card className={cn(
-          "h-full border-l-4 transition-all hover:shadow-lg",
+          "h-full border-l-4 transition-colors hover:bg-slate-50/60 dark:hover:bg-slate-800/40",
           meeting.status === 'rejected' ? "border-l-red-500" :
             meeting.status === 'mom-submitted' ? "border-l-orange-500" :
               meeting.status === 'approved' ? "border-l-emerald-500" :
@@ -287,12 +264,18 @@ export function MeetingsPage() {
                 <Users className="w-4 h-4 mr-2" /> Internal Meeting
               </Button>
             )}
-            <Button onClick={() => setShowScheduleModal(true)} className="bg-cyan-600 hover:bg-cyan-700 text-white shadow-lg shadow-cyan-600/20">
-              <Plus className="w-4 h-4 mr-2" /> Schedule Meeting
-            </Button>
+            {faculty && (
+              <Button onClick={() => setShowRequestModal(true)} className="bg-cyan-600 hover:bg-cyan-700 text-white shadow-lg shadow-cyan-600/20">
+                <CalendarPlus className="w-4 h-4 mr-2" /> Request Meeting
+              </Button>
+            )}
           </div>
         )}
       </div>
+
+      {meetingsUnlocked && !!meetingRequestsQuery.data?.length && trackId && (
+        <MeetingRequests trackId={trackId} />
+      )}
 
       {meetingsUnlocked && internalMeetings.length > 0 && (
         <div className="space-y-3">
@@ -386,59 +369,15 @@ export function MeetingsPage() {
         </AnimatePresence>
       </Tabs>
 
-      {/* SCHEDULE (SUPERVISOR) MODAL */}
-      <Dialog open={showScheduleModal} onOpenChange={setShowScheduleModal}>
-        <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <DialogTitle className="text-xl">Schedule Meeting</DialogTitle>
-            <DialogDescription>Schedule a meeting with your faculty mentor.</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleScheduleMeeting} className="space-y-6 py-2">
-            <div className="space-y-2">
-              <Label>Date & Time</Label>
-              <MeetingDateTimePicker
-                value={scheduleForm.meetingDate ? new Date(scheduleForm.meetingDate) : undefined}
-                onChange={(date) => setScheduleForm({ ...scheduleForm, meetingDate: format(date, "yyyy-MM-dd'T'HH:mm:ss") })}
-                placeholder="Pick date & time"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Meeting Mode</Label>
-              <div className="grid grid-cols-2 gap-4">
-                <div className={cn("cursor-pointer border-2 rounded-xl p-4 flex flex-col items-center gap-2", scheduleForm.mode === 'online' ? "border-cyan-500 bg-cyan-50/50 text-cyan-700" : "border-slate-200 text-slate-600")} onClick={() => setScheduleForm({ ...scheduleForm, mode: 'online' })}>
-                  <Video className="w-6 h-6" /><span className="font-medium text-sm">Online Meeting</span>
-                </div>
-                <div className={cn("cursor-pointer border-2 rounded-xl p-4 flex flex-col items-center gap-2", scheduleForm.mode === 'in-person' ? "border-cyan-500 bg-cyan-50/50 text-cyan-700" : "border-slate-200 text-slate-600")} onClick={() => setScheduleForm({ ...scheduleForm, mode: 'in-person' })}>
-                  <MapPin className="w-6 h-6" /><span className="font-medium text-sm">In-Person</span>
-                </div>
-              </div>
-            </div>
-            {scheduleForm.mode === 'online' ? (
-              <div className="space-y-2">
-                <Label>Meeting Link</Label>
-                <div className="relative">
-                  <Link className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-                  <Input placeholder="https://meet.google.com/..." value={scheduleForm.meetUrl} onChange={(e) => setScheduleForm({ ...scheduleForm, meetUrl: e.target.value })} className="pl-9" />
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <Label>Location</Label>
-                <div className="relative">
-                  <MapPin className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-                  <Input placeholder="e.g. Faculty Cabin, Lab..." value={scheduleForm.location} onChange={(e) => setScheduleForm({ ...scheduleForm, location: e.target.value })} required className="pl-9" />
-                </div>
-              </div>
-            )}
-            <DialogFooter className="pt-2">
-              <Button type="button" variant="ghost" onClick={() => setShowScheduleModal(false)}>Cancel</Button>
-              <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 text-white min-w-[150px]" disabled={scheduleMeeting.isPending}>
-                {scheduleMeeting.isPending ? <><Clock className="w-4 h-4 mr-2 animate-spin" />Scheduling...</> : <><Plus className="w-4 h-4 mr-2" />Schedule</>}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {/* REQUEST MEETING (SUPERVISOR) MODAL */}
+      {faculty && trackId && (
+        <MeetingRequestDialog
+          open={showRequestModal}
+          onClose={() => setShowRequestModal(false)}
+          trackId={trackId}
+          faculty={faculty}
+        />
+      )}
 
       {/* SCHEDULE INTERNAL MODAL */}
       <Dialog open={showInternalModal} onOpenChange={setShowInternalModal}>

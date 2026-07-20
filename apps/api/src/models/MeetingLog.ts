@@ -21,7 +21,7 @@ export interface IMeetingLog extends Document {
   type: MeetingType;
   groupId?: mongoose.Types.ObjectId; // Optional for solo students
   studentId?: mongoose.Types.ObjectId; // For solo students
-  projectId: mongoose.Types.ObjectId;
+  projectId?: mongoose.Types.ObjectId; // Required for 'supervisor' meetings, absent for 'internal' meetings scheduled before project assignment
   termId: mongoose.Types.ObjectId;
   trackId: mongoose.Types.ObjectId;
   facultyId?: mongoose.Types.ObjectId; // required for 'supervisor', absent for 'internal'
@@ -78,7 +78,7 @@ const MeetingLogSchema = new Schema<IMeetingLog>({
   projectId: {
     type: Schema.Types.ObjectId,
     ref: 'Project',
-    required: true
+    required: function (this: IMeetingLog) { return this.type === 'supervisor'; },
   },
   termId: {
     type: Schema.Types.ObjectId,
