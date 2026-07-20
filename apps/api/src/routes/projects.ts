@@ -566,7 +566,7 @@ router.get('/:id', authenticate, facultyGuard(), async (req: Request, res: Respo
  * /api/v1/projects/{id}:
  *   put:
  *     summary: Update project
- *     description: Updates a project (faculty can update their own drafts, coordinators can update any)
+ *     description: Updates a project (faculty can update their own projects at any status, coordinators can update any)
  *     tags: [Projects]
  *     security:
  *       - bearerAuth: []
@@ -663,16 +663,10 @@ router.put('/:id', authenticate, facultyGuard(), async (req: Request, res: Respo
       });
     }
 
-    // Faculty can only edit their own draft projects (unless coordinator)
-    if (!isCoordinator && project.status !== 'draft') {
-      return res.status(403).json({
-        success: false,
-        error: {
-          code: 'EDIT_NOT_ALLOWED',
-          message: 'You can only edit draft projects'
-        }
-      });
-    }
+    // Faculty may edit their own project's details at any status/stage —
+    // students often approach faculty to discuss/change the title or brief
+    // before (or even after) applying, so editing isn't gated on the proposal
+    // window or on the project having been assigned.
 
     // Update project
     Object.assign(project, validatedData);

@@ -60,7 +60,14 @@ export function ProjectCard({ project, onEdit, onDelete, onView, isProposalOpen 
         );
     };
 
-    const isEditable = project.status !== 'assigned' && isProposalOpen;
+    // Editing a project's own details (title, brief, etc.) is allowed at any
+    // stage of the term, proposal window open or not — faculty routinely
+    // revise these after a student has already reached out to discuss the
+    // project, sometimes well after the window closes. Deleting stays gated:
+    // it's destructive and shouldn't be possible once a student is assigned
+    // or once the proposal window (when the project can safely disappear
+    // from the marketplace) has closed.
+    const isEditable = true;
     const isDeletable = project.status !== 'assigned' && isProposalOpen;
 
     return (
@@ -75,7 +82,10 @@ export function ProjectCard({ project, onEdit, onDelete, onView, isProposalOpen 
                         </span>
                         {getStatusBadge(project.status)}
                     </div>
-                    <h3 className="font-bold text-lg leading-tight text-slate-900 dark:text-slate-100 line-clamp-2">
+                    <h3
+                        className="font-bold text-lg leading-tight text-slate-900 dark:text-slate-100 line-clamp-2 min-h-[2.75rem]"
+                        title={project.title}
+                    >
                         {project.title}
                     </h3>
                 </div>
@@ -87,22 +97,23 @@ export function ProjectCard({ project, onEdit, onDelete, onView, isProposalOpen 
                 </p>
 
                 <div className="flex flex-col gap-2 pt-2 text-xs text-slate-500 dark:text-slate-500">
-                    <div className="flex items-center gap-2">
-                        <Building2 className="w-3.5 h-3.5" />
-                        <span>{project.department}</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                        <Building2 className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate" title={project.department}>{project.department}</span>
                     </div>
 
-                    {project.prerequisites && (
-                        <div className="flex items-center gap-2">
-                            <Code className="w-3.5 h-3.5" />
-                            <span className="line-clamp-1" title={project.prerequisites}>
-                                Req: {project.prerequisites}
-                            </span>
-                        </div>
-                    )}
+                    {/* Always rendered (even when empty) so every card reserves the same
+                        three metadata rows — a missing prerequisites line was the biggest
+                        source of per-card height variance breaking the grid's row heights. */}
+                    <div className="flex items-center gap-2 min-w-0">
+                        <Code className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate" title={project.prerequisites || undefined}>
+                            {project.prerequisites ? `Req: ${project.prerequisites}` : 'No prerequisites'}
+                        </span>
+                    </div>
 
-                    <div className="flex items-center gap-2">
-                        <Calendar className="w-3.5 h-3.5" />
+                    <div className="flex items-center gap-2 min-w-0">
+                        <Calendar className="w-3.5 h-3.5 shrink-0" />
                         <span>{new Date(project.createdAt).toLocaleDateString()}</span>
                     </div>
                 </div>
@@ -127,7 +138,7 @@ export function ProjectCard({ project, onEdit, onDelete, onView, isProposalOpen 
                     className="h-8 w-8 hover:text-orange-600 hover:bg-orange-50"
                     onClick={() => onEdit(project)}
                     disabled={!isEditable}
-                    title={!isProposalOpen ? 'Window Closed' : 'Edit Project'}
+                    title="Edit Project"
                 >
                     <Edit2 className="w-4 h-4" />
                 </Button>
