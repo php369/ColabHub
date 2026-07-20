@@ -79,6 +79,7 @@ export function FacultyMeetingsPage() {
   const [logsSubTab, setLogsSubTab] = useState<'pending' | 'approved'>(searchParams.get('sub') === 'approved' ? 'approved' : 'pending');
   const [cabinLocation, setCabinLocation] = useState(user?.cabinLocation || '');
   const [savingCabin, setSavingCabin] = useState(false);
+  const [editingCabin, setEditingCabin] = useState(false);
 
   const [scheduleData, setScheduleData] = useState({
     projectId: '', meetingDate: '', meetUrl: '', mode: 'online' as 'online' | 'in-person', location: '',
@@ -168,12 +169,18 @@ export function FacultyMeetingsPage() {
       if (updated) {
         updateUser(updated);
         toast.success('Cabin location updated');
+        setEditingCabin(false);
       }
     } catch (error: any) {
       toast.error(error.message || 'Failed to update cabin location');
     } finally {
       setSavingCabin(false);
     }
+  };
+
+  const cancelEditCabin = () => {
+    setCabinLocation(user?.cabinLocation || '');
+    setEditingCabin(false);
   };
 
   const supervisorMeetings = meetings.filter(m => m.type !== 'internal');
@@ -432,15 +439,45 @@ export function FacultyMeetingsPage() {
           </TabsContent>
 
           <TabsContent value="settings" className="space-y-4 max-w-2xl focus-visible:outline-none">
-            {/* Cabin location (item 18) */}
+            {/* Cabin location (item 18) — set during onboarding; shown read-only here with an edit option */}
             <Card>
-              <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-3">
-                <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
-                <Label className="shrink-0 text-sm font-medium">Cabin / office location</Label>
-                <Input value={cabinLocation} onChange={(e) => setCabinLocation(e.target.value)} placeholder="e.g. Block C, Room 204" className="max-w-xs" maxLength={200} />
-                <Button size="sm" variant="outline" onClick={saveCabinLocation} disabled={savingCabin || cabinLocation === (user?.cabinLocation || '')}>
-                  {savingCabin ? 'Saving...' : 'Save'}
-                </Button>
+              <CardContent className="p-6 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="p-3 bg-slate-50 text-slate-600 rounded-xl border border-slate-100 shrink-0">
+                    <MapPin className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-slate-900 dark:text-slate-100">Cabin / Office Location</h3>
+                    {editingCabin ? (
+                      <Input
+                        value={cabinLocation}
+                        onChange={(e) => setCabinLocation(e.target.value)}
+                        placeholder="e.g. Block C, Room 204"
+                        className="max-w-xs mt-1.5"
+                        maxLength={200}
+                        autoFocus
+                      />
+                    ) : (
+                      <p className="text-sm text-slate-500 truncate">
+                        {user?.cabinLocation || 'Not set yet — add it so students know where to find you.'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  {editingCabin ? (
+                    <>
+                      <Button size="sm" variant="ghost" onClick={cancelEditCabin} disabled={savingCabin}>Cancel</Button>
+                      <Button size="sm" variant="outline" onClick={saveCabinLocation} disabled={savingCabin || !cabinLocation.trim()}>
+                        {savingCabin ? 'Saving...' : 'Save'}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button size="sm" variant="outline" onClick={() => setEditingCabin(true)}>
+                      <Pencil className="w-3.5 h-3.5 mr-1.5" /> {user?.cabinLocation ? 'Edit' : 'Set'}
+                    </Button>
+                  )}
+                </div>
               </CardContent>
             </Card>
             <CalendarConnectCard />
