@@ -4,6 +4,7 @@ import { Modal } from '../../../../components/ui/Modal';
 import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
 import { Label } from '../../../../components/ui/label';
+import { CompactDatePicker } from '../../../../components/ui/CompactDatePicker';
 import { CreateTermInput } from '../api';
 
 interface CreateTermModalProps {
@@ -81,25 +82,39 @@ export function CreateTermModal({ isOpen, onClose, onCreate }: CreateTermModalPr
           />
           <p className="text-xs text-textSecondary">Ordering within the academic year (1 = first term)</p>
         </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="startDate">Start date</Label>
-            <Input
-              id="startDate"
-              type="date"
-              value={form.startDate}
-              onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="endDate">End date</Label>
-            <Input
-              id="endDate"
-              type="date"
-              value={form.endDate}
-              onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))}
-            />
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <CompactDatePicker
+            label="Start date"
+            value={form.startDate}
+            onChange={(val) => {
+              setForm((f) => {
+                const updated = { ...f, startDate: val };
+                if (f.endDate && val > f.endDate) {
+                  updated.endDate = val;
+                }
+                return updated;
+              });
+            }}
+            hideTime
+            disableMinValueDefault
+            maxValue={form.endDate || undefined}
+          />
+          <CompactDatePicker
+            label="End date"
+            value={form.endDate}
+            onChange={(val) => {
+              setForm((f) => {
+                const updated = { ...f, endDate: val };
+                if (f.startDate && val < f.startDate) {
+                  updated.startDate = val;
+                }
+                return updated;
+              });
+            }}
+            hideTime
+            disableMinValueDefault
+            minValue={form.startDate || undefined}
+          />
         </div>
         <div className="flex justify-end gap-3 pt-2">
           <Button type="button" variant="ghost" onClick={handleClose} disabled={submitting}>

@@ -67,8 +67,26 @@ export function CompactDatePicker({
         }
     };
 
+    // Helper to parse ISO strings or date strings into ZonedDateTime for bounds
+    const parseBound = (bound?: any): ZonedDateTime | undefined => {
+        if (!bound) return undefined;
+        if (typeof bound === 'string') {
+            try {
+                const dateStr = bound.replace('Z', '').replace(/\+.*$/, '');
+                const fullStr = dateStr.includes('T') ? dateStr : `${dateStr}T00:00:00`;
+                return parseZonedDateTime(`${fullStr}[Asia/Kolkata]`);
+            } catch (e) {
+                console.warn("CompactDatePicker: parse bound error", e);
+                return undefined;
+            }
+        }
+        return bound;
+    };
+
     // Default min value is NOW if not provided
-    const effectiveMinValue = disableMinValueDefault ? minValue : (minValue || now(getLocalTimeZone()));
+    const rawMin = disableMinValueDefault ? minValue : (minValue || now(getLocalTimeZone()));
+    const effectiveMinValue = parseBound(rawMin);
+    const effectiveMaxValue = parseBound(maxValue);
 
     return (
         <div className="relative group">
@@ -87,7 +105,7 @@ export function CompactDatePicker({
                     value={getPickerValue()}
                     onChange={handleChange}
                     minValue={effectiveMinValue}
-                    maxValue={maxValue}
+                    maxValue={effectiveMaxValue}
                     isRequired={isRequired}
                     errorMessage={errorMessage}
                     isInvalid={!!errorMessage}
