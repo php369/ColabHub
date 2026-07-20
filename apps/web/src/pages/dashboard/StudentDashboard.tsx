@@ -219,6 +219,8 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
     const isGroupLeader = track.group && user && String(getLeaderId(track.group.leaderId)) === String(user.id);
     const isPreFormation = !track.applicationPath && !track.group;
     const trackName = track.trackLabel || track.trackCode || 'Your track';
+    const applicationWindow = track.windows.find(w => w.windowType === 'application');
+    const isApplicationWindowOpen = applicationWindow?.state === 'open';
 
     return (
         <div className="space-y-4">
@@ -231,7 +233,7 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
 
             {track.windows.length > 0 && <WindowsTimeline windows={track.windows} />}
 
-            {isPreFormation ? (
+            {isPreFormation && isApplicationWindowOpen ? (
                 <GlassCard className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                         <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Choose how you'll work</h3>
@@ -242,6 +244,15 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
                     <Button onClick={onNavigateToApplication} className="gap-2 shrink-0">
                         Get started <ArrowRight className="w-4 h-4" />
                     </Button>
+                </GlassCard>
+            ) : isPreFormation ? (
+                <GlassCard className="p-6">
+                    <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Choose how you'll work</h3>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                        {applicationWindow
+                            ? `The application window for ${trackName} hasn't opened yet — you'll be able to pick solo or team up once it does.`
+                            : `The application window for ${trackName} hasn't been scheduled yet.`}
+                    </p>
                 </GlassCard>
             ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

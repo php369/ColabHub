@@ -8,7 +8,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Building2, Calendar, Code, Clock } from 'lucide-react';
 import { ProjectLineage } from '../../../components/common/ProjectLineage';
-import { Project } from '../types';
+import { Project, projectTypeLabel } from '../types';
 
 interface ProjectDetailsModalProps {
     project: Project | null;
@@ -18,15 +18,6 @@ interface ProjectDetailsModalProps {
 
 export function ProjectDetailsModal({ project, open, onOpenChange }: ProjectDetailsModalProps) {
     if (!project) return null;
-
-    const getTypeColor = (type: string) => {
-        switch (type) {
-            case 'IDP': return 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-900/50';
-            case 'UROP': return 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-900/20 dark:text-purple-400 dark:border-purple-900/50';
-            case 'CAPSTONE': return 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-900/20 dark:text-cyan-400 dark:border-cyan-900/50';
-            default: return 'bg-slate-50 text-slate-700 border-slate-200';
-        }
-    };
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -38,8 +29,8 @@ export function ProjectDetailsModal({ project, open, onOpenChange }: ProjectDeta
                     {/* Header Section */}
                     <div className="space-y-4">
                         <div className="flex items-center justify-between">
-                            <Badge variant="outline" className={`${getTypeColor(project.type)} px-3 py-1 text-sm font-medium border`}>
-                                {project.type}
+                            <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-900/50 px-3 py-1 text-sm font-medium border">
+                                {projectTypeLabel(project)}
                             </Badge>
                             <span className="text-xs text-slate-400 font-mono">
                                 {new Date(project.createdAt).toLocaleDateString(undefined, {

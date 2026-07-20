@@ -131,7 +131,10 @@ export async function getStudentDashboardTracks(
         (track.dom?.components ?? []).map((c: any) => [c.key, c.name])
       );
       const trackWindows: StudentDashboardWindow[] = windows
-        .filter((w: any) => String(w.trackId) === String(track._id))
+        // 'proposal' windows govern faculty creating projects, not students —
+        // showing them on the student home page implies an action that isn't
+        // theirs to take (QA-gate fix).
+        .filter((w: any) => String(w.trackId) === String(track._id) && w.windowType !== 'proposal')
         .map((w: any) => ({
           windowType: w.windowType,
           componentKey: w.componentKey,

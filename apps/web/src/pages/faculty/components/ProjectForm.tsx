@@ -8,12 +8,13 @@ import {
     DialogTitle,
     DialogFooter,
 } from '../../../components/ui/dialog';
-// Assuming we have a Form component wrapper or I'll build standard layouts
-// Actually, looking at the file list, I didn't see 'form.tsx', so I will use standard labels and inputs if Form component is missing.
-// The file list showed 'label.tsx', 'input.tsx', 'textarea.tsx'. Not 'form.tsx'.
-// I will verify if 'form.tsx' exists. If not, I'll use standard controlled inputs.
-// Re-checking file list... 'sonner.tsx', 'table.tsx', 'tabs.tsx'. No 'form.tsx'.
-// So I will implement the form using standard states and Shadcn presentational components.
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '../../../components/ui/select';
 
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -21,16 +22,18 @@ import { Textarea } from '../../../components/ui/Textarea';
 import { Label } from '../../../components/ui/label';
 import { Badge } from '../../../components/ui/Badge';
 
-import { Project } from '../types';
+import { Project, projectTypeLabel } from '../types';
+import type { ActiveTrackOption } from '../../../hooks/useActiveTracks';
 
 interface ProjectFormProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     project?: Project | null;
-    onSubmit: (data: any) => Promise<void>;
+    onSubmit: (data: { title: string; brief: string; prerequisites: string; department: string; trackId: string }) => Promise<void>;
     loading: boolean;
     userDepartment?: string;
-    availableTypes: string[]; // ['IDP', 'UROP', 'CAPSTONE'] based on active windows
+    /** Finalized tracks with a currently-open proposal window — the only ones a new project can be created against. */
+    availableTracks: ActiveTrackOption[];
     readOnly?: boolean;
 }
 
@@ -41,7 +44,7 @@ export function ProjectForm({
     onSubmit,
     loading,
     userDepartment,
-    availableTypes,
+    availableTracks,
     readOnly = false
 }: ProjectFormProps) {
     const [formData, setFormData] = useState({
@@ -49,7 +52,7 @@ export function ProjectForm({
         brief: '',
         prerequisites: '',
         department: '',
-        projectType: 'IDP' as 'IDP' | 'UROP' | 'CAPSTONE'
+        trackId: '',
     });
 
     useEffect(() => {
@@ -59,22 +62,18 @@ export function ProjectForm({
                 brief: project.brief,
                 prerequisites: project.prerequisites || '',
                 department: project.department,
-                projectType: project.type
+                trackId: project.trackId,
             });
         } else {
-            // Reset for new project
-            // Default to first available type or IDP
-            const defaultType = (availableTypes.length > 0 ? availableTypes[0] : 'IDP') as 'IDP' | 'UROP' | 'CAPSTONE';
-
             setFormData({
                 title: '',
                 brief: '',
                 prerequisites: '',
                 department: userDepartment || '',
-                projectType: defaultType
+                trackId: availableTracks[0]?.trackId ?? '',
             });
         }
-    }, [project, open, userDepartment, availableTypes]);
+    }, [project, open, userDepartment, availableTracks]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -82,7 +81,8 @@ export function ProjectForm({
     };
 
     const isEditing = !!project;
-    const projectTypes = ['IDP', 'UROP', 'CAPSTONE'] as const;
+    const isTrackAvailable = (trackId: string) => availableTracks.some(t => t.trackId === trackId);
+    const canSubmit = !!formData.trackId && (isEditing || isTrackAvailable(formData.trackId));
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -90,9 +90,11 @@ export function ProjectForm({
                 <DialogHeader>
                     <DialogTitle className="text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                         {readOnly ? 'Project Details' : (isEditing ? 'Edit Project' : 'Create New Project')}
-                        <Badge variant="outline" className="ml-2 text-xs font-normal border-orange-200 text-orange-700 bg-orange-50">
-                            {formData.projectType}
-                        </Badge>
+                        {isEditing && project && (
+                            <Badge variant="outline" className="ml-2 text-xs font-normal border-orange-200 text-orange-700 bg-orange-50">
+                                {projectTypeLabel(project)}
+                            </Badge>
+                        )}
                     </DialogTitle>
                     <DialogDescription>
                         {readOnly
@@ -103,41 +105,35 @@ export function ProjectForm({
 
                 <form onSubmit={handleSubmit} className="space-y-6 py-4">
 
-                    {/* Project Type Selection */}
-                    <div className="space-y-3" role="radiogroup" aria-labelledby="project-type-label">
-                        <Label id="project-type-label" className="text-sm font-medium text-gray-700 dark:text-gray-300">Project Type</Label>
-                        <div className="grid grid-cols-3 gap-3">
-                            {projectTypes.map((type) => {
-                                const isAvailable = availableTypes.includes(type);
-                                const isDisabled = (isEditing && type !== project?.type) || (!isAvailable && !isEditing) || readOnly;
-                                const isSelected = formData.projectType === type;
-
-                                return (
-                                    <div
-                                        key={type}
-                                        onClick={() => !isDisabled && setFormData({ ...formData, projectType: type })}
-                                        className={`
-                      relative flex flex-col items-center justify-center p-3 rounded-lg border-2 transition-all
-                      ${isSelected
-                                                ? 'border-orange-500 bg-orange-50 text-orange-700 dark:bg-orange-900/20 dark:text-orange-300'
-                                                : isDisabled
-                                                    ? 'border-gray-100 bg-gray-50 text-gray-300 cursor-not-allowed dark:bg-slate-800/50 dark:border-slate-700 dark:text-slate-600'
-                                                    : 'border-gray-200 bg-white hover:border-orange-200 hover:bg-orange-50/50 text-gray-600 cursor-pointer dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300'
-                                            }
-                    `}
-                                    >
-                                        <span className="font-semibold text-sm">{type}</span>
-                                        {!isAvailable && !isEditing && (
-                                            <Lock className="w-3 h-3 absolute top-1 right-1 text-gray-300" />
-                                        )}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                        {!availableTypes.includes(formData.projectType) && !isEditing && (
+                    {/* Track selection */}
+                    <div className="space-y-2">
+                        <Label htmlFor="track">Track</Label>
+                        {isEditing || readOnly ? (
+                            <Input
+                                id="track"
+                                value={project ? projectTypeLabel(project) : ''}
+                                disabled
+                                className="disabled:opacity-70 disabled:cursor-not-allowed"
+                            />
+                        ) : availableTracks.length > 0 ? (
+                            <Select
+                                value={formData.trackId}
+                                onValueChange={(trackId) => setFormData({ ...formData, trackId })}
+                            >
+                                <SelectTrigger id="track" className="focus:ring-orange-500">
+                                    <SelectValue placeholder="Select a track" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {availableTracks.map((t) => (
+                                        <SelectItem key={t.trackId} value={t.trackId}>{t.label}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        ) : (
                             <div className="flex items-center gap-2 text-amber-600 text-xs mt-1 bg-amber-50 p-2 rounded">
                                 <AlertCircle className="w-3 h-3" />
-                                <span>Proposal window for {formData.projectType} is currently closed.</span>
+                                <span>No proposal window is currently open for any track.</span>
+                                <Lock className="w-3 h-3 ml-auto" />
                             </div>
                         )}
                     </div>
@@ -212,7 +208,7 @@ export function ProjectForm({
                         {!readOnly && (
                             <Button
                                 type="submit"
-                                disabled={loading || (!isEditing && !availableTypes.includes(formData.projectType))}
+                                disabled={loading || !canSubmit}
                                 className="bg-orange-600 hover:bg-orange-700 text-white"
                             >
                                 {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}

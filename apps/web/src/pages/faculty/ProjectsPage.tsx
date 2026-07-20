@@ -1,11 +1,11 @@
 import { useState, useMemo } from 'react';
 import { cn } from '../../utils/cn';
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
 import { Plus, CalendarClock, Brain } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { toast } from 'sonner';
-import { useWindowStatus } from '../../hooks/useWindowStatus';
+import { useActiveTracks, useTrackProposalStatus } from '../../hooks/useActiveTracks';
 import { api } from '../../utils/api';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
@@ -19,41 +19,37 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 
 /**
- * P9A.6: data layer migrated to TanStack Query (was raw useEffect+api.*,
- * with the initial-load branch a bare `return null` under a false "parent
- * Suspense handles it" comment — this page is not lazy-Suspended at the point
- * that branch renders, so it was a genuine blank-frame flicker, same bug
- * class 9A.1 found and fixed on DashboardPage).
+ * P9A.6 data-layer note carried forward: TanStack Query throughout, no
+ * useEffect+api.* fetch-on-mount.
  *
- * `PhaseEmptyState` converted to the canonical `EmptyState` (P9A.3 mapping).
- * `ActiveProposalEmptyState` kept as-is per the mapping doc's own caution
- * ("has a custom CTA layout — audit on migration, don't transplant
- * blindly"): it's a bespoke, feature-checkpoint CTA for the highest-value
- * empty state on this page (a faculty member's very first proposal) — folding
- * it into the generic EmptyState shape would lose real content, not just
- * chrome, for zero functional gain.
- *
- * `useWindowStatus` (proposal-window status) is left on its existing
- * fetch — P5's evidence log already flagged it as shared, legacy, and
- * intentionally untouched (also consumed by the P6-quarantined
- * ExternalEvaluators tab); migrating it is a separate, riskier change
- * outside this sweep's scope.
+ * Track-driven rewrite (QA-gate fix): this page used to speak the pre-P1
+ * `projectType: 'IDP'|'UROP'|'CAPSTONE'` dialect end-to-end (form, card,
+ * window-status hook) while the backend had moved to `trackId`-based DOM
+ * config in P1/P2 — `POST /projects` requires a `trackId` the old form never
+ * sent, so every "Create Project" submission failed with `VALIDATION_ERROR`
+ * ("Invalid project data"). `useWindowStatus`/`windowChecker.ts` are also
+ * dropped here: they matched on a `Window.projectType` field the model no
+ * longer has, so "is the proposal window open" silently degenerated into an
+ * `undefined === undefined` coincidence. Replaced with `useActiveTracks` +
+ * `useTrackProposalStatus`, the same DOM-driven pattern the P2+ coordinator/
+ * student surfaces already use.
  */
 export function FacultyProjectsPage() {
   const { user } = useAuth();
-  const { isProposalOpen, loading: windowLoading, windows } = useWindowStatus();
+  const { tracks, loading: tracksLoading } = useActiveTracks();
+  const trackIds = useMemo(() => tracks.map(t => t.trackId), [tracks]);
+  const { openTrackIds, loading: proposalStatusLoading } = useTrackProposalStatus(trackIds);
   const [showModal, setShowModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [viewingProject, setViewingProject] = useState<Project | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
 
-  const activeProposalWindows = useMemo(() => windows.filter(
-    w => w.windowType === 'proposal' && isProposalOpen(w.projectType)
-  ), [windows, isProposalOpen]);
-
-  const availableTypes = useMemo(() => activeProposalWindows.map(w => w.projectType), [activeProposalWindows]);
-  const hasActiveWindow = activeProposalWindows.length > 0;
+  const availableTracks = useMemo(
+    () => tracks.filter(t => openTrackIds.has(t.trackId)),
+    [tracks, openTrackIds]
+  );
+  const hasActiveWindow = availableTracks.length > 0;
 
   const projectsQuery = useApiQuery<Project[]>(
     queryKeys.projects.faculty(),
@@ -61,7 +57,7 @@ export function FacultyProjectsPage() {
     { staleTime: staleTimes.standard }
   );
   const projects = projectsQuery.data ?? [];
-  const initializing = (projectsQuery.isLoading && !projectsQuery.data) || windowLoading;
+  const initializing = (projectsQuery.isLoading && !projectsQuery.data) || tracksLoading || proposalStatusLoading;
 
   const saveProject = useApiMutation<unknown, { id?: string; payload: Record<string, unknown> }>(
     ({ id, payload }) => (id ? api.put(`/projects/${id}`, payload) : api.post('/projects', payload)),
@@ -73,9 +69,13 @@ export function FacultyProjectsPage() {
     { successMessage: 'Project deleted successfully', invalidates: [queryKeys.projects.all] }
   );
 
-  const handleCreateProject = async (data: any) => {
+  const handleCreateProject = async (data: { title: string; brief: string; prerequisites: string; department: string; trackId: string }) => {
     if (projects.length >= 5 && !editingProject) {
       toast.error('You can only create up to 5 projects');
+      return;
+    }
+    if (!data.trackId) {
+      toast.error('Select a track before creating a project');
       return;
     }
 
@@ -83,8 +83,8 @@ export function FacultyProjectsPage() {
       title: data.title,
       brief: data.brief,
       prerequisites: data.prerequisites,
-      type: data.projectType,
       department: data.department,
+      trackId: data.trackId,
     };
 
     saveProject.mutate({ id: editingProject?._id, payload }, {
@@ -133,7 +133,7 @@ export function FacultyProjectsPage() {
           onSubmit={handleCreateProject}
           loading={saveProject.isPending}
           userDepartment={user?.profile?.department}
-          availableTypes={availableTypes}
+          availableTracks={availableTracks}
         />
       </div>
     );
@@ -209,7 +209,7 @@ export function FacultyProjectsPage() {
                       setViewingProject(project);
                       setShowDetailsModal(true);
                     }}
-                    isProposalOpen={hasActiveWindow}
+                    isProposalOpen={openTrackIds.has(project.trackId)}
                   />
                 ))}
               </div>
@@ -225,7 +225,7 @@ export function FacultyProjectsPage() {
         onSubmit={handleCreateProject}
         loading={saveProject.isPending}
         userDepartment={user?.profile?.department}
-        availableTypes={availableTypes}
+        availableTracks={availableTracks}
       />
 
       <ProjectDetailsModal

@@ -8,11 +8,10 @@ import {
     Calendar,
     Code
 } from 'lucide-react';
-import { Project } from '../types';
+import { Project, projectTypeLabel } from '../types';
 import { Card, CardContent, CardFooter, CardHeader } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
-// Need to check if tooltip exists. If not, title attribute.
 
 interface ProjectCardProps {
     project: Project;
@@ -61,15 +60,6 @@ export function ProjectCard({ project, onEdit, onDelete, onView, isProposalOpen 
         );
     };
 
-    const getTypeColor = (type: string) => {
-        switch (type) {
-            case 'IDP': return 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-900/50';
-            case 'UROP': return 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-900/20 dark:text-purple-400 dark:border-purple-900/50';
-            case 'CAPSTONE': return 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-900/20 dark:text-cyan-400 dark:border-cyan-900/50';
-            default: return 'bg-slate-50 text-slate-700 border-slate-200';
-        }
-    };
-
     const isEditable = project.status !== 'assigned' && isProposalOpen;
     const isDeletable = project.status !== 'assigned' && isProposalOpen;
 
@@ -80,8 +70,8 @@ export function ProjectCard({ project, onEdit, onDelete, onView, isProposalOpen 
             <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
                 <div className="flex flex-col space-y-2 w-full">
                     <div className="flex items-center justify-between w-full">
-                        <span className={`text-xs font-semibold px-2 py-0.5 rounded border border-transparent ${getTypeColor(project.type)}`}>
-                            {project.type}
+                        <span className="text-xs font-semibold px-2 py-0.5 rounded border border-transparent bg-orange-50 text-orange-700 dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-900/50">
+                            {projectTypeLabel(project)}
                         </span>
                         {getStatusBadge(project.status)}
                     </div>

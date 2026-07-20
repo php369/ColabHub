@@ -85,6 +85,7 @@ router.get('/', authenticate, async (req: Request, res: Response) => {
 
     const projects = await Project.find(query)
       .populate('facultyId', 'name email')
+      .populate('projectTypeId', 'code label')
       .sort({ updatedAt: -1 });
 
     logger.info(`Retrieved ${projects.length} projects for ${userRole} ${req.user!.email}`);
@@ -451,6 +452,7 @@ router.get('/faculty', authenticate, facultyGuard(), async (req: Request, res: R
     }
 
     const projects = await Project.find(query)
+      .populate('projectTypeId', 'code label')
       .sort({ updatedAt: -1 });
 
     logger.info(`Retrieved ${projects.length} projects for faculty ${req.user!.email}`);

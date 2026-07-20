@@ -53,13 +53,19 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 
+interface ProjectTypeRef {
+    _id: string;
+    code: string;
+    label: string;
+}
+
 interface Project {
     _id: string;
     title: string;
     description: string;
     department: string;
     status: 'draft' | 'pending' | 'published' | 'rejected' | 'archived';
-    type: 'IDP' | 'UROP' | 'CAPSTONE';
+    projectTypeId?: string | ProjectTypeRef;
     faculty: {
         name: string;
         email: string;
@@ -74,6 +80,11 @@ interface Project {
     brief?: string;
     prerequisites?: string;
     createdAt: string;
+}
+
+function typeLabel(project: Project): string {
+    const pt = project.projectTypeId;
+    return typeof pt === 'object' && pt ? (pt.label || pt.code) : 'Unassigned';
 }
 
 interface ProjectRegistryProps {
@@ -140,13 +151,25 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
     }, [projectsQuery.data, usersQuery.data]);
     const loading = projectsQuery.isLoading;
 
+    // Type options are derived from whatever project types actually appear in
+    // the data (admin-configured TermTrack rows, P1) — never a hardcoded list.
+    const typeOptions = useMemo(() => {
+        const byCode = new Map<string, string>();
+        projects.forEach(p => {
+            const pt = p.projectTypeId;
+            if (typeof pt === 'object' && pt) byCode.set(pt.code, pt.label || pt.code);
+        });
+        return Array.from(byCode.entries()).map(([code, label]) => ({ code, label }));
+    }, [projects]);
+
     const filteredProjects = projects.filter(project => {
         const query = searchQuery || localSearch;
         const matchesSearch =
             project.title.toLowerCase().includes(query.toLowerCase()) ||
             project.faculty?.name?.toLowerCase().includes(query.toLowerCase());
         const matchesStatus = statusFilter === 'all' || project.status === statusFilter;
-        const matchesType = typeFilter === 'all' || project.type === typeFilter;
+        const projectTypeCode = typeof project.projectTypeId === 'object' ? project.projectTypeId?.code : undefined;
+        const matchesType = typeFilter === 'all' || projectTypeCode === typeFilter;
 
         return matchesSearch && matchesStatus && matchesType;
     });
@@ -192,9 +215,9 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
                         </SelectTrigger>
                         <SelectContent>
                             <SelectItem value="all">All Types</SelectItem>
-                            <SelectItem value="IDP">IDP</SelectItem>
-                            <SelectItem value="UROP">UROP</SelectItem>
-                            <SelectItem value="CAPSTONE">Capstone</SelectItem>
+                            {typeOptions.map(t => (
+                                <SelectItem key={t.code} value={t.code}>{t.label}</SelectItem>
+                            ))}
                         </SelectContent>
                     </Select>
                     <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -255,11 +278,8 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
                                     </TableCell>
                                     <TableCell className="text-center">
                                         <div className="flex justify-center">
-                                            <Badge variant="outline" className={`font-bold tracking-wider border-0 ${project.type === 'IDP' ? 'bg-blue-50 text-blue-600' :
-                                                project.type === 'UROP' ? 'bg-sky-100 text-sky-700' :
-                                                    'bg-indigo-50 text-indigo-600'
-                                                }`}>
-                                                {project.type}
+                                            <Badge variant="outline" className="font-bold tracking-wider border-0 bg-indigo-50 text-indigo-600">
+                                                {typeLabel(project)}
                                             </Badge>
                                         </div>
                                     </TableCell>
@@ -332,11 +352,8 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
                                         <span className="text-slate-400">Ref: {selectedProject?._id}</span>
                                     </DialogDescription>
                                 </div>
-                                <Badge className={`text-sm px-3 py-1 ${selectedProject?.type === 'IDP' ? 'bg-blue-50 text-blue-600 hover:bg-blue-100' :
-                                    selectedProject?.type === 'UROP' ? 'bg-sky-100 text-sky-700 hover:bg-sky-200' :
-                                        'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'
-                                    }`}>
-                                    {selectedProject?.type}
+                                <Badge className="text-sm px-3 py-1 bg-indigo-50 text-indigo-600 hover:bg-indigo-100">
+                                    {selectedProject ? typeLabel(selectedProject) : ''}
                                 </Badge>
                             </div>
                         </DialogHeader>

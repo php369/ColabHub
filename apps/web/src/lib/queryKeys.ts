@@ -29,6 +29,8 @@ export const queryKeys = {
     projectTypes: () => ['terms', 'project-types'] as const,
     /** Active term + its finalized tracks + project-type labels (useTermTracks). */
     activeTracks: () => ['terms', 'active-tracks'] as const,
+    /** Lean track-option list for non-coordinator consumers (useActiveTracks). */
+    finalizedTrackOptions: () => ['terms', 'finalized-track-options'] as const,
   },
 
   /** Assessment/application/etc. windows. */

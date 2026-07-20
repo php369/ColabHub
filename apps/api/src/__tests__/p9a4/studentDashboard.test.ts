@@ -236,7 +236,7 @@ describe('P9A.4 — student dashboard aggregate', () => {
       windowType: 'application', termId: track.termId, trackId: track._id,
       startDate: new Date(now + 86400000), endDate: new Date(now + 2 * 86400000), createdBy: student._id,
     });
-    const closedWindow = await Window.create({
+    const proposalWindow = await Window.create({
       windowType: 'proposal', termId: track.termId, trackId: track._id,
       startDate: new Date(now - 3 * 86400000), endDate: new Date(now - 2 * 86400000), createdBy: student._id,
     });
@@ -250,10 +250,12 @@ describe('P9A.4 — student dashboard aggregate', () => {
     expect(byType('submission').state).toBe('open');
     expect(byType('submission').componentName).toBe('Review-1');
     expect(byType('application').state).toBe('upcoming');
-    expect(byType('proposal').state).toBe('closed');
+    // 'proposal' windows govern faculty creating projects, not students — the
+    // dashboard timeline excludes them entirely (QA-gate fix).
+    expect(byType('proposal')).toBeUndefined();
 
     const reloaded = await Window.findById(openWindow._id);
     expect(reloaded!.isActive).toBe(isActiveAtSeed);
-    void upcomingWindow; void closedWindow;
+    void upcomingWindow; void proposalWindow;
   });
 });
