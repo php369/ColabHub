@@ -294,6 +294,8 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
         user: {
           id: user._id.toString(),
           name: user.name,
+          firstName: user.firstName,
+          lastName: user.lastName,
           email: user.email,
           role: authResult.role, // Return the actual role including coordinator
           department: user.department,
@@ -302,6 +304,14 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
           departmentOther: user.departmentOther,
           specialisationOther: user.specialisationOther,
           studentId: user.studentId,
+          facultyId: user.facultyId,
+          initial: user.initial,
+          designation: user.designation,
+          dateOfJoining: user.dateOfJoining,
+          mobileNumber: user.mobileNumber,
+          gender: user.gender,
+          cabinLocation: user.cabinLocation,
+          signatureUrl: user.signatureUrl,
         },
       },
     });
@@ -470,6 +480,8 @@ router.get('/me', asyncHandler(async (req: Request, res: Response) => {
         user: {
           id: user._id.toString(),
           name: user.name,
+          firstName: user.firstName,
+          lastName: user.lastName,
           email: user.email,
           role: authResult.role, // Use current role from authorization check
           department: user.department,
@@ -478,6 +490,14 @@ router.get('/me', asyncHandler(async (req: Request, res: Response) => {
           departmentOther: user.departmentOther,
           specialisationOther: user.specialisationOther,
           studentId: user.studentId,
+          facultyId: user.facultyId,
+          initial: user.initial,
+          designation: user.designation,
+          dateOfJoining: user.dateOfJoining,
+          mobileNumber: user.mobileNumber,
+          gender: user.gender,
+          cabinLocation: user.cabinLocation,
+          signatureUrl: user.signatureUrl,
         },
         permissions: getUserPermissions(authResult.role),
       },
@@ -897,6 +917,8 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
         user: {
           id: user._id.toString(),
           name: user.name,
+          firstName: user.firstName,
+          lastName: user.lastName,
           email: user.email,
           role: authResult.role, // Return the actual role including coordinator
           department: user.department,
@@ -905,6 +927,14 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
           departmentOther: user.departmentOther,
           specialisationOther: user.specialisationOther,
           studentId: user.studentId,
+          facultyId: user.facultyId,
+          initial: user.initial,
+          designation: user.designation,
+          dateOfJoining: user.dateOfJoining,
+          mobileNumber: user.mobileNumber,
+          gender: user.gender,
+          cabinLocation: user.cabinLocation,
+          signatureUrl: user.signatureUrl,
           permissions: getUserPermissions(authResult.role),
         },
         tokens: {
