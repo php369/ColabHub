@@ -54,6 +54,7 @@ configurable, auditable, production-ready product deployable per-university (sin
 | D25 | **Worker instance is deploy-ready but evidence-gated** (decided 2026-07-15). P8/P9 build a separate worker entrypoint (`worker.ts`: node-cron jobs, email/digest dispatch, export generation — behind one module boundary, publishing completion events to Redis pub/sub). Launch at 3k with **one** Render Standard (API); post-LaTeX the heavy work (async email, admin exports, ms-level pdf-lib stamping) doesn't justify a second instance up front, and idle SSE connections are cheap. Flip the worker on as a second Standard ($25/mo) if 9B load tests show contention (API p95 > 400 ms during job runs) — a Render-dashboard action, not a refactor. Becomes recommended regardless at 10k. |
 | D26 | **Phase 9 split: 9A (UX polish) → manual QA gate → 9B (production hardening & infra)** (decided 2026-07-15). After 9A the owner manually tests every feature end-to-end; bugs found are fixed as 9A follow-ups before 9B starts. Amends D16: **paid infra purchase moves to 9B start** (9A + QA run on existing infra; the free Redis instance arrives with P8 at $0). One accepted re-test: uploads move to R2 presigned URLs in 9B, so upload flows get a short second manual pass after that cutover. *Amended by D27: QA gate deferred to after 9B.1.* |
 | D27 | **9B split: 9B.1 (code hardening, no paid infra) → owner QA gate → 9B.2 (purchase + load-test)** (decided 2026-07-19, owner). 9B.1 executes everything that needs no paid subscription: the R2 storage cutover (R2 is pay-as-you-go, already enabled on the owner's Cloudflare account), the readiness sweep's code fixes (auth-path DB amplification, submission-ID race, `.lean()` sweep, env-driven `maxPoolSize`, production log transports, Sentry wiring, real `/ready` probe, scheduler leader lock, graceful SIGTERM drain, `trust proxy`). 9B.2 (after the owner purchases Render Standard, Atlas M10, Vercel Pro, Resend Pro) covers: load tests at 3k/10k profiles on production infra, Redis-backed shared rate limiting (only matters multi-instance), presigned **direct-from-browser uploads** if load tests demand it (presigned *downloads* land in 9B.1), `maxPoolSize` bump to 25, D25 worker decision, cutover checklist. The D26 manual QA gate moves to **between 9B.1 and 9B.2** at the owner's request (2026-07-19) — one QA pass covers 9A polish + the R2 upload/download flows together. |
+| D28 | **MoM approval upgraded to cryptographic PKI signatures** (decided 2026-07-20, owner — reverses D20's `pdf-lib` visual-stamp approach *for MoM only*; report PDFs stay on D20's plain-upload flow, out of scope). Faculty approval now PAdES-signs the uploaded MoM PDF (`@signpdf/signpdf` — the maintained successor to the abandoned `node-signpdf`) against a ColabHub-issued certificate, instead of stamping an embedded signature image. `User.signatureUrl` is retired. Cert: self-signed `.p12` for now (free; Adobe shows a "not trusted" banner until the viewer clicks Trust), swappable later for a CA-issued cert — generation script included, dev/staging only, owner handles prod key material. MoM viewing moves from a plain `<a href>` link to a `pdf.js`-canvas "view-only" renderer (text/annotation layers off, no native download/print, per-viewer watermark) served over an **authenticated streaming endpoint** — deliberately not the D18 presigned-URL path, since a presigned URL pasted into a new tab would bypass the canvas renderer entirely. Executed as **Phase 10**. |
 
 ---
 
@@ -476,6 +477,52 @@ SSE stable at peak connection count); rate limiting + SSE verified functional wi
 (fallback path) and restarted; monitoring dashboards live; production deployment serving on paid
 tier; short manual re-pass on upload/download flows post-R2 cutover (D26); D25 worker decision
 recorded with the load-test evidence.
+
+---
+
+### Phase 10 — Cryptographic MoM signatures (D28)
+**Objective:** replace D20/Phase 5R's `pdf-lib` visual signature-image stamp with a real PAdES
+cryptographic signature on faculty-approved MoM PDFs, and replace the plain `<a href>` MoM link
+with a view-only canvas renderer. Report PDFs are unaffected (D20's plain-upload flow stays).
+Full spec: [mom_signing_new_implementation_plan.md](../../mom_signing_new_implementation_plan.md).
+Sequencing note: this runs ahead of the still-pending QA gate / 9B.2 load-test phase — owner's
+call to prioritize it now; re-run this phase's own manual verification after 9B.2 if timing slips.
+
+- **Certificate:** generation script (`node-forge`) producing a self-signed ColabHub `.p12`
+  keystore — run by the coding agent for dev/staging **and** production (owner receives only the
+  resulting base64 to paste into Render; no Render API access exists to automate that step, and
+  it isn't worth adding one at a twice-a-year cadence). Rotated once per academic Term,
+  owner-triggered; history tracked in a new `SigningCertificate` collection (design validated with
+  the Fable advisor — see `mom_signing_new_implementation_plan.md` §4) specifically because Render
+  env vars are overwritten in place on each rotation, so the DB is the only durable record of
+  which cert was live when, needed for incident response on a suspected key leak.
+  `MeetingLog.signingCertificateId` links each signed MoM to the cert that signed it. Document the
+  swap path to a CA-issued cert.
+- **Signing pipeline (`pdfStampService.ts` rewrite):** on `approveMom`, still append the
+  "Approval Record" metadata page (name, timestamp, doc hash, QR to a verification route) but
+  drop the embedded signature-image step entirely; retire `User.signatureUrl` (schema + upload
+  route + `SignatureCard.tsx`). Pass the finished buffer to `@signpdf/signpdf` (not the
+  deprecated `node-signpdf`) with the `.p12` key to produce the actual PAdES signature. Reject
+  path (facultyNotes required) is unchanged — no signing on rejection.
+- **View-only renderer (`web`):** new authenticated streaming endpoint (`GET
+  /meetings/:id/mom/signed-file` or similar) that pipes bytes server-side from R2 — **not** the
+  existing D18 presigned-URL path, since a presigned URL pasted into a new tab bypasses any
+  frontend renderer entirely. Frontend fetches via authenticated `fetch()` → `ArrayBuffer` →
+  `pdfjs-dist` (lazy-loaded on the MoM route only, not the main bundle) rendered to `<canvas>`
+  with text/annotation layers disabled (no native text-select/copy, no built-in print/download
+  toolbar), `contextmenu` disabled, and a per-viewer watermark (name + timestamp) burned into
+  each page for leak traceability. Document plainly (in the spec doc, not just in code comments)
+  that this deters casual download/print but cannot stop a determined technical user — same
+  honesty the original draft plan already had.
+- **Verification portal:** minimal `GET /verify/:docId`-style route the QR code links to,
+  confirming a doc hash was issued by this system — no signature re-validation UI needed beyond
+  that (Adobe/Acrobat does the actual PAdES check for anyone who opens the PDF directly).
+
+**Verify:** unit tests — signing a buffer with `@signpdf/signpdf` produces a structurally valid
+PAdES signature; mutating one byte after signing invalidates it. Manual: open a signed MoM in
+Adobe Acrobat, confirm the signature panel appears (self-signed trust warning expected and
+documented, not a bug); confirm editing the PDF breaks the signature; confirm the web MoM viewer
+blocks right-click and the native download/print affordances render inert; both builds green.
 
 ---
 

@@ -33,6 +33,7 @@ behaviors demonstrated).
 | P9B.1 | Code hardening + R2 storage cutover, no paid infra (D27) | DONE | 2026-07-19 | b72d91c |
 | QA gate | Manual full-feature test + bug-fix follow-ups, owner sign-off (D26, moved after 9B.1 by D27) | NOT STARTED | — | — |
 | P9B.2 | Load tests, Redis shared rate limiting, paid infra migration (D27) | NOT STARTED | — | — |
+| P10 | Cryptographic MoM signatures (D28) | NOT STARTED | — | — |
 
 ---
 
