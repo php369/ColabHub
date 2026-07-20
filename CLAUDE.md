@@ -57,3 +57,7 @@ Main model is Sonnet 5. Consult the advisor (Fable 5) at these checkpoints, not 
 - When a bug or test failure recurs after a second fix attempt.
 - Do NOT consult the advisor for routine implementation, styling, or single-file edits — Sonnet 5
   handles those directly.
+
+
+## Portal is being generalised, so we dont use hardcoded IDP,UROP,Capstone anywhere, nor SRM branding hardcoded. (eg. srm logo, svgs, etc)
+Every legacy traces still in code even after extensive master plan needs a careful strict analysis and fix.
