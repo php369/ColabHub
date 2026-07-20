@@ -84,8 +84,16 @@ export function ProjectForm({
     const isTrackAvailable = (trackId: string) => availableTracks.some(t => t.trackId === trackId);
     const canSubmit = !!formData.trackId && (isEditing || isTrackAvailable(formData.trackId));
 
+    // While a save is in flight, block every close vector (overlay click, Escape,
+    // the dialog's own X button all route through onOpenChange) so the user can't
+    // dismiss the form mid-submit and lose track of whether it went through.
+    const handleOpenChange = (next: boolean) => {
+        if (loading) return;
+        onOpenChange(next);
+    };
+
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogContent className="sm:max-w-[600px] border-orange-100 dark:border-orange-900/20">
                 <DialogHeader>
                     <DialogTitle className="text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
@@ -103,7 +111,7 @@ export function ProjectForm({
                     </DialogDescription>
                 </DialogHeader>
 
-                <form onSubmit={handleSubmit} className="space-y-6 py-4">
+                <form onSubmit={handleSubmit} className={`space-y-6 py-4 transition-opacity duration-200 ${loading ? 'opacity-60 pointer-events-none' : ''}`}>
 
                     {/* Track selection */}
                     <div className="space-y-2">
@@ -119,6 +127,7 @@ export function ProjectForm({
                             <Select
                                 value={formData.trackId}
                                 onValueChange={(trackId) => setFormData({ ...formData, trackId })}
+                                disabled={loading}
                             >
                                 <SelectTrigger id="track" className="focus:ring-orange-500">
                                     <SelectValue placeholder="Select a track" />
@@ -148,7 +157,7 @@ export function ProjectForm({
                                 placeholder="e.g., AI-Driven Smart Grid Optimization"
                                 required
                                 maxLength={200}
-                                disabled={readOnly}
+                                disabled={readOnly || loading}
                                 className="focus-visible:ring-orange-500 disabled:opacity-70 disabled:cursor-not-allowed"
                             />
                         </div>
@@ -163,7 +172,7 @@ export function ProjectForm({
                                 required
                                 rows={5}
                                 maxLength={1000}
-                                disabled={readOnly}
+                                disabled={readOnly || loading}
                                 className="focus-visible:ring-orange-500 resize-none disabled:opacity-70 disabled:cursor-not-allowed"
                             />
                             {!readOnly && <p className="text-xs text-gray-400 text-right">{formData.brief.length}/1000</p>}
@@ -177,7 +186,7 @@ export function ProjectForm({
                                     value={formData.department}
                                     onChange={(e) => setFormData({ ...formData, department: e.target.value })}
                                     required
-                                    disabled={readOnly}
+                                    disabled={readOnly || loading}
                                     className="focus-visible:ring-orange-500 disabled:opacity-70 disabled:cursor-not-allowed"
                                 />
                             </div>
@@ -188,7 +197,7 @@ export function ProjectForm({
                                     value={formData.prerequisites}
                                     onChange={(e) => setFormData({ ...formData, prerequisites: e.target.value })}
                                     placeholder="e.g. Python, Stats"
-                                    disabled={readOnly}
+                                    disabled={readOnly || loading}
                                     maxLength={1000}
                                     className="focus-visible:ring-orange-500 disabled:opacity-70 disabled:cursor-not-allowed"
                                 />
@@ -201,6 +210,7 @@ export function ProjectForm({
                             type="button"
                             variant="outline"
                             onClick={() => onOpenChange(false)}
+                            disabled={loading}
                             className="mt-2 sm:mt-0"
                         >
                             {readOnly ? 'Close' : 'Cancel'}
@@ -209,10 +219,12 @@ export function ProjectForm({
                             <Button
                                 type="submit"
                                 disabled={loading || !canSubmit}
-                                className="bg-orange-600 hover:bg-orange-700 text-white"
+                                className="bg-orange-600 hover:bg-orange-700 text-white min-w-[9rem] transition-all"
                             >
                                 {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                                {isEditing ? 'Update Project' : 'Create Project'}
+                                {loading
+                                    ? (isEditing ? 'Saving…' : 'Creating…')
+                                    : (isEditing ? 'Update Project' : 'Create Project')}
                             </Button>
                         )}
                     </DialogFooter>

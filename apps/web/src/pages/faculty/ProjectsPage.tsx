@@ -199,18 +199,23 @@ export function FacultyProjectsPage() {
               )
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {projects.map((project) => (
-                  <ProjectCard
+                {projects.map((project, i) => (
+                  <div
                     key={project._id}
-                    project={project}
-                    onEdit={handleEdit}
-                    onDelete={() => handleDelete(project)}
-                    onView={(project) => {
-                      setViewingProject(project);
-                      setShowDetailsModal(true);
-                    }}
-                    isProposalOpen={openTrackIds.has(project.trackId)}
-                  />
+                    className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both"
+                    style={{ animationDelay: `${Math.min(i, 8) * 60}ms`, animationDuration: '350ms' }}
+                  >
+                    <ProjectCard
+                      project={project}
+                      onEdit={handleEdit}
+                      onDelete={() => handleDelete(project)}
+                      onView={(project) => {
+                        setViewingProject(project);
+                        setShowDetailsModal(true);
+                      }}
+                      isProposalOpen={openTrackIds.has(project.trackId)}
+                    />
+                  </div>
                 ))}
               </div>
             )}
