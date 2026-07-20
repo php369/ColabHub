@@ -441,7 +441,6 @@ export function FacultyMeetingsPage() {
                 <Button size="sm" variant="outline" onClick={saveCabinLocation} disabled={savingCabin || cabinLocation === (user?.cabinLocation || '')}>
                   {savingCabin ? 'Saving...' : 'Save'}
                 </Button>
-                <span className="text-xs text-slate-400">Shown to students on meetings and the application page.</span>
               </CardContent>
             </Card>
             <CalendarConnectCard />
