@@ -10,6 +10,8 @@ import {
     getUpcomingWindows,
     updateWindowStatuses
 } from '../services/windowService';
+import { Window } from '../models/Window';
+import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
 
 const router: Router = Router();
@@ -228,6 +230,8 @@ router.put('/:id', authenticate, authorize('coordinator'), async (req, res) => {
         delete updates.createdAt;
         delete updates.updatedAt;
 
+        const before = await Window.findById(id).lean();
+
         const window = await updateWindow(id, updates);
 
         if (!window) {
@@ -241,6 +245,16 @@ router.put('/:id', authenticate, authorize('coordinator'), async (req, res) => {
             });
             return;
         }
+
+        await audit({
+            req,
+            action: 'window.update',
+            entity: 'Window',
+            entityId: id,
+            before,
+            after: window.toJSON ? window.toJSON() : window,
+            termId: (window as any).termId,
+        });
 
         res.json({
             success: true,

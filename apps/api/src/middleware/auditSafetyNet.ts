@@ -25,6 +25,9 @@ const EXEMPT_PATH_PATTERNS: RegExp[] = [
   /^\/api\/v1\/api\/v1\/auth(\/|$)/,
   /^\/api\/v1\/auth(\/|$)/,
   /^\/api\/v1\/notifications(\/|$)/,
+  // Self-scoped profile fields only (name/department/cabin/etc — never role
+  // or permissions); same "no admin will ever query this" rationale as above.
+  /^\/api\/v1\/users\/me(\/|$)/,
 ];
 
 function isExempt(path: string): boolean {
@@ -32,16 +35,27 @@ function isExempt(path: string): boolean {
 }
 
 export function auditSafetyNet(req: Request, res: Response, next: NextFunction): void {
+  // req.originalUrl, NOT req.path/req.url: Express strips the matched prefix
+  // from req.path as it descends into each mounted sub-router, and only
+  // restores it when a handler calls next() to continue past that layer —
+  // which terminal route handlers (the normal case: respond and return)
+  // never do. By the time this res.on('finish') callback fires, req.path has
+  // been left at whatever the deepest matched router saw (e.g. '/refresh'
+  // instead of '/api/v1/auth/refresh'), silently defeating both the exempt
+  // check below and defeating URL-based entity naming. originalUrl is the
+  // one Express property explicitly guaranteed never to be mutated this way.
+  const fullPath = req.originalUrl.split('?')[0];
+
   auditContextStorage.run({ audited: false }, () => {
     res.on('finish', () => {
       if (!MUTATING_METHODS.has(req.method)) return;
       if (res.statusCode >= 400) return;
-      if (isExempt(req.path)) return;
+      if (isExempt(fullPath)) return;
 
       const store = auditContextStorage.getStore();
       if (store?.audited) return;
 
-      const entity = req.path.split('/').filter(Boolean).slice(0, 4).join('/') || 'unknown';
+      const entity = fullPath.split('/').filter(Boolean).slice(0, 4).join('/') || 'unknown';
 
       audit({
         actor: req.user ? { userId: req.user.id, email: req.user.email, role: req.user.role } : null,

@@ -1,5 +1,6 @@
 import { User, IUser } from '../models/User';
 import { logger } from '../utils/logger';
+import { audit } from './auditService';
 
 export interface UserSearchFilters {
   role?: 'student' | 'faculty' | 'admin' | 'view-only' | 'coordinator';
@@ -85,6 +86,15 @@ export async function updateUserRole(
 
     logger.info(`User role updated: ${userId} from ${oldRole}${oldIsCoordinator ? ' (Coordinator)' : ''} to ${newRole} by admin ${adminId}`);
 
+    await audit({
+      actor: { userId: adminId },
+      action: 'user.role-update',
+      entity: 'User',
+      entityId: userId,
+      before: { role: oldRole, isCoordinator: oldIsCoordinator },
+      after: { role: finalRole, isCoordinator },
+    });
+
     return user;
 
   } catch (error) {
@@ -114,11 +124,20 @@ export async function deleteUser(userId: string, adminId: string): Promise<void>
     }
 
     const userEmail = user.email.toLowerCase();
+    const userRole = user.role;
 
     // Delete the user
     await User.findByIdAndDelete(userId);
 
     logger.info(`User permanently deleted: ${userId} (${userEmail}) by admin ${adminId}`);
+
+    await audit({
+      actor: { userId: adminId },
+      action: 'user.delete',
+      entity: 'User',
+      entityId: userId,
+      before: { email: userEmail, role: userRole },
+    });
 
   } catch (error) {
     logger.error(`Failed to delete user ${userId}:`, error);
