@@ -139,6 +139,38 @@ export class WindowService {
   }
 
   /**
+   * Check whether a window of this type has ever opened for a track — true from
+   * its startDate onward, including after it closes. Unlike isWindowActive(),
+   * this does NOT flip back to false once endDate passes: it answers "has this
+   * phase of the term begun" rather than "is it happening right now", which is
+   * what gates features (e.g. meeting scheduling) that must stay available for
+   * the rest of the term once the application phase has started.
+   */
+  static async hasWindowOpened(
+    windowType: string,
+    trackId: string | mongoose.Types.ObjectId,
+    componentKey?: string
+  ): Promise<boolean> {
+    try {
+      const query: any = {
+        windowType,
+        trackId,
+        startDate: { $lte: new Date() },
+      };
+
+      if (componentKey) {
+        query.componentKey = componentKey;
+      }
+
+      const window = await Window.findOne(query);
+      return !!window;
+    } catch (error) {
+      logger.error('Error checking window opened status:', error);
+      return false;
+    }
+  }
+
+  /**
    * Create a new window
    */
   static async createWindow(windowData: {
@@ -284,6 +316,7 @@ export const updateWindowStatuses = WindowService.updateWindowStatuses.bind(Wind
 export const deleteEndedWindows = WindowService.deleteEndedWindows.bind(WindowService);
 export const getEndedWindowsCount = WindowService.getEndedWindowsCount.bind(WindowService);
 export const isWindowActive = WindowService.isWindowActive.bind(WindowService);
+export const hasWindowOpened = WindowService.hasWindowOpened.bind(WindowService);
 export const createWindow = WindowService.createWindow.bind(WindowService);
 export const updateWindow = WindowService.updateWindow.bind(WindowService);
 export const deleteWindow = WindowService.deleteWindow.bind(WindowService);

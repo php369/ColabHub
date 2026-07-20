@@ -47,8 +47,7 @@ const FacultyAssessmentPage = lazy(() => import('./pages/faculty/AssessmentPage'
 const FacultyMeetingsPage = lazy(() => import('./pages/faculty/MeetingsPage').then(m => ({ default: m.FacultyMeetingsPage })));
 const PanelDutiesPage = lazy(() => import('./pages/faculty/PanelDutiesPage').then(m => ({ default: m.PanelDutiesPage })));
 const EligibilityUpload = lazy(() => import('./pages/admin/EligibilityUpload').then(m => ({ default: m.EligibilityUpload })));
-const SettingsPage = lazy(() => import('./pages/settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
-const CalendarCallbackPage = lazy(() => import('./pages/settings/CalendarCallbackPage').then(m => ({ default: m.CalendarCallbackPage })));
+const CalendarCallbackPage = lazy(() => import('./pages/meetings/CalendarCallbackPage').then(m => ({ default: m.CalendarCallbackPage })));
 const AdminTermPlan = lazy(() => import('./pages/admin/TermPlan').then(m => ({ default: m.AdminTermPlan })));
 const PrivacyPolicyPage = lazy(() => import('./pages/legal/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
 const TermsOfServicePage = lazy(() => import('./pages/legal/TermsOfServicePage').then(m => ({ default: m.TermsOfServicePage })));
@@ -138,8 +137,7 @@ function App() {
                                   <Route path="/submissions/:id" element={<SubmissionDetailPage />} />
                                   <Route path="/help" element={<HelpSupportPage />} />
                                   <Route path="/notifications" element={<NotificationsPage />} />
-                                  <Route path="/settings" element={<SettingsPage />} />
-                                  <Route path="/settings/calendar/callback" element={<CalendarCallbackPage />} />
+                                  <Route path="/meetings/settings/calendar/callback" element={<CalendarCallbackPage />} />
                                   <Route path="/application" element={
                                     <AuthGuard requiredRole="student">
                                       <ApplicationPage />

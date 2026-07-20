@@ -134,7 +134,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
                   ? `${entry.groupSlots.remaining} of ${entry.groupSlots.max} group slots free`
                   : 'No group slots left'}
               </Badge>
-              <Button size="sm" variant="outline" onClick={() => setMeetingFaculty(entry.faculty)}>
+              <Button size="sm" variant="outline" disabled={!windowOpen} onClick={() => setMeetingFaculty(entry.faculty)}>
                 <CalendarPlus className="mr-1 h-4 w-4" /> Request meeting
               </Button>
             </div>

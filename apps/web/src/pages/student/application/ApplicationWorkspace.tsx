@@ -85,7 +85,7 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
           </div>
         )}
         {tab === 'meetings' && (
-          <MeetingRequests trackId={trackId} windowOpen={windowOpen} />
+          <MeetingRequests trackId={trackId} />
         )}
       </div>
     </div>

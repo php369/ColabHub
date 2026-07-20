@@ -7,6 +7,7 @@ import { Group } from '../models/Group';
 import { Application } from '../models/Application';
 import { Project } from '../models/Project';
 import { User } from '../models/User';
+import { hasWindowOpened } from './windowService';
 import { audit, AuditActor } from './auditService';
 import { sendNotification } from './notifications/notificationService';
 import {
@@ -154,6 +155,10 @@ export async function scheduleSupervisorMeeting(input: {
     }
   }
 
+  if (!(await hasWindowOpened('application', trackId))) {
+    throw new MeetingError('APPLICATION_WINDOW_NOT_OPEN', 'Meetings unlock once the application window opens for this term');
+  }
+
   const meeting = await MeetingLog.create({
     type: 'supervisor',
     groupId,
@@ -210,6 +215,10 @@ export async function scheduleInternalMeeting(input: {
 
   const project = await Project.findById(group.assignedProjectId).select('termId trackId');
   if (!project) throw new MeetingError('PROJECT_NOT_FOUND', 'Project not found');
+
+  if (!(await hasWindowOpened('application', project.trackId))) {
+    throw new MeetingError('APPLICATION_WINDOW_NOT_OPEN', 'Meetings unlock once the application window opens for this term');
+  }
 
   const meeting = await MeetingLog.create({
     type: 'internal',

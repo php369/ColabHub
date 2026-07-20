@@ -24,8 +24,6 @@ export const ROUTES = {
   SUBMISSIONS: '/dashboard/submissions',
   SUBMISSION_DETAIL: '/dashboard/submissions/:id',
   HELP: '/dashboard/help',
-  SETTINGS: '/dashboard/settings',
-
 
   FACULTY_PROJECTS: '/dashboard/projects',
 
@@ -87,7 +85,6 @@ const studentNavigation = [
   { label: 'Submission', path: ROUTES.SUBMISSION, icon: 'Upload', color: '#7C3AED' },
   { label: 'Assessment', path: ROUTES.ASSESSMENT, icon: 'FileText', color: '#F59E0B' },
   { label: 'Meetings', path: ROUTES.MEETINGS, icon: 'Calendar', color: '#06B6D4' },
-  { label: 'Settings', path: ROUTES.SETTINGS, icon: 'Settings', color: '#64748B' },
 ];
 
 export const ROLE_NAVIGATION = {
@@ -99,7 +96,6 @@ export const ROLE_NAVIGATION = {
     { label: 'Assessment', path: '/dashboard/faculty/assessment', icon: 'Award', color: '#F59E0B' },
     { label: 'Meetings', path: '/dashboard/faculty/meetings', icon: 'Calendar', color: '#06B6D4' },
     { label: 'Panel Duties', path: '/dashboard/faculty/panels', icon: 'UserCheck', color: '#9333EA' },
-    { label: 'Settings', path: ROUTES.SETTINGS, icon: 'Settings', color: '#64748B' },
   ],
   coordinator: [
     { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: '#2563EB' },
@@ -109,7 +105,6 @@ export const ROLE_NAVIGATION = {
     { label: 'Meetings', path: '/dashboard/faculty/meetings', icon: 'Calendar', color: '#06B6D4' },
     { label: 'Panel Duties', path: '/dashboard/faculty/panels', icon: 'UserCheck', color: '#9333EA' },
     { label: 'Control Panel', path: '/dashboard/control', icon: 'Settings', color: '#DC2626' },
-    { label: 'Settings', path: ROUTES.SETTINGS, icon: 'Settings', color: '#64748B' },
   ],
   admin: [
     { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: '#2563EB' },
@@ -122,7 +117,6 @@ export const ROLE_NAVIGATION = {
   ],
   'view-only': [
     { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: '#2563EB' },
-    { label: 'Settings', path: ROUTES.SETTINGS, icon: 'Settings', color: '#64748B' },
   ],
 
 } as const;

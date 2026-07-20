@@ -14,7 +14,7 @@ const router: Router = Router();
 /**
  * Per-user Google Calendar connect flow (P4, item 26, D12). Mirrors the
  * existing login OAuth shape in this repo: Google redirects the BROWSER to a
- * frontend page (CalendarCallbackPage.tsx at /dashboard/settings/calendar/callback, not
+ * frontend page (CalendarCallbackPage.tsx at /dashboard/meetings/settings/calendar/callback, not
  * this API), which then calls POST /exchange as an authenticated request —
  * same pattern as AuthCallbackPage.tsx calling /auth/callback. Mounted at
  * /api/v1/google-calendar.

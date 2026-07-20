@@ -19,7 +19,7 @@ import { logger } from '../utils/logger';
 const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 
 function calendarRedirectUri(): string {
-  return config.GOOGLE_CALENDAR_REDIRECT_URI ?? `${config.FRONTEND_URL}/dashboard/settings/calendar/callback`;
+  return config.GOOGLE_CALENDAR_REDIRECT_URI ?? `${config.FRONTEND_URL}/dashboard/meetings/settings/calendar/callback`;
 }
 
 function signState(userId: string): string {

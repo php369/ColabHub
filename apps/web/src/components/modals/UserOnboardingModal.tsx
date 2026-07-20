@@ -640,7 +640,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                                 maxLength={200}
                                                             />
                                                             <p className="mt-1.5 text-[11px] font-medium text-[#A8A094]">
-                                                                Shown to students — you can change it anytime from Settings.
+                                                                Shown to students — you can change it anytime from the Meetings page.
                                                             </p>
                                                         </div>
                                                     )}

@@ -22,7 +22,7 @@ const STATUS_VARIANT: Record<MeetingRequestInfo['status'], 'warning' | 'success'
 };
 
 /** Application-phase meeting requests: list + status for the student side. */
-export function MeetingRequests({ trackId, windowOpen }: { trackId: string; windowOpen: boolean }) {
+export function MeetingRequests({ trackId }: { trackId: string }) {
   const { data: requests } = useMyMeetingRequests(trackId);
   const cancel = useCancelMeetingRequest();
 

@@ -48,5 +48,16 @@ export function useTrackWindows(trackId: string | undefined) {
   const isOpen = (windowType: WindowType, componentKey?: string): boolean =>
     !!findWindow(windowType, componentKey)?.isActive;
 
-  return { windows, loading, findWindow, isOpen, refresh };
+  /**
+   * True from the window's startDate onward, including after it closes —
+   * "has this phase of the term begun" rather than "is it happening right
+   * now". Used to gate features (e.g. meeting scheduling) that must stay
+   * available for the rest of the term once a phase has started.
+   */
+  const hasOpened = (windowType: WindowType, componentKey?: string): boolean => {
+    const w = findWindow(windowType, componentKey);
+    return !!w && new Date(w.startDate) <= new Date();
+  };
+
+  return { windows, loading, findWindow, isOpen, hasOpened, refresh };
 }

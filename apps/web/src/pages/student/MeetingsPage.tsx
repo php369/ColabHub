@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
-import { Video, Calendar, Users, Clock, XCircle, FileText, MapPin, Plus, AlertCircle, Link, RotateCcw, Eye, Upload } from 'lucide-react';
+import { Video, Calendar, Users, Clock, XCircle, FileText, MapPin, Plus, AlertCircle, Link, RotateCcw, Eye, Upload, Lock } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
 
@@ -15,10 +15,12 @@ import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/Textarea';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
+import { CalendarConnectCard } from '../../components/meetings/CalendarConnectCard';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { validatePDF, formatFileSize } from '../../utils/fileValidator';
 import { cn } from '../../utils/cn';
 import { useStudentTrackData } from './hooks/useStudentTrackData';
+import { useTrackWindows } from '../../hooks/useTrackWindows';
 import {
   useStudentMeetings, useScheduleMeeting, useScheduleInternalMeeting,
   useCancelMeeting, useRequestReschedule, useSubmitMom, MeetingRecord,
@@ -45,10 +47,14 @@ export function MeetingsPage() {
   const { user } = useAuth();
   const userId = (user as any)?._id || (user as any)?.id;
 
-  const { isGroupMember: inGroup, isLeader, initializing: trackInitializing } = useStudentTrackData();
+  const { isGroupMember: inGroup, isLeader, trackId, initializing: trackInitializing } = useStudentTrackData();
   const meetingsQuery = useStudentMeetings(!!user);
   const meetings = meetingsQuery.data ?? [];
   const initializing = trackInitializing || (meetingsQuery.isLoading && !meetingsQuery.data);
+
+  const { hasOpened, loading: windowsLoading } = useTrackWindows(trackId);
+  const applicationWindowOpen = hasOpened('application');
+  const meetingsUnlocked = !windowsLoading && applicationWindowOpen;
 
   const scheduleMeeting = useScheduleMeeting();
   const scheduleInternal = useScheduleInternalMeeting();
@@ -63,7 +69,7 @@ export function MeetingsPage() {
   const [rescheduleReason, setRescheduleReason] = useState('');
   const [rescheduleSlot, setRescheduleSlot] = useState<Date | undefined>(undefined);
 
-  const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
+  const [activeTab, setActiveTab] = useState<'upcoming' | 'past' | 'settings'>('upcoming');
 
   const [scheduleForm, setScheduleForm] = useState({
     meetingDate: '',
@@ -264,22 +270,24 @@ export function MeetingsPage() {
             Meetings
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">
-            Schedule meetings with your faculty mentor and submit minutes.
+            Schedule meetings with your faculty mentor, meet with your group, and manage your meeting preferences.
           </p>
         </div>
-        <div className="flex gap-2">
-          {inGroup && (
-            <Button variant="outline" onClick={() => setShowInternalModal(true)}>
-              <Users className="w-4 h-4 mr-2" /> Internal Meeting
+        {meetingsUnlocked && (
+          <div className="flex gap-2">
+            {inGroup && (
+              <Button variant="outline" onClick={() => setShowInternalModal(true)}>
+                <Users className="w-4 h-4 mr-2" /> Internal Meeting
+              </Button>
+            )}
+            <Button onClick={() => setShowScheduleModal(true)} className="bg-cyan-600 hover:bg-cyan-700 text-white shadow-lg shadow-cyan-600/20">
+              <Plus className="w-4 h-4 mr-2" /> Schedule Meeting
             </Button>
-          )}
-          <Button onClick={() => setShowScheduleModal(true)} className="bg-cyan-600 hover:bg-cyan-700 text-white shadow-lg shadow-cyan-600/20">
-            <Plus className="w-4 h-4 mr-2" /> Schedule Meeting
-          </Button>
-        </div>
+          </div>
+        )}
       </div>
 
-      {internalMeetings.length > 0 && (
+      {meetingsUnlocked && internalMeetings.length > 0 && (
         <div className="space-y-3">
           <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">Internal group meetings</h2>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -307,15 +315,25 @@ export function MeetingsPage() {
         </div>
       )}
 
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'upcoming' | 'past')} className="w-full">
-        <TabsList className="grid w-full grid-cols-2 lg:w-[400px] mb-8 p-1 bg-slate-100 dark:bg-slate-800/50 rounded-xl">
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'upcoming' | 'past' | 'settings')} className="w-full">
+        <TabsList className="grid w-full grid-cols-3 lg:w-[480px] mb-8 p-1 bg-slate-100 dark:bg-slate-800/50 rounded-xl">
           <TabsTrigger value="upcoming" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Active</TabsTrigger>
           <TabsTrigger value="past" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">History</TabsTrigger>
+          <TabsTrigger value="settings" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Settings</TabsTrigger>
         </TabsList>
 
         <AnimatePresence mode="wait">
           <TabsContent value="upcoming" className="focus-visible:outline-none">
-            {meetingsQuery.isError ? (
+            {!meetingsUnlocked ? (
+              <EmptyState
+                variant="empty"
+                theme="slate"
+                icon={Lock}
+                subtitle="MEETINGS"
+                title="Meetings aren't open yet"
+                description="You'll be able to schedule meetings with your faculty mentor and your group once the application window opens for this term."
+              />
+            ) : meetingsQuery.isError ? (
               <EmptyState
                 variant="error"
                 theme="cyan"
@@ -353,6 +371,10 @@ export function MeetingsPage() {
                 {past.map(renderMeetingCard)}
               </div>
             )}
+          </TabsContent>
+
+          <TabsContent value="settings" className="focus-visible:outline-none space-y-4 max-w-2xl">
+            <CalendarConnectCard />
           </TabsContent>
         </AnimatePresence>
       </Tabs>

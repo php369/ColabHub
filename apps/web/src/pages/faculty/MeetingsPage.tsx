@@ -17,6 +17,8 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { toast } from 'sonner';
 import { userService } from '../../services/userService';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
+import { CalendarConnectCard } from '../../components/meetings/CalendarConnectCard';
+import { SignatureCard } from '../../components/meetings/SignatureCard';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { cn } from '../../utils/cn';
 import {
@@ -72,7 +74,7 @@ export function FacultyMeetingsPage() {
   const [attendanceMeeting, setAttendanceMeeting] = useState<MeetingRecord | null>(null);
   const [attendance, setAttendance] = useState<Record<string, boolean>>({});
   const [selectedLog, setSelectedLog] = useState<MeetingRecord | null>(null);
-  const [activeTab, setActiveTab] = useState<'meetings' | 'logs'>(searchParams.get('tab') === 'logs' ? 'logs' : 'meetings');
+  const [activeTab, setActiveTab] = useState<'meetings' | 'logs' | 'settings'>(searchParams.get('tab') === 'logs' ? 'logs' : searchParams.get('tab') === 'settings' ? 'settings' : 'meetings');
   const [meetingsSubTab, setMeetingsSubTab] = useState<'upcoming' | 'past'>(searchParams.get('sub') === 'past' ? 'past' : 'upcoming');
   const [logsSubTab, setLogsSubTab] = useState<'pending' | 'approved'>(searchParams.get('sub') === 'approved' ? 'approved' : 'pending');
   const [cabinLocation, setCabinLocation] = useState(user?.cabinLocation || '');
@@ -184,20 +186,6 @@ export function FacultyMeetingsPage() {
 
   if (initialLoading) return <DashboardPageSkeleton />;
 
-  if (!hasAssignments) {
-    return (
-      <div className="min-h-[80vh] flex items-center justify-center p-6">
-        <EmptyState
-          variant="empty"
-          theme="slate"
-          icon={Users}
-          title="No Students Assigned"
-          description="You haven't been assigned any students or groups yet. Meetings will be available once students are assigned to your projects."
-        />
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen p-6 max-w-7xl mx-auto space-y-8">
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -207,23 +195,12 @@ export function FacultyMeetingsPage() {
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">Manage your schedule and review student MoM submissions</p>
         </div>
-        <Button onClick={() => setShowScheduleModal(true)} className="bg-cyan-600 hover:bg-cyan-700 text-white shadow-lg shadow-cyan-600/20">
-          <Plus className="w-4 h-4 mr-2" /> Schedule Meeting
-        </Button>
-      </motion.div>
-
-      {/* Cabin location (item 18) */}
-      <Card>
-        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-3">
-          <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
-          <Label className="shrink-0 text-sm font-medium">Cabin / office location</Label>
-          <Input value={cabinLocation} onChange={(e) => setCabinLocation(e.target.value)} placeholder="e.g. Block C, Room 204" className="max-w-xs" maxLength={200} />
-          <Button size="sm" variant="outline" onClick={saveCabinLocation} disabled={savingCabin || cabinLocation === (user?.cabinLocation || '')}>
-            {savingCabin ? 'Saving...' : 'Save'}
+        {hasAssignments && (
+          <Button onClick={() => setShowScheduleModal(true)} className="bg-cyan-600 hover:bg-cyan-700 text-white shadow-lg shadow-cyan-600/20">
+            <Plus className="w-4 h-4 mr-2" /> Schedule Meeting
           </Button>
-          <span className="text-xs text-slate-400">Shown to students on meetings and the application page.</span>
-        </CardContent>
-      </Card>
+        )}
+      </motion.div>
 
       {/* Reschedule requests inbox (item 10) */}
       {rescheduleRequests.length > 0 && (
@@ -246,17 +223,28 @@ export function FacultyMeetingsPage() {
         </Card>
       )}
 
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'meetings' | 'logs')} className="w-full">
-        <TabsList className="grid w-full grid-cols-2 lg:w-[400px] mb-8 p-1 bg-slate-100 dark:bg-slate-800/50 rounded-xl">
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'meetings' | 'logs' | 'settings')} className="w-full">
+        <TabsList className="grid w-full grid-cols-3 lg:w-[520px] mb-8 p-1 bg-slate-100 dark:bg-slate-800/50 rounded-xl">
           <TabsTrigger value="meetings" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Schedule</TabsTrigger>
           <TabsTrigger value="logs" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">
             Review MoM
             {pendingLogs.length > 0 && <Badge className="ml-2 bg-orange-100 text-orange-700 hover:bg-orange-100 border-none px-1.5 py-0 h-5 text-[10px]">{pendingLogs.length}</Badge>}
           </TabsTrigger>
+          <TabsTrigger value="settings" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Settings</TabsTrigger>
         </TabsList>
 
         <AnimatePresence mode="wait">
           <TabsContent value="meetings" className="space-y-6 focus-visible:outline-none">
+            {!hasAssignments ? (
+              <EmptyState
+                variant="empty"
+                theme="slate"
+                icon={Users}
+                title="No Students Assigned"
+                description="You haven't been assigned any students or groups yet. Meetings will be available once students are assigned to your projects."
+              />
+            ) : (
+              <>
             <div className="flex items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-4 overflow-x-auto">
               <div className="flex gap-2">
                 {(['upcoming', 'past'] as const).map((tab) => (
@@ -372,6 +360,8 @@ export function FacultyMeetingsPage() {
                 </div>
               )
             )}
+              </>
+            )}
           </TabsContent>
 
           <TabsContent value="logs" className="space-y-6 focus-visible:outline-none">
@@ -439,6 +429,23 @@ export function FacultyMeetingsPage() {
                 </div>
               )
             )}
+          </TabsContent>
+
+          <TabsContent value="settings" className="space-y-4 max-w-2xl focus-visible:outline-none">
+            {/* Cabin location (item 18) */}
+            <Card>
+              <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
+                <Label className="shrink-0 text-sm font-medium">Cabin / office location</Label>
+                <Input value={cabinLocation} onChange={(e) => setCabinLocation(e.target.value)} placeholder="e.g. Block C, Room 204" className="max-w-xs" maxLength={200} />
+                <Button size="sm" variant="outline" onClick={saveCabinLocation} disabled={savingCabin || cabinLocation === (user?.cabinLocation || '')}>
+                  {savingCabin ? 'Saving...' : 'Save'}
+                </Button>
+                <span className="text-xs text-slate-400">Shown to students on meetings and the application page.</span>
+              </CardContent>
+            </Card>
+            <CalendarConnectCard />
+            <SignatureCard />
           </TabsContent>
         </AnimatePresence>
       </Tabs>
