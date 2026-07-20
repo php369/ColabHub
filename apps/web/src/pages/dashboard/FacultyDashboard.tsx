@@ -7,6 +7,8 @@ import { GlassCard } from '../../components/ui/GlassCard';
 import { Badge } from '../../components/ui/Badge';
 import { Progress } from '../../components/ui/Progress';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { DomDistribution } from '../../components/DomDistribution';
+import { RubricsViewer } from '../../components/RubricsViewer';
 import type { FacultyDashboardData } from '../../hooks/api/useFacultyDashboard';
 
 interface FacultyDashboardProps {
@@ -154,6 +156,20 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                         onSeeAll={() => navigate('/dashboard/faculty/meetings?tab=meetings&sub=upcoming')}
                         showDate
                     />
+                </div>
+            )}
+
+            {hasSupervision && data.tracks.some(t => t.dom?.components?.length > 0) && (
+                <div className="space-y-4">
+                    {data.tracks.filter(t => t.dom?.components?.length > 0).map(t => (
+                        <GlassCard key={t.trackId} className="p-6">
+                            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-4">
+                                {t.trackLabel || t.trackCode || 'Track'} — Grading Reference
+                            </h3>
+                            <DomDistribution dom={t.dom} />
+                            <RubricsViewer components={t.dom.components} className="pt-4" />
+                        </GlassCard>
+                    ))}
                 </div>
             )}
 

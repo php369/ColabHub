@@ -9,6 +9,12 @@ export interface FacultyDashboardTrack {
   supervisedGroupCount: number;
   supervisedSoloCount: number;
   projectCount: number;
+  dom: {
+    components: Array<{ key: string; name: string; kind: 'internal' | 'external'; conductedMarks: number; convertedWeight: number; order: number; rubricUrl?: string; rubricText?: string }>;
+    gradingMode: 'internal-only' | 'internal-external';
+    internalSplit?: number;
+    externalSplit?: number;
+  };
 }
 
 export interface FacultyDashboardGradingComponent {

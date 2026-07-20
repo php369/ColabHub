@@ -11,7 +11,7 @@ import { Badge } from '../../components/ui/Badge';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { RubricsViewer } from '../../components/RubricsViewer';
+import { DomDistribution } from '../../components/DomDistribution';
 import { StudentPanelCard } from './StudentPanelCard';
 
 interface StudentDashboardProps {
@@ -34,7 +34,12 @@ interface TrackSummary {
     trackId: string;
     trackCode?: string;
     trackLabel?: string;
-    dom: { components: Array<{ key: string; name: string; kind: 'internal' | 'external'; conductedMarks: number; convertedWeight: number; order: number }> };
+    dom: {
+        components: Array<{ key: string; name: string; kind: 'internal' | 'external'; conductedMarks: number; convertedWeight: number; order: number }>;
+        gradingMode: 'internal-only' | 'internal-external';
+        internalSplit?: number;
+        externalSplit?: number;
+    };
     groupRules: { maxSize: number; allowSolo: boolean };
     applicationPath?: 'solo' | 'group';
     group: {
@@ -300,7 +305,7 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
                 </div>
             )}
 
-            <RubricsViewer components={track.dom.components} className="pt-2" />
+            <DomDistribution dom={track.dom} className="pt-2" />
         </div>
     );
 }

@@ -30,6 +30,12 @@ export interface FacultyDashboardTrack {
   supervisedGroupCount: number;
   supervisedSoloCount: number;
   projectCount: number;
+  dom: {
+    components: Array<{ key: string; name: string; kind: 'internal' | 'external'; conductedMarks: number; convertedWeight: number; order: number; rubricUrl?: string; rubricText?: string }>;
+    gradingMode: 'internal-only' | 'internal-external';
+    internalSplit?: number;
+    externalSplit?: number;
+  };
 }
 
 export interface FacultyDashboardGradingComponent {
@@ -66,7 +72,7 @@ export async function getFacultyDashboard(
 
   const tracks = activeTermIds.length
     ? await TermTrack.find({ termId: { $in: activeTermIds } })
-      .select('dom.components projectTypeId')
+      .select('dom projectTypeId')
       .populate('projectTypeId', 'code label')
     : [];
   const trackIds = tracks.map(t => t._id);
@@ -149,6 +155,7 @@ export async function getFacultyDashboard(
         supervisedGroupCount: groupCountByTrack.get(String(t._id)) ?? 0,
         supervisedSoloCount: soloCountByTrack.get(String(t._id)) ?? 0,
         projectCount: projectCountByTrack.get(String(t._id)) ?? 0,
+        dom: t.dom,
       };
     });
 
