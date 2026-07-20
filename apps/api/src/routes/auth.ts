@@ -236,6 +236,12 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
         role: authResult.role === 'coordinator' ? 'faculty' : authResult.role,
         isCoordinator: authResult.role === 'coordinator',
         department: authResult.user?.department,
+        // View-only (D11) is a zero-write role: it can never PATCH /users/me
+        // to set its own name via the onboarding wizard like every other
+        // role does, so it would otherwise be stuck in an onboarding loop
+        // forever. Seed the name from Google here since it's the only
+        // opportunity this role gets.
+        name: authResult.role === 'view-only' ? googleUser.name : undefined,
       });
 
       try {
@@ -246,13 +252,14 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
           // Handle race condition: user created by another request
           user = await User.findOne({ email: userEmail }) as IUser;
           if (!user) throw error;
-          
+
           // Apply updates to the recovered user record
           user.role = authResult.role === 'coordinator' ? 'faculty' : authResult.role;
           user.googleId = googleUser.googleId;
           user.isCoordinator = authResult.role === 'coordinator';
           if (authResult.user?.department) user.department = authResult.user.department;
-          
+          if (authResult.role === 'view-only' && !user.name) user.name = googleUser.name;
+
           await user.save();
           logger.info(`User already exists (duplicate key), updated existing record: ${user.email}`);
         } else {
@@ -268,6 +275,11 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
       // Update department if available
       if (authResult.user?.department) {
         user.department = authResult.user.department;
+      }
+
+      // Self-heal any view-only account stuck without a name (see comment above).
+      if (authResult.role === 'view-only' && !user.name) {
+        user.name = googleUser.name;
       }
 
       await user.save();
@@ -311,7 +323,6 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
           mobileNumber: user.mobileNumber,
           gender: user.gender,
           cabinLocation: user.cabinLocation,
-          signatureUrl: user.signatureUrl,
         },
       },
     });
@@ -497,7 +508,6 @@ router.get('/me', asyncHandler(async (req: Request, res: Response) => {
           mobileNumber: user.mobileNumber,
           gender: user.gender,
           cabinLocation: user.cabinLocation,
-          signatureUrl: user.signatureUrl,
         },
         permissions: getUserPermissions(authResult.role),
       },
@@ -934,7 +944,6 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
           mobileNumber: user.mobileNumber,
           gender: user.gender,
           cabinLocation: user.cabinLocation,
-          signatureUrl: user.signatureUrl,
           permissions: getUserPermissions(authResult.role),
         },
         tokens: {

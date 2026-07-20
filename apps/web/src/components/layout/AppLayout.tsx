@@ -21,6 +21,8 @@ interface AppLayoutProps {
 export function AppLayout({ children }: AppLayoutProps) {
   const [isMobile, setIsMobile] = useState(false);
   const { instituteName } = useInstituteInfo();
+  const { user } = useAuth();
+  const needsOnboarding = !!user && !user.name && user.role !== 'view-only';
   const location = useLocation();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
@@ -90,14 +92,17 @@ export function AppLayout({ children }: AppLayoutProps) {
     <div
       className="flex h-screen overflow-hidden bg-[#f7f7f7]"
     >
-      {/* User Onboarding Modal - user name check */}
-      {/* We need to access the user from AuthContext/AuthStore. 
-          The Sidebar component uses useAuth, so we should too or useStore directly.
-          Since AppLayout doesn't use useAuth currently, let's add it. 
-      */}
-      <UserOnboardingModal isOpen={!useAuth().user?.name} />
+      {/* User Onboarding Modal - user name check.
+          View-only accounts (D11) are excluded: they're a zero-write role and
+          can never PATCH /users/me to complete this wizard (the endpoint
+          403s them unconditionally), so forcing it on them would strand them
+          on a form they can never submit. Their name is seeded from Google
+          at login instead (see apps/api/src/routes/auth.ts). */}
+      <UserOnboardingModal isOpen={needsOnboarding} />
 
-      {/* Sidebar */}
+      {!needsOnboarding && (
+        <>
+          {/* Sidebar */}
       <Sidebar />
 
       {/* Main Content Area */}
@@ -167,7 +172,9 @@ export function AppLayout({ children }: AppLayoutProps) {
         </main>
       </div>
 
-      <FeedbackWidget />
+          <FeedbackWidget />
+        </>
+      )}
     </div >
   );
 }
