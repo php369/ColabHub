@@ -189,8 +189,8 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
         success: false,
         error: {
           code: 'DOMAIN_RESTRICTION_FAILED',
-          message: `Only ${sysConfig.instituteName} students and faculty are allowed to access the portal`,
-          guidance: `Please use your official institutional email address (${sysConfig.allowedEmailDomains.map(d => '@' + d).join(', ')}) to sign in`,
+          message: 'Oops... You are not authorized to access this portal',
+          guidance: 'Please ensure you are signing in with an authorized institutional email account. If you would like to onboard your campus or request portal access, please reach out to me directly at hello@colabhub.in.',
           details: {
             email: googleUser.email,
             allowedDomains: sysConfig.allowedEmailDomains,
@@ -236,12 +236,6 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
         role: authResult.role === 'coordinator' ? 'faculty' : authResult.role,
         isCoordinator: authResult.role === 'coordinator',
         department: authResult.user?.department,
-        // View-only (D11) is a zero-write role: it can never PATCH /users/me
-        // to set its own name via the onboarding wizard like every other
-        // role does, so it would otherwise be stuck in an onboarding loop
-        // forever. Seed the name from Google here since it's the only
-        // opportunity this role gets.
-        name: authResult.role === 'view-only' ? googleUser.name : undefined,
       });
 
       try {
@@ -258,7 +252,6 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
           user.googleId = googleUser.googleId;
           user.isCoordinator = authResult.role === 'coordinator';
           if (authResult.user?.department) user.department = authResult.user.department;
-          if (authResult.role === 'view-only' && !user.name) user.name = googleUser.name;
 
           await user.save();
           logger.info(`User already exists (duplicate key), updated existing record: ${user.email}`);
@@ -275,11 +268,6 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
       // Update department if available
       if (authResult.user?.department) {
         user.department = authResult.user.department;
-      }
-
-      // Self-heal any view-only account stuck without a name (see comment above).
-      if (authResult.role === 'view-only' && !user.name) {
-        user.name = googleUser.name;
       }
 
       await user.save();

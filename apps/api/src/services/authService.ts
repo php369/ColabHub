@@ -64,7 +64,7 @@ export async function checkUserAuthorization(email: string): Promise<AuthResult>
       role: 'student', // Default role for error response
       error: {
         code: 'NOT_ELIGIBLE',
-        message: 'You are currently not eligible to access the portal',
+        message: 'Oops... You are not authorized to access this portal',
         guidance
       }
     };
@@ -83,8 +83,7 @@ export async function checkUserAuthorization(email: string): Promise<AuthResult>
 }
 
 /**
- * Guidance for unauthorized users. Institution specifics (name, email domains)
- * come from SystemConfig — never hardcoded (D1).
+ * Guidance for unauthorized users. Directs users directly to hello@colabhub.in for access & onboarding.
  */
 async function generateGuidanceMessage(email: string): Promise<string> {
   try {
@@ -93,12 +92,11 @@ async function generateGuidanceMessage(email: string): Promise<string> {
     const emailDomain = email.split('@')[1]?.toLowerCase();
 
     if (domains.length > 0 && emailDomain && !domains.includes(emailDomain)) {
-      const domainList = domains.map(d => `@${d}`).join(' or ');
-      return `Please use your official ${systemConfig.instituteName} email address (${domainList}) to access the portal.`;
+      return `Please make sure you are signing in with an authorized institutional email account. If you're looking to bring this platform to your university or campus, reach out to me directly at hello@colabhub.in.`;
     }
 
-    return 'Your email is not on the eligibility list for the current term. Please contact the academic office to verify your enrollment or faculty status.';
+    return 'Your email is not currently listed on the active eligibility roster. If your institution is interested in adopting our platform or you need access granted, please reach out to me directly at hello@colabhub.in.';
   } catch {
-    return 'Please contact the academic office to verify your eligibility for the current term.';
+    return 'Your email is not currently listed on the active eligibility roster. Please get in touch with me directly at hello@colabhub.in for access and onboarding.';
   }
 }

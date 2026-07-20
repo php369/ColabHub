@@ -3,7 +3,9 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { SRMPageLoader } from '../common/SRMPageLoader';
 import { GlassCard } from '../ui/GlassCard';
+import { UnauthorizedCharacter3D } from './UnauthorizedCharacter3D';
 import { ROUTES } from '../../utils/constants';
+import { ArrowLeft, Mail, Home } from 'lucide-react';
 
 interface AuthGuardProps {
   children: ReactNode;
@@ -74,36 +76,46 @@ function AccessDeniedPage({ userRole, requiredRole, requiredPermission }: Access
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <GlassCard variant="elevated" className="max-w-md w-full p-8 text-center">
-        <div className="w-16 h-16 bg-error/20 rounded-full flex items-center justify-center mx-auto mb-4">
-          <svg className="w-8 h-8 text-error" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
-          </svg>
+    <div className="min-h-screen flex items-center justify-center bg-background p-4 sm:p-6">
+      <GlassCard variant="elevated" className="max-w-lg w-full p-6 sm:p-8 text-center space-y-6">
+        <UnauthorizedCharacter3D />
+        
+        <div className="space-y-2">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-text tracking-tight">
+            Oops... You're Not Authorized to Access This Section
+          </h1>
+          <p className="text-textSecondary text-sm sm:text-base leading-relaxed">
+            Your current account role does not have permission to view this section. If you believe your account role permissions should be updated or wish to onboard your campus, please reach out directly to <a href="mailto:hello@colabhub.in" className="font-semibold text-primary underline hover:opacity-80">hello@colabhub.in</a>.
+          </p>
         </div>
         
-        <h1 className="text-2xl font-bold text-text mb-2">Access Denied</h1>
-        
-        <p className="text-textSecondary mb-4">
-          You don't have permission to access this page.
-        </p>
-        
-        <div className="text-sm text-textSecondary mb-6 space-y-1">
-          <p>Your role: <span className="font-medium text-text capitalize">{userRole}</span></p>
+        <div className="text-xs sm:text-sm text-textSecondary bg-surface/50 p-4 rounded-xl border border-border space-y-1 text-left">
+          <p>Your Role: <span className="font-semibold text-text capitalize">{userRole || 'Guest'}</span></p>
           {requiredRole && (
-            <p>Required role: <span className="font-medium text-text capitalize">{formatRole(requiredRole)}</span></p>
+            <p>Required Role: <span className="font-semibold text-primary capitalize">{formatRole(requiredRole)}</span></p>
           )}
           {requiredPermission && (
-            <p>Required permission: <span className="font-medium text-text">{requiredPermission}</span></p>
+            <p>Required Permission: <span className="font-semibold text-primary">{requiredPermission}</span></p>
           )}
         </div>
         
-        <button
-          onClick={() => window.history.back()}
-          className="px-4 py-2 bg-primary text-textPrimary rounded-lg hover:bg-primary/90 transition-colors"
-        >
-          Go Back
-        </button>
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+          <button
+            onClick={() => window.history.back()}
+            className="w-full sm:w-auto flex-1 flex items-center justify-center gap-2 px-5 py-3 bg-primary text-textPrimary font-semibold rounded-xl hover:bg-primary/90 transition-all shadow-md cursor-pointer text-sm"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Go Back</span>
+          </button>
+
+          <a
+            href="mailto:hello@colabhub.in?subject=Role%20Access%20%26%20Permission%20Request"
+            className="w-full sm:w-auto flex-1 flex items-center justify-center gap-2 px-5 py-3 bg-surface hover:bg-surfaceHover text-text font-semibold rounded-xl border border-border transition-all cursor-pointer text-sm"
+          >
+            <Mail className="w-4 h-4 text-textSecondary" />
+            <span>Contact (hello@colabhub.in)</span>
+          </a>
+        </div>
       </GlassCard>
     </div>
   );

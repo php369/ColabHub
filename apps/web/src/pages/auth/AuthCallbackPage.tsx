@@ -2,9 +2,10 @@ import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { LoginLayout } from '../../components/auth/LoginLayout';
+import { UnauthorizedCharacter3D } from '../../components/auth/UnauthorizedCharacter3D';
 import { ROUTES } from '../../utils/constants';
 import { consumeReturnTo } from '../../utils/googleOAuth';
-import { CheckCircle2, AlertCircle, ShieldAlert, ArrowRight } from 'lucide-react';
+import { CheckCircle2, AlertCircle, ArrowRight, RefreshCw, Mail, Home } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface AuthError {
@@ -37,8 +38,8 @@ export function AuthCallbackPage() {
       if (urlError) {
         setAuthState('error');
         setError({
-          message: 'Authentication was cancelled or failed',
-          guidance: 'Please try signing in again',
+          message: 'Oops... You are not authorized to access this portal',
+          guidance: 'Authentication was cancelled or failed. Please try signing in again with your official institutional account.',
           code: 'AUTH_CANCELLED'
         });
         return;
@@ -47,8 +48,8 @@ export function AuthCallbackPage() {
       if (!code) {
         setAuthState('error');
         setError({
-          message: 'No authorization code received',
-          guidance: 'Please try signing in again',
+          message: 'Oops... You are not authorized to access this portal',
+          guidance: 'No authorization code was received. Please return to the sign-in page and try again.',
           code: 'NO_CODE'
         });
         return;
@@ -70,7 +71,7 @@ export function AuthCallbackPage() {
         setAuthState('error');
 
         // Parse error response to extract user-friendly messages
-        let errorMessage = 'Login failed';
+        let errorMessage = 'Oops... You are not authorized to access this portal';
         let guidance: string | undefined;
         let code: string | undefined;
         let details: any;
@@ -80,14 +81,16 @@ export function AuthCallbackPage() {
             // Try to parse JSON error response
             const errorData = JSON.parse(err.message);
             if (errorData.error) {
-              errorMessage = errorData.error.message || errorMessage;
+              errorMessage = 'Oops... You are not authorized to access this portal';
               guidance = errorData.error.guidance;
               code = errorData.error.code;
               details = errorData.error.details;
             }
           } catch {
-            // If not JSON, use the error message directly
-            errorMessage = err.message;
+            // If not JSON, use the error message directly if polite, or fallback
+            if (err.message.includes('authorized') || err.message.includes('eligible')) {
+              errorMessage = 'Oops... You are not authorized to access this portal';
+            }
           }
         }
 
@@ -105,7 +108,7 @@ export function AuthCallbackPage() {
 
   return (
     <LoginLayout>
-      <div className="relative z-10 w-full max-w-md mx-auto min-h-[400px] flex items-center justify-center">
+      <div className="relative z-10 w-full max-w-xl mx-auto min-h-[480px] flex items-center justify-center p-4">
         <AnimatePresence mode="wait">
           {authState === 'authenticating' && (
             <motion.div
@@ -172,56 +175,66 @@ export function AuthCallbackPage() {
           {authState === 'error' && error && (
             <motion.div
               key="error"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.3 }}
+              initial={{ opacity: 0, y: 15, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
               className="w-full text-center"
             >
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <div className="bg-red-50/50 p-8 border-b border-red-100">
-                  <div className="w-20 h-20 mx-auto bg-red-100 rounded-full flex items-center justify-center mb-6 ring-8 ring-red-50">
-                    <ShieldAlert className="w-10 h-10 text-red-600" />
-                  </div>
-                  <h2 className="text-xl font-bold text-red-900 mb-2">Authentication Failed</h2>
-                  <p className="text-red-600 font-medium">{error.message}</p>
+              <div className="bg-white/90 backdrop-blur-md rounded-3xl shadow-xl border border-slate-200/80 overflow-hidden p-6 sm:p-8 space-y-6">
+
+                {/* 3D Animated Character Mascot */}
+                <div className="my-2">
+                  <UnauthorizedCharacter3D />
                 </div>
 
-                <div className="p-8 space-y-6">
-                  {error.guidance && (
-                    <div className="flex items-start gap-3 p-4 bg-slate-50 rounded-xl text-left border border-slate-100">
-                      <AlertCircle className="w-5 h-5 text-slate-400 flex-shrink-0 mt-0.5" />
-                      <div className="space-y-1">
-                        <p className="text-sm font-semibold text-slate-900">Suggestion</p>
-                        <p className="text-sm text-slate-600 leading-relaxed">{error.guidance}</p>
-                      </div>
-                    </div>
-                  )}
-
-                  {error.details && (
-                    <div className="text-left bg-slate-50 p-4 rounded-xl border border-slate-100 overflow-hidden">
-                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Error Details</p>
-                      <pre className="text-xs text-slate-600 overflow-x-auto font-mono">
-                        {JSON.stringify(error.details, null, 2)}
-                      </pre>
-                    </div>
-                  )}
-
-                  <div className="pt-2">
-                    <button
-                      onClick={() => window.location.href = ROUTES.LANDING_PAGE}
-                      className="group w-full flex items-center justify-center gap-2 px-6 py-3.5 bg-slate-900 text-white rounded-xl font-semibold hover:bg-slate-800 transition-all duration-200 shadow-lg shadow-slate-200 active:scale-[0.98] cursor-pointer"
-                    >
-                      <span>Go back to Home</span>
-                      <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-                    </button>
-
-                    {error.code === 'DOMAIN_RESTRICTION_FAILED' && (
-                      <p className="mt-4 text-xs text-slate-400">
-                        Must use a valid institution email address
-                      </p>
-                    )}
-                  </div>
+                {/* Main Heading */}
+                <div className="space-y-2">
+                  <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-800 tracking-tight">
+                    Oops... You're Not Authorized to Access This Portal
+                  </h2>
+                  <p className="text-slate-600 text-sm sm:text-base leading-relaxed max-w-lg mx-auto">
+                    It looks like your account is not currently on the authorized eligibility list for this portal. If your institution is interested in adopting our platform or you are looking to onboard your campus, please reach out to me directly at <a href="mailto:hello@colabhub.in" className="font-semibold text-indigo-600 underline hover:text-indigo-800">hello@colabhub.in</a>.
+                  </p>
                 </div>
+
+                {/* Specific Guidance Box */}
+                {error.guidance && (
+                  <div className="flex items-start gap-3 p-4 bg-amber-50/80 rounded-2xl text-left border border-amber-200/60 shadow-sm">
+                    <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-amber-900 uppercase tracking-wider">Helpful Tip</p>
+                      <p className="text-xs sm:text-sm text-amber-800 leading-relaxed font-medium">{error.guidance}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Action Buttons */}
+                <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+                  <button
+                    onClick={() => navigate(ROUTES.LOGIN, { replace: true })}
+                    className="w-full sm:w-auto flex-1 flex items-center justify-center gap-2 px-5 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold transition-all duration-200 shadow-md shadow-indigo-200 active:scale-[0.98] cursor-pointer text-sm"
+                  >
+                    <RefreshCw className="w-4 h-4" />
+                    <span>Try Signing In Again</span>
+                  </button>
+
+                  <a
+                    href="mailto:hello@colabhub.in?subject=ColabHub%20Portal%20Access%20%26%20Onboarding"
+                    className="w-full sm:w-auto flex-1 flex items-center justify-center gap-2 px-5 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold transition-all duration-200 border border-slate-200 active:scale-[0.98] cursor-pointer text-sm"
+                  >
+                    <Mail className="w-4 h-4 text-indigo-600" />
+                    <span>Get in Touch (hello@colabhub.in)</span>
+                  </a>
+
+                  <button
+                    onClick={() => window.location.href = ROUTES.LANDING_PAGE}
+                    className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-3.5 text-slate-500 hover:text-slate-800 font-medium transition-colors text-sm"
+                  >
+                    <Home className="w-4 h-4" />
+                    <span>Home</span>
+                  </button>
+                </div>
+
               </div>
             </motion.div>
           )}
