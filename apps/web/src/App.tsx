@@ -31,7 +31,6 @@ import { AssessmentsPage } from './pages/assessments/AssessmentsPage';
 import { AssessmentDetailPage } from './pages/assessments/AssessmentDetailPage';
 import { SubmissionsPage } from './pages/submissions/SubmissionsPage';
 import { SubmissionDetailPage } from './pages/submissions/SubmissionDetailPage';
-import { HelpSupportPage } from './pages/support/HelpSupportPage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 
 // Lazy loaded pages
@@ -141,7 +140,6 @@ function App() {
                                   <Route path="/assessments/:id" element={<AssessmentDetailPage />} />
                                   <Route path="/submissions" element={<SubmissionsPage />} />
                                   <Route path="/submissions/:id" element={<SubmissionDetailPage />} />
-                                  <Route path="/help" element={<HelpSupportPage />} />
                                   <Route path="/notifications" element={<NotificationsPage />} />
                                   <Route path="/meetings/settings/calendar/callback" element={<CalendarCallbackPage />} />
                                   <Route path="/application" element={
