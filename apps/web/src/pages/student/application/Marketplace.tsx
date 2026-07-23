@@ -110,7 +110,8 @@ export function Marketplace({ trackId, state, windowOpen }: {
           </p>
           <div className="flex items-center gap-3">
             <span className="text-sm">
-              Quota: <b>{state.quota.pending}</b>/{state.quota.max} pending · {remaining} left
+              Quota: <b>{state.quota.pending}</b>/{state.quota.max} pending · {remaining - selected.length} left
+              {hasSelection && <span className="text-terracotta"> · {selected.length} selected</span>}
             </span>
             <Button
               size="sm"
@@ -140,7 +141,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
               <div className="flex items-center gap-3">
                 <Avatar name={entry.faculty.name} />
                 <div>
-                  <h3 className="font-semibold">{entry.faculty.name}</h3>
+                  <h3 className="text-base font-semibold">{entry.faculty.name}</h3>
                   <p className="text-xs text-muted-foreground">
                     {entry.faculty.designation ? `${entry.faculty.designation} · ` : ''}
                     {entry.faculty.department ?? ''}
@@ -248,7 +249,7 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
           selected
             ? 'border-slate-200 border-l-terracotta bg-terracotta-light/40'
             : 'border-slate-200 border-l-transparent bg-slate-50',
-          selectable && 'cursor-pointer hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta/40'
+          selectable && 'cursor-pointer hover:border-t-slate-300 hover:border-r-slate-300 hover:border-b-slate-300 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta/40'
         )}
       >
         <button
