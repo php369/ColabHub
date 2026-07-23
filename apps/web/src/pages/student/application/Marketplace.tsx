@@ -110,8 +110,9 @@ export function Marketplace({ trackId, state, windowOpen }: {
           </p>
           <div className="flex items-center gap-3">
             <span className="text-sm">
-              Quota: <b>{state.quota.pending}</b>/{state.quota.max} pending · {remaining - selected.length} left
+              Quota: <b>{remaining - selected.length}</b>/{state.quota.max} left
               {hasSelection && <span className="text-terracotta"> · {selected.length} selected</span>}
+              {state.quota.pending > 0 && ` · ${state.quota.pending} awaiting review`}
             </span>
             <Button
               size="sm"
