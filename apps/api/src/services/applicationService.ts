@@ -108,6 +108,26 @@ export async function createApplications(data: {
         throw new Error('Group not found');
       }
 
+      // Every member needs their own CGPA on file before the group can apply
+      // (semester-1 freshers exempt) — the submitter's is covered by
+      // resolvedCgpa above; teammates don't fill this form, so theirs must
+      // already be set from their own Profile page.
+      if (semester !== 1) {
+        const otherMemberIds = group.members.filter(
+          m => !actor?.userId || m.toString() !== actor.userId.toString()
+        );
+        if (otherMemberIds.length > 0) {
+          const otherMembers = await User.find({ _id: { $in: otherMemberIds } }).select('name cgpa');
+          const missing = otherMembers.filter(m => m.cgpa === undefined || m.cgpa === null);
+          if (missing.length > 0) {
+            throw new Error(
+              `CGPA is required for semester 2 and above — missing for: ${missing.map(m => m.name).join(', ')}. ` +
+              `Each member must set their CGPA from their Profile page before the group can apply.`
+            );
+          }
+        }
+      }
+
       // Clear draft projects on final submission
       group.draftProjects = [];
       await group.save();

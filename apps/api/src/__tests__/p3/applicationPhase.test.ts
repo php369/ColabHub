@@ -64,6 +64,9 @@ async function makeStudent(name: string): Promise<any> {
     role: 'student',
     studentId: `AP2022${String(seq).padStart(6, '0')}`,
     department: 'Computer Science',
+    // Every group member needs their own CGPA on file to apply (semester 2+);
+    // default it here so group-application tests don't need to set it per member.
+    cgpa: 8.5,
   });
 }
 

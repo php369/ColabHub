@@ -216,7 +216,7 @@ export async function getPhaseState(
 
   const group = await Group.findOne({ members: userId, trackId })
     .populate('leaderId', 'name email studentId')
-    .populate('members', 'name email studentId department')
+    .populate('members', 'name email studentId department cgpa')
     .populate('assignedFacultyId', 'name email facultyId cabinLocation')
     .populate('assignedProjectId', 'projectId title brief facultyName');
 

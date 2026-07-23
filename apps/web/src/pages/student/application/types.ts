@@ -34,6 +34,7 @@ export interface PersonRef {
   facultyId?: string;
   department?: string;
   cabinLocation?: string;
+  cgpa?: number;
 }
 
 export interface GroupInfo {

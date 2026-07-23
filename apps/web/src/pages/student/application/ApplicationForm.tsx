@@ -52,9 +52,16 @@ export function ApplicationFormDialog({ open, onClose, trackId, state, selectedP
   const needsOther = areas.includes('Other');
   // Semester-1 students have no CGPA yet — the field doesn't apply to them.
   const isFresher = semester !== '' && Number(semester) === 1;
+  // A group application speaks for every member — each of them (not just the
+  // submitter) needs their own CGPA on file before this can go in, since
+  // there's no way to fill it in for a teammate from this dialog.
+  const teammatesMissingCgpa = isGroup && !isFresher
+    ? (state.group?.members ?? []).filter(m => m._id !== user?.id && m.cgpa == null)
+    : [];
   const valid = selectedProjects.length > 0
     && semester !== ''
     && (isFresher || cgpa.trim() !== '')
+    && teammatesMissingCgpa.length === 0
     && areas.length >= 1 && areas.length <= 5
     && (!needsOther || areaOther.trim().length > 0);
 
@@ -110,6 +117,13 @@ export function ApplicationFormDialog({ open, onClose, trackId, state, selectedP
           <p className="text-xs text-muted-foreground">
             These come from your profile and can't be edited here — update your profile if something is wrong.
           </p>
+
+          {teammatesMissingCgpa.length > 0 && (
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Waiting on CGPA from {teammatesMissingCgpa.map(m => m.name).join(', ')} — each group member
+              needs to set their own CGPA from their Profile page before this application can be submitted.
+            </p>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
