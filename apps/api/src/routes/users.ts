@@ -5,6 +5,7 @@ import { asyncHandler } from '../middleware/errorHandler';
 import { User } from '../models/User';
 import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
+import { serializeUserFields } from '../utils/serializeUser';
 
 const router: Router = Router();
 
@@ -131,22 +132,23 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
     // onboarding wizard on first login so we have its name/contact/
     // department on file, even though the role never writes portal data.
     const userId = req.user!.id;
-    const { 
-        name, 
-        firstName, 
-        lastName, 
-        initial, 
-        designation, 
-        dateOfJoining, 
-        mobileNumber, 
-        specialisation, 
-        departmentOther, 
+    const {
+        name,
+        firstName,
+        lastName,
+        initial,
+        designation,
+        dateOfJoining,
+        mobileNumber,
+        specialisation,
+        departmentOther,
         specialisationOther,
         studentId,
         facultyId,
         department,
         gender,
-        cabinLocation
+        cabinLocation,
+        cgpa
     } = req.body;
     let updates: any = {};
 
@@ -171,6 +173,32 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
     // P4 (item 18): faculty cabin/office location, editable from onboarding and the faculty meetings page
     if (cabinLocation !== undefined) updates.cabinLocation = cabinLocation.trim();
 
+    // CGPA only applies to students; it affects admission review so it gets
+    // its own explicit audit call below rather than relying on this route's
+    // (pre-existing, out of scope here) lack of audit coverage for its other fields.
+    if (cgpa !== undefined) {
+        if (req.user!.role !== 'student') {
+            return res.status(400).json({
+                success: false,
+                error: {
+                    code: 'CGPA_NOT_APPLICABLE',
+                    message: 'CGPA can only be set for student accounts',
+                },
+            });
+        }
+        const cgpaNumber = Number(cgpa);
+        if (Number.isNaN(cgpaNumber) || cgpaNumber < 0 || cgpaNumber > 10) {
+            return res.status(400).json({
+                success: false,
+                error: {
+                    code: 'INVALID_CGPA',
+                    message: 'CGPA must be a number between 0 and 10',
+                },
+            });
+        }
+        updates.cgpa = cgpaNumber;
+    }
+
     if (Object.keys(updates).length === 0) {
         return res.status(400).json({
             success: false,
@@ -182,6 +210,10 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
     }
 
     try {
+        const priorCgpa = 'cgpa' in updates
+            ? (await User.findById(userId).select('cgpa').lean())?.cgpa
+            : undefined;
+
         const user = await User.findByIdAndUpdate(
             userId,
             { $set: updates },
@@ -198,6 +230,17 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
             });
         }
 
+        if ('cgpa' in updates) {
+            await audit({
+                req,
+                action: 'user.cgpa-update',
+                entity: 'User',
+                entityId: user._id,
+                before: { cgpa: priorCgpa },
+                after: { cgpa: user.cgpa },
+            });
+        }
+
         logger.info(`Profile updated for user: ${user.email}`, updates);
 
         res.json({
@@ -206,22 +249,8 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
                 message: 'Profile updated successfully',
                 user: {
                     _id: user._id,
-                    name: user.name,
-                    firstName: user.firstName,
-                    lastName: user.lastName,
-                    email: user.email,
                     role: user.role,
-                    department: user.department,
-                    studentId: user.studentId,
-                    facultyId: user.facultyId,
-                    isCoordinator: user.isCoordinator,
-                    initial: user.initial,
-                    designation: user.designation,
-                    dateOfJoining: user.dateOfJoining,
-                    mobileNumber: user.mobileNumber,
-                    specialisation: user.specialisation,
-                    gender: user.gender,
-                    cabinLocation: user.cabinLocation,
+                    ...serializeUserFields(user),
                 }
             },
         });

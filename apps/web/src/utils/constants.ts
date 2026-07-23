@@ -27,6 +27,7 @@ export const ROUTES = {
   FACULTY_PROJECTS: '/dashboard/projects',
 
   PROFILE: '/dashboard/profile',
+  SETTINGS: '/dashboard/settings',
   ADMIN: '/dashboard/admin',
   ADMIN_USERS: '/dashboard/admin/users',
   ADMIN_REPORTS: '/dashboard/admin/reports',

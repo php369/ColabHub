@@ -46,8 +46,7 @@ interface TriageApplication {
     groupCode: string;
     groupName?: string;
     leaderId: { _id: string; name: string; email: string; studentId?: string };
-    members: Array<{ _id: string; name: string; email: string; studentId?: string }>;
-    memberData?: Array<{ userId: string; cgpa?: number; department?: string; specialization?: string; researchAreas?: string[] }>;
+    members: Array<{ _id: string; name: string; email: string; studentId?: string; cgpa?: number; department?: string; specialisation?: string }>;
   };
   projectId: { _id: string; title: string; brief?: string };
 }
@@ -262,7 +261,6 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
 }) {
   const [expanded, setExpanded] = useState(false);
   const isGroup = !!app.groupId;
-  const memberData = new Map((app.groupId?.memberData ?? []).map(m => [m.userId, m]));
 
   return (
     <GlassCard className="p-5">
@@ -315,9 +313,7 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
           </button>
           {expanded && (
             <ul className="mt-2 divide-y divide-border rounded-lg border border-border">
-              {app.groupId!.members.map(m => {
-                const details = memberData.get(m._id);
-                return (
+              {app.groupId!.members.map(m => (
                   <li key={m._id} className="flex items-center justify-between p-3">
                     <div>
                       <p className="text-sm font-medium">
@@ -326,16 +322,15 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {m.email}{m.studentId ? ` · ${m.studentId}` : ''}
-                        {details?.department ? ` · ${details.department}` : ''}
-                        {details?.cgpa !== undefined ? ` · CGPA ${details.cgpa}` : ''}
+                        {m.department ? ` · ${m.department}` : ''}
+                        {m.cgpa !== undefined ? ` · CGPA ${m.cgpa}` : ''}
                       </p>
                     </div>
                     <Button size="sm" variant="outline" onClick={() => onPickStudent(m)}>
                       <UserPlus className="mr-1 h-3.5 w-3.5" /> Pick
                     </Button>
                   </li>
-                );
-              })}
+              ))}
             </ul>
           )}
         </div>

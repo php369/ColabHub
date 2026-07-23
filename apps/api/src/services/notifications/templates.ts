@@ -108,6 +108,14 @@ registerSimple('application.revoked',
   d => `Application withdrawn: ${d.projectTitle}`,
   d => `The application for "${d.projectTitle}" was withdrawn by ${d.actorName}.`);
 
+registerSimple('application.submitted',
+  d => `Application submitted: ${d.projectTitles}`,
+  d => `${d.submitterName} submitted your group's application to ${d.projectTitles}.`);
+
+registerSimple('application.received',
+  d => `New application: ${d.projectTitle}`,
+  d => `${d.applicantLabel} applied to "${d.projectTitle}". Review it from your applications page.`);
+
 registerSimple('join-request.received',
   d => `Action needed: ${d.kindLabel}`,
   d => `${d.initiatorName} sent you a ${d.kindLabel}${d.groupName ? ` for group "${d.groupName}"` : ''}. Review it on your application page.`);

@@ -8,6 +8,9 @@ export interface User {
   department?: string;
   studentId?: string;
   facultyId?: string;
+  /** Student's self-reported CGPA (0-10 scale), maintained from the Profile page. */
+  cgpa?: number;
+  lastSeen?: string;
   cabinLocation?: string;
   firstName?: string;
   lastName?: string;

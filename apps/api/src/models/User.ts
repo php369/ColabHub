@@ -27,6 +27,8 @@ export interface IUser extends Document {
   studentId?: string; // Unique identifier for students (Registration Number)
   facultyId?: string; // Unique identifier for faculty (Employee ID)
   department?: string; // Department for all users
+  /** Student's self-reported CGPA (0-10 scale). Optional, no backfill — set from the Profile page or an application submission. */
+  cgpa?: number;
   isCoordinator?: boolean; // For faculty members (coordinator is also a faculty)
   /** D10: when set, coordinator powers are scoped to this project type; unset = global */
   coordinatorProjectTypeId?: mongoose.Types.ObjectId;
@@ -131,6 +133,11 @@ const UserSchema = new Schema<IUser>({
   department: {
     type: String,
     trim: true
+  },
+  cgpa: {
+    type: Number,
+    min: 0,
+    max: 10
   },
   isCoordinator: {
     type: Boolean,

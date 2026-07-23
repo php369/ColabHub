@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAuthStore } from '../../stores/authStore';
@@ -349,6 +349,22 @@ export function Sidebar() {
                   </p>
                   <p className="text-xs text-slate-500 truncate">{user?.email}</p>
                 </div>
+                <Link
+                  to={ROUTES.PROFILE}
+                  onClick={() => setIsProfileMenuOpen(false)}
+                  className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                >
+                  <UserIcon className="w-4 h-4" />
+                  Profile
+                </Link>
+                <Link
+                  to={ROUTES.SETTINGS}
+                  onClick={() => setIsProfileMenuOpen(false)}
+                  className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                >
+                  <SettingsIcon className="w-4 h-4" />
+                  Settings
+                </Link>
                 <button
                   onClick={() => logout()}
                   className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors"
@@ -504,19 +520,28 @@ export function Sidebar() {
                     nested as a subtle icon on the right (sign-out is infrequent,
                     so it doesn't get a full-width primary-action block). */}
                 <div className="flex items-center gap-2 px-3 py-3 mt-auto border-t border-border/10 bg-surface/50 flex-shrink-0">
-                  <div className="w-9 h-9 bg-primary rounded-full flex items-center justify-center shadow-inner flex-shrink-0">
-                    <span className="text-white text-sm font-bold">
-                      {user?.name?.charAt(0).toUpperCase() || '?'}
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-text truncate">
-                      {user?.name ? user.name.split(' ').slice(0, 2).join(' ') : 'Loading...'}
-                    </p>
-                    <p className="text-xs text-textSecondary capitalize truncate">
-                      {user?.role || 'user'}
-                    </p>
-                  </div>
+                  <Link to={ROUTES.PROFILE} className="flex min-w-0 flex-1 items-center gap-2">
+                    <div className="w-9 h-9 bg-primary rounded-full flex items-center justify-center shadow-inner flex-shrink-0">
+                      <span className="text-white text-sm font-bold">
+                        {user?.name?.charAt(0).toUpperCase() || '?'}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-text truncate">
+                        {user?.name ? user.name.split(' ').slice(0, 2).join(' ') : 'Loading...'}
+                      </p>
+                      <p className="text-xs text-textSecondary capitalize truncate">
+                        {user?.role || 'user'}
+                      </p>
+                    </div>
+                  </Link>
+                  <Link
+                    to={ROUTES.SETTINGS}
+                    className={cn('flex items-center justify-center text-textSecondary hover:text-text hover:bg-surface rounded-full transition-colors flex-shrink-0', TOUCH_TARGET_CLASS)}
+                    aria-label="Settings"
+                  >
+                    <SettingsIcon className="w-5 h-5" />
+                  </Link>
                   <button
                     onClick={() => logout()}
                     className={cn('flex items-center justify-center text-textSecondary hover:text-red-600 hover:bg-red-50 rounded-full transition-colors flex-shrink-0', TOUCH_TARGET_CLASS)}

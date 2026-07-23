@@ -24,7 +24,7 @@ export function ApplicationFormDialog({ open, onClose, trackId, state, selectedP
   state: PhaseState;
   selectedProjects: string[];
 }) {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const submit = useSubmitApplications(trackId);
   const [cgpa, setCgpa] = useState('');
   const [semester, setSemester] = useState('');
@@ -39,14 +39,22 @@ export function ApplicationFormDialog({ open, onClose, trackId, state, selectedP
       .catch(() => undefined);
   }, [open]);
 
+  // Pre-fill CGPA from the student's profile every time the dialog opens.
+  useEffect(() => {
+    if (open) setCgpa(user?.cgpa != null ? String(user.cgpa) : '');
+  }, [open, user?.cgpa]);
+
   const profile: any = user?.profile ?? {};
   const department = profile.department || (user as any)?.department || '';
   const specialisation = profile.specialisation || profile.specialization || (user as any)?.specialisation || '';
 
   const isGroup = !!state.group;
   const needsOther = areas.includes('Other');
+  // Semester-1 students have no CGPA yet — the field doesn't apply to them.
+  const isFresher = semester !== '' && Number(semester) === 1;
   const valid = selectedProjects.length > 0
     && semester !== ''
+    && (isFresher || cgpa.trim() !== '')
     && areas.length >= 1 && areas.length <= 5
     && (!needsOther || areaOther.trim().length > 0);
 
@@ -61,12 +69,17 @@ export function ApplicationFormDialog({ open, onClose, trackId, state, selectedP
     submit.mutate({
       selectedProjects,
       isGroupApplication: isGroup,
-      cgpa: cgpa ? Number(cgpa) : undefined,
+      cgpa: isFresher ? undefined : Number(cgpa),
       semester: Number(semester),
       researchAreas: areas,
       researchAreasOther: needsOther ? areaOther.trim() : undefined,
     }, {
-      onSuccess: () => onClose(),
+      onSuccess: () => {
+        // The server already persisted this onto the profile — just keep the
+        // locally cached user in sync without a refetch.
+        if (!isFresher) updateUser({ cgpa: Number(cgpa) });
+        onClose();
+      },
       onError: (e: any) => {
         if (String(e?.message).toLowerCase().includes('quota')) {
           toast.info('Tip: revoke a pending application to free a slot.');
@@ -100,15 +113,16 @@ export function ApplicationFormDialog({ open, onClose, trackId, state, selectedP
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label htmlFor="app-cgpa">CGPA (optional)</Label>
+              <Label htmlFor="app-cgpa">{isFresher ? 'CGPA (not applicable)' : 'CGPA *'}</Label>
               <Input
                 id="app-cgpa"
                 type="number"
                 min={0}
                 max={10}
                 step={0.01}
-                value={cgpa}
+                value={isFresher ? '' : cgpa}
                 onChange={e => setCgpa(e.target.value)}
+                disabled={isFresher}
                 placeholder="8.50"
               />
             </div>

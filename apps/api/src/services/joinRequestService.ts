@@ -4,7 +4,6 @@ import { Group, IGroup } from '../models/Group';
 import { Project } from '../models/Project';
 import { Enrollment } from '../models/Enrollment';
 import { Application } from '../models/Application';
-import { GroupMemberDetails } from '../models/GroupMemberDetails';
 import { User } from '../models/User';
 import { generateGroupCode } from './groupService';
 import { requireTrack, effectiveMaxSize, ApplicationPhaseError } from './applicationPhaseService';
@@ -444,9 +443,8 @@ async function executeJoin(request: IJoinRequest, actor?: AuditActor): Promise<v
       }
       await targetGroup.save();
 
-      // The source group dissolves: its open applications and member details go.
+      // The source group dissolves: its open applications go.
       await Application.deleteMany({ groupId: sourceGroup._id, status: { $in: ['pending'] } });
-      await GroupMemberDetails.deleteMany({ groupId: sourceGroup._id });
       await Group.findByIdAndDelete(sourceGroup._id);
 
       await audit({
@@ -507,7 +505,6 @@ async function executeJoin(request: IJoinRequest, actor?: AuditActor): Promise<v
         }
         if (currentGroup.members.length === 0) {
           await Application.deleteMany({ groupId: currentGroup._id, status: 'pending' });
-          await GroupMemberDetails.deleteMany({ groupId: currentGroup._id });
           await Group.findByIdAndDelete(currentGroup._id);
         } else {
           if (currentGroup.members.length < Math.max(track.groupRules.minSize, 2)) {
@@ -515,7 +512,6 @@ async function executeJoin(request: IJoinRequest, actor?: AuditActor): Promise<v
           }
           await currentGroup.save();
         }
-        await GroupMemberDetails.findOneAndDelete({ groupId: currentGroup._id, userId: pickedUserId });
       }
 
       group.members.push(new mongoose.Types.ObjectId(pickedUserId.toString()));

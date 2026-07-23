@@ -2,7 +2,6 @@ import mongoose from 'mongoose';
 import { Enrollment, IEnrollment } from '../models/Enrollment';
 import { Group } from '../models/Group';
 import { Application } from '../models/Application';
-import { GroupMemberDetails } from '../models/GroupMemberDetails';
 import { JoinRequest } from '../models/JoinRequest';
 import { MeetingRequest } from '../models/MeetingRequest';
 import { TermTrack, ITermTrack } from '../models/TermTrack';
@@ -130,11 +129,10 @@ export async function restartApplicationPhase(
   const isLeader = group && group.leaderId.toString() === userId.toString();
 
   if (group && isLeader) {
-    // Leader restart dissolves the group: delete its applications, member
-    // details and the group itself; detach every member's enrollment.
+    // Leader restart dissolves the group: delete its applications and the
+    // group itself; detach every member's enrollment.
     const groupApps = await Application.deleteMany({ groupId: group._id });
     summary.deletedApplications += groupApps.deletedCount ?? 0;
-    await GroupMemberDetails.deleteMany({ groupId: group._id });
     await Enrollment.updateMany({ groupId: group._id }, { $unset: { groupId: 1 } });
 
     const memberIds = group.members.filter(m => m.toString() !== userId.toString());
@@ -165,7 +163,6 @@ export async function restartApplicationPhase(
       group.status = 'forming';
     }
     await group.save();
-    await GroupMemberDetails.findOneAndDelete({ groupId: group._id, userId });
     summary.leftGroup = true;
   }
 

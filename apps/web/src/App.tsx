@@ -55,6 +55,8 @@ const VerifyDocumentPage = lazy(() => import('./pages/legal/VerifyDocumentPage')
 const MasterControlPage = lazy(() => import('./pages/admin/MasterControlPage').then(m => ({ default: m.MasterControlPage })));
 const FeedbackPage = lazy(() => import('./pages/admin/FeedbackPage').then(m => ({ default: m.FeedbackPage })));
 const NotificationChannelsPage = lazy(() => import('./pages/admin/NotificationChannelsPage').then(m => ({ default: m.NotificationChannelsPage })));
+const ProfilePage = lazy(() => import('./pages/profile/ProfilePage').then(m => ({ default: m.ProfilePage })));
+const SettingsPage = lazy(() => import('./pages/profile/SettingsPage').then(m => ({ default: m.SettingsPage })));
 
 // Layout
 import { AppLayout } from './components/layout/AppLayout';
@@ -141,6 +143,8 @@ function App() {
                                   <Route path="/submissions" element={<SubmissionsPage />} />
                                   <Route path="/submissions/:id" element={<SubmissionDetailPage />} />
                                   <Route path="/notifications" element={<NotificationsPage />} />
+                                  <Route path="/profile" element={<ProfilePage />} />
+                                  <Route path="/settings" element={<SettingsPage />} />
                                   <Route path="/meetings/settings/calendar/callback" element={<CalendarCallbackPage />} />
                                   <Route path="/application" element={
                                     <AuthGuard requiredRole="student">

@@ -13,7 +13,6 @@ import {
 import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import Group from '../models/Group';
-import GroupMemberDetails from '../models/GroupMemberDetails';
 import { User } from '../models/User';
 
 const router: Router = express.Router();
@@ -813,243 +812,6 @@ router.get('/', authenticate, authorize('faculty', 'coordinator', 'admin', 'view
 });
 
 /**
- * POST /api/groups/:id/member-details
- * Submit member details (department, specialization)
- * Accessible by: students (group members only)
- */
-router.post('/:id/member-details', authenticate, authorize('student'), async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { cgpa, researchAreas, researchAreasOther } = req.body;
-
-    // Retrieve user details from database to avoid accepting unverified request input
-    const user = await User.findById(req.user!.id);
-    if (!user) {
-      res.status(404).json({
-        success: false,
-        error: {
-          code: 'USER_NOT_FOUND',
-          message: 'Authenticated user not found in database',
-          timestamp: new Date().toISOString(),
-        },
-      });
-      return;
-    }
-
-    const dbDepartment = user.department;
-    const dbSpecialization = user.specialisation;
-    const dbDepartmentOther = user.departmentOther;
-    const dbSpecialisationOther = user.specialisationOther;
-
-    const resolvedDept = dbDepartment === 'Other' && dbDepartmentOther ? dbDepartmentOther : dbDepartment;
-    const resolvedSpec = dbSpecialization === 'Other' && dbSpecialisationOther ? dbSpecialisationOther : dbSpecialization;
-
-    if (!resolvedDept) {
-      res.status(400).json({
-        success: false,
-        error: {
-          code: 'DEPARTMENT_REQUIRED',
-          message: 'User profile does not contain department information. Please complete onboarding.',
-          timestamp: new Date().toISOString(),
-        },
-      });
-      return;
-    }
-
-    // Validate researchAreas
-    const ALLOWED_RESEARCH_AREAS = [
-      'Artificial Intelligence',
-      'Machine Learning',
-      'Data Science',
-      'Generative AI / LLMs',
-      'Web Development',
-      'Mobile App Development',
-      'Cloud Computing',
-      'Cybersecurity',
-      'Blockchain & Web3',
-      'IoT',
-      'Robotics',
-      'Computer Vision',
-      'NLP',
-      'Software Engineering',
-      'DevOps',
-      'Database Systems',
-      'Computer Networks',
-      'UI/UX & HCI',
-      'HealthTech',
-      'Other'
-    ];
-
-    if (!researchAreas || !Array.isArray(researchAreas) || researchAreas.length < 1 || researchAreas.length > 5) {
-      res.status(400).json({
-        success: false,
-        error: {
-          code: 'INVALID_RESEARCH_AREAS',
-          message: 'Research areas must be between 1 and 5 selections',
-          timestamp: new Date().toISOString(),
-        },
-      });
-      return;
-    }
-
-    const invalidAreas = researchAreas.filter(area => !ALLOWED_RESEARCH_AREAS.includes(area));
-    if (invalidAreas.length > 0) {
-      res.status(400).json({
-        success: false,
-        error: {
-          code: 'INVALID_RESEARCH_AREAS',
-          message: `Invalid research areas: ${invalidAreas.join(', ')}`,
-          timestamp: new Date().toISOString(),
-        },
-      });
-      return;
-    }
-
-    if (researchAreas.includes('Other')) {
-      if (!researchAreasOther || typeof researchAreasOther !== 'string' || researchAreasOther.trim().length === 0) {
-        res.status(400).json({
-          success: false,
-          error: {
-            code: 'MISSING_RESEARCH_AREAS_OTHER',
-            message: 'Please specify the other research area',
-            timestamp: new Date().toISOString(),
-          },
-        });
-        return;
-      }
-      if (researchAreasOther.length > 80) {
-        res.status(400).json({
-          success: false,
-          error: {
-            code: 'RESEARCH_AREAS_OTHER_TOO_LONG',
-            message: 'Other research area must be at most 80 characters',
-            timestamp: new Date().toISOString(),
-          },
-        });
-        return;
-      }
-    }
-
-    // Check if user is a member of this group
-    const group = await Group.findById(id);
-    if (!group) {
-      res.status(404).json({
-        success: false,
-        error: {
-          code: 'GROUP_NOT_FOUND',
-          message: 'Group not found',
-          timestamp: new Date().toISOString(),
-        },
-      });
-      return;
-    }
-
-    const isMember = group.members.some(memberId => memberId.toString() === req.user!.id);
-    if (!isMember) {
-      res.status(403).json({
-        success: false,
-        error: {
-          code: 'NOT_GROUP_MEMBER',
-          message: 'You are not a member of this group',
-          timestamp: new Date().toISOString(),
-        },
-      });
-      return;
-    }
-
-    // Create or update member details
-    const memberDetails = await GroupMemberDetails.findOneAndUpdate(
-      { groupId: id, userId: req.user!.id },
-      {
-        department: resolvedDept,
-        specialization: resolvedSpec || '',
-        cgpa: cgpa ? Number(cgpa) : undefined,
-        researchAreas,
-        researchAreasOther: researchAreas.includes('Other') ? researchAreasOther?.trim() : undefined,
-        submittedAt: new Date()
-      },
-      { upsert: true, new: true }
-    );
-
-    logger.info(`Member details submitted for user ${req.user!.id} in group ${group.groupId}`);
-
-    res.json({
-      success: true,
-      data: memberDetails,
-      message: 'Member details submitted successfully',
-    });
-  } catch (error: any) {
-    logger.error('Error submitting member details:', error);
-    res.status(500).json({
-      success: false,
-      error: {
-        code: 'SUBMIT_DETAILS_FAILED',
-        message: 'Failed to submit member details',
-        timestamp: new Date().toISOString(),
-      },
-    });
-  }
-});
-
-/**
- * GET /api/groups/:id/member-details
- * Get member details for a group
- * Accessible by: students (group members only)
- */
-router.get('/:id/member-details', authenticate, authorize('student'), async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    // Check if user is a member of this group
-    const group = await Group.findById(id);
-    if (!group) {
-      res.status(404).json({
-        success: false,
-        error: {
-          code: 'GROUP_NOT_FOUND',
-          message: 'Group not found',
-          timestamp: new Date().toISOString(),
-        },
-      });
-      return;
-    }
-
-    const isMember = group.members.some(memberId => memberId.toString() === req.user!.id);
-    if (!isMember) {
-      res.status(403).json({
-        success: false,
-        error: {
-          code: 'NOT_GROUP_MEMBER',
-          message: 'You are not a member of this group',
-          timestamp: new Date().toISOString(),
-        },
-      });
-      return;
-    }
-
-    // Get all member details for this group
-    const memberDetails = await GroupMemberDetails.find({ groupId: id })
-      .populate('userId', 'name email studentId')
-      .sort({ submittedAt: 1 });
-
-    res.json({
-      success: true,
-      data: memberDetails,
-    });
-  } catch (error: any) {
-    logger.error('Error fetching member details:', error);
-    res.status(500).json({
-      success: false,
-      error: {
-        code: 'FETCH_DETAILS_FAILED',
-        message: 'Failed to fetch member details',
-        timestamp: new Date().toISOString(),
-      },
-    });
-  }
-});
-
-/**
  * POST /api/groups/:id/remove-member
  * Remove a member from group (leader only) - Enhanced version
  * Accessible by: students (group leaders only)
@@ -1121,9 +883,6 @@ router.post('/:id/remove-member-enhanced', authenticate, authorize('student'), a
     }
 
     await group.save();
-
-    // Also remove their member details
-    await GroupMemberDetails.findOneAndDelete({ groupId: id, userId: memberId });
 
     logger.info(`Member ${memberId} removed from group ${group.groupId} by leader ${req.user!.id}`);
 
@@ -1206,9 +965,6 @@ router.delete('/:id', authenticate, authorize('student'), async (req, res) => {
       });
       return;
     }
-
-    // Delete all member details for this group
-    await GroupMemberDetails.deleteMany({ groupId: id });
 
     // Delete the group
     await Group.findByIdAndDelete(id);

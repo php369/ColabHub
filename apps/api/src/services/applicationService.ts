@@ -3,7 +3,6 @@ import { Group } from '../models/Group';
 import { Project } from '../models/Project';
 import { TermTrack } from '../models/TermTrack';
 import { Enrollment } from '../models/Enrollment';
-import { GroupMemberDetails } from '../models/GroupMemberDetails';
 import { User, IUser } from '../models/User';
 import { generateProjectId } from './projectIdService';
 import { audit, AuditActor } from './auditService';
@@ -93,9 +92,18 @@ export async function createApplications(data: {
       throw new Error('Specialization is required for semester 6 and above');
     }
 
+    // CGPA now lives on the student's profile and is required from semester 2
+    // onwards (semester-1 freshers have none yet) — forced to undefined here
+    // regardless of what's passed in, since this service may gain other callers.
+    const resolvedCgpa = semester === 1 ? undefined : cgpa;
+    if (semester !== 1 && (resolvedCgpa === undefined || resolvedCgpa === null)) {
+      throw new Error('CGPA is required for semester 2 and above');
+    }
+
     // If group application, verify user is the group leader
+    let group: InstanceType<typeof Group> | null = null;
     if (groupId) {
-      const group = await Group.findById(groupId);
+      group = await Group.findById(groupId);
       if (!group) {
         throw new Error('Group not found');
       }
@@ -155,7 +163,7 @@ export async function createApplications(data: {
         department,
         stream,
         specialization,
-        cgpa,
+        cgpa: resolvedCgpa,
         semester,
         researchAreas,
         researchAreasOther,
@@ -180,6 +188,38 @@ export async function createApplications(data: {
       },
       termId: track.termId,
     });
+
+    // Notify the receiving faculty of each new application, and every other
+    // group member (a group application speaks for the whole group, but only
+    // the leader submits it) that it was submitted on their behalf.
+    const projectTitles = projects.map(p => p.title).join(', ');
+    const submitterName = actor?.userId
+      ? (await User.findById(actor.userId).select('name').lean())?.name ?? 'A student'
+      : 'A student';
+
+    for (const application of applications) {
+      const project = projects.find(p => p._id.equals(application.projectId));
+      if (!project) continue;
+      const applicantLabel = studentId
+        ? submitterName
+        : `Group ${group?.groupName || group?.groupCode || ''}`.trim();
+      await sendNotification({
+        userId: project.facultyId,
+        templateKey: 'application.received',
+        data: { projectTitle: project.title, applicantLabel },
+      }).catch(() => undefined);
+    }
+
+    if (group && actor?.userId) {
+      const otherMembers = group.members.filter(m => m.toString() !== actor.userId!.toString());
+      for (const memberId of otherMembers) {
+        await sendNotification({
+          userId: memberId,
+          templateKey: 'application.submitted',
+          data: { submitterName, projectTitles },
+        }).catch(() => undefined);
+      }
+    }
 
     logger.info(`Created ${applications.length} applications`);
     return applications;
@@ -370,36 +410,27 @@ export async function getFacultyApplications(
     const applicationQuery: any = { projectId: { $in: projectIds } };
     if (filters?.status) applicationQuery.status = filters.status;
 
-    // Get applications for these projects only
+    // Get applications for these projects only. Group members' own cgpa/
+    // department/specialisation come straight from their User doc — there is
+    // no separate per-member submission step, so this is always up to date.
     const applications = await Application.find(applicationQuery)
       .populate('studentId', 'name email studentId department')
       .populate({
         path: 'groupId',
         populate: [
           { path: 'leaderId', select: 'name email studentId' },
-          { path: 'members', select: 'name email studentId' }
+          { path: 'members', select: 'name email studentId cgpa department specialisation' }
         ]
       })
       .populate('projectId', 'title brief facultyName')
       .sort({ createdAt: -1 })
       .lean();
 
-    // For group applications, attach member details (CGPA, department etc)
-    const processedApplications = await Promise.all(applications.map(async (app: any) => {
-      if (app.groupId) {
-        const memberDetails = await GroupMemberDetails.find({
-          groupId: app.groupId._id
-        }).lean();
-        app.groupId.memberData = memberDetails;
-      }
-      return app;
-    }));
-
     // Free-text triage search across applicant/member names, emails and reg numbers
     if (filters?.q) {
       const rx = new RegExp(filters.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       const matches = (u: any) => u && (rx.test(u.name ?? '') || rx.test(u.email ?? '') || rx.test(u.studentId ?? ''));
-      return processedApplications.filter((app: any) =>
+      return applications.filter((app: any) =>
         matches(app.studentId)
         || matches(app.groupId?.leaderId)
         || (app.groupId?.members ?? []).some(matches)
@@ -407,7 +438,7 @@ export async function getFacultyApplications(
       ) as any;
     }
 
-    return processedApplications as any;
+    return applications as any;
   } catch (error) {
     logger.error('Error getting faculty applications:', error);
     return [];

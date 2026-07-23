@@ -1,0 +1,322 @@
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { Mail, ShieldCheck, Pencil } from 'lucide-react';
+import { GlassCard } from '../../components/ui/GlassCard';
+import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
+import { Label } from '../../components/ui/label';
+import { Badge } from '../../components/ui/Badge';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '../../components/ui/select';
+import { useAuth } from '../../contexts/AuthContext';
+import { userService } from '../../services/userService';
+import { DEPARTMENTS, SPECIALISATIONS, DESIGNATIONS, INITIALS, GENDERS, isStudentRole } from '../../utils/constants';
+import { useInstituteInfo } from '../legal/useInstituteInfo';
+import type { User } from '../../types';
+
+/**
+ * Every role's personal profile: academic details (students self-manage
+ * their own CGPA here), the onboarding-collected identity fields (read-only
+ * for everyone except admin, who may edit their own), and account info.
+ */
+export function ProfilePage() {
+  const { user, updateUser } = useAuth();
+  const { supportEmail } = useInstituteInfo();
+  const isStudent = isStudentRole(user?.role);
+  const isAdmin = user?.role === 'admin';
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">Profile</h1>
+        <p className="text-sm text-muted-foreground">
+          {user?.name} · <span className="capitalize">{user?.role}</span>
+        </p>
+      </div>
+
+      {isStudent && <CgpaCard user={user} updateUser={updateUser} />}
+      <DetailsCard user={user} updateUser={updateUser} isStudent={isStudent} isAdmin={isAdmin} supportEmail={supportEmail} />
+      <AccountCard user={user} />
+    </div>
+  );
+}
+
+function CgpaCard({ user, updateUser }: { user: User | null; updateUser: (u: Partial<User>) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(user?.cgpa != null ? String(user.cgpa) : '');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!editing) setValue(user?.cgpa != null ? String(user.cgpa) : '');
+  }, [user?.cgpa, editing]);
+
+  const save = async () => {
+    const num = Number(value);
+    if (value.trim() === '' || Number.isNaN(num) || num < 0 || num > 10) {
+      toast.error('Enter a CGPA between 0 and 10');
+      return;
+    }
+    setSaving(true);
+    try {
+      const updated = await userService.updateProfile({ cgpa: num });
+      if (updated) {
+        updateUser(updated);
+        toast.success('CGPA updated');
+        setEditing(false);
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to update CGPA');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <GlassCard className="p-5">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">Academic details</h2>
+          <p className="text-xs text-muted-foreground">Used to pre-fill your project applications.</p>
+        </div>
+        {!editing && (
+          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+            <Pencil className="mr-1 h-3.5 w-3.5" /> {user?.cgpa != null ? 'Edit' : 'Add CGPA'}
+          </Button>
+        )}
+      </div>
+
+      <div className="mt-4 max-w-xs">
+        <Label htmlFor="profile-cgpa">CGPA</Label>
+        {editing ? (
+          <div className="mt-1 flex items-center gap-2">
+            <Input
+              id="profile-cgpa"
+              type="number"
+              min={0}
+              max={10}
+              step={0.01}
+              value={value}
+              onChange={e => setValue(e.target.value)}
+              placeholder="8.50"
+              autoFocus
+            />
+            <Button size="sm" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+            <Button size="sm" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
+          </div>
+        ) : (
+          <p className="mt-1 text-sm">
+            {user?.cgpa != null
+              ? user.cgpa
+              : <span className="text-muted-foreground">Not set yet — you'll need to add this before applying to projects.</span>}
+          </p>
+        )}
+      </div>
+    </GlassCard>
+  );
+}
+
+function buildForm(user: User | null) {
+  return {
+    firstName: user?.firstName ?? '',
+    lastName: user?.lastName ?? '',
+    gender: user?.gender ?? '',
+    mobileNumber: user?.mobileNumber ?? '',
+    department: user?.department ?? '',
+    departmentOther: user?.departmentOther ?? '',
+    specialisation: user?.specialisation ?? '',
+    specialisationOther: user?.specialisationOther ?? '',
+    initial: user?.initial ?? '',
+    designation: user?.designation ?? '',
+    dateOfJoining: user?.dateOfJoining ? String(user.dateOfJoining).slice(0, 10) : '',
+    cabinLocation: user?.cabinLocation ?? '',
+  };
+}
+
+function DetailsCard({ user, updateUser, isStudent, isAdmin, supportEmail }: {
+  user: User | null;
+  updateUser: (u: Partial<User>) => void;
+  isStudent: boolean;
+  isAdmin: boolean;
+  supportEmail?: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState(() => buildForm(user));
+
+  useEffect(() => {
+    if (!editing) setForm(buildForm(user));
+  }, [user, editing]);
+
+  const set = (key: keyof ReturnType<typeof buildForm>) => (v: string) => setForm(f => ({ ...f, [key]: v }));
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const payload: Partial<User> & Record<string, any> = {
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim(),
+        gender: (form.gender || undefined) as User['gender'],
+        mobileNumber: form.mobileNumber.trim(),
+        department: form.department,
+        departmentOther: form.department === 'Others' ? form.departmentOther.trim() : '',
+        specialisation: form.specialisation,
+        specialisationOther: form.specialisation === 'Others' ? form.specialisationOther.trim() : '',
+      };
+      if (!isStudent) {
+        payload.initial = form.initial;
+        payload.designation = form.designation;
+        payload.dateOfJoining = form.dateOfJoining || undefined;
+        payload.cabinLocation = form.cabinLocation.trim();
+      }
+      const updated = await userService.updateProfile(payload);
+      if (updated) {
+        updateUser(updated);
+        toast.success('Profile updated');
+        setEditing(false);
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to update profile');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const currentDepartment = editing ? form.department : user?.department;
+  const currentSpecialisation = editing ? form.specialisation : user?.specialisation;
+
+  return (
+    <GlassCard className="p-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-semibold">Your details</h2>
+        {isAdmin && !editing && (
+          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+            <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
+          </Button>
+        )}
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <Field label="First name" editing={editing} value={form.firstName} onChange={set('firstName')} display={user?.firstName} />
+        <Field label="Last name" editing={editing} value={form.lastName} onChange={set('lastName')} display={user?.lastName} />
+        <SelectField label="Gender" editing={editing} value={form.gender} onChange={set('gender')} display={user?.gender} options={GENDERS} />
+        <Field label="Mobile number" editing={editing} value={form.mobileNumber} onChange={set('mobileNumber')} display={user?.mobileNumber} />
+
+        {isStudent && <StaticField label="Registration number" value={user?.studentId} />}
+        {!isStudent && <StaticField label="Employee ID" value={user?.facultyId} />}
+        {!isStudent && <SelectField label="Initial" editing={editing} value={form.initial} onChange={set('initial')} display={user?.initial} options={INITIALS} />}
+        {!isStudent && <SelectField label="Designation" editing={editing} value={form.designation} onChange={set('designation')} display={user?.designation} options={DESIGNATIONS} />}
+
+        <SelectField label="Department" editing={editing} value={form.department} onChange={set('department')} display={user?.department} options={DEPARTMENTS} />
+        {currentDepartment === 'Others' && (
+          <Field label="Department (other)" editing={editing} value={form.departmentOther} onChange={set('departmentOther')} display={user?.departmentOther} />
+        )}
+        <SelectField label="Specialisation" editing={editing} value={form.specialisation} onChange={set('specialisation')} display={user?.specialisation} options={SPECIALISATIONS} />
+        {currentSpecialisation === 'Others' && (
+          <Field label="Specialisation (other)" editing={editing} value={form.specialisationOther} onChange={set('specialisationOther')} display={user?.specialisationOther} />
+        )}
+
+        {!isStudent && <Field label="Cabin / office location" editing={editing} value={form.cabinLocation} onChange={set('cabinLocation')} display={user?.cabinLocation} />}
+        {!isStudent && (
+          <Field
+            label="Date of joining"
+            type="date"
+            editing={editing}
+            value={form.dateOfJoining}
+            onChange={set('dateOfJoining')}
+            display={user?.dateOfJoining ? new Date(user.dateOfJoining).toLocaleDateString() : undefined}
+          />
+        )}
+      </div>
+
+      {editing ? (
+        <div className="mt-4 flex gap-2">
+          <Button size="sm" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button>
+          <Button size="sm" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
+        </div>
+      ) : !isAdmin && (
+        <p className="mt-4 text-xs text-muted-foreground">
+          To update these details, contact your institution's project coordinator(s){supportEmail ? ` or ${supportEmail}` : ''}.
+        </p>
+      )}
+    </GlassCard>
+  );
+}
+
+function AccountCard({ user }: { user: User | null }) {
+  return (
+    <GlassCard className="p-5">
+      <h2 className="font-semibold">Account</h2>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <Label>Email</Label>
+          <p className="mt-1 flex items-center gap-1.5 text-sm">
+            <Mail className="h-3.5 w-3.5 text-muted-foreground" /> {user?.email}
+          </p>
+        </div>
+        <div>
+          <Label>Sign-in</Label>
+          <p className="mt-1 flex items-center gap-1.5 text-sm">
+            <ShieldCheck className="h-3.5 w-3.5 text-muted-foreground" /> Signed in with Google
+          </p>
+        </div>
+        {user?.lastSeen && (
+          <div>
+            <Label>Last active</Label>
+            <p className="mt-1 text-sm">{new Date(user.lastSeen).toLocaleString()}</p>
+          </div>
+        )}
+        {user?.role === 'coordinator' && (
+          <div>
+            <Label>Coordinator</Label>
+            <p className="mt-1"><Badge variant="outline" size="sm">Coordinator</Badge></p>
+          </div>
+        )}
+      </div>
+    </GlassCard>
+  );
+}
+
+function Field({ label, value, display, editing, onChange, type = 'text' }: {
+  label: string; value: string; display?: string; editing: boolean; onChange: (v: string) => void; type?: string;
+}) {
+  return (
+    <div>
+      <Label>{label}</Label>
+      {editing ? (
+        <Input className="mt-1" type={type} value={value} onChange={e => onChange(e.target.value)} />
+      ) : (
+        <p className="mt-1 text-sm">{display || '—'}</p>
+      )}
+    </div>
+  );
+}
+
+function StaticField({ label, value }: { label: string; value?: string }) {
+  return (
+    <div>
+      <Label>{label}</Label>
+      <p className="mt-1 text-sm">{value || '—'}</p>
+    </div>
+  );
+}
+
+function SelectField({ label, value, display, editing, onChange, options }: {
+  label: string; value: string; display?: string; editing: boolean; onChange: (v: string) => void; options: readonly string[];
+}) {
+  return (
+    <div>
+      <Label>{label}</Label>
+      {editing ? (
+        <Select value={value} onValueChange={onChange}>
+          <SelectTrigger className="mt-1"><SelectValue placeholder="Select…" /></SelectTrigger>
+          <SelectContent>
+            {options.map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      ) : (
+        <p className="mt-1 text-sm">{display || '—'}</p>
+      )}
+    </div>
+  );
+}

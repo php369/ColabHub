@@ -18,6 +18,7 @@ import { checkUserAuthorization } from '../services/authService';
 import { getEffectiveSystemConfig } from '../services/systemConfigService';
 import { asyncHandler } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
+import { serializeUserFields } from '../utils/serializeUser';
 
 const router: Router = Router();
 
@@ -293,24 +294,8 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
         expiresIn: jwtTokens.expiresIn,
         user: {
           id: user._id.toString(),
-          name: user.name,
-          firstName: user.firstName,
-          lastName: user.lastName,
-          email: user.email,
           role: authResult.role, // Return the actual role including coordinator
-          department: user.department,
-          isCoordinator: user.isCoordinator,
-          specialisation: user.specialisation,
-          departmentOther: user.departmentOther,
-          specialisationOther: user.specialisationOther,
-          studentId: user.studentId,
-          facultyId: user.facultyId,
-          initial: user.initial,
-          designation: user.designation,
-          dateOfJoining: user.dateOfJoining,
-          mobileNumber: user.mobileNumber,
-          gender: user.gender,
-          cabinLocation: user.cabinLocation,
+          ...serializeUserFields(user),
         },
       },
     });
@@ -478,24 +463,8 @@ router.get('/me', asyncHandler(async (req: Request, res: Response) => {
       data: {
         user: {
           id: user._id.toString(),
-          name: user.name,
-          firstName: user.firstName,
-          lastName: user.lastName,
-          email: user.email,
           role: authResult.role, // Use current role from authorization check
-          department: user.department,
-          isCoordinator: user.isCoordinator,
-          specialisation: user.specialisation,
-          departmentOther: user.departmentOther,
-          specialisationOther: user.specialisationOther,
-          studentId: user.studentId,
-          facultyId: user.facultyId,
-          initial: user.initial,
-          designation: user.designation,
-          dateOfJoining: user.dateOfJoining,
-          mobileNumber: user.mobileNumber,
-          gender: user.gender,
-          cabinLocation: user.cabinLocation,
+          ...serializeUserFields(user),
         },
         permissions: getUserPermissions(authResult.role),
       },
@@ -914,24 +883,8 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
       data: {
         user: {
           id: user._id.toString(),
-          name: user.name,
-          firstName: user.firstName,
-          lastName: user.lastName,
-          email: user.email,
           role: authResult.role, // Return the actual role including coordinator
-          department: user.department,
-          isCoordinator: user.isCoordinator,
-          specialisation: user.specialisation,
-          departmentOther: user.departmentOther,
-          specialisationOther: user.specialisationOther,
-          studentId: user.studentId,
-          facultyId: user.facultyId,
-          initial: user.initial,
-          designation: user.designation,
-          dateOfJoining: user.dateOfJoining,
-          mobileNumber: user.mobileNumber,
-          gender: user.gender,
-          cabinLocation: user.cabinLocation,
+          ...serializeUserFields(user),
           permissions: getUserPermissions(authResult.role),
         },
         tokens: {

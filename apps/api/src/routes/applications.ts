@@ -14,6 +14,7 @@ import {
   getAllApplications
 } from '../services/applicationService';
 import { getUserGroup } from '../services/groupService';
+import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import { User } from '../models/User';
@@ -206,6 +207,28 @@ router.post('/', authenticate, authorize('student'), async (req, res) => {
       researchAreasOther: researchAreas.includes('Other') ? researchAreasOther?.trim() : undefined
     }, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
 
+    // Sync the submitted CGPA back onto the student's profile — only now,
+    // after createApplications has actually succeeded (it can still throw
+    // for quota/duplicate/specialization/CGPA reasons even though `user` was
+    // already loaded above, so persisting this any earlier would record a
+    // profile change for an application that was never created).
+    const resolvedCgpa = Number(semester) === 1
+      ? undefined
+      : (cgpa !== undefined && cgpa !== null && cgpa !== '' ? Number(cgpa) : undefined);
+    if (resolvedCgpa !== undefined && resolvedCgpa !== user.cgpa) {
+      const beforeCgpa = user.cgpa;
+      user.cgpa = resolvedCgpa;
+      await user.save();
+      await audit({
+        req,
+        action: 'user.cgpa-update',
+        entity: 'User',
+        entityId: user._id,
+        before: { cgpa: beforeCgpa },
+        after: { cgpa: user.cgpa },
+      });
+    }
+
     res.status(201).json({
       success: true,
       data: applications,
@@ -243,6 +266,18 @@ router.post('/', authenticate, authorize('student'), async (req, res) => {
         success: false,
         error: {
           code: 'SPECIALIZATION_REQUIRED',
+          message: error.message,
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    if (error.message?.includes('CGPA is required')) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'CGPA_REQUIRED',
           message: error.message,
           timestamp: new Date().toISOString(),
         },

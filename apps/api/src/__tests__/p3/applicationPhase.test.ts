@@ -23,7 +23,6 @@ import { Notification } from '../../models/Notification';
 import { JoinRequest } from '../../models/JoinRequest';
 import { GroupSizeExtensionRequest } from '../../models/GroupSizeExtensionRequest';
 import { MeetingRequest } from '../../models/MeetingRequest';
-import { GroupMemberDetails } from '../../models/GroupMemberDetails';
 import { invalidateSystemConfigCache } from '../../services/systemConfigService';
 import { createTerm, addTrack, finalizeTrack } from '../../services/termPlanService';
 import {
@@ -130,7 +129,6 @@ describe('P3 application phase overhaul', () => {
       Group.deleteMany({}), Project.deleteMany({}), Application.deleteMany({}),
       AuditLog.deleteMany({}), Notification.deleteMany({}), JoinRequest.deleteMany({}),
       GroupSizeExtensionRequest.deleteMany({}), MeetingRequest.deleteMany({}),
-      GroupMemberDetails.deleteMany({}),
     ]);
     invalidateSystemConfigCache();
     await SystemConfig.create({

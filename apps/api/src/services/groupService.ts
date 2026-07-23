@@ -211,25 +211,8 @@ export async function leaveGroup(
       throw new Error('Group not found');
     }
 
-    // Clean up member details first
-    try {
-      const { GroupMemberDetails } = await import('../models/GroupMemberDetails');
-      await GroupMemberDetails.findOneAndDelete({ groupId, userId });
-    } catch (error) {
-      logger.error('Error cleaning up member details:', error);
-      // Don't fail the leave operation if cleanup fails
-    }
-
     // Check if user is the leader
     if (group.leaderId.toString() === userId.toString()) {
-      // If leader leaves, delete the group and all member details
-      try {
-        const { GroupMemberDetails } = await import('../models/GroupMemberDetails');
-        await GroupMemberDetails.deleteMany({ groupId });
-      } catch (error) {
-        logger.error('Error cleaning up all member details:', error);
-      }
-
       // Detach the group from all members' enrollments
       await Enrollment.updateMany(
         { groupId: group._id },
