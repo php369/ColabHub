@@ -248,8 +248,8 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
           'group relative rounded-lg border border-l-4 p-4 pr-10 transition-colors',
           selected
             ? 'border-slate-200 border-l-terracotta bg-terracotta-light/40'
-            : 'border-slate-200 border-l-transparent bg-slate-50',
-          selectable && 'cursor-pointer hover:border-t-slate-300 hover:border-r-slate-300 hover:border-b-slate-300 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta/40'
+            : 'border-slate-200 bg-slate-50',
+          selectable && 'cursor-pointer hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta/40'
         )}
       >
         <button
