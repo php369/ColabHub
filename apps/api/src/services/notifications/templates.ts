@@ -144,6 +144,18 @@ registerSimple('meeting-request.declined',
   d => `Meeting request declined`,
   d => `${d.facultyName} declined your meeting request.${d.note ? ` Note: ${d.note}` : ''}`);
 
+registerSimple('meeting-request.counter-proposed',
+  () => `Faculty proposed a new time`,
+  d => `Your faculty proposed a different time: ${d.slot}. Review and accept or decline from your dashboard.${d.note ? ` Note: ${d.note}` : ''}`);
+
+registerSimple('meeting-request.counter-accepted',
+  () => `Proposed time accepted`,
+  d => `The student accepted your proposed meeting time${d.slot ? `: ${d.slot}` : ''}.`);
+
+registerSimple('meeting-request.counter-declined',
+  () => `Proposed time declined`,
+  d => `${d.requesterName} declined your proposed meeting time. The original request is now closed.`);
+
 // ---------------------------------------------------------------------------
 // P4 — meeting lifecycle templates
 // ---------------------------------------------------------------------------
@@ -159,6 +171,14 @@ registerSimple('meeting.edited',
 registerSimple('meeting.cancelled',
   () => `Meeting cancelled`,
   d => `Your meeting was cancelled.${d.reason ? ` Reason: ${d.reason}` : ''}`);
+
+registerSimple('meeting.scheduled-internal',
+  () => `Internal group meeting scheduled`,
+  d => `${d.schedulerName} scheduled an internal group meeting for ${d.meetingDate}.`);
+
+registerSimple('meeting.edited-internal',
+  () => `Internal group meeting updated`,
+  d => `Your internal group meeting was rescheduled to ${d.meetingDate}.`);
 
 registerSimple('meeting.reschedule-requested',
   () => `Reschedule request`,

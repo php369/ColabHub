@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '../../stores/authStore';
 import { userService } from '../../services/userService';
@@ -6,20 +6,27 @@ import { DEPARTMENTS, SPECIALISATIONS, INITIALS, DESIGNATIONS, GENDERS, isStuden
 import { toast } from 'sonner';
 import { useFormGuard } from '../../contexts/FormGuardContext';
 import { useDraftForm } from '../../hooks/useDraftForm';
+import { api } from '../../utils/api';
+import { queryKeys } from '../../lib/queryKeys';
+import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import {
     ArrowLeft,
     ArrowRight,
     BadgeCheck,
     Briefcase,
     Building2,
+    CalendarDays,
     Check,
+    CheckCircle2,
     Clock,
     GraduationCap,
     Hash,
+    Loader2,
     Lock,
     Pencil,
     Phone,
     ShieldAlert,
+    ShieldCheck,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
@@ -32,9 +39,10 @@ interface UserOnboardingModalProps {
 
 const ONBOARDING_FORM_ID = 'user-onboarding';
 
-type StepId = 'welcome' | 'about' | 'details' | 'review';
-const STEPS: StepId[] = ['welcome', 'about', 'details', 'review'];
-const DATA_STEPS: StepId[] = ['about', 'details', 'review'];
+type StepId = 'welcome' | 'about' | 'details' | 'calendar' | 'review';
+// Calendar connection is a core dependency for meeting scheduling/sync — mandatory
+// for every role except view-only, whose Calendar routes are already 403'd server-side.
+const JOURNEY_STEP_FOR: Record<StepId, number> = { welcome: 0, about: 1, details: 2, calendar: 3, review: 3 };
 
 interface OnboardingDraft {
     firstName: string;
@@ -77,7 +85,35 @@ const stepSpring = { type: 'spring' as const, stiffness: 420, damping: 38 };
 export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const { user, updateUser } = useAuthStore();
     const isStudent = isStudentRole(user?.role);
+    const isViewOnly = user?.role === 'view-only';
     const { instituteName, isLoading: instituteLoading } = useInstituteInfo();
+
+    const STEPS: StepId[] = useMemo(
+        () => isViewOnly ? ['welcome', 'about', 'details', 'review'] : ['welcome', 'about', 'details', 'calendar', 'review'],
+        [isViewOnly]
+    );
+    const DATA_STEPS: StepId[] = useMemo(
+        () => isViewOnly ? ['about', 'details', 'review'] : ['about', 'details', 'calendar', 'review'],
+        [isViewOnly]
+    );
+
+    // Calendar is a core dependency for meeting sync — the same status/connect
+    // flow as CalendarConnectCard, just gating "Continue" instead of a settings toggle.
+    const calendarStatusQuery = useApiQuery<{ connected: boolean }>(
+        queryKeys.settings.calendarStatus(),
+        () => api.get('/google-calendar/status'),
+        { enabled: isOpen && !isViewOnly }
+    );
+    const calendarConnected = calendarStatusQuery.data?.connected ?? false;
+    const connectCalendar = useApiMutation<{ url: string }, void>(
+        () => api.get('/google-calendar/connect'),
+        {
+            onSuccess: (data) => {
+                if (data?.url) window.location.href = data.url;
+                else toast.error('Failed to start Google Calendar connection');
+            },
+        }
+    );
 
     // P9A.8 + P9A.2 (item 7): the wizard's in-progress input (including which
     // step the user is on) survives a background token refresh, an inactivity
@@ -185,6 +221,11 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
             const e = getDetailsErrors();
             setErrors(e);
             if (Object.keys(e).length > 0) return;
+            goToStep(isViewOnly ? 'review' : 'calendar', 1);
+            return;
+        }
+        if (currentStep === 'calendar') {
+            if (!calendarConnected) return;
             goToStep('review', 1);
         }
     };
@@ -210,6 +251,11 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
         if (Object.keys(detailsErrors).length > 0) {
             toast.error(`Please fix the errors in ${isStudent ? 'Academic' : 'Professional'} Details`);
             goToStep('details', -1);
+            return;
+        }
+        if (!isViewOnly && !calendarConnected) {
+            toast.error('Please connect Google Calendar to continue');
+            goToStep('calendar', -1);
             return;
         }
         if (Object.keys(reviewErrors).length > 0) {
@@ -282,14 +328,20 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                 ? `Nice to meet you${firstName ? `, ${firstName}` : ''}! Now your registration and department.`
                 : `Nice to meet you${firstName ? `, ${firstName}` : ''}! So students know who you are and where to find you.`,
         },
+        calendar: {
+            title: 'Connect Google Calendar',
+            subtitle: 'One last piece of setup — this is what keeps meetings in sync.',
+        },
         review: {
             title: 'Everything look right?',
             subtitle: 'One last look before we create your profile.',
         },
     };
 
+    // JourneyScene's illustration only has 3 fixed milestone nodes — calendar
+    // shares the final node with review rather than commissioning a 4th.
     const journeyLabels: [string, string, string] = ['About you', isStudent ? 'Academics' : 'Your role', 'Review'];
-    const journeyStep = phase !== 'form' ? 4 : stepNumber;
+    const journeyStep = phase !== 'form' ? 4 : JOURNEY_STEP_FOR[currentStep];
     const captions: Record<string, string> = {
         welcome: 'Every great project begins with a hello.',
         about: 'First, the person behind the profile.',
@@ -647,6 +699,59 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                 </div>
                                             )}
 
+                                            {currentStep === 'calendar' && (
+                                                <div className="space-y-4">
+                                                    <div className="rounded-2xl bg-[#F7F3EC] p-5 text-center">
+                                                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-white shadow-sm">
+                                                            <CalendarDays className="h-6 w-6 text-[#B85C38]" />
+                                                        </div>
+                                                        <p className="mt-3 text-[13.5px] font-medium leading-relaxed text-[#5C554C]">
+                                                            {isStudent
+                                                                ? 'Meetings with your faculty mentor and group are scheduled and synced through Google Calendar — connecting now means every invite lands where you\'ll actually see it.'
+                                                                : 'Meetings you schedule with students are synced through Google Calendar — connecting now means invites go out automatically, with no extra step per meeting.'}
+                                                        </p>
+                                                    </div>
+
+                                                    <div className="flex items-center gap-3 rounded-xl border border-[#E7E0D4] bg-white px-4 py-3.5">
+                                                        {calendarConnected ? (
+                                                            <>
+                                                                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                                                                <div className="min-w-0">
+                                                                    <p className="text-[13px] font-bold text-[#2E2A26]">Google Calendar connected</p>
+                                                                    <p className="text-[11.5px] font-medium text-[#A8A094]">You can manage this later from the Meetings page.</p>
+                                                                </div>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <div className="min-w-0 flex-1">
+                                                                    <p className="text-[13px] font-bold text-[#2E2A26]">Not connected yet</p>
+                                                                    <p className="text-[11.5px] font-medium text-[#A8A094]">Required to continue</p>
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => connectCalendar.mutate()}
+                                                                    disabled={connectCalendar.isPending || calendarStatusQuery.isLoading}
+                                                                    className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[#B85C38] px-3.5 py-2 text-[12.5px] font-bold text-white transition-colors hover:bg-[#A04E2E] disabled:opacity-60"
+                                                                >
+                                                                    {connectCalendar.isPending
+                                                                        ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                                        : <CalendarDays className="h-3.5 w-3.5" />}
+                                                                    Connect
+                                                                </button>
+                                                            </>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="flex items-start gap-2 px-1">
+                                                        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A8A094]" />
+                                                        <p className="text-[11px] font-medium leading-relaxed text-[#A8A094]">
+                                                            We only ever create, update, or cancel meeting events on your calendar —
+                                                            never read your existing events. See the Privacy Policy for details.
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            )}
+
                                             {currentStep === 'review' && (
                                                 <div className="space-y-4">
                                                     <ReviewCard
@@ -754,7 +859,12 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                         )}
                                                     </button>
                                                 ) : (
-                                                    <button type="button" onClick={handleNext} className={cn(ctaClass, 'group flex-1')}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleNext}
+                                                        disabled={currentStep === 'calendar' && (calendarStatusQuery.isLoading || !calendarConnected)}
+                                                        className={cn(ctaClass, 'group flex-1 disabled:opacity-50 disabled:hover:bg-[#B85C38]')}
+                                                    >
                                                         Continue
                                                         <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                                                     </button>

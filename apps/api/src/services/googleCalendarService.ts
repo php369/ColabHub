@@ -139,6 +139,10 @@ export interface CalendarEventInput {
   start: Date;
   end: Date;
   location?: string;
+  /** Explicit IANA zone (e.g. 'Asia/Kolkata') — always set, so Google never has to guess. */
+  timeZone: string;
+  /** Other participants' emails — invited via Google's own attendee/invite flow, no OAuth of their own required. */
+  attendeeEmails?: string[];
 }
 
 /** Best-effort: returns the created event ID, or null if the user isn't connected or the call fails. */
@@ -152,12 +156,14 @@ export async function createCalendarEvent(
     const calendar = google.calendar({ version: 'v3', auth: client });
     const { data } = await calendar.events.insert({
       calendarId: 'primary',
+      sendUpdates: 'all',
       requestBody: {
         summary: event.summary,
         description: event.description,
         location: event.location,
-        start: { dateTime: event.start.toISOString() },
-        end: { dateTime: event.end.toISOString() },
+        start: { dateTime: event.start.toISOString(), timeZone: event.timeZone },
+        end: { dateTime: event.end.toISOString(), timeZone: event.timeZone },
+        attendees: event.attendeeEmails?.map((email) => ({ email })),
       },
     });
     return data.id ?? null;
@@ -179,12 +185,14 @@ export async function updateCalendarEvent(
     await calendar.events.patch({
       calendarId: 'primary',
       eventId,
+      sendUpdates: 'all',
       requestBody: {
         summary: event.summary,
         description: event.description,
         location: event.location,
-        start: { dateTime: event.start.toISOString() },
-        end: { dateTime: event.end.toISOString() },
+        start: { dateTime: event.start.toISOString(), timeZone: event.timeZone },
+        end: { dateTime: event.end.toISOString(), timeZone: event.timeZone },
+        attendees: event.attendeeEmails?.map((email) => ({ email })),
       },
     });
     return true;
@@ -200,22 +208,24 @@ export interface CalendarEventRef {
 }
 
 /**
- * Creates a calendar event for every participant who has connected their
- * calendar; skips the rest silently. Used on meeting schedule.
+ * Creates ONE calendar event on the organizer's (scheduler's) calendar, with
+ * every other participant added as a Google attendee by email — the standard
+ * organizer-invites-attendees model, matching how Google Meet/Calendar itself
+ * schedules group meetings. Google emails/syncs attendees automatically; they
+ * never need their own OAuth connection to this app. Returns a single-entry
+ * ref array (or empty if the organizer hasn't connected Calendar or the call
+ * fails) so callers that stored/loop over `CalendarEventRef[]` don't change.
  */
-export async function createEventForParticipants(
-  participantIds: Array<string | mongoose.Types.ObjectId>,
+export async function createEventForOrganizer(
+  organizerId: string | mongoose.Types.ObjectId,
+  attendeeEmails: string[],
   event: CalendarEventInput
 ): Promise<CalendarEventRef[]> {
-  const refs: CalendarEventRef[] = [];
-  for (const userId of participantIds) {
-    const eventId = await createCalendarEvent(userId, event);
-    if (eventId) refs.push({ userId: new mongoose.Types.ObjectId(userId.toString()), eventId });
-  }
-  return refs;
+  const eventId = await createCalendarEvent(organizerId, { ...event, attendeeEmails });
+  return eventId ? [{ userId: new mongoose.Types.ObjectId(organizerId.toString()), eventId }] : [];
 }
 
-/** Updates every existing per-participant event (e.g. on reschedule/edit). */
+/** Updates the organizer's event (e.g. on reschedule/edit) — re-sends invites to attendees via sendUpdates: 'all'. */
 export async function updateEventForParticipants(
   existing: CalendarEventRef[],
   event: CalendarEventInput
@@ -223,7 +233,7 @@ export async function updateEventForParticipants(
   await Promise.all(existing.map((ref) => updateCalendarEvent(ref.userId, ref.eventId, event)));
 }
 
-/** Deletes every existing per-participant event (e.g. on cancel). */
+/** Deletes the organizer's event (e.g. on cancel) — notifies attendees via sendUpdates: 'all'. */
 export async function deleteEventForParticipants(existing: CalendarEventRef[]): Promise<void> {
   await Promise.all(existing.map((ref) => deleteCalendarEvent(ref.userId, ref.eventId)));
 }
@@ -236,7 +246,7 @@ export async function deleteCalendarEvent(
     const client = await clientForUser(userId);
     if (!client) return false;
     const calendar = google.calendar({ version: 'v3', auth: client });
-    await calendar.events.delete({ calendarId: 'primary', eventId });
+    await calendar.events.delete({ calendarId: 'primary', eventId, sendUpdates: 'all' });
     return true;
   } catch (error) {
     // Already-deleted events 404 — not worth surfacing as a failure.

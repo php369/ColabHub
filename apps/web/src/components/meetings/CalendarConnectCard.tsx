@@ -62,7 +62,7 @@ export function CalendarConnectCard() {
             <p className="text-sm text-slate-500">
               {calendarConnected === null ? 'Checking status...' : calendarConnected
                 ? 'Connected — meetings sync automatically to your calendar.'
-                : 'Connect to get meetings added to your Google Calendar automatically.'}
+                : 'Not connected — reconnect to keep meeting invites and sync working.'}
             </p>
           </div>
         </div>

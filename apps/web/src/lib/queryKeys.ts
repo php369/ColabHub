@@ -59,6 +59,8 @@ export const queryKeys = {
       ['application-phase', 'join-requests', 'outgoing', trackId] as const,
     meetingRequests: (trackId?: string) =>
       ['application-phase', 'meeting-requests', trackId] as const,
+    facultyMeetingRequests: (status?: string) =>
+      ['application-phase', 'meeting-requests', 'faculty', status ?? 'any'] as const,
     eligibleSourceProjects: () =>
       ['application-phase', 'carry-forward', 'eligible-projects'] as const,
     myCarryForward: (trackId: string) =>

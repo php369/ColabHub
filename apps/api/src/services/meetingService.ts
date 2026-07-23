@@ -11,11 +11,12 @@ import { hasWindowOpened } from './windowService';
 import { audit, AuditActor } from './auditService';
 import { sendNotification } from './notifications/notificationService';
 import {
-  createEventForParticipants,
+  createEventForOrganizer,
   updateEventForParticipants,
   deleteEventForParticipants,
   CalendarEventRef,
 } from './googleCalendarService';
+import { getEffectiveSystemConfig } from './systemConfigService';
 import { stampAndSignMom, PdfStampError } from './pdfStampService';
 import { getActiveSigningCertificate } from './signingCertificateService';
 import { StorageService } from './storageService';
@@ -127,6 +128,7 @@ export async function scheduleSupervisorMeeting(input: {
   mode: 'online' | 'in-person';
   location?: string;
   meetUrl?: string;
+  purpose?: string;
   meetingRequestId?: mongoose.Types.ObjectId;
 }, actor?: AuditActor): Promise<IMeetingLog> {
   let projectId: mongoose.Types.ObjectId;
@@ -177,6 +179,7 @@ export async function scheduleSupervisorMeeting(input: {
     startedAt: input.meetingDate,
     location: input.location,
     meetUrl: input.meetUrl,
+    purpose: input.purpose,
     status: 'scheduled',
   });
 
@@ -244,13 +247,34 @@ export async function scheduleInternalMeeting(input: {
     termId: group.termId,
   });
 
+  const scheduler = await User.findById(input.createdBy).select('name');
+  for (const memberId of group.members) {
+    if (memberId.toString() === input.createdBy.toString()) continue;
+    await sendNotification({
+      userId: memberId,
+      templateKey: 'meeting.scheduled-internal',
+      data: { schedulerName: scheduler?.name ?? 'A group member', meetingDate: meeting.meetingDate.toISOString() },
+    }).catch(() => undefined);
+  }
+
   return meeting;
 }
 
-/** Bridges a confirmed P3 MeetingRequest into the full lifecycle when a project can be resolved. */
+/**
+ * Bridges a confirmed P3 MeetingRequest into the full lifecycle when a project can be
+ * resolved. The resolved time/mode/link come from whichever path confirmed the request:
+ * an originally-proposed slot (`confirmedSlotIndex`) or an accepted faculty counter-
+ * proposal (`counterSlot`) — the counter, when present, always wins since it represents
+ * the most recently agreed time.
+ */
 export async function createMeetingFromConfirmedRequest(request: IMeetingRequest): Promise<IMeetingLog | null> {
-  if (request.confirmedSlotIndex === undefined) return null;
-  const slot = request.proposedSlots[request.confirmedSlotIndex];
+  const resolvedStart = request.counterSlot?.start
+    ?? (request.confirmedSlotIndex !== undefined ? request.proposedSlots[request.confirmedSlotIndex].start : undefined);
+  if (!resolvedStart) return null;
+
+  const resolvedMode = request.counterMode ?? request.mode ?? 'online';
+  const resolvedMeetUrl = request.counterMeetUrl ?? request.meetUrl;
+  const resolvedLocation = request.counterLocation ?? request.location;
 
   let projectId = request.projectId;
   if (!projectId) {
@@ -273,8 +297,11 @@ export async function createMeetingFromConfirmedRequest(request: IMeetingRequest
       scheduledBy: request.facultyId,
       role: 'faculty',
       projectId,
-      meetingDate: new Date(slot.start),
-      mode: 'online',
+      meetingDate: new Date(resolvedStart),
+      mode: resolvedMode,
+      location: resolvedLocation,
+      meetUrl: resolvedMeetUrl,
+      purpose: request.purpose,
       meetingRequestId: request._id,
     }, { userId: request.facultyId });
     request.resultingMeetingId = meeting._id;
@@ -300,6 +327,9 @@ function assertCanManage(meeting: IMeetingLog, actorId: string): void {
   }
   if (meeting.status !== 'scheduled') {
     throw new MeetingError('NOT_EDITABLE', 'This meeting can no longer be edited or cancelled');
+  }
+  if (meeting.startedAt.getTime() <= Date.now()) {
+    throw new MeetingError('MEETING_IN_PAST', 'This meeting has already started and can no longer be edited or cancelled');
   }
 }
 
@@ -332,9 +362,12 @@ export async function editMeeting(
     termId: meeting.termId,
   });
 
-  if (meeting.type === 'supervisor') {
-    await notifyParticipants(meeting, 'meeting.edited', { meetingDate: meeting.meetingDate.toISOString() }, actorId);
-  }
+  await notifyParticipants(
+    meeting,
+    meeting.type === 'internal' ? 'meeting.edited-internal' : 'meeting.edited',
+    { meetingDate: meeting.meetingDate.toISOString() },
+    actorId
+  );
 
   return meeting;
 }
@@ -368,9 +401,7 @@ export async function cancelMeeting(
     termId: meeting.termId,
   });
 
-  if (meeting.type === 'supervisor') {
-    await notifyParticipants(meeting, 'meeting.cancelled', { reason: reason ?? '' }, actorId);
-  }
+  await notifyParticipants(meeting, 'meeting.cancelled', { reason: reason ?? '' }, actorId);
 
   return meeting;
 }
@@ -676,15 +707,49 @@ export async function approveMom(
 // Calendar + notification helpers
 // ---------------------------------------------------------------------------
 
+/** Builds a real, type-aware event summary/description instead of a generic placeholder. */
+async function buildCalendarEventContent(meeting: IMeetingLog): Promise<{ summary: string; description: string }> {
+  let subject = 'Project Meeting';
+  if (meeting.type === 'internal') {
+    const group = meeting.groupId ? await Group.findById(meeting.groupId).select('groupName groupCode') : null;
+    subject = `Internal Group Meeting${group ? ` — ${group.groupName || group.groupCode}` : ''}`;
+  } else if (meeting.projectId) {
+    const project = await Project.findById(meeting.projectId).select('title');
+    subject = `Project Meeting${project?.title ? ` — ${project.title}` : ''}`;
+  }
+
+  const modeLine = meeting.mode === 'online'
+    ? `Online${meeting.meetUrl ? ` — ${meeting.meetUrl}` : ''}`
+    : `In-person${meeting.location ? ` — ${meeting.location}` : ''}`;
+
+  const lines = [
+    meeting.type === 'internal' ? 'Internal group meeting (no faculty).' : 'Project supervisor meeting.',
+    `Mode: ${modeLine}`,
+  ];
+  if (meeting.purpose) lines.push(`Purpose: ${meeting.purpose}`);
+
+  return { summary: subject, description: lines.join('\n') };
+}
+
+/** Every other participant's email — invited as Google attendees on the organizer's event. */
+async function otherParticipantEmails(meeting: IMeetingLog): Promise<string[]> {
+  const otherIds = meetingParticipantIds(meeting).filter(id => id.toString() !== meeting.createdBy.toString());
+  const users = await User.find({ _id: { $in: otherIds } }).select('email');
+  return users.map(u => u.email).filter((e): e is string => !!e);
+}
+
 async function syncCreateCalendarEvents(meeting: IMeetingLog): Promise<void> {
   try {
     const end = await meetingEndDate(meeting.startedAt);
-    const refs = await createEventForParticipants(meetingParticipantIds(meeting), {
-      summary: 'Project meeting',
-      description: meeting.location ? undefined : meeting.meetUrl,
+    const { summary, description } = await buildCalendarEventContent(meeting);
+    const { timezone } = await getEffectiveSystemConfig();
+    const refs = await createEventForOrganizer(meeting.createdBy, await otherParticipantEmails(meeting), {
+      summary,
+      description,
       start: meeting.startedAt,
       end,
       location: meeting.location,
+      timeZone: timezone,
     });
     meeting.calendarEventIds = refs;
     await meeting.save();
@@ -696,11 +761,16 @@ async function syncCreateCalendarEvents(meeting: IMeetingLog): Promise<void> {
 async function syncUpdateCalendarEvents(meeting: IMeetingLog): Promise<void> {
   try {
     const end = await meetingEndDate(meeting.startedAt);
+    const { summary, description } = await buildCalendarEventContent(meeting);
+    const { timezone } = await getEffectiveSystemConfig();
     await updateEventForParticipants(meeting.calendarEventIds as unknown as CalendarEventRef[], {
-      summary: 'Project meeting',
+      summary,
+      description,
       start: meeting.startedAt,
       end,
       location: meeting.location,
+      timeZone: timezone,
+      attendeeEmails: await otherParticipantEmails(meeting),
     });
   } catch (error) {
     logger.warn('Calendar sync (update) failed, continuing without it:', error);

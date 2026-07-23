@@ -12,6 +12,7 @@ import { Label } from '../../../components/ui/label';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 
 interface ExtensionRequest {
   _id: string;
@@ -128,14 +129,12 @@ export function ExtensionRequestsPanel({ myProjects }: {
           <div className="space-y-3">
             <div>
               <Label>Assigned project</Label>
-              <select
-                className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                value={projectId}
-                onChange={e => setProjectId(e.target.value)}
-              >
-                <option value="">Choose a project…</option>
-                {assignedProjects.map(p => <option key={p._id} value={p._id}>{p.title}</option>)}
-              </select>
+              <Select value={projectId} onValueChange={setProjectId}>
+                <SelectTrigger className="mt-1 w-full"><SelectValue placeholder="Choose a project…" /></SelectTrigger>
+                <SelectContent>
+                  {assignedProjects.map(p => <SelectItem key={p._id} value={p._id}>{p.title}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <Label htmlFor="ext-size">New member cap</Label>

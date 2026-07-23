@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Search, MapPin, CalendarPlus, Eye, Check } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
+import { Avatar } from '../../../components/ui/Avatar';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { Input } from '../../../components/ui/Input';
@@ -136,17 +137,20 @@ export function Marketplace({ trackId, state, windowOpen }: {
         {market?.faculty.map(entry => (
           <div key={entry.faculty._id} className="py-5 first:pt-0">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-semibold">{entry.faculty.name}</h3>
-                <p className="text-xs text-muted-foreground">
-                  {entry.faculty.designation ? `${entry.faculty.designation} · ` : ''}
-                  {entry.faculty.department ?? ''}
-                  {entry.faculty.cabinLocation && (
-                    <span className="ml-2 inline-flex items-center gap-1">
-                      <MapPin className="h-3 w-3" /> {entry.faculty.cabinLocation}
-                    </span>
-                  )}
-                </p>
+              <div className="flex items-center gap-3">
+                <Avatar name={entry.faculty.name} />
+                <div>
+                  <h3 className="font-semibold">{entry.faculty.name}</h3>
+                  <p className="text-xs text-muted-foreground">
+                    {entry.faculty.designation ? `${entry.faculty.designation} · ` : ''}
+                    {entry.faculty.department ?? ''}
+                    {entry.faculty.cabinLocation && (
+                      <span className="ml-2 inline-flex items-center gap-1">
+                        <MapPin className="h-3 w-3" /> {entry.faculty.cabinLocation}
+                      </span>
+                    )}
+                  </p>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <Badge variant={entry.groupSlots.remaining > 0 ? 'success' : 'error'}>

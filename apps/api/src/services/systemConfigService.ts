@@ -51,12 +51,14 @@ export const BOOTSTRAP_DEFAULTS = {
   allowlistEmails: [] as string[],
   projectIdPatternDefault: '{TYPE}_{BATCHYEAR}_{FACULTYID}_{SEQ}',
   researchAreas: DEFAULT_RESEARCH_AREAS,
+  timezone: 'Asia/Kolkata',
 };
 
 export interface EffectiveSystemConfig {
   instituteName: string;
   instituteShortName?: string;
   logoUrl?: string;
+  timezone: string;
   supportEmail?: string;
   allowedEmailDomains: string[];
   allowlistEmails: string[];
@@ -113,6 +115,7 @@ export async function getEffectiveSystemConfig(): Promise<EffectiveSystemConfig>
     instituteName: doc.instituteName,
     instituteShortName: doc.instituteShortName,
     logoUrl: doc.logoUrl,
+    timezone: doc.timezone || BOOTSTRAP_DEFAULTS.timezone,
     supportEmail: doc.supportEmail,
     allowedEmailDomains: doc.allowedEmailDomains,
     allowlistEmails: doc.allowlistEmails,

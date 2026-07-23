@@ -25,11 +25,26 @@ export interface IMeetingRequest extends Document {
   projectId?: mongoose.Types.ObjectId;
   purpose?: string;
   proposedSlots: IProposedSlot[];
-  status: 'pending' | 'confirmed' | 'declined' | 'cancelled';
+  /** Student's initial mode/link preference — unset means no preference stated */
+  mode?: 'online' | 'in-person';
+  meetUrl?: string;
+  location?: string;
+  status: 'pending' | 'confirmed' | 'declined' | 'cancelled' | 'counter-proposed';
   /** Index into proposedSlots chosen by the faculty on confirmation */
   confirmedSlotIndex?: number;
   facultyNote?: string;
   respondedAt?: Date;
+  /**
+   * Faculty's counter-proposal (a different time/mode than requested). When
+   * `requiresApproval` was true on the confirm call, status becomes
+   * 'counter-proposed' and nothing is scheduled until the student accepts via
+   * respond-counter; when false, these values are used to schedule immediately.
+   */
+  counterSlot?: { start: Date; end?: Date };
+  counterMode?: 'online' | 'in-person';
+  counterMeetUrl?: string;
+  counterLocation?: string;
+  counterNote?: string;
   /** Set by P4 when confirmation could resolve a project, bridging into the full meeting lifecycle */
   resultingMeetingId?: mongoose.Types.ObjectId;
   createdAt: Date;
@@ -58,15 +73,41 @@ const MeetingRequestSchema = new Schema<IMeetingRequest>({
       message: 'Propose between 1 and 3 slots',
     },
   },
+  mode: { type: String, enum: ['online', 'in-person'] },
+  meetUrl: {
+    type: String,
+    trim: true,
+    validate: {
+      validator: (url: string) => !url || url.startsWith('https://meet.google.com/'),
+      message: 'Meet URL must be a valid Google Meet link',
+    },
+  },
+  location: { type: String, trim: true, maxlength: 200 },
   status: {
     type: String,
-    enum: ['pending', 'confirmed', 'declined', 'cancelled'],
+    enum: ['pending', 'confirmed', 'declined', 'cancelled', 'counter-proposed'],
     required: true,
     default: 'pending',
   },
   confirmedSlotIndex: { type: Number, min: 0 },
   facultyNote: { type: String, trim: true, maxlength: 500 },
   respondedAt: { type: Date },
+  counterSlot: {
+    start: { type: Date },
+    end: { type: Date },
+    _id: false,
+  },
+  counterMode: { type: String, enum: ['online', 'in-person'] },
+  counterMeetUrl: {
+    type: String,
+    trim: true,
+    validate: {
+      validator: (url: string) => !url || url.startsWith('https://meet.google.com/'),
+      message: 'Meet URL must be a valid Google Meet link',
+    },
+  },
+  counterLocation: { type: String, trim: true, maxlength: 200 },
+  counterNote: { type: String, trim: true, maxlength: 500 },
   resultingMeetingId: { type: Schema.Types.ObjectId, ref: 'MeetingLog' },
 }, {
   timestamps: true,

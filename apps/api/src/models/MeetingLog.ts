@@ -37,6 +37,7 @@ export interface IMeetingLog extends Document {
   endedAt?: Date;
   location?: string; // For in-person meetings
   meetUrl?: string; // Google Meet URL for online meetings
+  purpose?: string; // Agenda/reason for the meeting — from the source MeetingRequest, or collected directly when faculty schedules
   minutesOfMeeting?: string; // Optional short summary text alongside the uploaded MoM PDF
   momPdfUrl?: string; // Leader/solo-uploaded MoM PDF (D20 — manual upload, no generation)
   momSignedPdfUrl?: string; // Same PDF, PAdES-signed (D28/Phase 10 — was a pdf-lib visual stamp pre-Phase-10)
@@ -143,6 +144,11 @@ const MeetingLogSchema = new Schema<IMeetingLog>({
       validator: (url: string) => !url || url.startsWith('https://meet.google.com/'),
       message: 'Meet URL must be a valid Google Meet link'
     }
+  },
+  purpose: {
+    type: String,
+    trim: true,
+    maxlength: 500
   },
   minutesOfMeeting: {
     type: String,

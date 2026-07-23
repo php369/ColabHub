@@ -588,21 +588,18 @@ function SwapModal({ target, onClose, onDone }: {
       {facultyPoolQuery.isError && (
         <p className="text-xs text-red-500">Couldn't load the faculty list — try reopening this dialog.</p>
       )}
-      <select
-        value={replacementId}
-        onChange={e => setReplacementId(e.target.value)}
-        disabled={facultyPoolQuery.isLoading}
-        className="w-full px-3 py-2 rounded-lg border border-border bg-background text-text text-sm"
-      >
-        <option value="">
-          {facultyPoolQuery.isLoading ? 'Loading faculty…' : 'Select replacement faculty…'}
-        </option>
-        {faculty.map(f => (
-          <option key={f._id} value={f._id}>
-            {f.name} {f.department ? `— ${f.department}` : ''} {f.designation ? `(${f.designation})` : ''}
-          </option>
-        ))}
-      </select>
+      <Select value={replacementId} onValueChange={setReplacementId} disabled={facultyPoolQuery.isLoading}>
+        <SelectTrigger className="w-full">
+          <SelectValue placeholder={facultyPoolQuery.isLoading ? 'Loading faculty…' : 'Select replacement faculty…'} />
+        </SelectTrigger>
+        <SelectContent>
+          {faculty.map(f => (
+            <SelectItem key={f._id} value={f._id}>
+              {f.name} {f.department ? `— ${f.department}` : ''} {f.designation ? `(${f.designation})` : ''}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <div className="flex justify-end gap-2 pt-2">
         <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
         <Button size="sm" onClick={submit} disabled={saving || !replacementId}>
@@ -644,29 +641,28 @@ function MoveModal({ assignment, panels, onClose, onDone }: {
         {' '}{assignment.projectId?.title ?? 'project'}. The supervisor cannot sit on the target panel.
       </p>
       <div className="space-y-3">
-        <select
-          value={panelId}
-          onChange={e => setPanelId(e.target.value)}
-          className="w-full px-3 py-2 rounded-lg border border-border bg-background text-text text-sm"
-        >
-          {panels.map(p => (
-            <option key={p._id} value={p._id}>
-              Panel {p.panelNumber}{p.department ? ` — ${p.department}` : ''}
-            </option>
-          ))}
-        </select>
+        <Select value={panelId} onValueChange={setPanelId}>
+          <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {panels.map(p => (
+              <SelectItem key={p._id} value={p._id}>
+                Panel {p.panelNumber}{p.department ? ` — ${p.department}` : ''}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <div className="flex gap-2">
           <input
             type="date" value={date} onChange={e => setDate(e.target.value)}
             className="flex-1 px-3 py-2 rounded-lg border border-border bg-background text-text text-sm"
           />
-          <select
-            value={slot} onChange={e => setSlot(e.target.value as 'forenoon' | 'afternoon')}
-            className="px-3 py-2 rounded-lg border border-border bg-background text-text text-sm"
-          >
-            <option value="forenoon">Forenoon</option>
-            <option value="afternoon">Afternoon</option>
-          </select>
+          <Select value={slot} onValueChange={v => setSlot(v as 'forenoon' | 'afternoon')}>
+            <SelectTrigger className="w-[150px] shrink-0"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="forenoon">Forenoon</SelectItem>
+              <SelectItem value="afternoon">Afternoon</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
       <div className="flex justify-end gap-2 pt-2">

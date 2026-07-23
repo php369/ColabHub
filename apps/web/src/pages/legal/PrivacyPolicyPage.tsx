@@ -16,7 +16,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 
-const LAST_UPDATED = 'July 16, 2026';
+const LAST_UPDATED = 'July 23, 2026';
 const CONTACT_EMAIL = 'support@colabhub.in';
 
 const PRIVACY_TOC: TocItem[] = [
@@ -67,14 +67,16 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="sec-2" heading="2. Optional Google Calendar access" icon={Calendar}>
+      <LegalSection id="sec-2" heading="2. Google Calendar access" icon={Calendar}>
         <p>
-          Google Calendar access is optional and requires a separate OAuth consent process. The
-          portal requests the{' '}
+          Connecting Google Calendar is a required part of onboarding for student, faculty,
+          coordinator, and admin accounts, since it is how the portal schedules and synchronizes
+          meetings between project members and faculty. Calendar access is authorized through
+          its own separate OAuth consent process. The portal requests the{' '}
           <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-xs text-amber-700 dark:text-amber-400">
             https://www.googleapis.com/auth/calendar.events
           </code>{' '}
-          scope only when you choose to connect your calendar.
+          scope — nothing broader.
         </p>
         <p>
           This permission allows the portal to create, update, and delete calendar events created
@@ -213,7 +215,7 @@ export function PrivacyPolicyPage() {
       <LegalSection id="sec-12" heading="12. Service providers" icon={Globe}>
         <p>We may use the following service providers to operate the portal:</p>
         <ul className="list-disc pl-5 space-y-2">
-          <li><strong>Google</strong> for authentication and optional Calendar integration.</li>
+          <li><strong>Google</strong> for authentication and Calendar integration.</li>
           <li><strong>Vercel</strong> for web application hosting.</li>
           <li><strong>Render</strong> for backend API hosting.</li>
           <li><strong>MongoDB Atlas</strong> for database hosting.</li>

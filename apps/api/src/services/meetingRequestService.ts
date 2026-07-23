@@ -23,6 +23,9 @@ export async function createMeetingRequest(input: {
   projectId?: string | mongoose.Types.ObjectId;
   purpose?: string;
   proposedSlots: IProposedSlot[];
+  mode?: 'online' | 'in-person';
+  meetUrl?: string;
+  location?: string;
 }, actor?: AuditActor): Promise<IMeetingRequest> {
   const track = await requireTrack(input.trackId);
 
@@ -61,6 +64,9 @@ export async function createMeetingRequest(input: {
     projectId: input.projectId,
     purpose: input.purpose,
     proposedSlots: input.proposedSlots,
+    mode: input.mode,
+    meetUrl: input.meetUrl,
+    location: input.location,
   });
 
   await audit({
@@ -86,12 +92,37 @@ export async function createMeetingRequest(input: {
   return request;
 }
 
+/** Requester + (for group requests) every group member — the notification audience for a request's outcome. */
+async function requesterAudience(request: IMeetingRequest): Promise<string[]> {
+  const recipients = new Set<string>([request.requesterId.toString()]);
+  if (request.groupId) {
+    const group = await Group.findById(request.groupId).select('members');
+    group?.members.forEach(m => recipients.add(m.toString()));
+  }
+  return [...recipients];
+}
+
+/**
+ * Faculty responds to a pending request. Three outcomes:
+ *  - declined
+ *  - confirmed: accept a proposed slot as-is (optionally overriding mode/link/location),
+ *    or accept using a counter time (`counterSlot` + `requiresApproval: false` — schedules
+ *    immediately, no student sign-off needed)
+ *  - counter-proposed: `counterSlot` + `requiresApproval: true` — proposes a different
+ *    time/mode and waits for the student to accept/decline via respondCounterProposal;
+ *    nothing is scheduled yet.
+ */
 export async function respondMeetingRequest(input: {
   requestId: string | mongoose.Types.ObjectId;
   facultyId: mongoose.Types.ObjectId;
   action: 'confirmed' | 'declined';
   slotIndex?: number;
   note?: string;
+  mode?: 'online' | 'in-person';
+  meetUrl?: string;
+  location?: string;
+  counterSlot?: { start: Date; end?: Date };
+  requiresApproval?: boolean;
 }, actor?: AuditActor): Promise<IMeetingRequest> {
   const request = await MeetingRequest.findById(input.requestId);
   if (!request) throw new MeetingRequestError('REQUEST_NOT_FOUND', 'Meeting request not found');
@@ -102,54 +133,172 @@ export async function respondMeetingRequest(input: {
     throw new MeetingRequestError('REQUEST_RESOLVED', `This request is already ${request.status}`);
   }
 
-  if (input.action === 'confirmed') {
+  if (input.action === 'declined') {
+    request.status = 'declined';
+    request.facultyNote = input.note;
+    request.respondedAt = new Date();
+    await request.save();
+
+    await audit({
+      actor: actor ?? { userId: input.facultyId },
+      action: 'meeting-request.declined',
+      entity: 'MeetingRequest',
+      entityId: request._id,
+      after: { status: 'declined' },
+      termId: request.termId,
+    });
+
+    const faculty = await User.findById(input.facultyId).select('name');
+    for (const userId of await requesterAudience(request)) {
+      await sendNotification({
+        userId,
+        templateKey: 'meeting-request.declined',
+        data: { facultyName: faculty?.name ?? 'The faculty', note: input.note },
+      }).catch(() => undefined);
+    }
+    return request;
+  }
+
+  if (input.counterSlot && new Date(input.counterSlot.start).getTime() <= Date.now()) {
+    throw new MeetingRequestError('SLOT_IN_PAST', 'Proposed slot must be in the future');
+  }
+
+  if (input.counterSlot && input.requiresApproval) {
+    request.status = 'counter-proposed';
+    request.counterSlot = input.counterSlot;
+    request.counterMode = input.mode;
+    request.counterMeetUrl = input.meetUrl;
+    request.counterLocation = input.location;
+    request.counterNote = input.note;
+    request.respondedAt = new Date();
+    await request.save();
+
+    await audit({
+      actor: actor ?? { userId: input.facultyId },
+      action: 'meeting-request.counter-propose',
+      entity: 'MeetingRequest',
+      entityId: request._id,
+      after: { status: 'counter-proposed', counterSlot: input.counterSlot.start },
+      termId: request.termId,
+    });
+
+    for (const userId of await requesterAudience(request)) {
+      await sendNotification({
+        userId,
+        templateKey: 'meeting-request.counter-proposed',
+        data: { slot: new Date(input.counterSlot.start).toISOString(), note: input.note },
+      }).catch(() => undefined);
+    }
+    return request;
+  }
+
+  if (input.counterSlot) {
+    request.counterSlot = input.counterSlot;
+    request.counterMode = input.mode;
+    request.counterMeetUrl = input.meetUrl;
+    request.counterLocation = input.location;
+  } else {
     const idx = input.slotIndex ?? 0;
     if (idx < 0 || idx >= request.proposedSlots.length) {
       throw new MeetingRequestError('INVALID_SLOT_INDEX', 'slotIndex does not match a proposed slot');
     }
     request.confirmedSlotIndex = idx;
+    if (input.mode) request.mode = input.mode;
+    if (input.meetUrl) request.meetUrl = input.meetUrl;
+    if (input.location) request.location = input.location;
   }
-  request.status = input.action;
+  request.status = 'confirmed';
   request.facultyNote = input.note;
   request.respondedAt = new Date();
   await request.save();
 
-  if (input.action === 'confirmed') {
-    // P4: bridge into the full meeting lifecycle when a project can be resolved
-    // (e.g. request raised after project assignment). Best-effort — a request
-    // raised during marketplace browsing, before any project exists, simply
-    // has no resulting meeting yet.
-    const { createMeetingFromConfirmedRequest } = await import('./meetingService');
-    await createMeetingFromConfirmedRequest(request);
-  }
+  // P4: bridge into the full meeting lifecycle when a project can be resolved (e.g.
+  // request raised after project assignment). Best-effort — a request raised during
+  // marketplace browsing, before any project exists, simply has no resulting meeting yet.
+  const { createMeetingFromConfirmedRequest } = await import('./meetingService');
+  await createMeetingFromConfirmedRequest(request);
 
   await audit({
     actor: actor ?? { userId: input.facultyId },
-    action: `meeting-request.${input.action}`,
+    action: 'meeting-request.confirmed',
     entity: 'MeetingRequest',
     entityId: request._id,
-    after: { status: input.action, slotIndex: request.confirmedSlotIndex },
+    after: { status: 'confirmed', slotIndex: request.confirmedSlotIndex },
     termId: request.termId,
   });
 
   const faculty = await User.findById(input.facultyId).select('name');
-  const slot = request.confirmedSlotIndex !== undefined
-    ? new Date(request.proposedSlots[request.confirmedSlotIndex].start).toISOString()
-    : undefined;
-
-  // Notify the requester and, for group requests, every member.
-  const recipients = new Set<string>([request.requesterId.toString()]);
-  if (request.groupId) {
-    const group = await Group.findById(request.groupId).select('members');
-    group?.members.forEach(m => recipients.add(m.toString()));
-  }
-  for (const userId of recipients) {
+  const slot = request.counterSlot?.start
+    ?? (request.confirmedSlotIndex !== undefined ? request.proposedSlots[request.confirmedSlotIndex].start : undefined);
+  for (const userId of await requesterAudience(request)) {
     await sendNotification({
       userId,
-      templateKey: input.action === 'confirmed' ? 'meeting-request.confirmed' : 'meeting-request.declined',
-      data: { facultyName: faculty?.name ?? 'The faculty', slot, note: input.note },
+      templateKey: 'meeting-request.confirmed',
+      data: { facultyName: faculty?.name ?? 'The faculty', slot: slot ? new Date(slot).toISOString() : undefined, note: input.note },
     }).catch(() => undefined);
   }
+
+  return request;
+}
+
+/** Student accepts or declines a faculty counter-proposal raised via respondMeetingRequest. */
+export async function respondCounterProposal(input: {
+  requestId: string | mongoose.Types.ObjectId;
+  requesterId: mongoose.Types.ObjectId;
+  action: 'accept' | 'decline';
+}, actor?: AuditActor): Promise<IMeetingRequest> {
+  const request = await MeetingRequest.findById(input.requestId);
+  if (!request) throw new MeetingRequestError('REQUEST_NOT_FOUND', 'Meeting request not found');
+  if (request.requesterId.toString() !== input.requesterId.toString()) {
+    throw new MeetingRequestError('NOT_INITIATOR', 'Only the requester can respond to this counter-proposal');
+  }
+  if (request.status !== 'counter-proposed') {
+    throw new MeetingRequestError('REQUEST_RESOLVED', `This request is not awaiting a counter-proposal response (currently ${request.status})`);
+  }
+
+  if (input.action === 'decline') {
+    request.status = 'declined';
+    request.respondedAt = new Date();
+    await request.save();
+
+    await audit({
+      actor: actor ?? { userId: input.requesterId },
+      action: 'meeting-request.counter-decline',
+      entity: 'MeetingRequest',
+      entityId: request._id,
+      termId: request.termId,
+    });
+
+    const requester = await User.findById(input.requesterId).select('name');
+    await sendNotification({
+      userId: request.facultyId,
+      templateKey: 'meeting-request.counter-declined',
+      data: { requesterName: requester?.name ?? 'The student' },
+    }).catch(() => undefined);
+
+    return request;
+  }
+
+  request.status = 'confirmed';
+  request.respondedAt = new Date();
+  await request.save();
+
+  const { createMeetingFromConfirmedRequest } = await import('./meetingService');
+  await createMeetingFromConfirmedRequest(request);
+
+  await audit({
+    actor: actor ?? { userId: input.requesterId },
+    action: 'meeting-request.counter-accept',
+    entity: 'MeetingRequest',
+    entityId: request._id,
+    termId: request.termId,
+  });
+
+  await sendNotification({
+    userId: request.facultyId,
+    templateKey: 'meeting-request.counter-accepted',
+    data: { slot: request.counterSlot ? new Date(request.counterSlot.start).toISOString() : undefined },
+  }).catch(() => undefined);
 
   return request;
 }

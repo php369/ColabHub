@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
-import { Calendar, Video, CheckCircle, XCircle, Clock, Plus, AlertCircle, MapPin, Users, FileText, ChevronRight, Link, Pencil, Ban, RotateCcw, Eye } from 'lucide-react';
+import { Calendar, Video, CheckCircle, XCircle, Clock, Plus, AlertCircle, MapPin, Users, FileText, ChevronRight, Link, Pencil, Ban, RotateCcw, Eye, CalendarClock } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/ta
 import { Card, CardContent } from '../../components/ui/Card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { Badge } from '../../components/ui/Badge';
+import { Avatar } from '../../components/ui/Avatar';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { toast } from 'sonner';
 import { userService } from '../../services/userService';
@@ -20,12 +21,16 @@ import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker
 import { CalendarConnectCard } from '../../components/meetings/CalendarConnectCard';
 import { MomPdfViewer } from '../../components/meetings/MomPdfViewer';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
+import { formatMeetingTime } from '../../utils/meetingFormat';
 import { cn } from '../../utils/cn';
 import {
   useFacultyMeetings, useFacultyRescheduleRequests, useFacultyProjects, useFacultyApplicationsSummary,
   useScheduleMeeting, useEditMeeting, useCancelMeeting, useEndMeeting, useDecideReschedule, useApproveMom,
   MeetingRecord,
 } from '../../hooks/api/useMeetings';
+import {
+  useFacultyMeetingRequests, useRespondMeetingRequest, useDeclineMeetingRequest, FacultyMeetingRequest,
+} from '../../hooks/api/useFacultyMeetingRequests';
 
 const STATUS_LABEL: Record<string, string> = {
   scheduled: 'Scheduled',
@@ -50,10 +55,12 @@ export function FacultyMeetingsPage() {
   const allProjectsQuery = useFacultyProjects(undefined, true);
   const assignedProjectsQuery = useFacultyProjects({ status: 'assigned' }, true);
   const applicationsQuery = useFacultyApplicationsSummary(true);
+  const pendingRequestsQuery = useFacultyMeetingRequests('pending', true);
 
   const meetings = meetingsQuery.data ?? [];
   const rescheduleRequests = rescheduleQuery.data ?? [];
   const projects = assignedProjectsQuery.data ?? [];
+  const pendingRequests = pendingRequestsQuery.data ?? [];
   const hasAssignments =
     (allProjectsQuery.data?.some((p) => p.status === 'assigned') ?? false) ||
     (applicationsQuery.data?.some((a) => a.status === 'approved') ?? false);
@@ -69,12 +76,16 @@ export function FacultyMeetingsPage() {
   const endMeeting = useEndMeeting();
   const decideReschedule = useDecideReschedule();
   const approveMom = useApproveMom();
+  const respondRequest = useRespondMeetingRequest();
+  const declineRequest = useDeclineMeetingRequest();
 
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [editMeeting, setEditMeeting] = useState<MeetingRecord | null>(null);
   const [attendanceMeeting, setAttendanceMeeting] = useState<MeetingRecord | null>(null);
   const [attendance, setAttendance] = useState<Record<string, boolean>>({});
   const [selectedLog, setSelectedLog] = useState<MeetingRecord | null>(null);
+  const [respondingTo, setRespondingTo] = useState<FacultyMeetingRequest | null>(null);
+  const [decliningRequest, setDecliningRequest] = useState<FacultyMeetingRequest | null>(null);
   const [activeTab, setActiveTab] = useState<'meetings' | 'logs' | 'settings'>(searchParams.get('tab') === 'logs' ? 'logs' : searchParams.get('tab') === 'settings' ? 'settings' : 'meetings');
   const [meetingsSubTab, setMeetingsSubTab] = useState<'upcoming' | 'past'>(searchParams.get('sub') === 'past' ? 'past' : 'upcoming');
   const [logsSubTab, setLogsSubTab] = useState<'pending' | 'approved'>(searchParams.get('sub') === 'approved' ? 'approved' : 'pending');
@@ -195,11 +206,11 @@ export function FacultyMeetingsPage() {
   if (initialLoading) return <DashboardPageSkeleton />;
 
   return (
-    <div className="min-h-screen p-6 max-w-7xl mx-auto space-y-8">
+    <div className="min-h-screen p-6 max-w-7xl mx-auto space-y-6">
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-cyan-600 to-blue-600 dark:from-cyan-400 dark:to-blue-400">
-            Meetings & Logs
+          <h1 className="pb-0.5 text-3xl font-bold leading-[1.3] text-slate-900 dark:text-slate-100">
+            Meetings &amp; Logs
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">Manage your schedule and review student MoM submissions</p>
         </div>
@@ -210,6 +221,23 @@ export function FacultyMeetingsPage() {
         )}
       </motion.div>
 
+      {/* Incoming meeting requests — absorbed from the retired application-phase "Meeting requests" tab */}
+      {pendingRequests.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-slate-400">Incoming meeting requests</h2>
+          <div className="space-y-3">
+            {pendingRequests.map(r => (
+              <RequestInboxCard
+                key={r._id}
+                request={r}
+                onRespond={() => setRespondingTo(r)}
+                onDecline={() => setDecliningRequest(r)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Reschedule requests inbox (item 10) */}
       {rescheduleRequests.length > 0 && (
         <Card className="border-amber-200 bg-amber-50/50">
@@ -218,7 +246,7 @@ export function FacultyMeetingsPage() {
             {rescheduleRequests.map((r) => (
               <div key={r._id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-white rounded-lg border border-amber-100">
                 <div className="text-sm">
-                  <span className="font-medium">{r.requestedBy?.name}</span> proposed <span className="font-medium">{new Date(r.proposedSlot.start).toLocaleString()}</span>
+                  <span className="font-medium">{r.requestedBy?.name}</span> proposed <span className="font-medium">{formatMeetingTime(r.proposedSlot.start)}</span>
                   <p className="text-slate-500 text-xs mt-0.5">{r.reason}</p>
                 </div>
                 <div className="flex gap-2">
@@ -271,68 +299,54 @@ export function FacultyMeetingsPage() {
                 <EmptyState variant="empty" theme="cyan" icon={Calendar} title="No Scheduled Meetings" description="Schedule one to touch base with your students."
                   action={<Button onClick={() => setShowScheduleModal(true)} className="bg-cyan-600 hover:bg-cyan-700 text-white"><Plus className="w-4 h-4 mr-2" />Schedule Meeting</Button>} />
               ) : (
-                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="space-y-3">
                   {upcoming.map((meeting) => (
-                    <motion.div layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} key={meeting._id}>
-                      <Card className="h-full border-l-4 border-l-cyan-500 hover:shadow-md transition-shadow">
-                        <CardContent className="p-6 space-y-4">
-                          <div className="flex justify-between items-start">
-                            <Badge variant="outline" className={cn("px-2.5 py-0.5 rounded-full text-xs font-semibold", meeting.mode === 'online' ? "bg-blue-50 text-blue-600 border-blue-200" : "bg-purple-50 text-purple-600 border-purple-200")}>
-                              {meeting.mode === 'online' ? 'Online' : 'In-Person'}
-                            </Badge>
-                            <Badge className={cn(meeting.status === 'ended' ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-cyan-50 text-cyan-700 border-cyan-200")}>
-                              {STATUS_LABEL[meeting.status]}
-                            </Badge>
-                          </div>
-                          <div>
-                            <h3 className="font-bold text-lg text-slate-900 dark:text-slate-100 line-clamp-1">
-                              {meeting.groupId ? `Group ${meeting.groupId.groupCode}` : meeting.studentId?.name}
-                            </h3>
-                            <div className="flex items-center gap-2 text-sm text-slate-500 mt-1">
-                              <Users className="w-3.5 h-3.5" />
-                              <span>{meeting.attendees ? meeting.attendees.length : 1} Participants</span>
-                            </div>
-                          </div>
-                          <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                            <div className="flex items-center gap-3 text-sm">
-                              <Calendar className="w-4 h-4 text-slate-500" />
-                              <span className="font-medium text-slate-700 dark:text-slate-300">{new Date(meeting.meetingDate).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
-                            </div>
-                            <div className="flex items-center gap-3 text-sm">
-                              <Clock className="w-4 h-4 text-slate-500" />
-                              <span className="font-medium text-slate-700 dark:text-slate-300">{new Date(meeting.meetingDate).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>
-                            </div>
-                            {meeting.location && meeting.mode === 'in-person' && (
-                              <div className="flex items-center gap-3 text-sm">
-                                <MapPin className="w-4 h-4 text-slate-500" />
-                                <span className="text-slate-600 dark:text-slate-400 truncate">{meeting.location}</span>
+                    <motion.div layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} key={meeting._id}>
+                      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="flex items-start gap-3 min-w-0">
+                            <Avatar name={meeting.groupId ? meeting.groupId.groupCode : meeting.studentId?.name} />
+                            <div className="min-w-0">
+                              <h3 className="truncate font-semibold text-slate-900 dark:text-slate-100">
+                                {meeting.groupId ? `Group ${meeting.groupId.groupCode}` : meeting.studentId?.name}
+                              </h3>
+                              {meeting.purpose && (
+                                <p className="mt-1 rounded-md bg-slate-50 px-2.5 py-1.5 text-xs italic text-slate-600 dark:bg-slate-800/50 dark:text-slate-400">“{meeting.purpose}”</p>
+                              )}
+                              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                                <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" />{formatMeetingTime(meeting.meetingDate)}</span>
+                                {meeting.mode === 'online' ? (
+                                  <span className="inline-flex items-center gap-1.5"><Video className="h-3.5 w-3.5" />Online</span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{meeting.location || 'In-person'}</span>
+                                )}
+                                <span className="inline-flex items-center gap-1.5"><Users className="h-3.5 w-3.5" />{meeting.attendees ? meeting.attendees.length : 1} participants</span>
                               </div>
-                            )}
+                            </div>
                           </div>
-                          <div className="pt-2 flex flex-col gap-2">
-                            {meeting.status === 'scheduled' ? (
-                              <>
-                                <div className="flex gap-2">
-                                  {meeting.meetUrl && (
-                                    <Button variant="outline" size="sm" className="flex-1" asChild>
-                                      <a href={meeting.meetUrl} target="_blank" rel="noopener noreferrer"><Video className="w-3.5 h-3.5 mr-2" />Join</a>
-                                    </Button>
-                                  )}
-                                  <Button onClick={() => openAttendance(meeting)} size="sm" className="flex-1 bg-cyan-600 hover:bg-cyan-700 text-white">End Meeting</Button>
-                                </div>
-                                <div className="flex gap-2">
-                                  <Button variant="ghost" size="sm" className="flex-1" onClick={() => setEditMeeting({ ...meeting })}><Pencil className="w-3.5 h-3.5 mr-1.5" />Edit</Button>
-                                  <Button variant="ghost" size="sm" className="flex-1 text-red-600 hover:bg-red-50" onClick={() => cancelMeetingHandler(meeting._id)}><Ban className="w-3.5 h-3.5 mr-1.5" />Cancel</Button>
-                                </div>
-                              </>
-                            ) : (
-                              <Button variant="ghost" className="w-full text-slate-400 cursor-default hover:bg-transparent">
-                                <AlertCircle className="w-4 h-4 mr-2" /> Waiting on group leader's MoM
-                              </Button>
-                            )}
-                          </div>
-                        </CardContent>
-                      </Card>
+                          <Badge variant="outline" className={cn(meeting.status === 'ended' ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-cyan-50 text-cyan-700 border-cyan-200")}>
+                            {STATUS_LABEL[meeting.status]}
+                          </Badge>
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                          {meeting.status === 'scheduled' ? (
+                            <>
+                              {meeting.meetUrl && (
+                                <Button variant="outline" size="sm" asChild>
+                                  <a href={meeting.meetUrl} target="_blank" rel="noopener noreferrer"><Video className="w-3.5 h-3.5 mr-1.5" />Join</a>
+                                </Button>
+                              )}
+                              <Button onClick={() => openAttendance(meeting)} size="sm" className="bg-cyan-600 hover:bg-cyan-700 text-white">End Meeting</Button>
+                              <Button variant="ghost" size="sm" onClick={() => setEditMeeting({ ...meeting })}><Pencil className="w-3.5 h-3.5 mr-1.5" />Edit</Button>
+                              <Button variant="ghost" size="sm" className="text-red-600 hover:bg-red-50" onClick={() => cancelMeetingHandler(meeting._id)}><Ban className="w-3.5 h-3.5 mr-1.5" />Cancel</Button>
+                            </>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 py-1.5 text-xs text-slate-400">
+                              <AlertCircle className="w-3.5 h-3.5" /> Waiting on group leader's MoM
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </motion.div>
                   ))}
                 </div>
@@ -341,29 +355,24 @@ export function FacultyMeetingsPage() {
               past.length === 0 ? (
                 <EmptyState variant="empty" theme="slate" icon={Clock} title="No Past Meetings" description="Approved and cancelled meetings will appear here." />
               ) : (
-                <div className="space-y-4">
+                <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
                   {past.map((meeting) => (
-                    <motion.div layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} key={meeting._id}>
-                      <Card className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
-                        <CardContent className="p-4 flex items-center justify-between gap-4">
-                          <div className="flex items-center gap-4">
-                            <div className={cn("h-12 w-12 rounded-full flex items-center justify-center border shrink-0",
-                              meeting.status === 'approved' ? "bg-green-100/50 text-green-600 border-green-100" : "bg-slate-100 text-slate-500 border-slate-200")}>
-                              {meeting.status === 'approved' ? <CheckCircle className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
-                            </div>
-                            <div>
-                              <h4 className="font-semibold text-slate-900 dark:text-slate-100">{meeting.groupId ? `Group ${meeting.groupId.groupCode}` : meeting.studentId?.name}</h4>
-                              <div className="flex items-center gap-3 text-sm text-slate-500 mt-0.5">
-                                <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{new Date(meeting.meetingDate).toLocaleDateString()}</span>
-                              </div>
-                            </div>
-                          </div>
-                          <Badge variant="outline" className={meeting.status === 'approved' ? "border-green-200 bg-green-50 text-green-700" : "border-slate-200 bg-slate-50 text-slate-500"}>
-                            {STATUS_LABEL[meeting.status]}
-                          </Badge>
-                        </CardContent>
-                      </Card>
-                    </motion.div>
+                    <div key={meeting._id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className={cn('h-2 w-2 shrink-0 rounded-full', meeting.status === 'approved' ? 'bg-emerald-500' : 'bg-slate-400')} />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                            {meeting.groupId ? `Group ${meeting.groupId.groupCode}` : meeting.studentId?.name}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <span className="text-xs text-slate-500">{formatMeetingTime(meeting.meetingDate)}</span>
+                        <Badge variant="outline" size="sm" className={meeting.status === 'approved' ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-50 text-slate-500"}>
+                          {STATUS_LABEL[meeting.status]}
+                        </Badge>
+                      </div>
+                    </div>
                   ))}
                 </div>
               )
@@ -402,7 +411,7 @@ export function FacultyMeetingsPage() {
                             <div>
                               <h4 className="font-bold text-slate-900 dark:text-slate-100">{log.groupId ? `Group ${log.groupId.groupCode}` : log.studentId?.name}</h4>
                               <div className="flex items-center gap-4 mt-2 text-xs text-slate-400">
-                                <span>{new Date(log.meetingDate).toLocaleDateString()}</span>
+                                <span>{formatMeetingTime(log.meetingDate)}</span>
                               </div>
                             </div>
                           </div>
@@ -425,7 +434,7 @@ export function FacultyMeetingsPage() {
                           <div className="p-2 bg-slate-100 rounded-lg text-slate-500"><CheckCircle className="w-5 h-5" /></div>
                           <div>
                             <h4 className="font-medium text-slate-900">{log.groupId ? `Group ${log.groupId.groupCode}` : log.studentId?.name}</h4>
-                            <p className="text-sm text-slate-500">{new Date(log.meetingDate).toLocaleDateString()}</p>
+                            <p className="text-sm text-slate-500">{formatMeetingTime(log.meetingDate)}</p>
                           </div>
                         </div>
                         <div className="flex gap-2">
@@ -624,7 +633,7 @@ export function FacultyMeetingsPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/50 space-y-1">
                   <p className="text-xs font-semibold text-slate-500 uppercase">Meeting Date</p>
-                  <p className="font-medium text-slate-900">{new Date(selectedLog.meetingDate).toLocaleString()}</p>
+                  <p className="font-medium text-slate-900">{formatMeetingTime(selectedLog.meetingDate)}</p>
                 </div>
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/50 space-y-1">
                   <p className="text-xs font-semibold text-slate-500 uppercase">Attendance</p>
@@ -674,6 +683,29 @@ export function FacultyMeetingsPage() {
         </DialogContent>
       </Dialog>
 
+      {/* RESPOND TO MEETING REQUEST MODAL */}
+      <RespondRequestDialog
+        request={respondingTo}
+        onClose={() => setRespondingTo(null)}
+        onSubmit={(vars) => respondRequest.mutate(vars, { onSuccess: () => setRespondingTo(null) })}
+        isPending={respondRequest.isPending}
+      />
+
+      {/* DECLINE REQUEST MODAL */}
+      <Dialog open={!!decliningRequest} onOpenChange={(open) => !open && setDecliningRequest(null)}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Decline this request?</DialogTitle>
+            <DialogDescription>The student(s) will be notified. You can add a note.</DialogDescription>
+          </DialogHeader>
+          <DeclineRequestForm
+            onSubmit={(note) => decliningRequest && declineRequest.mutate({ id: decliningRequest._id, note }, { onSuccess: () => setDecliningRequest(null) })}
+            isPending={declineRequest.isPending}
+            onCancel={() => setDecliningRequest(null)}
+          />
+        </DialogContent>
+      </Dialog>
+
       {momViewer && (
         <MomPdfViewer
           meetingId={momViewer.meetingId}
@@ -683,5 +715,188 @@ export function FacultyMeetingsPage() {
         />
       )}
     </div>
+  );
+}
+
+function RequestInboxCard({ request, onRespond, onDecline }: {
+  request: FacultyMeetingRequest;
+  onRespond: () => void;
+  onDecline: () => void;
+}) {
+  const name = request.requesterId?.name ?? 'Student';
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <Avatar name={name} />
+          <div className="min-w-0">
+            <h3 className="truncate font-semibold text-slate-900 dark:text-slate-100">
+              {name}
+              {request.groupId && <span className="font-normal text-slate-500"> · group {request.groupId.groupName || request.groupId.groupCode}</span>}
+            </h3>
+            {request.projectId && <p className="text-xs text-slate-500">re: {request.projectId.title}</p>}
+            {request.purpose && (
+              <p className="mt-1 rounded-md bg-slate-50 px-2.5 py-1.5 text-xs italic text-slate-600 dark:bg-slate-800/50 dark:text-slate-400">“{request.purpose}”</p>
+            )}
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {request.proposedSlots.map((slot, i) => (
+                <Badge key={i} variant="outline" size="sm">{formatMeetingTime(slot.start)}</Badge>
+              ))}
+            </div>
+            {request.mode && (
+              <p className="mt-1 text-xs text-slate-500">
+                Preference: {request.mode === 'online' ? `Online${request.meetUrl ? ` — ${request.meetUrl}` : ''}` : `In-person${request.location ? ` — ${request.location}` : ''}`}
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Button size="sm" variant="primary" onClick={onRespond}>Respond</Button>
+          <Button size="sm" variant="outline" onClick={onDecline}>Decline</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DeclineRequestForm({ onSubmit, isPending, onCancel }: { onSubmit: (note?: string) => void; isPending: boolean; onCancel: () => void }) {
+  const [note, setNote] = useState('');
+  return (
+    <>
+      <div className="py-2">
+        <Label htmlFor="decline-note">Note (optional)</Label>
+        <Textarea id="decline-note" value={note} onChange={e => setNote(e.target.value)} maxLength={500} rows={2} />
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button variant="destructive" disabled={isPending} onClick={() => onSubmit(note || undefined)}>
+          {isPending ? 'Working…' : 'Decline request'}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+/**
+ * Faculty response to a pending meeting request: accept one of the proposed
+ * slots as-is (optionally overriding mode/link/location), or counter-propose
+ * a different time — either scheduling it immediately or sending it back to
+ * the student for approval first.
+ */
+function RespondRequestDialog({ request, onClose, onSubmit, isPending }: {
+  request: FacultyMeetingRequest | null;
+  onClose: () => void;
+  onSubmit: (vars: {
+    id: string; slotIndex?: number; note?: string; mode?: 'online' | 'in-person'; meetUrl?: string; location?: string;
+    counterSlot?: { start: string }; requiresApproval?: boolean;
+  }) => void;
+  isPending: boolean;
+}) {
+  const [mode, setMode] = useState<'accept' | 'counter'>('accept');
+  const [slotIndex, setSlotIndex] = useState(0);
+  const [counterDate, setCounterDate] = useState<Date | undefined>(undefined);
+  const [requiresApproval, setRequiresApproval] = useState(true);
+  const [meetingMode, setMeetingMode] = useState<'online' | 'in-person' | ''>('');
+  const [meetUrl, setMeetUrl] = useState('');
+  const [location, setLocation] = useState('');
+  const [note, setNote] = useState('');
+
+  if (!request) return null;
+
+  const reset = () => {
+    setMode('accept'); setSlotIndex(0); setCounterDate(undefined); setRequiresApproval(true);
+    setMeetingMode(''); setMeetUrl(''); setLocation(''); setNote('');
+  };
+
+  const submit = () => {
+    if (mode === 'counter' && !counterDate) return toast.error('Pick a proposed date & time');
+    onSubmit({
+      id: request._id,
+      slotIndex: mode === 'accept' ? slotIndex : undefined,
+      counterSlot: mode === 'counter' && counterDate ? { start: counterDate.toISOString() } : undefined,
+      requiresApproval: mode === 'counter' ? requiresApproval : undefined,
+      mode: meetingMode || undefined,
+      meetUrl: meetingMode === 'online' ? (meetUrl || undefined) : undefined,
+      location: meetingMode === 'in-person' ? (location || undefined) : undefined,
+      note: note || undefined,
+    });
+    reset();
+  };
+
+  return (
+    <Dialog open={!!request} onOpenChange={(open) => !open && (onClose(), reset())}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Respond to {request.requesterId?.name ?? 'this student'}</DialogTitle>
+          <DialogDescription>Accept a proposed slot, or propose a different time — with or without needing their sign-off.</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setMode('accept')}
+              className={cn('rounded-lg border-2 px-3 py-2.5 text-sm font-medium', mode === 'accept' ? 'border-primary bg-primary/5 text-primary' : 'border-border text-muted-foreground')}
+            >
+              Accept a proposed slot
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('counter')}
+              className={cn('rounded-lg border-2 px-3 py-2.5 text-sm font-medium', mode === 'counter' ? 'border-primary bg-primary/5 text-primary' : 'border-border text-muted-foreground')}
+            >
+              Propose a different time
+            </button>
+          </div>
+
+          {mode === 'accept' ? (
+            <div className="space-y-2">
+              {request.proposedSlots.map((slot, i) => (
+                <label key={i} className="flex cursor-pointer items-center gap-2 rounded-md border border-border p-2 text-sm">
+                  <input type="radio" name="slot" checked={slotIndex === i} onChange={() => setSlotIndex(i)} />
+                  {formatMeetingTime(slot.start)}
+                  {slot.note && <span className="text-xs text-muted-foreground">({slot.note})</span>}
+                </label>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Label>Proposed date &amp; time</Label>
+              <MeetingDateTimePicker value={counterDate} onChange={setCounterDate} />
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <input type="checkbox" checked={requiresApproval} onChange={e => setRequiresApproval(e.target.checked)} />
+                Require the student to accept this time before it's scheduled
+              </label>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <Label>Mode {mode === 'accept' ? '(override, optional)' : '(optional)'}</Label>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setMeetingMode('online')} className={cn('rounded-lg border-2 px-3 py-2 text-xs font-medium', meetingMode === 'online' ? 'border-primary bg-primary/5 text-primary' : 'border-border text-muted-foreground')}>Online</button>
+              <button type="button" onClick={() => setMeetingMode('in-person')} className={cn('rounded-lg border-2 px-3 py-2 text-xs font-medium', meetingMode === 'in-person' ? 'border-primary bg-primary/5 text-primary' : 'border-border text-muted-foreground')}>In-person</button>
+            </div>
+            {meetingMode === 'online' && (
+              <Input placeholder="https://meet.google.com/..." value={meetUrl} onChange={e => setMeetUrl(e.target.value)} />
+            )}
+            {meetingMode === 'in-person' && (
+              <Input placeholder="Location" value={location} onChange={e => setLocation(e.target.value)} />
+            )}
+          </div>
+
+          <div>
+            <Label htmlFor="respond-note">Note (optional)</Label>
+            <Textarea id="respond-note" value={note} onChange={e => setNote(e.target.value)} maxLength={500} rows={2} />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => { onClose(); reset(); }}>Cancel</Button>
+          <Button variant="primary" disabled={isPending} onClick={submit}>
+            {isPending ? 'Working…' : mode === 'counter' && requiresApproval ? 'Send proposed time' : 'Confirm meeting'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

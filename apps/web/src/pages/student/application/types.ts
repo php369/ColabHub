@@ -128,15 +128,23 @@ export interface JoinRequestInfo {
 
 export interface MeetingRequestInfo {
   _id: string;
-  status: 'pending' | 'confirmed' | 'declined' | 'cancelled';
+  status: 'pending' | 'confirmed' | 'declined' | 'cancelled' | 'counter-proposed';
   facultyId: PersonRef | string;
   requesterId?: PersonRef | string;
   groupId?: { _id: string; groupName?: string; groupCode: string } | string;
   projectId?: { _id: string; projectId: string; title: string };
   purpose?: string;
   proposedSlots: Array<{ start: string; end?: string; note?: string }>;
+  mode?: 'online' | 'in-person';
+  meetUrl?: string;
+  location?: string;
   confirmedSlotIndex?: number;
   facultyNote?: string;
+  counterSlot?: { start: string; end?: string };
+  counterMode?: 'online' | 'in-person';
+  counterMeetUrl?: string;
+  counterLocation?: string;
+  counterNote?: string;
   createdAt: string;
 }
 

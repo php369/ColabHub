@@ -342,6 +342,55 @@ part of the **74/74-green** API suite — unless noted as a code-path reference)
   `StorageService` for this reason. Worth the user confirming this project is still the intended
   one before relying on uploads in production.
 
+**Addendum (2026-07-23, D29) — meeting negotiation, calendar architecture, mandatory Calendar
+onboarding.** Ad-hoc follow-up work on top of the already-DONE P3/P4 (not a phase re-execution),
+prompted by real usage bugs. Evidence: `apps/api/src/__tests__/p4/meetings.test.ts` (11 tests, 3
+new) + `apps/api/src/__tests__/p3/applicationPhase.test.ts`, full API suite **174/174 green**, both
+`tsc` builds and `vite build` green.
+- **MeetingRequest negotiation extended:** faculty responding to a request can now accept a slot
+  as-is (optionally overriding mode/link/location), or counter-propose a different time — either
+  requiring the student's explicit accept (new `status: 'counter-proposed'`, `POST
+  /meeting-requests/:id/respond-counter`) or scheduling it immediately. `MeetingRequest` gained
+  `mode`/`meetUrl`/`location` (student's initial preference) and `counterSlot`/`counterMode`/
+  `counterMeetUrl`/`counterLocation`/`counterNote`. `MeetingLog` gained `purpose` (copied from the
+  source request, or collected directly on faculty's own direct-schedule path) so a meeting card
+  can always show "why" regardless of which path created it.
+- **Two real bugs fixed:** (1) `scheduleInternalMeeting` never called `sendNotification` at all —
+  internal meetings now notify every other group member. (2) The "wrong time on the scheduler's own
+  calendar" bug was traced to `googleCalendarService.ts` creating **N independent per-participant
+  events with no explicit `timeZone`** — each Google account rendered the same correct UTC instant
+  using its own display-timezone setting. Fixed by moving to a single organizer-invites-attendees
+  event (`createEventForOrganizer`, replacing `createEventForParticipants`) with an explicit
+  `timeZone` from a new `SystemConfig.timezone` field (default `Asia/Kolkata`, admin-editable per
+  D1) and `sendUpdates: 'all'` so Google emails/syncs attendees without their own OAuth connection.
+- **`assertCanManage` gained a not-yet-started guard** (`MEETING_IN_PAST`) mirroring the one
+  `requestReschedule` already had — faculty could previously edit/cancel a meeting after it had
+  already started.
+- **D29 — Google Calendar connection is now mandatory at onboarding** for every role except
+  view-only (whose Calendar routes were already 403'd per D11), reversing D12's "optional, connect
+  whenever" framing for those roles. `UserOnboardingModal.tsx` gained a `'calendar'` step between
+  `'details'` and `'review'`; `AppLayout.tsx` gained a narrow bypass so `CalendarCallbackPage.tsx`
+  can still mount and complete the OAuth token exchange while onboarding is incomplete (redirects
+  back to `/dashboard`, which reopens the modal on the same step via its existing sessionStorage
+  step-resume). Confirmed with the owner that all current production users are already
+  Calendar-connected, so no retroactive re-lock was added for already-onboarded accounts. Privacy
+  Policy §2 and Terms of Service §5 updated from "optional" to reflect the onboarding requirement;
+  the `calendar.events` OAuth scope itself was reviewed and is unchanged (already minimal).
+- **New notification templates** (self-registering, no extra wiring needed — the D19 admin channel
+  matrix at `/admin/notification-channels` sources its list live from the template registry):
+  `meeting.scheduled-internal`, `meeting.edited-internal`, `meeting-request.counter-proposed`,
+  `meeting-request.counter-accepted`, `meeting-request.counter-declined`.
+- **UI:** the application-phase "Meetings" sub-tab was removed from both the student
+  (`ApplicationWorkspace.tsx`) and faculty (`FacultyApplicationsPage.tsx`) workspaces — meeting
+  requests/status now live only on the standalone Meetings pages (already sidebar-reachable),
+  which were redesigned around flat single-layer cards, human-readable timestamps, avatars, and (
+  student side) a 3-state Internal/Faculty/All filter. `MeetingInbox.tsx` was deleted, its
+  accept/counter-propose/decline logic absorbed into `faculty/MeetingsPage.tsx`.
+- ⚠️ Not live-tested in a browser this session (no browser-automation tool available, same caveat
+  as prior phases) — verified via full TypeScript compilation of both apps, `vite build`, and the
+  full API jest suite. The Calendar-step onboarding redirect round-trip specifically should get a
+  manual pass before relying on it in production.
+
 ### P5 — Submissions & grading, DOM-driven (2026-07-14)
 
 Evidence (every claim below is asserted by `apps/api/src/__tests__/p5/submissionsAndGrading.test.ts`

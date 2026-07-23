@@ -24,6 +24,7 @@ import {
 import {
   createMeetingRequest,
   respondMeetingRequest,
+  respondCounterProposal,
   cancelMeetingRequest,
   listMeetingRequestsForFaculty,
   listMeetingRequestsForStudent,
@@ -374,6 +375,9 @@ router.post('/meeting-requests', authenticate, authorize('student'), requireAppl
         end: z.coerce.date().optional(),
         note: z.string().max(200).optional(),
       })).min(1).max(3),
+      mode: z.enum(['online', 'in-person']).optional(),
+      meetUrl: z.string().max(300).optional(),
+      location: z.string().max(200).optional(),
     }).parse(req.body);
     const request = await createMeetingRequest({ ...input, requesterId: userId(req) } as Parameters<typeof createMeetingRequest>[0]);
     res.status(201).json({ success: true, data: request, message: 'Meeting request sent' });
@@ -385,7 +389,7 @@ router.post('/meeting-requests', authenticate, authorize('student'), requireAppl
 router.get('/meeting-requests/faculty', authenticate, authorize('faculty', 'coordinator'), async (req, res) => {
   try {
     const { status } = z.object({
-      status: z.enum(['pending', 'confirmed', 'declined', 'cancelled']).optional(),
+      status: z.enum(['pending', 'confirmed', 'declined', 'cancelled', 'counter-proposed']).optional(),
     }).parse(req.query);
     const requests = await listMeetingRequestsForFaculty(userId(req), status);
     res.json({ success: true, data: requests });
@@ -406,18 +410,28 @@ router.get('/meeting-requests/mine', authenticate, authorize('student'), async (
 
 router.post('/meeting-requests/:id/confirm', authenticate, authorize('faculty', 'coordinator'), async (req, res) => {
   try {
-    const { slotIndex, note } = z.object({
+    const input = z.object({
       slotIndex: z.number().int().min(0).optional(),
       note: z.string().max(500).optional(),
+      mode: z.enum(['online', 'in-person']).optional(),
+      meetUrl: z.string().max(300).optional(),
+      location: z.string().max(200).optional(),
+      counterSlot: z.object({
+        start: z.coerce.date(),
+        end: z.coerce.date().optional(),
+      }).optional(),
+      requiresApproval: z.boolean().optional(),
     }).parse(req.body);
     const request = await respondMeetingRequest({
       requestId: req.params.id,
       facultyId: userId(req),
       action: 'confirmed',
-      slotIndex,
-      note,
-    });
-    res.json({ success: true, data: request, message: 'Meeting confirmed' });
+      ...input,
+    } as Parameters<typeof respondMeetingRequest>[0]);
+    const message = request.status === 'counter-proposed'
+      ? 'New time proposed — awaiting student response'
+      : 'Meeting confirmed';
+    res.json({ success: true, data: request, message });
   } catch (error) {
     handlePhaseError(res, error, 'RESPOND_MEETING_REQUEST_FAILED');
   }
@@ -444,6 +458,24 @@ router.post('/meeting-requests/:id/cancel', authenticate, authorize('student'), 
     res.json({ success: true, data: request, message: 'Meeting request cancelled' });
   } catch (error) {
     handlePhaseError(res, error, 'CANCEL_MEETING_REQUEST_FAILED');
+  }
+});
+
+router.post('/meeting-requests/:id/respond-counter', authenticate, authorize('student'), async (req, res) => {
+  try {
+    const { action } = z.object({ action: z.enum(['accept', 'decline']) }).parse(req.body);
+    const request = await respondCounterProposal({
+      requestId: req.params.id,
+      requesterId: userId(req),
+      action,
+    });
+    res.json({
+      success: true,
+      data: request,
+      message: action === 'accept' ? 'Meeting scheduled' : 'Proposed time declined',
+    });
+  } catch (error) {
+    handlePhaseError(res, error, 'RESPOND_COUNTER_PROPOSAL_FAILED');
   }
 });
 

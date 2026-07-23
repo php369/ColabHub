@@ -17,6 +17,14 @@ import { useAuth } from '../../contexts/AuthContext';
  * /meetings or /faculty/meetings depending on role once the exchange
  * completes.
  *
+ * Calendar connection is now also a mandatory onboarding step (before
+ * `user.name` is set, so the dashboard is still gated) — this page can mount
+ * mid-onboarding via a narrow bypass in AppLayout.tsx. When that's the case,
+ * redirect to /dashboard instead of the Meetings page: AppLayout's
+ * `needsOnboarding` gate is still true, so the onboarding modal reopens and
+ * resumes on the 'calendar' step via its persisted draft — not the Meetings
+ * page, which isn't reachable yet.
+ *
  * P9A.6: deliberately NOT migrated to useApiQuery/useApiMutation — an OAuth
  * code exchange is a one-shot mutation that must fire exactly once; the
  * pre-existing `hasRun` ref already guards the StrictMode double-invoke case
@@ -36,6 +44,10 @@ export function CalendarCallbackPage() {
   const meetingsPath = user?.role === 'faculty' || user?.role === 'coordinator'
     ? '/dashboard/faculty/meetings'
     : '/dashboard/meetings';
+  // Mid-onboarding, `user.name` isn't set yet — the dashboard/Meetings page
+  // isn't reachable, so send the browser back to /dashboard and let
+  // AppLayout's onboarding gate reopen the modal on the calendar step.
+  const returnPath = user?.name ? meetingsPath : '/dashboard';
 
   useEffect(() => {
     if (hasRun.current) return;
@@ -47,7 +59,7 @@ export function CalendarCallbackPage() {
       const error = searchParams.get('error');
 
       if (error || !code || !state) {
-        navigate(`${meetingsPath}?calendar=denied`, { replace: true });
+        navigate(`${returnPath}?calendar=denied`, { replace: true });
         return;
       }
 
@@ -55,14 +67,14 @@ export function CalendarCallbackPage() {
         await api.post('/google-calendar/exchange', { code, state });
         setStatus('done');
         queryClient.invalidateQueries({ queryKey: queryKeys.settings.calendarStatus() });
-        navigate(`${meetingsPath}?calendar=connected`, { replace: true });
+        navigate(`${returnPath}?calendar=connected`, { replace: true });
       } catch {
-        navigate(`${meetingsPath}?calendar=error`, { replace: true });
+        navigate(`${returnPath}?calendar=error`, { replace: true });
       }
     };
 
     run();
-  }, [searchParams, navigate, queryClient, meetingsPath]);
+  }, [searchParams, navigate, queryClient, returnPath]);
 
   return (
     <div className="min-h-screen flex items-center justify-center">

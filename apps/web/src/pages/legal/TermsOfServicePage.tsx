@@ -15,7 +15,7 @@ import {
   Mail,
 } from 'lucide-react';
 
-const LAST_UPDATED = 'July 16, 2026';
+const LAST_UPDATED = 'July 23, 2026';
 const CONTACT_EMAIL = 'support@colabhub.in';
 
 const TOS_TOC: TocItem[] = [
@@ -120,10 +120,11 @@ export function TermsOfServicePage() {
 
       <LegalSection id="tos-5" heading="5. Google Calendar integration" icon={Calendar}>
         <p>
-          Google Calendar integration is optional and requires the user's separate authorization.
-          When enabled, the portal may create, update, and delete events associated with meetings
-          scheduled through the portal. Users may disconnect Calendar from the portal or revoke
-          access through their Google Account.
+          Connecting Google Calendar is required during onboarding for student, faculty,
+          coordinator, and admin accounts, and is authorized through its own separate consent
+          process. Once connected, the portal may create, update, and delete events
+          associated with meetings scheduled through the portal. Users may disconnect Calendar
+          from the portal or revoke access through their Google Account at any time.
         </p>
       </LegalSection>
 

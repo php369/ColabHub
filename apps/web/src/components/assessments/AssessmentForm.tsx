@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Input, Badge, GlassCard, GlowButton } from '../ui';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { cn } from '../../utils/cn';
 
 interface AssessmentFormData {
@@ -268,15 +269,16 @@ export function AssessmentForm({
                   <label className="block text-sm font-medium text-text mb-2">
                     Timezone
                   </label>
-                  <select
-                    value={formData.timezone}
-                    onChange={(e) => updateField('timezone', e.target.value)}
-                    className="w-full px-4 py-3 bg-surface border border-border rounded-lg text-text focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
-                  >
-                    {timezones.map(tz => (
-                      <option key={tz} value={tz}>{tz}</option>
-                    ))}
-                  </select>
+                  <Select value={formData.timezone} onValueChange={(v) => updateField('timezone', v)}>
+                    <SelectTrigger className="w-full px-4 py-3 h-auto bg-surface border-border text-text focus-visible:ring-primary">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {timezones.map(tz => (
+                        <SelectItem key={tz} value={tz}>{tz}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
             </div>

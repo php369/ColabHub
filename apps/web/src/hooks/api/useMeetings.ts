@@ -31,6 +31,7 @@ export interface MeetingRecord {
   mode: 'online' | 'in-person';
   meetUrl?: string;
   location?: string;
+  purpose?: string;
   createdBy?: string;
   rejectionReason?: string;
   /** D28/Phase 10: MoM bytes are fetched via GET /meetings/:id/mom/file, never a raw URL field (see MeetingLog's toJSON transform). */
@@ -41,7 +42,7 @@ export interface MeetingRecord {
   projectId?: { _id: string; title: string };
   groupId?: { _id: string; groupCode: string };
   studentId?: { _id: string; name: string };
-  facultyId?: { _id: string; cabinLocation?: string };
+  facultyId?: { _id: string; name?: string; cabinLocation?: string };
 }
 
 export interface RescheduleRequestRecord {

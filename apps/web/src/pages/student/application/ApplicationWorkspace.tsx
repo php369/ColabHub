@@ -1,20 +1,20 @@
 import { useState } from 'react';
-import { LayoutGrid, FileText, Users, CalendarClock, CheckCircle } from 'lucide-react';
+import { LayoutGrid, FileText, Users, CheckCircle } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Badge } from '../../../components/ui/Badge';
 import { cn } from '../../../lib/utils';
 import { Marketplace } from './Marketplace';
 import { MyApplications } from './MyApplications';
 import { GroupCard } from './GroupCard';
-import { MeetingRequests } from './MeetingRequests';
 import { JoinRequestsPanel } from './RequestsPanel';
 import type { PhaseState } from './types';
 
-type Tab = 'marketplace' | 'applications' | 'group' | 'meetings';
+type Tab = 'marketplace' | 'applications' | 'group';
 
 /**
  * Post-formation workspace: marketplace browsing, my applications (incl. the
- * item-9 accepted project view), group management and meeting requests.
+ * item-9 accepted project view), and group management. Meeting requests/status
+ * live on the standalone Meetings page (sidebar), not as a sub-tab here.
  */
 export function ApplicationWorkspace({ trackId, state, windowOpen }: {
   trackId: string;
@@ -34,7 +34,6 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
     { key: 'marketplace', label: 'Marketplace', icon: LayoutGrid, show: !accepted },
     { key: 'applications', label: accepted ? 'My project' : 'My applications', icon: accepted ? CheckCircle : FileText, show: true, count: accepted ? undefined : state.quota.pending },
     { key: 'group', label: 'My group', icon: Users, show: !!state.group },
-    { key: 'meetings', label: 'Meetings', icon: CalendarClock, show: true },
   ];
 
   return (
@@ -83,9 +82,6 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
             <GroupCard trackId={trackId} state={state} windowOpen={windowOpen} />
             <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} />
           </div>
-        )}
-        {tab === 'meetings' && (
-          <MeetingRequests trackId={trackId} />
         )}
       </div>
     </div>

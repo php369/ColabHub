@@ -206,6 +206,9 @@ export function useCreateMeetingRequest() {
       projectId?: string;
       purpose?: string;
       proposedSlots: Array<{ start: string; note?: string }>;
+      mode?: 'online' | 'in-person';
+      meetUrl?: string;
+      location?: string;
     }) => {
       const res = await api.post('/application-phase/meeting-requests', input);
       if (!res.success) throw new Error(res.error?.message || 'Failed to request meeting');
@@ -229,6 +232,25 @@ export function useCancelMeetingRequest() {
     },
     onSuccess: invalidate,
     onError: (e) => toastError(e, 'Failed to cancel meeting request'),
+  });
+}
+
+/** Student accepts or declines a faculty counter-proposal (a different time/mode than they asked for). */
+export function useRespondCounterProposal() {
+  const invalidate = usePhaseInvalidator();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, action }: { id: string; action: 'accept' | 'decline' }) => {
+      const res = await api.post(`/application-phase/meeting-requests/${id}/respond-counter`, { action });
+      if (!res.success) throw new Error(res.error?.message || 'Failed to respond');
+      return res.data;
+    },
+    onSuccess: (_data, vars) => {
+      toast.success(vars.action === 'accept' ? 'Meeting scheduled' : 'Proposed time declined');
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: queryKeys.meetings.all });
+    },
+    onError: (e) => toastError(e, 'Failed to respond'),
   });
 }
 

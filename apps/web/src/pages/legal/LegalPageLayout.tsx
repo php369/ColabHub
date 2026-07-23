@@ -1,4 +1,4 @@
-import { ReactNode, useState, useEffect } from 'react';
+import { ReactNode, useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Printer, Share2, Check, ShieldCheck, Clock, FileText, ChevronRight } from 'lucide-react';
 import { motion, useScroll, useSpring, Variants } from 'framer-motion';
@@ -40,6 +40,19 @@ const topToBottomVariants: Variants = {
   },
 };
 
+// Same sliding "glass" active-indicator used by the app sidebar (Sidebar.tsx) —
+// a single element that animates its position/size between TOC entries instead
+// of each entry mounting/unmounting its own highlight.
+const TocGlassSurface = ({ top, height }: { top: number; height: number }) => (
+  <motion.div
+    className="absolute left-0 right-0 z-0 rounded-xl border border-amber-200/60 dark:border-amber-900/50 shadow-sm pointer-events-none bg-amber-50/80 dark:bg-amber-950/40"
+    style={{ backdropFilter: 'blur(8px)' }}
+    initial={false}
+    animate={{ top, height }}
+    transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+  />
+);
+
 export function LegalPageLayout({
   title,
   lastUpdated,
@@ -49,6 +62,8 @@ export function LegalPageLayout({
 }: LegalPageLayoutProps) {
   const [copied, setCopied] = useState(false);
   const [activeSectionId, setActiveSectionId] = useState<string>('');
+  const tocRefs = useRef<{ [key: string]: HTMLButtonElement | null }>({});
+  const [tocGlass, setTocGlass] = useState({ top: 0, height: 0, opacity: 0 });
 
   // Scroll Progress Bar
   const { scrollYProgress } = useScroll();
@@ -90,6 +105,17 @@ export function LegalPageLayout({
 
     return () => window.removeEventListener('scroll', handleScroll);
   }, [tocItems]);
+
+  // Slide the glass indicator to the active TOC entry, mirroring the sidebar's
+  // active-nav-item indicator (Sidebar.tsx GlassSurface).
+  useEffect(() => {
+    const el = activeSectionId ? tocRefs.current[activeSectionId] : null;
+    if (el) {
+      setTocGlass({ top: el.offsetTop, height: el.offsetHeight, opacity: 1 });
+    } else {
+      setTocGlass((prev) => ({ ...prev, opacity: 0 }));
+    }
+  }, [activeSectionId, tocItems]);
 
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
@@ -197,16 +223,21 @@ export function LegalPageLayout({
                 </h3>
               </div>
 
-              <nav className="space-y-1.5 max-h-[calc(100vh-14rem)] overflow-y-auto pr-1 text-xs">
+              <nav className="relative space-y-1.5 max-h-[calc(100vh-14rem)] overflow-y-auto pr-1 text-xs">
+                {tocGlass.opacity > 0 && (
+                  <TocGlassSurface top={tocGlass.top} height={tocGlass.height} />
+                )}
+
                 {tocItems.map((item) => {
                   const isActive = activeSectionId === item.id;
                   return (
                     <button
                       key={item.id}
+                      ref={(el) => (tocRefs.current[item.id] = el)}
                       onClick={() => scrollToSection(item.id)}
-                      className={`w-full text-left px-3 py-2 rounded-xl transition-all duration-200 flex items-center justify-between font-medium ${
+                      className={`relative z-10 w-full text-left px-3 py-2 rounded-xl transition-colors duration-200 flex items-center justify-between font-medium ${
                         isActive
-                          ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-semibold border border-amber-200/60 dark:border-amber-900/50 shadow-sm'
+                          ? 'text-amber-800 dark:text-amber-300 font-semibold'
                           : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Badge, Input } from '../ui';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { cn } from '../../utils/cn';
 
 interface FilterOptions {
@@ -90,17 +91,18 @@ export function AssessmentFilters({
         <div className="flex items-center space-x-2">
           {/* Sort */}
           <div className="flex items-center space-x-2">
-            <select
-              value={filters.sortBy}
-              onChange={(e) => updateFilters({ sortBy: e.target.value as FilterOptions['sortBy'] })}
-              className="px-3 py-2 bg-surface border border-border rounded-lg text-text text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-            >
-              {sortOptions.map(option => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+            <Select value={filters.sortBy} onValueChange={(v) => updateFilters({ sortBy: v as FilterOptions['sortBy'] })}>
+              <SelectTrigger className="w-[160px] bg-surface border-border text-text text-sm focus-visible:ring-primary">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {sortOptions.map(option => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             
             <button
               onClick={() => updateFilters({ sortOrder: filters.sortOrder === 'asc' ? 'desc' : 'asc' })}

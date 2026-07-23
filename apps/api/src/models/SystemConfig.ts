@@ -10,6 +10,8 @@ export interface ISystemConfig extends Document {
   instituteName: string;
   instituteShortName?: string;
   logoUrl?: string;
+  /** IANA timezone (e.g. 'Asia/Kolkata') used to pin explicit timeZone on calendar events */
+  timezone: string;
   /** Public contact address shown on the legal pages (Phase 5L, D21) */
   supportEmail?: string;
   /** Email domains allowed to sign in (e.g. ['srmap.edu.in']) */
@@ -65,6 +67,13 @@ const SystemConfigSchema = new Schema<ISystemConfig>({
     type: String,
     trim: true,
     maxlength: 2000,
+  },
+  timezone: {
+    type: String,
+    required: true,
+    trim: true,
+    default: 'Asia/Kolkata',
+    maxlength: 100,
   },
   supportEmail: {
     type: String,

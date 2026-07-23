@@ -38,7 +38,7 @@ import { Window } from '../../models/Window';
 import { invalidateSystemConfigCache } from '../../services/systemConfigService';
 import { createTerm, addTrack, finalizeTrack } from '../../services/termPlanService';
 import { createGroup } from '../../services/groupService';
-import { createMeetingRequest, respondMeetingRequest } from '../../services/meetingRequestService';
+import { createMeetingRequest, respondMeetingRequest, respondCounterProposal } from '../../services/meetingRequestService';
 import {
   MeetingError,
   scheduleSupervisorMeeting,
@@ -498,5 +498,100 @@ describe('P4 meetings & MoM system', () => {
     });
     expect(confirmed.status).toBe('confirmed');
     expect(confirmed.resultingMeetingId).toBeFalsy();
+  });
+
+  // -------------------------------------------------------------------------
+  // Follow-up fixes: internal meetings pre-assignment + notifications,
+  // not-yet-started edit/cancel guard, faculty counter-proposals
+  // -------------------------------------------------------------------------
+
+  it('internal meetings can be scheduled before the group has an assigned project, and notify the other member', async () => {
+    const leader = await makeStudent('Leader I');
+    const member2 = await makeStudent('Member I2');
+    await enroll(leader, track);
+    await enroll(member2, track);
+    const group = await createGroup({ leaderId: leader._id, trackId: track._id, groupName: 'NoProjectYet' });
+    group.members.push(member2._id);
+    await group.save();
+    expect(group.assignedProjectId).toBeFalsy();
+
+    const meeting = await scheduleInternalMeeting({
+      createdBy: leader._id,
+      meetingDate: new Date(Date.now() + 3600_000),
+      mode: 'online',
+    });
+    expect(meeting.type).toBe('internal');
+    expect(meeting.projectId).toBeFalsy();
+    expect(meeting.groupId?.toString()).toBe(group._id.toString());
+
+    // One row per enabled notification channel (in-app + email, per unmigrated
+    // SystemConfig defaults) — assert at least one landed, not an exact count.
+    const notified = await Notification.find({ userId: member2._id, templateKey: 'meeting.scheduled-internal' });
+    expect(notified.length).toBeGreaterThanOrEqual(1);
+    // The scheduler doesn't notify themselves.
+    const selfNotified = await Notification.find({ userId: leader._id, templateKey: 'meeting.scheduled-internal' });
+    expect(selfNotified.length).toBe(0);
+  });
+
+  it('editMeeting/cancelMeeting are blocked once the meeting has already started', async () => {
+    const faculty = await makeFaculty('Prof I');
+    const leader = await makeStudent('Leader J');
+    const { project } = await makeAssignedGroupProject(faculty, leader, track);
+
+    const meeting = await scheduleSupervisorMeeting({
+      scheduledBy: faculty._id, role: 'faculty', projectId: project._id,
+      meetingDate: new Date(Date.now() - 60_000), mode: 'online', // already started
+    });
+
+    await expect(
+      editMeeting(meeting._id.toString(), faculty._id.toString(), { mode: 'in-person', location: 'Cabin' })
+    ).rejects.toMatchObject({ code: 'MEETING_IN_PAST' });
+
+    await expect(
+      cancelMeeting(meeting._id.toString(), faculty._id.toString(), 'too late')
+    ).rejects.toMatchObject({ code: 'MEETING_IN_PAST' });
+  });
+
+  it('faculty counter-proposal: requiring approval waits for the student, immediate scheduling does not', async () => {
+    const faculty = await makeFaculty('Prof J');
+    const leader = await makeStudent('Leader K');
+    const { project } = await makeAssignedGroupProject(faculty, leader, track);
+
+    // Case 1: counter-proposal requiring approval — nothing scheduled until the student accepts.
+    const request1 = await createMeetingRequest({
+      requesterId: leader._id, trackId: track._id, facultyId: faculty._id, projectId: project._id,
+      proposedSlots: [{ start: new Date(Date.now() + 3600_000) }],
+    });
+    const counterStart = new Date(Date.now() + 7200_000);
+    const countered = await respondMeetingRequest({
+      requestId: request1._id, facultyId: faculty._id, action: 'confirmed',
+      counterSlot: { start: counterStart }, requiresApproval: true, mode: 'online', meetUrl: 'https://meet.google.com/xyz-abcd-efg',
+    });
+    expect(countered.status).toBe('counter-proposed');
+    expect(countered.resultingMeetingId).toBeFalsy();
+
+    await expect(
+      respondCounterProposal({ requestId: request1._id, requesterId: faculty._id, action: 'accept' })
+    ).rejects.toMatchObject({ code: 'NOT_INITIATOR' });
+
+    const accepted = await respondCounterProposal({ requestId: request1._id, requesterId: leader._id, action: 'accept' });
+    expect(accepted.status).toBe('confirmed');
+    expect(accepted.resultingMeetingId).toBeTruthy();
+    const bridgedMeeting = await MeetingLog.findById(accepted.resultingMeetingId);
+    expect(bridgedMeeting!.meetingDate.getTime()).toBe(counterStart.getTime());
+    expect(bridgedMeeting!.meetUrl).toBe('https://meet.google.com/xyz-abcd-efg');
+
+    // Case 2: counter-proposal WITHOUT requiring approval — schedules immediately.
+    const request2 = await createMeetingRequest({
+      requesterId: leader._id, trackId: track._id, facultyId: faculty._id, projectId: project._id,
+      proposedSlots: [{ start: new Date(Date.now() + 3600_000) }],
+    });
+    const immediateStart = new Date(Date.now() + 10800_000);
+    const scheduledDirectly = await respondMeetingRequest({
+      requestId: request2._id, facultyId: faculty._id, action: 'confirmed',
+      counterSlot: { start: immediateStart }, requiresApproval: false,
+    });
+    expect(scheduledDirectly.status).toBe('confirmed');
+    expect(scheduledDirectly.resultingMeetingId).toBeTruthy();
   });
 });

@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Users, User as UserIcon, Search, CheckCircle, XCircle, GraduationCap,
-  FileText, CalendarClock, Maximize2, UserPlus, History,
+  FileText, Maximize2, UserPlus, History,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
@@ -19,7 +19,6 @@ import {
 } from '../../../components/ui/dialog';
 import { DashboardPageSkeleton } from '../../../components/common/DashboardSkeletons';
 import { cn } from '../../../lib/utils';
-import { MeetingInbox } from './MeetingInbox';
 import { ExtensionRequestsPanel } from './ExtensionRequestsPanel';
 import { CarryForwardPanel } from './CarryForwardPanel';
 
@@ -27,8 +26,9 @@ import { CarryForwardPanel } from './CarryForwardPanel';
  * P3 faculty triage (item 5, faculty side): search/sort/filter over incoming
  * applications, applicant profiles + group compositions, accept (with the
  * cascade + D14 ID on the server), reject with reason, cherry-pick students
- * into assigned projects, group-size extension requests and the
- * application-phase meeting-request inbox.
+ * into assigned projects, and group-size extension requests. The
+ * application-phase meeting-request inbox lives on the standalone Meetings
+ * page (sidebar) now, not as a sub-tab here.
  */
 
 interface TriageApplication {
@@ -60,9 +60,9 @@ interface FacultyProject {
   trackId: string;
 }
 
-type Tab = 'applications' | 'meetings' | 'extensions' | 'carry-forward';
+type Tab = 'applications' | 'extensions' | 'carry-forward';
 
-const TABS: Tab[] = ['applications', 'meetings', 'extensions', 'carry-forward'];
+const TABS: Tab[] = ['applications', 'extensions', 'carry-forward'];
 
 export function FacultyApplicationsPage() {
   const queryClient = useQueryClient();
@@ -132,7 +132,6 @@ export function FacultyApplicationsPage() {
 
   const tabs: Array<{ key: Tab; label: string; icon: any }> = [
     { key: 'applications', label: 'Applications', icon: FileText },
-    { key: 'meetings', label: 'Meeting requests', icon: CalendarClock },
     { key: 'extensions', label: 'Size extensions', icon: Maximize2 },
     { key: 'carry-forward', label: 'Carry-forward', icon: History },
   ];
@@ -160,7 +159,6 @@ export function FacultyApplicationsPage() {
         ))}
       </div>
 
-      {tab === 'meetings' && <MeetingInbox />}
       {tab === 'extensions' && <ExtensionRequestsPanel myProjects={myProjects ?? []} />}
       {tab === 'carry-forward' && <CarryForwardPanel />}
 
@@ -407,14 +405,12 @@ function CherryPickDialog({ student, myProjects, onClose }: {
         <div className="space-y-3">
           <div>
             <Label>Assigned project</Label>
-            <select
-              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-              value={projectId}
-              onChange={e => setProjectId(e.target.value)}
-            >
-              <option value="">Choose a project…</option>
-              {myProjects.map(p => <option key={p._id} value={p._id}>{p.title}</option>)}
-            </select>
+            <Select value={projectId} onValueChange={setProjectId}>
+              <SelectTrigger className="mt-1 w-full"><SelectValue placeholder="Choose a project…" /></SelectTrigger>
+              <SelectContent>
+                {myProjects.map(p => <SelectItem key={p._id} value={p._id}>{p.title}</SelectItem>)}
+              </SelectContent>
+            </Select>
             {myProjects.length === 0 && (
               <p className="mt-1 text-xs text-amber-600">You have no assigned projects yet — accept a group first.</p>
             )}

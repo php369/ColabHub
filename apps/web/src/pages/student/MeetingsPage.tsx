@@ -1,24 +1,26 @@
 import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
-import { Video, Calendar, Users, Clock, XCircle, FileText, MapPin, AlertCircle, RotateCcw, Eye, Upload, Lock, CalendarPlus } from 'lucide-react';
+import { Video, Calendar, Users, Clock, XCircle, FileText, MapPin, AlertCircle, RotateCcw, Eye, Upload, Lock, CalendarPlus, Plus } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
 
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
+import { Avatar, AvatarGroup } from '../../components/ui/Avatar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '../../components/ui/dropdown-menu';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/Textarea';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
 import { CalendarConnectCard } from '../../components/meetings/CalendarConnectCard';
+import { MeetingTypeFilter, MeetingTypeFilterValue } from '../../components/meetings/MeetingTypeFilter';
 import { MomPdfViewer } from '../../components/meetings/MomPdfViewer';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { validatePDF, formatFileSize } from '../../utils/fileValidator';
+import { formatMeetingTime } from '../../utils/meetingFormat';
 import { cn } from '../../utils/cn';
 import { useStudentTrackData } from './hooks/useStudentTrackData';
 import { useTrackWindows } from '../../hooks/useTrackWindows';
@@ -29,7 +31,8 @@ import {
 import { useFormGuard } from '../../contexts/FormGuardContext';
 import { useDraftForm } from '../../hooks/useDraftForm';
 import { useMyMeetingRequests } from './application/hooks';
-import { MeetingRequests, MeetingRequestDialog } from './application/MeetingRequests';
+import { MeetingRequestDialog } from './application/MeetingRequests';
+import type { MeetingRequestInfo } from './application/types';
 
 const STATUS_LABEL: Record<string, string> = {
   scheduled: 'Scheduled',
@@ -41,10 +44,12 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 /**
- * P9A.6 data-layer migration: replaces raw useEffect+api.* with useMeetings
- * (TanStack) and reuses useStudentTrackData (already cached by 9A.4/DashboardPage)
- * for group/leader status instead of two extra fetches (/groups/my-group,
- * /applications/my-application) the old version made on every mount.
+ * Redesigned around flat single-layer cards (matching the Marketplace
+ * redesign) instead of the old fragmented "card inside card" layout. The
+ * application-phase meeting-request status (pending/counter-proposed) is
+ * folded directly into the Faculty mentor meetings section here — one list,
+ * one source of truth — rather than a separate panel that could contradict
+ * an "empty" state right below it.
  */
 export function MeetingsPage() {
   const { user } = useAuth();
@@ -63,6 +68,9 @@ export function MeetingsPage() {
   const cancelMeeting = useCancelMeeting();
   const requestReschedule = useRequestReschedule();
   const meetingRequestsQuery = useMyMeetingRequests(trackId);
+  const requests = meetingRequestsQuery.data ?? [];
+  const openRequests = requests.filter(r => r.status === 'pending' || r.status === 'counter-proposed');
+  const closedRequests = requests.filter(r => r.status === 'declined' || r.status === 'cancelled');
 
   const [showInternalModal, setShowInternalModal] = useState(false);
   const [showRequestModal, setShowRequestModal] = useState(false);
@@ -74,6 +82,7 @@ export function MeetingsPage() {
   const [rescheduleSlot, setRescheduleSlot] = useState<Date | undefined>(undefined);
 
   const [activeTab, setActiveTab] = useState<'upcoming' | 'past' | 'settings'>('upcoming');
+  const [typeFilter, setTypeFilter] = useState<MeetingTypeFilterValue>('all');
 
   const [internalForm, setInternalForm] = useState({
     meetingDate: '',
@@ -84,8 +93,13 @@ export function MeetingsPage() {
 
   const supervisorMeetings = meetings.filter(m => m.type !== 'internal');
   const internalMeetings = meetings.filter(m => m.type === 'internal');
-  const upcoming = supervisorMeetings.filter(m => ['scheduled', 'ended', 'mom-submitted', 'rejected'].includes(m.status));
-  const past = supervisorMeetings.filter(m => ['approved', 'cancelled'].includes(m.status));
+  const activeSupervisor = supervisorMeetings.filter(m => ['scheduled', 'ended', 'mom-submitted', 'rejected'].includes(m.status));
+  const activeInternal = internalMeetings.filter(m => m.status === 'scheduled');
+  const pastSupervisor = supervisorMeetings.filter(m => ['approved', 'cancelled'].includes(m.status));
+  const pastInternal = internalMeetings.filter(m => m.status === 'cancelled');
+
+  const showFaculty = typeFilter !== 'internal';
+  const showInternal = typeFilter !== 'faculty';
 
   // --- Schedule internal (group-only) -----------------------------------------
 
@@ -131,242 +145,131 @@ export function MeetingsPage() {
 
   if (initializing) return <DashboardPageSkeleton />;
 
-  const renderMeetingCard = (meeting: MeetingRecord) => {
-    const canFillMom = isLeader && (meeting.status === 'ended' || meeting.status === 'rejected');
-    const canReschedule = meeting.status === 'scheduled' && new Date(meeting.meetingDate) > new Date();
-
-    return (
-      <motion.div layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} key={meeting._id}>
-        <Card className={cn(
-          "h-full border-l-4 transition-colors hover:bg-slate-50/60 dark:hover:bg-slate-800/40",
-          meeting.status === 'rejected' ? "border-l-red-500" :
-            meeting.status === 'mom-submitted' ? "border-l-orange-500" :
-              meeting.status === 'approved' ? "border-l-emerald-500" :
-                meeting.status === 'cancelled' ? "border-l-slate-400" : "border-l-cyan-500"
-        )}>
-          <CardContent className="p-6 flex flex-col h-full">
-            <div className="flex justify-between items-start mb-4">
-              <Badge variant="outline" className={cn(
-                "px-2.5 py-0.5 rounded-full text-xs font-semibold",
-                meeting.mode === 'online' ? "bg-blue-50 text-blue-600 border-blue-200" : "bg-purple-50 text-purple-600 border-purple-200"
-              )}>
-                {meeting.mode === 'online' ? 'Online' : 'In-Person'}
-              </Badge>
-              <Badge variant="outline" className={cn(
-                meeting.status === 'rejected' && "bg-red-50 text-red-600 border-red-200",
-                meeting.status === 'mom-submitted' && "bg-orange-50 text-orange-600 border-orange-200",
-                meeting.status === 'approved' && "bg-emerald-50 text-emerald-600 border-emerald-200",
-                meeting.status === 'cancelled' && "bg-slate-100 text-slate-500 border-slate-200",
-              )}>
-                {STATUS_LABEL[meeting.status] || meeting.status}
-              </Badge>
-            </div>
-
-            <div className="space-y-3 mb-6 flex-1">
-              <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                {meeting.projectId?.title || 'Project Meeting'}
-              </h3>
-              <div className="space-y-2">
-                <div className="flex items-center gap-3 text-sm">
-                  <Calendar className="w-4 h-4 text-cyan-600" />
-                  <span className="font-medium text-slate-700 dark:text-slate-300">
-                    {new Date(meeting.meetingDate).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
-                  </span>
-                </div>
-                <div className="flex items-center gap-3 text-sm">
-                  <Clock className="w-4 h-4 text-cyan-600" />
-                  <span className="font-medium text-slate-700 dark:text-slate-300">
-                    {new Date(meeting.meetingDate).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                </div>
-                {meeting.location && (
-                  <div className="flex items-center gap-3 text-sm">
-                    <MapPin className="w-4 h-4 text-cyan-600" />
-                    <span className="text-slate-600 dark:text-slate-400">{meeting.location}</span>
-                  </div>
-                )}
-                {meeting.facultyId?.cabinLocation && (
-                  <div className="flex items-center gap-3 text-sm text-slate-500">
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>Faculty cabin: {meeting.facultyId.cabinLocation}</span>
-                  </div>
-                )}
-              </div>
-
-              {meeting.status === 'rejected' && meeting.rejectionReason && (
-                <div className="mt-2 p-3 bg-red-50 border border-red-100 rounded-lg text-sm text-red-700">
-                  <div className="font-semibold flex items-center gap-1 mb-1"><AlertCircle className="w-3 h-3" /> Faculty Feedback</div>
-                  {meeting.rejectionReason}
-                </div>
-              )}
-            </div>
-
-            <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
-              {meeting.meetUrl && meeting.status === 'scheduled' && (
-                <Button variant="outline" className="w-full border-cyan-200 text-cyan-700 hover:bg-cyan-50" asChild>
-                  <a href={meeting.meetUrl} target="_blank" rel="noopener noreferrer">
-                    <Video className="w-4 h-4 mr-2" /> Join Meeting
-                  </a>
-                </Button>
-              )}
-              {canReschedule && (
-                <Button variant="ghost" className="w-full" onClick={() => setRescheduleMeeting(meeting)}>
-                  <RotateCcw className="w-4 h-4 mr-2" /> Request Reschedule
-                </Button>
-              )}
-              {canFillMom && (
-                <Button className="w-full bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => setMomMeeting(meeting)}>
-                  <FileText className="w-4 h-4 mr-2" /> {meeting.status === 'rejected' ? 'Resubmit MoM' : 'Fill MoM'}
-                </Button>
-              )}
-              {!isLeader && meeting.status === 'ended' && (
-                <div className="text-center w-full py-2 text-sm text-slate-500 bg-slate-50 rounded-lg">
-                  Only the group leader can submit the MoM
-                </div>
-              )}
-              {meeting.status === 'mom-submitted' && (
-                <div className="text-center w-full py-2 text-sm text-orange-600 bg-orange-50 rounded-lg font-medium">
-                  MoM submitted — awaiting faculty review
-                </div>
-              )}
-              {meeting.status === 'approved' && meeting.hasMomSignedPdf && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full"
-                  onClick={() => setMomViewer({ meetingId: meeting._id, variant: 'signed', title: 'Signed MoM' })}
-                >
-                  <Eye className="w-3.5 h-3.5 mr-1.5" />View Signed MoM
-                </Button>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </motion.div>
-    );
-  };
-
   return (
-    <div className="min-h-screen p-6 max-w-7xl mx-auto space-y-8">
+    <div className="min-h-screen p-6 max-w-6xl mx-auto space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-cyan-600 to-blue-600 dark:from-cyan-400 dark:to-blue-400">
+          <h1 className="pb-0.5 text-3xl font-bold leading-[1.3] text-slate-900 dark:text-slate-100">
             Meetings
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">
-            Schedule meetings with your faculty mentor, meet with your group, and manage your meeting preferences.
+            Schedule and manage your faculty mentor syncs and internal group meetings.
           </p>
         </div>
         {meetingsUnlocked && (
-          <div className="flex gap-2">
-            {inGroup && (
-              <Button variant="outline" onClick={() => setShowInternalModal(true)}>
-                <Users className="w-4 h-4 mr-2" /> Internal Meeting
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button className="bg-terracotta text-white shadow-sm shadow-terracotta/30 hover:bg-terracotta-deep">
+                <Plus className="w-4 h-4 mr-2" /> Schedule Meeting
               </Button>
-            )}
-            {faculty && (
-              <Button onClick={() => setShowRequestModal(true)} className="bg-cyan-600 hover:bg-cyan-700 text-white shadow-lg shadow-cyan-600/20">
-                <CalendarPlus className="w-4 h-4 mr-2" /> Request Meeting
-              </Button>
-            )}
-          </div>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem disabled={!inGroup} onClick={() => setShowInternalModal(true)}>
+                <Users className="w-4 h-4 mr-2" /> Internal group meeting
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!faculty} onClick={() => setShowRequestModal(true)}>
+                <CalendarPlus className="w-4 h-4 mr-2" /> Request faculty meeting
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
 
-      {meetingsUnlocked && !!meetingRequestsQuery.data?.length && trackId && (
-        <MeetingRequests trackId={trackId} />
-      )}
-
-      {meetingsUnlocked && internalMeetings.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">Internal group meetings</h2>
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {internalMeetings.map((meeting) => (
-              <Card key={meeting._id} className="border-dashed">
-                <CardContent className="p-4 flex flex-col gap-2">
-                  <div className="flex justify-between items-center">
-                    <Badge variant="outline">{meeting.status === 'cancelled' ? 'Cancelled' : 'Scheduled'}</Badge>
-                    <span className="text-xs text-slate-500">{meeting.mode === 'online' ? 'Online' : 'In-Person'}</span>
-                  </div>
-                  <div className="text-sm font-medium">{new Date(meeting.meetingDate).toLocaleString()}</div>
-                  {meeting.location && <div className="text-xs text-slate-500">{meeting.location}</div>}
-                  <div className="flex gap-2 pt-1">
-                    {meeting.meetUrl && meeting.status === 'scheduled' && (
-                      <Button size="sm" variant="outline" asChild><a href={meeting.meetUrl} target="_blank" rel="noopener noreferrer"><Video className="w-3.5 h-3.5 mr-1" />Join</a></Button>
-                    )}
-                    {meeting.status === 'scheduled' && meeting.createdBy === userId && (
-                      <Button size="sm" variant="ghost" onClick={() => cancelInternalMeeting(meeting._id)}><XCircle className="w-3.5 h-3.5 mr-1" />Cancel</Button>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-      )}
-
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'upcoming' | 'past' | 'settings')} className="w-full">
-        <TabsList className="grid w-full grid-cols-3 lg:w-[480px] mb-8 p-1 bg-slate-100 dark:bg-slate-800/50 rounded-xl">
-          <TabsTrigger value="upcoming" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Active</TabsTrigger>
-          <TabsTrigger value="past" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">History</TabsTrigger>
-          <TabsTrigger value="settings" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Settings</TabsTrigger>
+        <TabsList className="grid w-full grid-cols-3 lg:w-[480px] mb-6 p-1 bg-slate-100 dark:bg-slate-800/50 rounded-xl">
+          <TabsTrigger value="upcoming" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Active Meetings</TabsTrigger>
+          <TabsTrigger value="past" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Meeting History</TabsTrigger>
+          <TabsTrigger value="settings" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Preferences</TabsTrigger>
         </TabsList>
 
-        <AnimatePresence mode="wait">
-          <TabsContent value="upcoming" className="focus-visible:outline-none">
-            {!meetingsUnlocked ? (
-              <EmptyState
-                variant="empty"
-                theme="slate"
-                icon={Lock}
-                subtitle="MEETINGS"
-                title="Meetings aren't open yet"
-                description="You'll be able to schedule meetings with your faculty mentor and your group once the application window opens for this term."
-              />
-            ) : meetingsQuery.isError ? (
-              <EmptyState
-                variant="error"
-                theme="cyan"
-                title="Couldn't load meetings"
-                description="Something went wrong while fetching your meetings."
-                action={<Button onClick={() => meetingsQuery.refetch()}>Retry</Button>}
-              />
-            ) : upcoming.length === 0 ? (
-              <EmptyState
-                variant="empty"
-                theme="cyan"
-                icon={Calendar}
-                subtitle="MEETINGS"
-                title="No Active Meetings"
-                description="You don't have any meetings in progress with your faculty mentor."
-              />
-            ) : (
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {upcoming.map(renderMeetingCard)}
-              </div>
-            )}
-          </TabsContent>
+        <TabsContent value="upcoming" className="focus-visible:outline-none space-y-8">
+          {!meetingsUnlocked ? (
+            <EmptyState
+              variant="empty"
+              theme="slate"
+              icon={Lock}
+              subtitle="MEETINGS"
+              title="Meetings aren't open yet"
+              description="You'll be able to schedule meetings with your faculty mentor and your group once the application window opens for this term."
+            />
+          ) : meetingsQuery.isError ? (
+            <EmptyState
+              variant="error"
+              theme="cyan"
+              title="Couldn't load meetings"
+              description="Something went wrong while fetching your meetings."
+              action={<Button onClick={() => meetingsQuery.refetch()}>Retry</Button>}
+            />
+          ) : (
+            <>
+              <MeetingTypeFilter value={typeFilter} onChange={setTypeFilter} />
 
-          <TabsContent value="past" className="focus-visible:outline-none">
-            {past.length === 0 ? (
-              <EmptyState
-                variant="empty"
-                theme="slate"
-                icon={Clock}
-                title="No Past Meetings"
-                description="Approved and cancelled meetings will appear here."
-              />
-            ) : (
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {past.map(renderMeetingCard)}
-              </div>
-            )}
-          </TabsContent>
+              {showFaculty && (
+                <section className="space-y-3">
+                  <h2 className="text-xs font-bold uppercase tracking-wide text-slate-400">Faculty mentor meetings</h2>
+                  {activeSupervisor.length === 0 && openRequests.length === 0 ? (
+                    <EmptyRow text="No faculty meetings scheduled or pending yet." />
+                  ) : (
+                    <div className="space-y-3">
+                      {openRequests.map(r => (
+                        <RequestCard key={r._id} request={r} />
+                      ))}
+                      {activeSupervisor.map(meeting => (
+                        <SupervisorMeetingCard
+                          key={meeting._id}
+                          meeting={meeting}
+                          isLeader={isLeader}
+                          onReschedule={() => setRescheduleMeeting(meeting)}
+                          onFillMom={() => setMomMeeting(meeting)}
+                          onViewSignedMom={() => setMomViewer({ meetingId: meeting._id, variant: 'signed', title: 'Signed MoM' })}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
 
-          <TabsContent value="settings" className="focus-visible:outline-none space-y-4 max-w-2xl">
-            <CalendarConnectCard />
-          </TabsContent>
-        </AnimatePresence>
+              {showInternal && (
+                <section className="space-y-3">
+                  <h2 className="text-xs font-bold uppercase tracking-wide text-slate-400">Internal group meetings</h2>
+                  {activeInternal.length === 0 ? (
+                    <DashedEmptyRow
+                      text="No active internal group meetings scheduled."
+                      actionLabel="Start a Group Meet"
+                      onAction={() => setShowInternalModal(true)}
+                      disabled={!inGroup}
+                    />
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {activeInternal.map(meeting => (
+                        <InternalMeetingCard
+                          key={meeting._id}
+                          meeting={meeting}
+                          canCancel={meeting.createdBy === userId}
+                          onCancel={() => cancelInternalMeeting(meeting._id)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
+            </>
+          )}
+        </TabsContent>
+
+        <TabsContent value="past" className="focus-visible:outline-none space-y-4">
+          <MeetingTypeFilter value={typeFilter} onChange={setTypeFilter} />
+          <HistoryList
+            supervisor={showFaculty ? pastSupervisor : []}
+            internal={showInternal ? pastInternal : []}
+            requests={showFaculty ? closedRequests : []}
+            onViewSignedMom={(meeting) => setMomViewer({ meetingId: meeting._id, variant: 'signed', title: 'Signed MoM' })}
+          />
+        </TabsContent>
+
+        <TabsContent value="settings" className="focus-visible:outline-none space-y-4 max-w-2xl">
+          <CalendarConnectCard />
+        </TabsContent>
       </Tabs>
 
       {/* REQUEST MEETING (SUPERVISOR) MODAL */}
@@ -462,6 +365,280 @@ export function MeetingsPage() {
           onClose={() => setMomViewer(null)}
         />
       )}
+    </div>
+  );
+}
+
+/** Flat single-layer card shell shared by every meeting/request row on this page. */
+function MeetingCardShell({ statusDot, statusLabel, statusTone, children }: {
+  statusDot?: boolean;
+  statusLabel: string;
+  statusTone: 'emerald' | 'amber' | 'cyan' | 'red' | 'slate' | 'orange';
+  children: React.ReactNode;
+}) {
+  const toneClasses: Record<string, string> = {
+    emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    amber: 'bg-amber-50 text-amber-700 border-amber-200',
+    cyan: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+    red: 'bg-red-50 text-red-700 border-red-200',
+    slate: 'bg-slate-100 text-slate-500 border-slate-200',
+    orange: 'bg-orange-50 text-orange-700 border-orange-200',
+  };
+  const dotClasses: Record<string, string> = {
+    emerald: 'bg-emerald-500', amber: 'bg-amber-500', cyan: 'bg-cyan-500',
+    red: 'bg-red-500', slate: 'bg-slate-400', orange: 'bg-orange-500',
+  };
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">{children}</div>
+        <Badge variant="outline" className={cn('shrink-0 gap-1.5', toneClasses[statusTone])}>
+          {statusDot !== false && <span className={cn('h-1.5 w-1.5 rounded-full', dotClasses[statusTone])} />}
+          {statusLabel}
+        </Badge>
+      </div>
+    </div>
+  );
+}
+
+function PurposeQuote({ text }: { text?: string }) {
+  if (!text) return null;
+  return (
+    <p className="mt-2 rounded-md bg-slate-50 px-3 py-2 text-xs italic text-slate-600 dark:bg-slate-800/50 dark:text-slate-400">
+      “{text}”
+    </p>
+  );
+}
+
+/** A pending or counter-proposed application-phase request — folded into the Faculty section so it never contradicts an "empty" state below it. */
+function RequestCard({ request }: { request: MeetingRequestInfo }) {
+  const facultyName = typeof request.facultyId === 'object' ? request.facultyId.name : 'Faculty';
+  return (
+    <MeetingCardShell
+      statusLabel={request.status === 'counter-proposed' ? 'Faculty proposed a new time' : 'Awaiting faculty response'}
+      statusTone={request.status === 'counter-proposed' ? 'cyan' : 'amber'}
+    >
+      <div className="flex items-center gap-3">
+        <Avatar name={facultyName} />
+        <div className="min-w-0">
+          <h3 className="truncate font-semibold text-slate-900 dark:text-slate-100">{facultyName}</h3>
+          <p className="text-xs text-slate-500">
+            {request.proposedSlots.length} slot{request.proposedSlots.length === 1 ? '' : 's'} proposed
+          </p>
+        </div>
+      </div>
+      <PurposeQuote text={request.purpose} />
+      {request.status === 'counter-proposed' && request.counterSlot && (
+        <p className="mt-2 text-xs font-semibold text-cyan-700">
+          New time: {formatMeetingTime(request.counterSlot.start)} — review from the marketplace or this page's request panel to respond.
+        </p>
+      )}
+    </MeetingCardShell>
+  );
+}
+
+function SupervisorMeetingCard({ meeting, isLeader, onReschedule, onFillMom, onViewSignedMom }: {
+  meeting: MeetingRecord;
+  isLeader: boolean;
+  onReschedule: () => void;
+  onFillMom: () => void;
+  onViewSignedMom: () => void;
+}) {
+  const canFillMom = isLeader && (meeting.status === 'ended' || meeting.status === 'rejected');
+  const canReschedule = meeting.status === 'scheduled' && new Date(meeting.meetingDate) > new Date();
+  const statusTone = (meeting.status === 'rejected' ? 'red'
+    : meeting.status === 'mom-submitted' ? 'orange'
+      : meeting.status === 'approved' ? 'emerald'
+        : meeting.status === 'cancelled' ? 'slate' : 'cyan') as 'red' | 'orange' | 'emerald' | 'slate' | 'cyan';
+
+  return (
+    <MeetingCardShell statusLabel={STATUS_LABEL[meeting.status] || meeting.status} statusTone={statusTone}>
+      <div className="flex items-center gap-3">
+        <Avatar name={meeting.facultyId?.name} />
+        <div className="min-w-0">
+          <h3 className="truncate font-semibold text-slate-900 dark:text-slate-100">{meeting.facultyId?.name || 'Faculty mentor'}</h3>
+          <p className="truncate text-xs text-slate-500">{meeting.projectId?.title || 'Project meeting'}</p>
+        </div>
+      </div>
+      <PurposeQuote text={meeting.purpose} />
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+        <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" />{formatMeetingTime(meeting.meetingDate)}</span>
+        {meeting.mode === 'online' ? (
+          <span className="inline-flex items-center gap-1.5"><Video className="h-3.5 w-3.5" />Online</span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{meeting.location || 'In-person'}</span>
+        )}
+      </div>
+
+      {meeting.status === 'rejected' && meeting.rejectionReason && (
+        <div className="mt-2 rounded-md border border-red-100 bg-red-50 p-2.5 text-xs text-red-700">
+          <div className="mb-1 flex items-center gap-1 font-semibold"><AlertCircle className="h-3 w-3" /> Faculty feedback</div>
+          {meeting.rejectionReason}
+        </div>
+      )}
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {meeting.meetUrl && meeting.status === 'scheduled' && (
+          <Button size="sm" variant="outline" className="border-cyan-200 text-cyan-700 hover:bg-cyan-50" asChild>
+            <a href={meeting.meetUrl} target="_blank" rel="noopener noreferrer">
+              <Video className="w-3.5 h-3.5 mr-1.5" /> Join
+            </a>
+          </Button>
+        )}
+        {canReschedule && (
+          <Button size="sm" variant="ghost" onClick={onReschedule}>
+            <RotateCcw className="w-3.5 h-3.5 mr-1.5" /> Reschedule
+          </Button>
+        )}
+        {canFillMom && (
+          <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={onFillMom}>
+            <FileText className="w-3.5 h-3.5 mr-1.5" /> {meeting.status === 'rejected' ? 'Resubmit MoM' : 'Fill MoM'}
+          </Button>
+        )}
+        {!isLeader && meeting.status === 'ended' && (
+          <span className="py-1.5 text-xs text-slate-500">Only the group leader can submit the MoM</span>
+        )}
+        {meeting.status === 'mom-submitted' && (
+          <span className="py-1.5 text-xs font-medium text-orange-600">MoM submitted — awaiting faculty review</span>
+        )}
+        {meeting.status === 'approved' && meeting.hasMomSignedPdf && (
+          <Button size="sm" variant="outline" onClick={onViewSignedMom}>
+            <Eye className="w-3.5 h-3.5 mr-1.5" /> View signed MoM
+          </Button>
+        )}
+      </div>
+    </MeetingCardShell>
+  );
+}
+
+function InternalMeetingCard({ meeting, canCancel, onCancel }: {
+  meeting: MeetingRecord;
+  canCancel: boolean;
+  onCancel: () => void;
+}) {
+  const names = (meeting.attendees ?? []).map(a => (typeof a.studentId === 'string' ? undefined : a.studentId?.name)).filter((n): n is string => !!n);
+  return (
+    <MeetingCardShell
+      statusLabel={meeting.mode === 'online' ? 'Online' : 'In-person'}
+      statusTone={meeting.mode === 'online' ? 'cyan' : 'slate'}
+    >
+      <div className="flex items-center gap-3">
+        {names.length > 0 ? <AvatarGroup names={names} /> : <Avatar name="Group" />}
+        <div className="min-w-0">
+          <h3 className="font-semibold text-slate-900 dark:text-slate-100">Internal group meeting</h3>
+          <p className="text-xs text-slate-500">{formatMeetingTime(meeting.meetingDate)}</p>
+        </div>
+      </div>
+      {meeting.location && <p className="mt-2 text-xs text-slate-500">{meeting.location}</p>}
+      <div className="mt-3 flex gap-2">
+        {meeting.meetUrl && (
+          <Button size="sm" variant="outline" asChild>
+            <a href={meeting.meetUrl} target="_blank" rel="noopener noreferrer"><Video className="w-3.5 h-3.5 mr-1.5" />Join</a>
+          </Button>
+        )}
+        {canCancel && (
+          <Button size="sm" variant="ghost" onClick={onCancel}><XCircle className="w-3.5 h-3.5 mr-1.5" />Cancel</Button>
+        )}
+      </div>
+    </MeetingCardShell>
+  );
+}
+
+function EmptyRow({ text }: { text: string }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50/60 px-4 py-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/40">
+      {text}
+    </div>
+  );
+}
+
+function DashedEmptyRow({ text, actionLabel, onAction, disabled }: {
+  text: string; actionLabel: string; onAction: () => void; disabled?: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-slate-300 px-4 py-4 text-sm text-slate-500 dark:border-slate-700">
+      <span>{text}</span>
+      <button
+        type="button"
+        onClick={onAction}
+        disabled={disabled}
+        className="font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
+      >
+        {actionLabel} →
+      </button>
+    </div>
+  );
+}
+
+/** Flat, divider-separated rows — finished/cancelled items don't need full cards. */
+function HistoryList({ supervisor, internal, requests, onViewSignedMom }: {
+  supervisor: MeetingRecord[];
+  internal: MeetingRecord[];
+  requests: MeetingRequestInfo[];
+  onViewSignedMom: (meeting: MeetingRecord) => void;
+}) {
+  type Row = { key: string; date: string; primary: string; secondary: string; status: string; tone: string; action?: React.ReactNode };
+
+  const rows: Row[] = [
+    ...supervisor.map(m => ({
+      key: m._id,
+      date: m.meetingDate,
+      primary: m.facultyId?.name || 'Faculty mentor',
+      secondary: m.projectId?.title || 'Project meeting',
+      status: STATUS_LABEL[m.status] || m.status,
+      tone: m.status === 'approved' ? 'emerald' : 'slate',
+      action: m.status === 'approved' && m.hasMomSignedPdf
+        ? <Button size="sm" variant="outline" onClick={() => onViewSignedMom(m)}><Eye className="w-3.5 h-3.5 mr-1.5" />MoM</Button>
+        : undefined,
+    })),
+    ...internal.map(m => ({
+      key: m._id,
+      date: m.meetingDate,
+      primary: 'Internal group meeting',
+      secondary: m.location || (m.mode === 'online' ? 'Online' : 'In-person'),
+      status: 'Cancelled',
+      tone: 'slate',
+    })),
+    ...requests.map(r => ({
+      key: r._id,
+      date: r.createdAt,
+      primary: typeof r.facultyId === 'object' ? r.facultyId.name : 'Faculty',
+      secondary: 'Meeting request',
+      status: r.status === 'declined' ? 'Declined' : 'Cancelled',
+      tone: 'slate',
+    })),
+  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+  if (rows.length === 0) {
+    return (
+      <EmptyState
+        variant="empty"
+        theme="slate"
+        icon={Clock}
+        title="No meeting history yet"
+        description="Approved, cancelled, and declined meetings will appear here."
+      />
+    );
+  }
+
+  return (
+    <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+      {rows.map(row => (
+        <div key={row.key} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className={cn('h-2 w-2 shrink-0 rounded-full', row.tone === 'emerald' ? 'bg-emerald-500' : 'bg-slate-400')} />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">{row.primary}</p>
+              <p className="truncate text-xs text-slate-500">{row.secondary}</p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
+            <span className="text-xs text-slate-500">{formatMeetingTime(row.date)}</span>
+            <Badge variant="outline" size="sm">{row.status}</Badge>
+            {row.action}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

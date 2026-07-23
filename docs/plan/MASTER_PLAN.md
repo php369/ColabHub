@@ -55,6 +55,7 @@ configurable, auditable, production-ready product deployable per-university (sin
 | D26 | **Phase 9 split: 9A (UX polish) → manual QA gate → 9B (production hardening & infra)** (decided 2026-07-15). After 9A the owner manually tests every feature end-to-end; bugs found are fixed as 9A follow-ups before 9B starts. Amends D16: **paid infra purchase moves to 9B start** (9A + QA run on existing infra; the free Redis instance arrives with P8 at $0). One accepted re-test: uploads move to R2 presigned URLs in 9B, so upload flows get a short second manual pass after that cutover. *Amended by D27: QA gate deferred to after 9B.1.* |
 | D27 | **9B split: 9B.1 (code hardening, no paid infra) → owner QA gate → 9B.2 (purchase + load-test)** (decided 2026-07-19, owner). 9B.1 executes everything that needs no paid subscription: the R2 storage cutover (R2 is pay-as-you-go, already enabled on the owner's Cloudflare account), the readiness sweep's code fixes (auth-path DB amplification, submission-ID race, `.lean()` sweep, env-driven `maxPoolSize`, production log transports, Sentry wiring, real `/ready` probe, scheduler leader lock, graceful SIGTERM drain, `trust proxy`). 9B.2 (after the owner purchases Render Standard, Atlas M10, Vercel Pro, Resend Pro) covers: load tests at 3k/10k profiles on production infra, Redis-backed shared rate limiting (only matters multi-instance), presigned **direct-from-browser uploads** if load tests demand it (presigned *downloads* land in 9B.1), `maxPoolSize` bump to 25, D25 worker decision, cutover checklist. The D26 manual QA gate moves to **between 9B.1 and 9B.2** at the owner's request (2026-07-19) — one QA pass covers 9A polish + the R2 upload/download flows together. |
 | D28 | **MoM approval upgraded to cryptographic PKI signatures** (decided 2026-07-20, owner — reverses D20's `pdf-lib` visual-stamp approach *for MoM only*; report PDFs stay on D20's plain-upload flow, out of scope). Faculty approval now PAdES-signs the uploaded MoM PDF (`@signpdf/signpdf` — the maintained successor to the abandoned `node-signpdf`) against a ColabHub-issued certificate, instead of stamping an embedded signature image. `User.signatureUrl` is retired. Cert: self-signed `.p12` for now (free; Adobe shows a "not trusted" banner until the viewer clicks Trust), swappable later for a CA-issued cert — generation script included, dev/staging only, owner handles prod key material. MoM viewing moves from a plain `<a href>` link to a `pdf.js`-canvas "view-only" renderer (text/annotation layers off, no native download/print, per-viewer watermark) served over an **authenticated streaming endpoint** — deliberately not the D18 presigned-URL path, since a presigned URL pasted into a new tab would bypass the canvas renderer entirely. Executed as **Phase 10**. |
+| D29 | **Google Calendar connection is mandatory at onboarding** (decided 2026-07-23, owner — reverses D12's "optional, connect whenever" framing for student/faculty/coordinator/admin; view-only stays exempt per D11, its Calendar routes already 403). Calendar sync moved from a nice-to-have to a real dependency once meeting scheduling switched to the organizer-invites-attendees model (single event on the scheduler's calendar, other participants added by email via Google's own attendee/invite flow, not N independent per-participant events). `UserOnboardingModal.tsx` gained a `'calendar'` step; `AppLayout.tsx` gained a narrow route bypass so the OAuth redirect-back page can complete the token exchange mid-onboarding. Confirmed with the owner that all current production users are already connected — no retroactive re-lock for existing accounts, onboarding-only enforcement going forward. The application-phase meeting-request flow was also extended with faculty counter-proposals (accept as-is / propose a different time requiring student approval / schedule a different time immediately) — see the P4 addendum in `PHASE_STATUS.md` for full detail. |
 
 ---
 
@@ -168,9 +169,10 @@ browser; active-term flows unaffected.
 - **Split flow (item 8):** choose solo/group → (group) formation → then meetings + applications
   unlock. Choice is locked; "restart application" hard-deletes progress with a strong warning;
   everything audited.
-- Application-phase **meeting requests** to faculty (students request slots, faculty confirms) —
-  reuses P4 meeting primitives where sensible; if P4 hasn't run, build the minimal request/confirm
-  core here and P4 extends it.
+- Application-phase **meeting requests** to faculty (students request slots + an optional mode/
+  link preference, faculty confirms one, counter-proposes a different time — with or without
+  requiring the student's sign-off — or declines; D29) — reuses P4 meeting primitives where
+  sensible; if P4 hasn't run, build the minimal request/confirm core here and P4 extends it.
 - **Marketplace UI (item 5):** student side — faculty-wise browsing, live vacancy counts, search /
   sort / filter (department, research area, availability). Faculty side — application triage with
   search/sort/filter, applicant profiles, group compositions. No more serial scrolling.
@@ -207,7 +209,11 @@ extension request→approve→merge succeeds, each producing correct audit rows 
 - Faculty `cabinLocation`: onboarding field + editable from faculty meetings page; visible to
   students in meetings, application phase, and home page (item 18).
 - **Google Calendar per-user OAuth** (item 26, D12): connect flow, event create/update/delete on
-  schedule/reschedule/cancel, graceful no-consent degradation.
+  schedule/reschedule/cancel, graceful no-consent degradation. **Superseded by D29 (2026-07-23):**
+  connection is now mandatory at onboarding for every role except view-only, and event sync moved
+  from N independent per-participant events to a single organizer-invites-attendees event (the
+  scheduler's calendar, other participants added by email) with an explicit `SystemConfig.timezone`
+  — see the P4 addendum in `PHASE_STATUS.md`.
 - **[SUPERSEDED by D20/Phase 5R — built as specified, then removed]** LaTeX MoM pipeline (item 28, D13): stand up the TeX compile service (Docker + tectonic;
   local fallback documented) — *shared infra also used by P5*. Admin's track-level MoM `.tex`
   template + field spec → leader fills a friendly form (attendance auto-injected, read-only) →

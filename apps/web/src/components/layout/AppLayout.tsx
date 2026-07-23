@@ -31,6 +31,11 @@ export function AppLayout({ children }: AppLayoutProps) {
   // access, so the bell that drives both is simply not shown to them.
   const showNotificationBell = user?.role !== 'view-only';
   const location = useLocation();
+  // Google's OAuth redirect lands here even mid-onboarding (Calendar connection
+  // is now a mandatory onboarding step, before user.name is set) — this one
+  // route must still mount so it can finish the token exchange and hand back
+  // to /dashboard, where the onboarding modal reopens on the calendar step.
+  const isCalendarCallbackRoute = location.pathname === '/dashboard/meetings/settings/calendar/callback';
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
 
@@ -100,7 +105,11 @@ export function AppLayout({ children }: AppLayoutProps) {
       className="flex h-screen overflow-hidden bg-[#f7f7f7]"
     >
       {/* User Onboarding Modal - user name check */}
-      <UserOnboardingModal isOpen={needsOnboarding} />
+      <UserOnboardingModal isOpen={needsOnboarding && !isCalendarCallbackRoute} />
+
+      {needsOnboarding && isCalendarCallbackRoute && (
+        <div className="flex-1">{children}</div>
+      )}
 
       {!needsOnboarding && (
         <>
