@@ -385,59 +385,59 @@ export function Sidebar() {
 
       {/* Mobile Sidebar */}
       <div className="lg:hidden">
-
-
-        {/* Mobile sidebar overlay */}
-        <div
-          className={cn(
-            'fixed inset-0 z-50 lg:hidden transition-all duration-300',
-            isMobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-          )}
-        >
-          {/* Backdrop */}
-          <div
-            className="absolute inset-0 bg-black/60 transition-opacity duration-300"
-            onClick={closeMobileSidebar}
-          />
-
-          {/* Full-height off-canvas drawer — glued to the left edge (no floating-card
-              gaps), the mobile header above already carries the ColabHub/institution
-              branding so it isn't repeated here. */}
-          <div
-            className={cn(
-              'absolute inset-y-0 left-0 w-[85vw] sm:w-80 transform transition-transform duration-300',
-              isMobileOpen ? 'translate-x-0' : '-translate-x-full'
-            )}
-            style={{ transitionTimingFunction: 'cubic-bezier(0.32, 0.72, 0, 1)' }}
-          >
-            <div className="h-full bg-surface border-r border-border shadow-2xl flex flex-col">
-              {/* Header: current section label + close button */}
-              <div className="flex items-center justify-between px-4 h-16 border-b border-border/10 flex-shrink-0">
-                {isLoading ? (
-                  <div className="h-5 w-32 bg-slate-200/60 dark:bg-white/10 animate-pulse rounded-md" />
-                ) : (
-                  <span className="text-sm font-bold text-text tracking-tight truncate">
-                    {instituteName}
-                  </span>
-                )}
-                <button
-                  onClick={closeMobileSidebar}
-                  className={cn('flex items-center justify-center text-textSecondary hover:text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-all duration-200', TOUCH_TARGET_CLASS)}
-                  aria-label="Close navigation menu"
-                >
-                  <XIcon className="w-6 h-6" />
-                </button>
-              </div>
-
-              {/* Reuse existing sidebar content logic but wrapped in our new container */}
+        <AnimatePresence>
+          {isMobileOpen && (
+            <motion.div
+              className="fixed inset-0 z-50 lg:hidden"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.25 }}
+            >
+              {/* Backdrop */}
               <div
-                className={cn(
-                  'flex flex-col h-full min-h-0',
-                  'w-full' // Override specific widths from desktop logic
-                )}
+                className="absolute inset-0 bg-black/60"
+                onClick={closeMobileSidebar}
+              />
+
+              {/* Full-height off-canvas drawer — glued to the left edge (no floating-card
+                  gaps), the mobile header above already carries the ColabHub/institution
+                  branding so it isn't repeated here. */}
+              <motion.div
+                className="absolute inset-y-0 left-0 w-[85vw] sm:w-80"
+                initial={{ x: '-100%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '-100%' }}
+                transition={{ type: 'spring', stiffness: 380, damping: 38 }}
               >
-                {/* Navigation */}
-                <nav className="flex-1 px-4 pt-5 pb-6 space-y-2 overflow-y-auto">
+                <div className="h-full bg-surface border-r border-border shadow-2xl flex flex-col">
+                  {/* Header: current section label + close button */}
+                  <div className="flex items-center justify-between px-4 h-16 border-b border-border/10 flex-shrink-0">
+                    {isLoading ? (
+                      <div className="h-5 w-32 bg-slate-200/60 dark:bg-white/10 animate-pulse rounded-md" />
+                    ) : (
+                      <span className="text-sm font-bold text-text tracking-tight truncate">
+                        {instituteName}
+                      </span>
+                    )}
+                    <button
+                      onClick={closeMobileSidebar}
+                      className={cn('flex items-center justify-center text-textSecondary hover:text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-all duration-200', TOUCH_TARGET_CLASS)}
+                      aria-label="Close navigation menu"
+                    >
+                      <XIcon className="w-6 h-6" />
+                    </button>
+                  </div>
+
+                  {/* Reuse existing sidebar content logic but wrapped in our new container */}
+                  <div
+                    className={cn(
+                      'flex flex-col h-full min-h-0',
+                      'w-full' // Override specific widths from desktop logic
+                    )}
+                  >
+                    {/* Navigation */}
+                    <nav className="flex-1 px-4 pt-5 pb-6 space-y-2 overflow-y-auto">
                   {navigationItems.map(item => {
                     const IconComponent =
                       IconComponents[item.icon as keyof typeof IconComponents];
@@ -527,8 +527,10 @@ export function Sidebar() {
                 </div>
               </div>
             </div>
-          </div>
-        </div>
+          </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </>
   );
