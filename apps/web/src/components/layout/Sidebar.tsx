@@ -6,6 +6,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { ROLE_NAVIGATION, ROUTES } from '../../utils/constants';
 import { cn } from '../../utils/cn';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
+import { TOUCH_TARGET_CLASS } from '../ui/responsive';
 import {
   HomeIcon,
   FileTextIcon,
@@ -24,7 +25,8 @@ import {
   ShieldIcon,
   MessageSquareIcon,
   UserCheckIcon,
-  BellIcon
+  BellIcon,
+  LogOutIcon
 } from '../ui/Icons';
 
 // Icon components for navigation
@@ -398,20 +400,29 @@ export function Sidebar() {
             onClick={closeMobileSidebar}
           />
 
-          {/* Glass Drawer */}
+          {/* Full-height off-canvas drawer — glued to the left edge (no floating-card
+              gaps), the mobile header above already carries the ColabHub/institution
+              branding so it isn't repeated here. */}
           <div
-            ref={undefined}
             className={cn(
-              'absolute inset-y-4 left-4 w-[85vw] sm:w-80 transform transition-all duration-500 cubic-bezier(0.32, 0.72, 0, 1)',
-              isMobileOpen ? 'translate-x-0' : '-translate-x-[110%]'
+              'absolute inset-y-0 left-0 w-[85vw] sm:w-80 transform transition-transform duration-300',
+              isMobileOpen ? 'translate-x-0' : '-translate-x-full'
             )}
+            style={{ transitionTimingFunction: 'cubic-bezier(0.32, 0.72, 0, 1)' }}
           >
-            <div className="h-full bg-surface border border-border shadow-2xl rounded-3xl overflow-hidden flex flex-col">
-              {/* Close button area */}
-              <div className="absolute top-4 right-4 z-20">
+            <div className="h-full bg-surface border-r border-border shadow-2xl flex flex-col">
+              {/* Header: current section label + close button */}
+              <div className="flex items-center justify-between px-4 h-16 border-b border-border/10 flex-shrink-0">
+                {isLoading ? (
+                  <div className="h-5 w-32 bg-slate-200/60 dark:bg-white/10 animate-pulse rounded-md" />
+                ) : (
+                  <span className="text-sm font-bold text-text tracking-tight truncate">
+                    {instituteName}
+                  </span>
+                )}
                 <button
                   onClick={closeMobileSidebar}
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center text-textSecondary hover:text-text hover:bg-white/10 rounded-xl transition-all duration-200"
+                  className={cn('flex items-center justify-center text-textSecondary hover:text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-all duration-200', TOUCH_TARGET_CLASS)}
                   aria-label="Close navigation menu"
                 >
                   <XIcon className="w-6 h-6" />
@@ -421,40 +432,10 @@ export function Sidebar() {
               {/* Reuse existing sidebar content logic but wrapped in our new container */}
               <div
                 className={cn(
-                  'flex flex-col h-full',
+                  'flex flex-col h-full min-h-0',
                   'w-full' // Override specific widths from desktop logic
                 )}
               >
-                {/* Logo and Brand */}
-                <div className="px-6 pt-6 pb-6">
-                  <div className="flex items-center space-x-2.5">
-                     <img
-                      src="/branding/ColabHub-Logo.svg"
-                      alt="ColabHub"
-                      className="w-8 h-8 object-contain shadow-sm rounded-lg flex-shrink-0"
-                    />
-                    <span className="font-geist font-bold text-2xl tracking-tight text-text leading-none">
-                      ColabHub
-                    </span>
-                  </div>
-                </div>
-
-                {/* Institution Info */}
-                <div className="px-7 pb-5 flex flex-col space-y-1.5">
-                  <div className="text-xs font-semibold text-textSecondary uppercase tracking-wider">
-                    Institution
-                  </div>
-                  {isLoading ? (
-                    <div className="h-6 w-36 bg-slate-200/60 dark:bg-white/10 animate-pulse rounded-md" />
-                  ) : (
-                    <div className="text-base font-bold text-textSecondary dark:text-slate-300 tracking-tight truncate">
-                      {instituteName}
-                    </div>
-                  )}
-                </div>
-
-                <div className="border-b border-border/10 mx-6" />
-
                 {/* Navigation */}
                 <nav className="flex-1 px-4 pt-5 pb-6 space-y-2 overflow-y-auto">
                   {navigationItems.map(item => {
@@ -519,28 +500,29 @@ export function Sidebar() {
                   })}
                 </nav>
 
-                {/* User Info Footnote */}
-                <div className="p-4 mt-auto border-t border-border/10 bg-surface/50">
-                  <div className="flex items-center p-3 rounded-2xl bg-surface border border-border/30 shadow-sm mb-3">
-                    <div className="w-10 h-10 bg-primary rounded-full flex items-center justify-center shadow-inner">
-                      <span className="text-white text-sm font-bold">
-                        {user?.name?.charAt(0).toUpperCase() || '?'}
-                      </span>
-                    </div>
-                    <div className="ml-3 min-w-0">
-                      <p className="text-sm font-bold text-text truncate">
-                        {user?.name ? user.name.split(' ').slice(0, 2).join(' ') : 'Loading...'}
-                      </p>
-                      <p className="text-xs text-textSecondary uppercase tracking-wider font-semibold">
-                        {user?.role || 'user'}
-                      </p>
-                    </div>
+                {/* Integrated profile footer — avatar + name on the left, sign-out
+                    nested as a subtle icon on the right (sign-out is infrequent,
+                    so it doesn't get a full-width primary-action block). */}
+                <div className="flex items-center gap-2 px-3 py-3 mt-auto border-t border-border/10 bg-surface/50 flex-shrink-0">
+                  <div className="w-9 h-9 bg-primary rounded-full flex items-center justify-center shadow-inner flex-shrink-0">
+                    <span className="text-white text-sm font-bold">
+                      {user?.name?.charAt(0).toUpperCase() || '?'}
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-text truncate">
+                      {user?.name ? user.name.split(' ').slice(0, 2).join(' ') : 'Loading...'}
+                    </p>
+                    <p className="text-xs text-textSecondary capitalize truncate">
+                      {user?.role || 'user'}
+                    </p>
                   </div>
                   <button
                     onClick={() => logout()}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-red-50 text-red-600 font-medium rounded-xl hover:bg-red-100 transition-colors"
+                    className={cn('flex items-center justify-center text-textSecondary hover:text-red-600 hover:bg-red-50 rounded-full transition-colors flex-shrink-0', TOUCH_TARGET_CLASS)}
+                    aria-label="Sign out"
                   >
-                    Sign Out
+                    <LogOutIcon className="w-5 h-5" />
                   </button>
                 </div>
               </div>
