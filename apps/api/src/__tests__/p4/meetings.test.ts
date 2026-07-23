@@ -46,6 +46,7 @@ import {
   editMeeting,
   cancelMeeting,
   endMeetingWithAttendance,
+  endInternalMeeting,
   requestReschedule,
   respondReschedule,
   getMomContext,
@@ -481,7 +482,7 @@ describe('P4 meetings & MoM system', () => {
     expect(meeting!.status).toBe('scheduled');
   });
 
-  it('confirming a meeting request with no resolvable project does not throw and leaves resultingMeetingId unset', async () => {
+  it('confirming a pre-assignment meeting request (marketplace "discuss before applying") still bridges into a real, calendar-synced MeetingLog with no project attached', async () => {
     const faculty = await makeFaculty('Prof H');
     const student = await makeStudent('Student H');
     await enroll(student, track);
@@ -490,14 +491,52 @@ describe('P4 meetings & MoM system', () => {
       requesterId: student._id,
       trackId: track._id,
       facultyId: faculty._id,
-      proposedSlots: [{ start: new Date(Date.now() + 3600_000) }],
+      proposedSlots: [{ start: new Date(Date.now() + 3600_000), durationMinutes: 20 }],
     });
 
     const confirmed = await respondMeetingRequest({
       requestId: request._id, facultyId: faculty._id, action: 'confirmed', slotIndex: 0,
     });
     expect(confirmed.status).toBe('confirmed');
-    expect(confirmed.resultingMeetingId).toBeFalsy();
+    expect(confirmed.resultingMeetingId).toBeTruthy();
+
+    const meeting = await MeetingLog.findById(confirmed.resultingMeetingId);
+    expect(meeting).not.toBeNull();
+    expect(meeting!.type).toBe('supervisor');
+    expect(meeting!.projectId).toBeFalsy();
+    expect(meeting!.studentId?.toString()).toBe(student._id.toString());
+    expect(meeting!.durationMinutes).toBe(20);
+    expect(meeting!.status).toBe('scheduled');
+  });
+
+  it('confirming a meeting request that conflicts with an existing meeting throws SLOT_CONFLICT and leaves the request pending', async () => {
+    const faculty = await makeFaculty('Prof I');
+    const student = await makeStudent('Student I');
+    await enroll(student, track);
+
+    const clashStart = new Date(Date.now() + 3600_000);
+    // Faculty already has an unrelated supervisor meeting at the same time.
+    const leader2 = await makeStudent('Leader I2');
+    const { project: otherProject } = await makeAssignedGroupProject(faculty, leader2, track);
+    await scheduleSupervisorMeeting({
+      scheduledBy: faculty._id, role: 'faculty', projectId: otherProject._id,
+      meetingDate: clashStart, mode: 'online', meetUrl: 'https://meet.google.com/aaa-bbbb-ccc',
+    });
+
+    const request = await createMeetingRequest({
+      requesterId: student._id,
+      trackId: track._id,
+      facultyId: faculty._id,
+      proposedSlots: [{ start: clashStart }],
+    });
+
+    await expect(
+      respondMeetingRequest({ requestId: request._id, facultyId: faculty._id, action: 'confirmed', slotIndex: 0 })
+    ).rejects.toMatchObject({ code: 'SLOT_CONFLICT' });
+
+    const reloaded = await MeetingRequest.findById(request._id);
+    expect(reloaded!.status).toBe('pending');
+    expect(reloaded!.resultingMeetingId).toBeFalsy();
   });
 
   // -------------------------------------------------------------------------
@@ -593,5 +632,117 @@ describe('P4 meetings & MoM system', () => {
     });
     expect(scheduledDirectly.status).toBe('confirmed');
     expect(scheduledDirectly.resultingMeetingId).toBeTruthy();
+  });
+
+  // -------------------------------------------------------------------------
+  // Duration + conflict detection
+  // -------------------------------------------------------------------------
+
+  it('rejects a duration outside the 5-480 minute bounds', async () => {
+    const faculty = await makeFaculty('Prof K');
+    const leader = await makeStudent('Leader L');
+    const { project } = await makeAssignedGroupProject(faculty, leader, track);
+
+    await expect(scheduleSupervisorMeeting({
+      scheduledBy: faculty._id, role: 'faculty', projectId: project._id,
+      meetingDate: new Date(Date.now() + 3600_000), mode: 'online',
+      meetUrl: 'https://meet.google.com/dur-atio-nnn', durationMinutes: 481,
+    })).rejects.toMatchObject({ code: 'INVALID_DURATION' });
+
+    await expect(scheduleSupervisorMeeting({
+      scheduledBy: faculty._id, role: 'faculty', projectId: project._id,
+      meetingDate: new Date(Date.now() + 3600_000), mode: 'online',
+      meetUrl: 'https://meet.google.com/dur-atio-nnn', durationMinutes: 4,
+    })).rejects.toMatchObject({ code: 'INVALID_DURATION' });
+  });
+
+  it('rejects scheduling a second meeting that overlaps a faculty member\'s existing one', async () => {
+    const faculty = await makeFaculty('Prof L');
+    const leader1 = await makeStudent('Leader M');
+    const leader2 = await makeStudent('Leader N');
+    const { project: project1 } = await makeAssignedGroupProject(faculty, leader1, track);
+    const { project: project2 } = await makeAssignedGroupProject(faculty, leader2, track);
+
+    const start = new Date(Date.now() + 3600_000);
+    await scheduleSupervisorMeeting({
+      scheduledBy: faculty._id, role: 'faculty', projectId: project1._id,
+      meetingDate: start, mode: 'online', meetUrl: 'https://meet.google.com/aaa-aaaa-aaa', durationMinutes: 60,
+    });
+
+    // Starts 30 min into the first meeting's 60-min window — overlaps.
+    const overlappingStart = new Date(start.getTime() + 30 * 60_000);
+    await expect(scheduleSupervisorMeeting({
+      scheduledBy: faculty._id, role: 'faculty', projectId: project2._id,
+      meetingDate: overlappingStart, mode: 'online', meetUrl: 'https://meet.google.com/bbb-bbbb-bbb', durationMinutes: 30,
+    })).rejects.toMatchObject({ code: 'SLOT_CONFLICT' });
+
+    // Starts right at the first meeting's end — no overlap, should succeed.
+    const adjacentStart = new Date(start.getTime() + 60 * 60_000);
+    await expect(scheduleSupervisorMeeting({
+      scheduledBy: faculty._id, role: 'faculty', projectId: project2._id,
+      meetingDate: adjacentStart, mode: 'online', meetUrl: 'https://meet.google.com/ccc-cccc-ccc', durationMinutes: 30,
+    })).resolves.toMatchObject({ status: 'scheduled' });
+  });
+
+  it('rejects overlapping internal meetings for the same group member, independent of meeting type', async () => {
+    const leader = await makeStudent('Leader O');
+    const member2 = await makeStudent('Member O2');
+    await enroll(leader, track);
+    await enroll(member2, track);
+    const group = await createGroup({ leaderId: leader._id, trackId: track._id, groupName: 'OverlapGroup' });
+    group.members.push(member2._id);
+    await group.save();
+
+    const start = new Date(Date.now() + 3600_000);
+    await scheduleInternalMeeting({
+      createdBy: leader._id, meetingDate: start, mode: 'online', durationMinutes: 90,
+    });
+
+    await expect(scheduleInternalMeeting({
+      createdBy: member2._id, meetingDate: new Date(start.getTime() + 10 * 60_000), mode: 'online', durationMinutes: 15,
+    })).rejects.toMatchObject({ code: 'SLOT_CONFLICT' });
+  });
+
+  // -------------------------------------------------------------------------
+  // Internal meeting early/late end — any attendee, frees the remaining slot
+  // -------------------------------------------------------------------------
+
+  it('any attendee (not just the creator) can end an internal meeting once it has started, and ending early frees the rest of the planned window', async () => {
+    const leader = await makeStudent('Leader P');
+    const member2 = await makeStudent('Member P2');
+    await enroll(leader, track);
+    await enroll(member2, track);
+    const group = await createGroup({ leaderId: leader._id, trackId: track._id, groupName: 'EndEarlyGroup' });
+    group.members.push(member2._id);
+    await group.save();
+
+    const start = new Date(Date.now() - 5 * 60_000); // started 5 min ago
+    const meeting = await scheduleInternalMeeting({
+      createdBy: leader._id, meetingDate: start, mode: 'online', durationMinutes: 120, // planned for 2 hours
+    });
+
+    // Ending an unstarted meeting should be rejected (guard against the wrong verb — cancel exists for that).
+    // Scheduled well after the first meeting's planned window so the two don't conflict.
+    const futureMeeting = await scheduleInternalMeeting({
+      createdBy: leader._id, meetingDate: new Date(Date.now() + 4 * 3600_000), mode: 'online',
+    });
+    await expect(endInternalMeeting(futureMeeting._id.toString(), leader._id.toString()))
+      .rejects.toMatchObject({ code: 'MEETING_NOT_STARTED' });
+
+    // A non-creator attendee ends the already-started meeting early.
+    const ended = await endInternalMeeting(meeting._id.toString(), member2._id.toString());
+    expect(ended.status).toBe('ended');
+    expect(ended.endedAt).toBeTruthy();
+
+    // Ending again fails.
+    await expect(endInternalMeeting(meeting._id.toString(), member2._id.toString()))
+      .rejects.toMatchObject({ code: 'ALREADY_ENDED' });
+
+    // The rest of the originally-planned 2-hour window (which would otherwise run
+    // ~115 more minutes) is now free — a new meeting can be booked in it immediately.
+    const newMeetingInFreedSlot = await scheduleInternalMeeting({
+      createdBy: leader._id, meetingDate: new Date(Date.now() + 60_000), mode: 'online', durationMinutes: 30,
+    });
+    expect(newMeetingInFreedSlot.status).toBe('scheduled');
   });
 });

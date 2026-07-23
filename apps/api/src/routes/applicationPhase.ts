@@ -29,6 +29,7 @@ import {
   listMeetingRequestsForFaculty,
   listMeetingRequestsForStudent,
 } from '../services/meetingRequestService';
+import { MeetingError } from '../services/meetingService';
 import { getMarketplace } from '../services/marketplaceService';
 import {
   listEligibleSourceProjects,
@@ -50,8 +51,26 @@ const router: Router = express.Router();
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'A valid id is required');
 
+/**
+ * Confirming/counter-accepting a MeetingRequest can throw a MeetingError from
+ * meetingService.ts (e.g. SLOT_CONFLICT) while bridging into a real MeetingLog —
+ * a different error hierarchy than ApplicationPhaseError, mapped here so it
+ * doesn't fall through to a generic 500.
+ */
+const MEETING_ERROR_STATUS: Record<string, number> = {
+  SLOT_CONFLICT: 409, APPLICATION_WINDOW_NOT_OPEN: 423, NO_GROUP: 400,
+  PROJECT_NOT_FOUND: 404, INVALID_DURATION: 400, MISSING_REQUIRED_FIELDS: 400, NO_ASSIGNEE: 400,
+};
+
 /** Map ApplicationPhaseError codes to HTTP statuses; rethrow everything else. */
 function handlePhaseError(res: Response, error: unknown, fallbackCode: string): void {
+  if (error instanceof MeetingError) {
+    res.status(MEETING_ERROR_STATUS[error.code] ?? 400).json({
+      success: false,
+      error: { code: error.code, message: error.message, timestamp: new Date().toISOString() },
+    });
+    return;
+  }
   if (error instanceof ApplicationPhaseError) {
     const conflictCodes = [
       'PATH_ALREADY_CHOSEN', 'ALREADY_IN_GROUP', 'TARGET_IN_GROUP', 'GROUP_FULL',
@@ -372,7 +391,7 @@ router.post('/meeting-requests', authenticate, authorize('student'), requireAppl
       purpose: z.string().max(500).optional(),
       proposedSlots: z.array(z.object({
         start: z.coerce.date(),
-        end: z.coerce.date().optional(),
+        durationMinutes: z.number().int().min(5).max(480).optional(),
         note: z.string().max(200).optional(),
       })).min(1).max(3),
       mode: z.enum(['online', 'in-person']).optional(),
@@ -418,7 +437,7 @@ router.post('/meeting-requests/:id/confirm', authenticate, authorize('faculty', 
       location: z.string().max(200).optional(),
       counterSlot: z.object({
         start: z.coerce.date(),
-        end: z.coerce.date().optional(),
+        durationMinutes: z.number().int().min(5).max(480).optional(),
       }).optional(),
       requiresApproval: z.boolean().optional(),
     }).parse(req.body);

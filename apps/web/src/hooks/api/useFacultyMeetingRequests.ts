@@ -18,10 +18,10 @@ export interface FacultyMeetingRequest {
   mode?: 'online' | 'in-person';
   meetUrl?: string;
   location?: string;
-  proposedSlots: Array<{ start: string; end?: string; note?: string }>;
+  proposedSlots: Array<{ start: string; durationMinutes?: number; note?: string }>;
   confirmedSlotIndex?: number;
   facultyNote?: string;
-  counterSlot?: { start: string; end?: string };
+  counterSlot?: { start: string; durationMinutes?: number };
   counterMode?: 'online' | 'in-person';
   counterMeetUrl?: string;
   counterLocation?: string;
@@ -49,7 +49,7 @@ export interface RespondMeetingRequestInput {
   mode?: 'online' | 'in-person';
   meetUrl?: string;
   location?: string;
-  counterSlot?: { start: string; end?: string };
+  counterSlot?: { start: string; durationMinutes?: number };
   requiresApproval?: boolean;
 }
 

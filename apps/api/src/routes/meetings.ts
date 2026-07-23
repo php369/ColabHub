@@ -11,6 +11,7 @@ import {
   editMeeting,
   cancelMeeting,
   endMeetingWithAttendance,
+  endInternalMeeting,
   requestReschedule,
   respondReschedule,
   listRescheduleRequestsForFaculty,
@@ -38,9 +39,10 @@ const STATUS_BY_CODE: Record<string, number> = {
   APPLICATION_WINDOW_NOT_OPEN: 423,
   NOT_EDITABLE: 409, ALREADY_ENDED: 409, NOT_RESCHEDULABLE: 409, REQUEST_PENDING: 409,
   REQUEST_RESOLVED: 409, NOT_READY_FOR_MOM: 409, NOT_SUBMITTED: 409, NOT_SUPERVISOR_MEETING: 409,
+  NOT_INTERNAL_MEETING: 409, SLOT_CONFLICT: 409, MEETING_NOT_STARTED: 409,
   MISSING_REQUIRED_FIELDS: 400, NO_ASSIGNEE: 400, NO_ASSIGNED_PROJECT: 400, NO_GROUP: 400,
   ATTENDANCE_REQUIRED: 400, INCOMPLETE_ATTENDANCE: 400, SLOT_IN_PAST: 400, MEETING_IN_PAST: 400,
-  INVALID_FILE_TYPE: 400, FILE_TOO_LARGE: 400, REJECTION_FEEDBACK_REQUIRED: 400,
+  INVALID_FILE_TYPE: 400, FILE_TOO_LARGE: 400, REJECTION_FEEDBACK_REQUIRED: 400, INVALID_DURATION: 400,
   MOM_STAMP_FAILED: 502, MOM_SIGN_UNAVAILABLE: 503,
 };
 
@@ -57,7 +59,7 @@ function handleError(res: Response, error: unknown, fallbackCode: string) {
 
 router.post('/', authenticate, authorize('student', 'faculty', 'coordinator'), async (req: Request, res: Response) => {
   try {
-    const { projectId, meetingDate, meetingLink, mode, location } = req.body;
+    const { projectId, meetingDate, meetingLink, mode, location, durationMinutes } = req.body;
     if (!meetingDate) return res.status(400).json({ success: false, error: { code: 'MISSING_REQUIRED_FIELDS', message: 'Meeting date is required' } });
 
     const meeting = await scheduleSupervisorMeeting({
@@ -68,6 +70,7 @@ router.post('/', authenticate, authorize('student', 'faculty', 'coordinator'), a
       mode: mode || 'online',
       location,
       meetUrl: meetingLink,
+      durationMinutes: durationMinutes !== undefined ? Number(durationMinutes) : undefined,
     }, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
 
     res.status(201).json({ success: true, data: meeting, message: 'Meeting scheduled successfully' });
@@ -78,7 +81,7 @@ router.post('/', authenticate, authorize('student', 'faculty', 'coordinator'), a
 
 router.post('/internal', authenticate, authorize('student'), async (req: Request, res: Response) => {
   try {
-    const { meetingDate, meetingLink, mode, location } = req.body;
+    const { meetingDate, meetingLink, mode, location, durationMinutes } = req.body;
     if (!meetingDate) return res.status(400).json({ success: false, error: { code: 'MISSING_REQUIRED_FIELDS', message: 'Meeting date is required' } });
 
     const meeting = await scheduleInternalMeeting({
@@ -87,6 +90,7 @@ router.post('/internal', authenticate, authorize('student'), async (req: Request
       mode: mode || 'online',
       location,
       meetUrl: meetingLink,
+      durationMinutes: durationMinutes !== undefined ? Number(durationMinutes) : undefined,
     }, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
 
     res.status(201).json({ success: true, data: meeting, message: 'Internal meeting scheduled successfully' });
@@ -191,12 +195,13 @@ router.get('/:id', authenticate, async (req: Request, res: Response) => {
 
 router.put('/:id', authenticate, authorize('student', 'faculty', 'coordinator'), async (req: Request, res: Response) => {
   try {
-    const { meetingDate, mode, location, meetingLink } = req.body;
+    const { meetingDate, mode, location, meetingLink, durationMinutes } = req.body;
     const meeting = await editMeeting(req.params.id, req.user!.id, {
       meetingDate: meetingDate ? new Date(meetingDate) : undefined,
       mode,
       location,
       meetUrl: meetingLink,
+      durationMinutes: durationMinutes !== undefined ? Number(durationMinutes) : undefined,
     }, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
     res.json({ success: true, data: meeting, message: 'Meeting updated successfully' });
   } catch (error) {
@@ -220,6 +225,15 @@ router.post('/:id/end', authenticate, authorize('faculty', 'coordinator'), async
     res.json({ success: true, data: meeting, message: 'Meeting ended and attendance recorded' });
   } catch (error) {
     handleError(res, error, 'END_MEETING_FAILED');
+  }
+});
+
+router.post('/:id/end-internal', authenticate, authorize('student'), async (req: Request, res: Response) => {
+  try {
+    const meeting = await endInternalMeeting(req.params.id, req.user!.id, { userId: req.user!.id, email: req.user!.email, role: req.user!.role });
+    res.json({ success: true, data: meeting, message: 'Meeting ended' });
+  } catch (error) {
+    handleError(res, error, 'END_INTERNAL_MEETING_FAILED');
   }
 });
 

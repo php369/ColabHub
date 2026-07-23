@@ -121,7 +121,7 @@ export async function respondMeetingRequest(input: {
   mode?: 'online' | 'in-person';
   meetUrl?: string;
   location?: string;
-  counterSlot?: { start: Date; end?: Date };
+  counterSlot?: { start: Date; durationMinutes?: number };
   requiresApproval?: boolean;
 }, actor?: AuditActor): Promise<IMeetingRequest> {
   const request = await MeetingRequest.findById(input.requestId);
@@ -210,11 +210,13 @@ export async function respondMeetingRequest(input: {
   request.status = 'confirmed';
   request.facultyNote = input.note;
   request.respondedAt = new Date();
-  await request.save();
 
-  // P4: bridge into the full meeting lifecycle when a project can be resolved (e.g.
-  // request raised after project assignment). Best-effort — a request raised during
-  // marketplace browsing, before any project exists, simply has no resulting meeting yet.
+  // P4: bridge into a real MeetingLog + calendar sync — always, whether or not a
+  // project has been assigned yet (see createMeetingFromConfirmedRequest's own
+  // comment). Deliberately called BEFORE any `request.save()` here: it persists
+  // `request` itself (status + resultingMeetingId together) only once the bridge
+  // actually succeeds, so a thrown MeetingError (e.g. SLOT_CONFLICT) leaves this
+  // request exactly as it was — still pending — instead of "confirming" nothing.
   const { createMeetingFromConfirmedRequest } = await import('./meetingService');
   await createMeetingFromConfirmedRequest(request);
 
@@ -281,8 +283,9 @@ export async function respondCounterProposal(input: {
 
   request.status = 'confirmed';
   request.respondedAt = new Date();
-  await request.save();
 
+  // Same ordering rationale as respondMeetingRequest's confirm branch: the bridge
+  // saves `request` itself on success, so a thrown error leaves it untouched.
   const { createMeetingFromConfirmedRequest } = await import('./meetingService');
   await createMeetingFromConfirmedRequest(request);
 

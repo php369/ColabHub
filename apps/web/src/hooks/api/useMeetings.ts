@@ -28,6 +28,10 @@ export interface MeetingRecord {
   type?: 'supervisor' | 'internal';
   status: 'scheduled' | 'ended' | 'mom-submitted' | 'approved' | 'rejected' | 'cancelled';
   meetingDate: string;
+  startedAt?: string;
+  durationMinutes?: number;
+  scheduledEndAt?: string;
+  endedAt?: string;
   mode: 'online' | 'in-person';
   meetUrl?: string;
   location?: string;
@@ -115,7 +119,7 @@ export function useFacultyApplicationsSummary(enabled: boolean) {
 
 export function useScheduleMeeting() {
   return useApiMutation<unknown, {
-    projectId?: string; meetingDate: string; meetingLink?: string; mode: 'online' | 'in-person'; location?: string;
+    projectId?: string; meetingDate: string; meetingLink?: string; mode: 'online' | 'in-person'; location?: string; durationMinutes?: number;
   }>(
     (vars) => api.post('/meetings', vars),
     { successMessage: 'Meeting scheduled successfully', invalidates: MEETING_INVALIDATES }
@@ -124,7 +128,7 @@ export function useScheduleMeeting() {
 
 export function useScheduleInternalMeeting() {
   return useApiMutation<unknown, {
-    meetingDate: string; meetingLink?: string; mode: 'online' | 'in-person'; location?: string;
+    meetingDate: string; meetingLink?: string; mode: 'online' | 'in-person'; location?: string; durationMinutes?: number;
   }>(
     (vars) => api.post('/meetings/internal', vars),
     { successMessage: 'Internal meeting scheduled', invalidates: MEETING_INVALIDATES }
@@ -156,7 +160,7 @@ export function useCancelMeeting() {
 
 export function useEditMeeting() {
   return useApiMutation<unknown, {
-    meetingId: string; meetingDate: string; mode: 'online' | 'in-person'; location?: string; meetingLink?: string;
+    meetingId: string; meetingDate: string; mode: 'online' | 'in-person'; location?: string; meetingLink?: string; durationMinutes?: number;
   }>(
     ({ meetingId, ...body }) => api.put(`/meetings/${meetingId}`, body),
     { successMessage: 'Meeting updated', invalidates: MEETING_INVALIDATES }
@@ -167,6 +171,14 @@ export function useEndMeeting() {
   return useApiMutation<unknown, { meetingId: string; attendees: Array<{ studentId: string; present: boolean }> }>(
     ({ meetingId, attendees }) => api.post(`/meetings/${meetingId}/end`, { attendees }),
     { successMessage: 'Meeting ended and attendance recorded', invalidates: MEETING_INVALIDATES }
+  );
+}
+
+/** Ends an internal (student-only) meeting — any attendee, no attendance step (unlike useEndMeeting). */
+export function useEndInternalMeeting() {
+  return useApiMutation<unknown, { meetingId: string }>(
+    ({ meetingId }) => api.post(`/meetings/${meetingId}/end-internal`, {}),
+    { successMessage: 'Meeting ended', invalidates: MEETING_INVALIDATES }
   );
 }
 

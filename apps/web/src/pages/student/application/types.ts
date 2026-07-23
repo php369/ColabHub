@@ -134,13 +134,13 @@ export interface MeetingRequestInfo {
   groupId?: { _id: string; groupName?: string; groupCode: string } | string;
   projectId?: { _id: string; projectId: string; title: string };
   purpose?: string;
-  proposedSlots: Array<{ start: string; end?: string; note?: string }>;
+  proposedSlots: Array<{ start: string; durationMinutes?: number; note?: string }>;
   mode?: 'online' | 'in-person';
   meetUrl?: string;
   location?: string;
   confirmedSlotIndex?: number;
   facultyNote?: string;
-  counterSlot?: { start: string; end?: string };
+  counterSlot?: { start: string; durationMinutes?: number };
   counterMode?: 'online' | 'in-person';
   counterMeetUrl?: string;
   counterLocation?: string;

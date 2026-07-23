@@ -18,6 +18,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { toast } from 'sonner';
 import { userService } from '../../services/userService';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
+import { DurationInput } from '../../components/ui/DurationInput';
 import { CalendarConnectCard } from '../../components/meetings/CalendarConnectCard';
 import { MomPdfViewer } from '../../components/meetings/MomPdfViewer';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
@@ -94,7 +95,7 @@ export function FacultyMeetingsPage() {
   const [editingCabin, setEditingCabin] = useState(false);
 
   const [scheduleData, setScheduleData] = useState({
-    projectId: '', meetingDate: '', meetUrl: '', mode: 'online' as 'online' | 'in-person', location: '',
+    projectId: '', meetingDate: '', meetUrl: '', mode: 'online' as 'online' | 'in-person', location: '', durationMinutes: 30,
   });
   const [rejectNotes, setRejectNotes] = useState('');
   const [showRejectModal, setShowRejectModal] = useState(false);
@@ -112,10 +113,11 @@ export function FacultyMeetingsPage() {
       meetingLink: scheduleData.meetUrl,
       mode: scheduleData.mode,
       location: scheduleData.location,
+      durationMinutes: scheduleData.durationMinutes,
     }, {
       onSuccess: () => {
         setShowScheduleModal(false);
-        setScheduleData({ projectId: '', meetingDate: '', meetUrl: '', mode: 'online', location: '' });
+        setScheduleData({ projectId: '', meetingDate: '', meetUrl: '', mode: 'online', location: '', durationMinutes: 30 });
       },
     });
   };
@@ -128,6 +130,7 @@ export function FacultyMeetingsPage() {
       mode: editMeeting.mode,
       location: editMeeting.location,
       meetingLink: editMeeting.meetUrl,
+      durationMinutes: editMeeting.durationMinutes,
     }, { onSuccess: () => setEditMeeting(null) });
   };
 
@@ -522,6 +525,10 @@ export function FacultyMeetingsPage() {
               <MeetingDateTimePicker value={scheduleData.meetingDate ? new Date(scheduleData.meetingDate) : undefined} onChange={(date) => setScheduleData({ ...scheduleData, meetingDate: format(date, "yyyy-MM-dd'T'HH:mm:ss") })} placeholder="Pick date & time" />
             </div>
             <div className="space-y-2">
+              <Label>Duration</Label>
+              <DurationInput value={scheduleData.durationMinutes} onChange={(durationMinutes) => setScheduleData({ ...scheduleData, durationMinutes })} />
+            </div>
+            <div className="space-y-2">
               <Label>Meeting Mode</Label>
               <div className="grid grid-cols-2 gap-4">
                 <div className={cn("cursor-pointer border-2 rounded-xl p-4 flex flex-col items-center gap-2", scheduleData.mode === 'online' ? "border-cyan-500 bg-cyan-50/50 text-cyan-700" : "border-slate-200 text-slate-600")} onClick={() => setScheduleData({ ...scheduleData, mode: 'online' })}>
@@ -568,6 +575,10 @@ export function FacultyMeetingsPage() {
               <div className="space-y-2">
                 <Label>Date & Time</Label>
                 <MeetingDateTimePicker value={new Date(editMeeting.meetingDate)} onChange={(date) => setEditMeeting({ ...editMeeting, meetingDate: date.toISOString() })} />
+              </div>
+              <div className="space-y-2">
+                <Label>Duration</Label>
+                <DurationInput value={editMeeting.durationMinutes ?? 30} onChange={(durationMinutes) => setEditMeeting({ ...editMeeting, durationMinutes })} />
               </div>
               {editMeeting.mode === 'online' ? (
                 <div className="space-y-2">
@@ -788,13 +799,14 @@ function RespondRequestDialog({ request, onClose, onSubmit, isPending }: {
   onClose: () => void;
   onSubmit: (vars: {
     id: string; slotIndex?: number; note?: string; mode?: 'online' | 'in-person'; meetUrl?: string; location?: string;
-    counterSlot?: { start: string }; requiresApproval?: boolean;
+    counterSlot?: { start: string; durationMinutes?: number }; requiresApproval?: boolean;
   }) => void;
   isPending: boolean;
 }) {
   const [mode, setMode] = useState<'accept' | 'counter'>('accept');
   const [slotIndex, setSlotIndex] = useState(0);
   const [counterDate, setCounterDate] = useState<Date | undefined>(undefined);
+  const [counterDuration, setCounterDuration] = useState(30);
   const [requiresApproval, setRequiresApproval] = useState(true);
   const [meetingMode, setMeetingMode] = useState<'online' | 'in-person' | ''>('');
   const [meetUrl, setMeetUrl] = useState('');
@@ -804,7 +816,7 @@ function RespondRequestDialog({ request, onClose, onSubmit, isPending }: {
   if (!request) return null;
 
   const reset = () => {
-    setMode('accept'); setSlotIndex(0); setCounterDate(undefined); setRequiresApproval(true);
+    setMode('accept'); setSlotIndex(0); setCounterDate(undefined); setCounterDuration(30); setRequiresApproval(true);
     setMeetingMode(''); setMeetUrl(''); setLocation(''); setNote('');
   };
 
@@ -813,7 +825,7 @@ function RespondRequestDialog({ request, onClose, onSubmit, isPending }: {
     onSubmit({
       id: request._id,
       slotIndex: mode === 'accept' ? slotIndex : undefined,
-      counterSlot: mode === 'counter' && counterDate ? { start: counterDate.toISOString() } : undefined,
+      counterSlot: mode === 'counter' && counterDate ? { start: counterDate.toISOString(), durationMinutes: counterDuration } : undefined,
       requiresApproval: mode === 'counter' ? requiresApproval : undefined,
       mode: meetingMode || undefined,
       meetUrl: meetingMode === 'online' ? (meetUrl || undefined) : undefined,
@@ -863,6 +875,8 @@ function RespondRequestDialog({ request, onClose, onSubmit, isPending }: {
             <div className="space-y-2">
               <Label>Proposed date &amp; time</Label>
               <MeetingDateTimePicker value={counterDate} onChange={setCounterDate} />
+              <Label>Duration</Label>
+              <DurationInput value={counterDuration} onChange={setCounterDuration} />
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <input type="checkbox" checked={requiresApproval} onChange={e => setRequiresApproval(e.target.checked)} />
                 Require the student to accept this time before it's scheduled

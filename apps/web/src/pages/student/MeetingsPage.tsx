@@ -24,9 +24,10 @@ import { formatMeetingTime } from '../../utils/meetingFormat';
 import { cn } from '../../utils/cn';
 import { useStudentTrackData } from './hooks/useStudentTrackData';
 import { useTrackWindows } from '../../hooks/useTrackWindows';
+import { DurationInput } from '../../components/ui/DurationInput';
 import {
   useStudentMeetings, useScheduleInternalMeeting,
-  useCancelMeeting, useRequestReschedule, useSubmitMom, MeetingRecord,
+  useCancelMeeting, useRequestReschedule, useSubmitMom, useEndInternalMeeting, MeetingRecord,
 } from '../../hooks/api/useMeetings';
 import { useFormGuard } from '../../contexts/FormGuardContext';
 import { useDraftForm } from '../../hooks/useDraftForm';
@@ -66,6 +67,7 @@ export function MeetingsPage() {
 
   const scheduleInternal = useScheduleInternalMeeting();
   const cancelMeeting = useCancelMeeting();
+  const endInternalMeeting = useEndInternalMeeting();
   const requestReschedule = useRequestReschedule();
   const meetingRequestsQuery = useMyMeetingRequests(trackId);
   const requests = meetingRequestsQuery.data ?? [];
@@ -89,6 +91,7 @@ export function MeetingsPage() {
     meetUrl: '',
     mode: 'online' as 'online' | 'in-person',
     location: '',
+    durationMinutes: 30,
   });
 
   const supervisorMeetings = meetings.filter(m => m.type !== 'internal');
@@ -96,7 +99,7 @@ export function MeetingsPage() {
   const activeSupervisor = supervisorMeetings.filter(m => ['scheduled', 'ended', 'mom-submitted', 'rejected'].includes(m.status));
   const activeInternal = internalMeetings.filter(m => m.status === 'scheduled');
   const pastSupervisor = supervisorMeetings.filter(m => ['approved', 'cancelled'].includes(m.status));
-  const pastInternal = internalMeetings.filter(m => m.status === 'cancelled');
+  const pastInternal = internalMeetings.filter(m => m.status === 'cancelled' || m.status === 'ended');
 
   const showFaculty = typeFilter !== 'internal';
   const showInternal = typeFilter !== 'faculty';
@@ -112,16 +115,21 @@ export function MeetingsPage() {
       meetingLink: internalForm.meetUrl,
       mode: internalForm.mode,
       location: internalForm.location,
+      durationMinutes: internalForm.durationMinutes,
     }, {
       onSuccess: () => {
         setShowInternalModal(false);
-        setInternalForm({ meetingDate: '', meetUrl: '', mode: 'online', location: '' });
+        setInternalForm({ meetingDate: '', meetUrl: '', mode: 'online', location: '', durationMinutes: 30 });
       },
     });
   };
 
   const cancelInternalMeeting = (meetingId: string) => {
     cancelMeeting.mutate({ meetingId });
+  };
+
+  const endInternal = (meetingId: string) => {
+    endInternalMeeting.mutate({ meetingId });
   };
 
   // --- Reschedule -----------------------------------------------------------
@@ -247,6 +255,7 @@ export function MeetingsPage() {
                           meeting={meeting}
                           canCancel={meeting.createdBy === userId}
                           onCancel={() => cancelInternalMeeting(meeting._id)}
+                          onEnd={() => endInternal(meeting._id)}
                         />
                       ))}
                     </div>
@@ -296,6 +305,13 @@ export function MeetingsPage() {
                 value={internalForm.meetingDate ? new Date(internalForm.meetingDate) : undefined}
                 onChange={(date) => setInternalForm({ ...internalForm, meetingDate: format(date, "yyyy-MM-dd'T'HH:mm:ss") })}
                 placeholder="Pick date & time"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Duration</Label>
+              <DurationInput
+                value={internalForm.durationMinutes}
+                onChange={(durationMinutes) => setInternalForm({ ...internalForm, durationMinutes })}
               />
             </div>
             <div className="space-y-2">
@@ -511,12 +527,14 @@ function SupervisorMeetingCard({ meeting, isLeader, onReschedule, onFillMom, onV
   );
 }
 
-function InternalMeetingCard({ meeting, canCancel, onCancel }: {
+function InternalMeetingCard({ meeting, canCancel, onCancel, onEnd }: {
   meeting: MeetingRecord;
   canCancel: boolean;
   onCancel: () => void;
+  onEnd: () => void;
 }) {
   const names = (meeting.attendees ?? []).map(a => (typeof a.studentId === 'string' ? undefined : a.studentId?.name)).filter((n): n is string => !!n);
+  const hasStarted = new Date(meeting.startedAt ?? meeting.meetingDate).getTime() <= Date.now();
   return (
     <MeetingCardShell
       statusLabel={meeting.mode === 'online' ? 'Online' : 'In-person'}
@@ -536,7 +554,10 @@ function InternalMeetingCard({ meeting, canCancel, onCancel }: {
             <a href={meeting.meetUrl} target="_blank" rel="noopener noreferrer"><Video className="w-3.5 h-3.5 mr-1.5" />Join</a>
           </Button>
         )}
-        {canCancel && (
+        {hasStarted && (
+          <Button size="sm" variant="outline" onClick={onEnd}><Clock className="w-3.5 h-3.5 mr-1.5" />End meeting</Button>
+        )}
+        {canCancel && !hasStarted && (
           <Button size="sm" variant="ghost" onClick={onCancel}><XCircle className="w-3.5 h-3.5 mr-1.5" />Cancel</Button>
         )}
       </div>
@@ -596,7 +617,7 @@ function HistoryList({ supervisor, internal, requests, onViewSignedMom }: {
       date: m.meetingDate,
       primary: 'Internal group meeting',
       secondary: m.location || (m.mode === 'online' ? 'Online' : 'In-person'),
-      status: 'Cancelled',
+      status: m.status === 'ended' ? 'Ended' : 'Cancelled',
       tone: 'slate',
     })),
     ...requests.map(r => ({

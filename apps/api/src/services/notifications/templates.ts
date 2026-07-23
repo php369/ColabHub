@@ -188,6 +188,10 @@ registerSimple('meeting.edited-internal',
   () => `Internal group meeting updated`,
   d => `Your internal group meeting was rescheduled to ${d.meetingDate}.`);
 
+registerSimple('meeting.ended-internal',
+  () => `Internal group meeting ended`,
+  () => `A group member marked your internal meeting as ended.`);
+
 registerSimple('meeting.reschedule-requested',
   () => `Reschedule request`,
   d => `${d.requesterName} requested to reschedule to ${d.proposedSlot}. Reason: ${d.reason}`);

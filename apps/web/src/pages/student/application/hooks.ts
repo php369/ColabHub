@@ -205,7 +205,7 @@ export function useCreateMeetingRequest() {
       facultyId: string;
       projectId?: string;
       purpose?: string;
-      proposedSlots: Array<{ start: string; note?: string }>;
+      proposedSlots: Array<{ start: string; durationMinutes?: number; note?: string }>;
       mode?: 'online' | 'in-person';
       meetUrl?: string;
       location?: string;

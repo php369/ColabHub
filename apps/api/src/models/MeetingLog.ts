@@ -8,13 +8,17 @@ import mongoose, { Document, Schema } from 'mongoose';
  *  - 'internal': student-only, scheduled among group members, no MoM/attendance
  *    surfaces at all (item 11) — facultyId is not required for these.
  *
- * Status machine (supervisor meetings only; internal meetings stay 'scheduled'
- * until cancelled): scheduled -> ended -> mom-submitted -> approved
- *                                              \-> rejected -> mom-submitted (resubmit)
- *                    scheduled -> cancelled (faculty, before start)
+ * Status machine: scheduled -> ended -> mom-submitted -> approved
+ *                                     \-> rejected -> mom-submitted (resubmit)
+ *                 scheduled -> cancelled (faculty/creator, before start)
+ * Internal meetings only ever reach 'scheduled' -> 'ended' (any attendee, once
+ * started — no MoM/attendance step) or 'scheduled' -> 'cancelled' (creator, before start).
  */
 export type MeetingType = 'supervisor' | 'internal';
 export type MeetingStatus = 'scheduled' | 'ended' | 'mom-submitted' | 'approved' | 'rejected' | 'cancelled';
+
+/** Applied wherever durationMinutes is read but unset (pre-migration documents). */
+export const DEFAULT_DURATION_MINUTES = 30;
 
 export interface IMeetingLog extends Document {
   _id: mongoose.Types.ObjectId;
@@ -34,6 +38,10 @@ export interface IMeetingLog extends Document {
   mode: 'online' | 'in-person';
   meetingDate: Date;
   startedAt: Date;
+  /** Planned length in minutes — optional so pre-existing documents stay valid; DEFAULT_DURATION_MINUTES applies wherever it's read but unset. */
+  durationMinutes?: number;
+  /** Denormalized startedAt + durationMinutes, kept in sync by the pre-save hook below — lets conflict-detection run as a plain indexed range query. */
+  scheduledEndAt?: Date;
   endedAt?: Date;
   location?: string; // For in-person meetings
   meetUrl?: string; // Google Meet URL for online meetings
@@ -77,9 +85,10 @@ const MeetingLogSchema = new Schema<IMeetingLog>({
     ref: 'User'
   },
   projectId: {
+    // Not required even for 'supervisor' meetings: a meeting bridged from a pre-assignment
+    // MeetingRequest (the marketplace "discuss before applying" flow) has no project yet.
     type: Schema.Types.ObjectId,
     ref: 'Project',
-    required: function (this: IMeetingLog) { return this.type === 'supervisor'; },
   },
   termId: {
     type: Schema.Types.ObjectId,
@@ -128,6 +137,14 @@ const MeetingLogSchema = new Schema<IMeetingLog>({
   startedAt: {
     type: Date,
     required: true
+  },
+  durationMinutes: {
+    type: Number,
+    min: 5,
+    max: 480,
+  },
+  scheduledEndAt: {
+    type: Date,
   },
   endedAt: {
     type: Date
@@ -271,6 +288,16 @@ MeetingLogSchema.pre('save', function (next) {
   next();
 });
 
+// Keep scheduledEndAt in sync with startedAt/durationMinutes — single source of
+// truth so conflict-detection queries never drift from what was actually saved.
+MeetingLogSchema.pre('save', function (next) {
+  if (this.isModified('startedAt') || this.isModified('durationMinutes') || this.isNew) {
+    const minutes = this.durationMinutes ?? DEFAULT_DURATION_MINUTES;
+    this.scheduledEndAt = new Date(this.startedAt.getTime() + minutes * 60_000);
+  }
+  next();
+});
+
 // Validate endedAt is after startedAt if provided
 MeetingLogSchema.pre('save', function (next) {
   if (this.endedAt && this.startedAt && this.endedAt <= this.startedAt) {
@@ -285,6 +312,8 @@ MeetingLogSchema.pre('save', function (next) {
 MeetingLogSchema.index({ groupId: 1, createdAt: -1 });
 MeetingLogSchema.index({ facultyId: 1, status: 1 });
 MeetingLogSchema.index({ status: 1 });
+MeetingLogSchema.index({ status: 1, startedAt: 1 }); // conflict-detection range scans (assertNoSchedulingConflict)
+MeetingLogSchema.index({ 'attendees.studentId': 1, status: 1 });
 MeetingLogSchema.index({ createdBy: 1 });
 MeetingLogSchema.index({ meetingRequestId: 1 });
 MeetingLogSchema.index({ signingCertificateId: 1 }, { sparse: true });

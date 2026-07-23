@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import axios from 'axios';
-import { MeetingLog, IMeetingLog } from '../models/MeetingLog';
+import { MeetingLog, IMeetingLog, DEFAULT_DURATION_MINUTES } from '../models/MeetingLog';
 import { RescheduleRequest, IRescheduleRequest } from '../models/RescheduleRequest';
 import { MeetingRequest, IMeetingRequest } from '../models/MeetingRequest';
 import { Group } from '../models/Group';
@@ -112,13 +112,134 @@ function isParticipant(meeting: IMeetingLog, userId: string): boolean {
   return meeting.attendees.some(a => a.studentId.toString() === userId);
 }
 
-async function meetingEndDate(start: Date): Promise<Date> {
-  return new Date(start.getTime() + 30 * 60 * 1000); // default 30-min block for calendar events
+function meetingEndDate(start: Date, durationMinutes?: number): Date {
+  return new Date(start.getTime() + (durationMinutes ?? DEFAULT_DURATION_MINUTES) * 60_000);
+}
+
+const MIN_DURATION_MINUTES = 5;
+const MAX_DURATION_MINUTES = 480;
+
+/** Validates a caller-supplied duration, applying the default when omitted. */
+function resolveDurationMinutes(durationMinutes?: number): number {
+  if (durationMinutes === undefined) return DEFAULT_DURATION_MINUTES;
+  if (!Number.isFinite(durationMinutes) || durationMinutes < MIN_DURATION_MINUTES || durationMinutes > MAX_DURATION_MINUTES) {
+    throw new MeetingError('INVALID_DURATION', `Duration must be between ${MIN_DURATION_MINUTES} and ${MAX_DURATION_MINUTES} minutes`);
+  }
+  return durationMinutes;
+}
+
+/**
+ * Rejects scheduling/editing a meeting that overlaps another one any of the given
+ * participants (faculty or attendee) is already booked into. A meeting's busy window
+ * is [startedAt, endedAt] once it's actually ended (early or late), or [startedAt,
+ * scheduledEndAt] while still 'scheduled' — so ending a meeting early immediately
+ * frees the rest of its originally-planned window for new bookings.
+ */
+async function assertNoSchedulingConflict(
+  participantIds: mongoose.Types.ObjectId[],
+  start: Date,
+  end: Date,
+  excludeMeetingId?: mongoose.Types.ObjectId
+): Promise<void> {
+  const conflict = await MeetingLog.findOne({
+    ...(excludeMeetingId ? { _id: { $ne: excludeMeetingId } } : {}),
+    status: { $in: ['scheduled', 'ended'] },
+    startedAt: { $lt: end },
+    $or: [{ facultyId: { $in: participantIds } }, { 'attendees.studentId': { $in: participantIds } }],
+    $and: [
+      {
+        $or: [
+          { endedAt: { $exists: true, $gt: start } },
+          { endedAt: { $exists: false }, scheduledEndAt: { $gt: start } },
+        ],
+      },
+    ],
+  }).select('type startedAt meetingDate');
+
+  if (conflict) {
+    const label = conflict.type === 'internal' ? 'an internal meeting' : 'a supervisor meeting';
+    throw new MeetingError(
+      'SLOT_CONFLICT',
+      `This time overlaps with ${label} already scheduled at ${conflict.startedAt.toISOString()}`
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Scheduling
 // ---------------------------------------------------------------------------
+
+interface FinalizeSupervisorMeetingCtx {
+  scheduledBy: mongoose.Types.ObjectId;
+  projectId?: mongoose.Types.ObjectId;
+  facultyId: mongoose.Types.ObjectId;
+  groupId?: mongoose.Types.ObjectId;
+  studentId?: mongoose.Types.ObjectId;
+  attendeeIds: mongoose.Types.ObjectId[];
+  termId: mongoose.Types.ObjectId;
+  trackId: mongoose.Types.ObjectId;
+  meetingDate: Date;
+  mode: 'online' | 'in-person';
+  location?: string;
+  meetUrl?: string;
+  purpose?: string;
+  durationMinutes?: number;
+  meetingRequestId?: mongoose.Types.ObjectId;
+}
+
+/**
+ * Shared tail for every supervisor-meeting creation path: conflict check, create,
+ * calendar sync, audit, notify. `projectId` is optional — a meeting bridged from a
+ * pre-assignment MeetingRequest (marketplace "discuss before applying") has none yet.
+ */
+async function finalizeSupervisorMeeting(ctx: FinalizeSupervisorMeetingCtx, actor?: AuditActor): Promise<IMeetingLog> {
+  const durationMinutes = resolveDurationMinutes(ctx.durationMinutes);
+  const end = meetingEndDate(ctx.meetingDate, durationMinutes);
+  await assertNoSchedulingConflict([...ctx.attendeeIds, ctx.facultyId], ctx.meetingDate, end);
+
+  const meeting = await MeetingLog.create({
+    type: 'supervisor',
+    groupId: ctx.groupId,
+    studentId: ctx.studentId,
+    projectId: ctx.projectId,
+    termId: ctx.termId,
+    trackId: ctx.trackId,
+    facultyId: ctx.facultyId,
+    createdBy: ctx.scheduledBy,
+    meetingRequestId: ctx.meetingRequestId,
+    attendees: ctx.attendeeIds.map(id => ({ studentId: id, present: false })),
+    mode: ctx.mode,
+    meetingDate: ctx.meetingDate,
+    startedAt: ctx.meetingDate,
+    durationMinutes,
+    location: ctx.location,
+    meetUrl: ctx.meetUrl,
+    purpose: ctx.purpose,
+    status: 'scheduled',
+  });
+
+  await syncCreateCalendarEvents(meeting);
+
+  await audit({
+    actor: actor ?? { userId: ctx.scheduledBy },
+    action: 'meeting.schedule',
+    entity: 'MeetingLog',
+    entityId: meeting._id,
+    after: { projectId: ctx.projectId?.toString(), meetingDate: ctx.meetingDate },
+    termId: ctx.termId,
+  });
+
+  const faculty = await User.findById(ctx.facultyId).select('name');
+  for (const userId of ctx.attendeeIds) {
+    await sendNotification({
+      userId,
+      templateKey: 'meeting.scheduled',
+      data: { facultyName: faculty?.name ?? 'Your faculty', meetingDate: meeting.meetingDate.toISOString() },
+    }).catch(() => undefined);
+  }
+
+  return meeting;
+}
 
 export async function scheduleSupervisorMeeting(input: {
   scheduledBy: mongoose.Types.ObjectId;
@@ -129,6 +250,7 @@ export async function scheduleSupervisorMeeting(input: {
   location?: string;
   meetUrl?: string;
   purpose?: string;
+  durationMinutes?: number;
   meetingRequestId?: mongoose.Types.ObjectId;
 }, actor?: AuditActor): Promise<IMeetingLog> {
   let projectId: mongoose.Types.ObjectId;
@@ -163,47 +285,17 @@ export async function scheduleSupervisorMeeting(input: {
     throw new MeetingError('APPLICATION_WINDOW_NOT_OPEN', 'Meetings unlock once the application window opens for this term');
   }
 
-  const meeting = await MeetingLog.create({
-    type: 'supervisor',
-    groupId,
-    studentId,
-    projectId,
-    termId,
-    trackId,
-    facultyId,
-    createdBy: input.scheduledBy,
-    meetingRequestId: input.meetingRequestId,
-    attendees: attendeeIds.map(id => ({ studentId: id, present: false })),
-    mode: input.mode,
+  return finalizeSupervisorMeeting({
+    scheduledBy: input.scheduledBy,
+    projectId, facultyId, groupId, studentId, attendeeIds, termId, trackId,
     meetingDate: input.meetingDate,
-    startedAt: input.meetingDate,
+    mode: input.mode,
     location: input.location,
     meetUrl: input.meetUrl,
     purpose: input.purpose,
-    status: 'scheduled',
-  });
-
-  await syncCreateCalendarEvents(meeting);
-
-  await audit({
-    actor: actor ?? { userId: input.scheduledBy },
-    action: 'meeting.schedule',
-    entity: 'MeetingLog',
-    entityId: meeting._id,
-    after: { projectId: projectId.toString(), meetingDate: input.meetingDate },
-    termId,
-  });
-
-  const faculty = await User.findById(facultyId).select('name');
-  for (const userId of attendeeIds) {
-    await sendNotification({
-      userId,
-      templateKey: 'meeting.scheduled',
-      data: { facultyName: faculty?.name ?? 'Your faculty', meetingDate: meeting.meetingDate.toISOString() },
-    }).catch(() => undefined);
-  }
-
-  return meeting;
+    durationMinutes: input.durationMinutes,
+    meetingRequestId: input.meetingRequestId,
+  }, actor);
 }
 
 /** Internal, student-only meetings (item 11) — no faculty, no MoM/attendance surfaces. */
@@ -213,6 +305,7 @@ export async function scheduleInternalMeeting(input: {
   mode: 'online' | 'in-person';
   location?: string;
   meetUrl?: string;
+  durationMinutes?: number;
 }, actor?: AuditActor): Promise<IMeetingLog> {
   const group = await Group.findOne({ members: input.createdBy });
   if (!group) throw new MeetingError('NO_GROUP', 'Internal meetings require an active group');
@@ -220,6 +313,10 @@ export async function scheduleInternalMeeting(input: {
   if (!(await hasWindowOpened('application', group.trackId))) {
     throw new MeetingError('APPLICATION_WINDOW_NOT_OPEN', 'Meetings unlock once the application window opens for this term');
   }
+
+  const durationMinutes = resolveDurationMinutes(input.durationMinutes);
+  const end = meetingEndDate(input.meetingDate, durationMinutes);
+  await assertNoSchedulingConflict(group.members, input.meetingDate, end);
 
   const meeting = await MeetingLog.create({
     type: 'internal',
@@ -232,6 +329,7 @@ export async function scheduleInternalMeeting(input: {
     mode: input.mode,
     meetingDate: input.meetingDate,
     startedAt: input.meetingDate,
+    durationMinutes,
     location: input.location,
     meetUrl: input.meetUrl,
     status: 'scheduled',
@@ -261,16 +359,29 @@ export async function scheduleInternalMeeting(input: {
 }
 
 /**
- * Bridges a confirmed P3 MeetingRequest into the full lifecycle when a project can be
- * resolved. The resolved time/mode/link come from whichever path confirmed the request:
- * an originally-proposed slot (`confirmedSlotIndex`) or an accepted faculty counter-
- * proposal (`counterSlot`) — the counter, when present, always wins since it represents
- * the most recently agreed time.
+ * Bridges a confirmed P3 MeetingRequest into a real, calendar-synced MeetingLog —
+ * always, whether or not the requester's group/project has been assigned yet. The
+ * marketplace "discuss a project before applying" case is the common pre-assignment
+ * path: facultyId/groupId-or-studentId/attendees/term/track are all already on the
+ * request itself, so no Project is required to build a real meeting. When a project
+ * *can* be resolved (group already assigned, or an approved solo Application), it's
+ * attached so the meeting shows up alongside the student's other project meetings.
+ *
+ * The resolved time/mode/link/duration come from whichever path confirmed the
+ * request: an originally-proposed slot (`confirmedSlotIndex`) or an accepted faculty
+ * counter-proposal (`counterSlot`) — the counter, when present, always wins since it
+ * represents the most recently agreed time.
+ *
+ * Deliberately does NOT swallow errors (SLOT_CONFLICT, APPLICATION_WINDOW_NOT_OPEN,
+ * etc.) — callers (respondMeetingRequest/respondCounterProposal) must call this
+ * BEFORE persisting the request as 'confirmed', so a thrown error leaves the request
+ * untouched instead of silently "confirming" a meeting that was never created.
  */
 export async function createMeetingFromConfirmedRequest(request: IMeetingRequest): Promise<IMeetingLog | null> {
-  const resolvedStart = request.counterSlot?.start
-    ?? (request.confirmedSlotIndex !== undefined ? request.proposedSlots[request.confirmedSlotIndex].start : undefined);
-  if (!resolvedStart) return null;
+  const resolvedSlot = request.counterSlot?.start !== undefined
+    ? request.counterSlot
+    : (request.confirmedSlotIndex !== undefined ? request.proposedSlots[request.confirmedSlotIndex] : undefined);
+  if (!resolvedSlot?.start) return null;
 
   const resolvedMode = request.counterMode ?? request.mode ?? 'online';
   const resolvedMeetUrl = request.counterMeetUrl ?? request.meetUrl;
@@ -286,31 +397,46 @@ export async function createMeetingFromConfirmedRequest(request: IMeetingRequest
       projectId = application?.projectId;
     }
   }
-  if (!projectId) {
-    // No resolvable project yet (request made before assignment) — the confirmed
-    // slot stands on its own in the MeetingRequest UI; nothing more to bridge.
-    return null;
+
+  let groupId: mongoose.Types.ObjectId | undefined;
+  let studentId: mongoose.Types.ObjectId | undefined;
+  let attendeeIds: mongoose.Types.ObjectId[];
+  if (request.groupId) {
+    const group = await Group.findById(request.groupId).select('members');
+    if (!group) throw new MeetingError('NO_GROUP', 'The requesting group no longer exists');
+    groupId = group._id;
+    attendeeIds = group.members;
+  } else {
+    studentId = request.requesterId;
+    attendeeIds = [request.requesterId];
   }
 
-  try {
-    const meeting = await scheduleSupervisorMeeting({
-      scheduledBy: request.facultyId,
-      role: 'faculty',
-      projectId,
-      meetingDate: new Date(resolvedStart),
-      mode: resolvedMode,
-      location: resolvedLocation,
-      meetUrl: resolvedMeetUrl,
-      purpose: request.purpose,
-      meetingRequestId: request._id,
-    }, { userId: request.facultyId });
-    request.resultingMeetingId = meeting._id;
-    await request.save();
-    return meeting;
-  } catch (error) {
-    logger.error('Failed to bridge confirmed MeetingRequest into a MeetingLog:', error);
-    return null;
-  }
+  // No hasWindowOpened check here (unlike scheduleSupervisorMeeting/scheduleInternalMeeting):
+  // a MeetingRequest can only exist if the application window was already open when it was
+  // created (requireApplicationWindow on POST /meeting-requests), and that window never
+  // closes once opened (hasWindowOpened only checks startDate <= now) — re-checking here
+  // would be redundant, not a real gate.
+  const meeting = await finalizeSupervisorMeeting({
+    scheduledBy: request.facultyId,
+    projectId,
+    facultyId: request.facultyId,
+    groupId,
+    studentId,
+    attendeeIds,
+    termId: request.termId,
+    trackId: request.trackId,
+    meetingDate: new Date(resolvedSlot.start),
+    mode: resolvedMode,
+    location: resolvedLocation,
+    meetUrl: resolvedMeetUrl,
+    purpose: request.purpose,
+    durationMinutes: resolvedSlot.durationMinutes,
+    meetingRequestId: request._id,
+  }, { userId: request.facultyId });
+
+  request.resultingMeetingId = meeting._id;
+  await request.save();
+  return meeting;
 }
 
 // ---------------------------------------------------------------------------
@@ -336,15 +462,26 @@ function assertCanManage(meeting: IMeetingLog, actorId: string): void {
 export async function editMeeting(
   meetingId: string,
   actorId: string,
-  updates: { meetingDate?: Date; mode?: 'online' | 'in-person'; location?: string; meetUrl?: string },
+  updates: { meetingDate?: Date; mode?: 'online' | 'in-person'; location?: string; meetUrl?: string; durationMinutes?: number },
   actor?: AuditActor
 ): Promise<IMeetingLog> {
   const meeting = await MeetingLog.findById(meetingId);
   if (!meeting) throw new MeetingError('MEETING_NOT_FOUND', 'Meeting not found');
   assertCanManage(meeting, actorId);
 
-  const before = { meetingDate: meeting.meetingDate, mode: meeting.mode, location: meeting.location, meetUrl: meeting.meetUrl };
+  const before = {
+    meetingDate: meeting.meetingDate, mode: meeting.mode, location: meeting.location,
+    meetUrl: meeting.meetUrl, durationMinutes: meeting.durationMinutes,
+  };
+  const newStart = updates.meetingDate ?? meeting.startedAt;
+  const newDuration = updates.durationMinutes !== undefined ? resolveDurationMinutes(updates.durationMinutes) : (meeting.durationMinutes ?? DEFAULT_DURATION_MINUTES);
+  if (updates.meetingDate || updates.durationMinutes !== undefined) {
+    const newEnd = meetingEndDate(newStart, newDuration);
+    await assertNoSchedulingConflict(meetingParticipantIds(meeting), newStart, newEnd, meeting._id);
+  }
+
   if (updates.meetingDate) { meeting.meetingDate = updates.meetingDate; meeting.startedAt = updates.meetingDate; }
+  if (updates.durationMinutes !== undefined) meeting.durationMinutes = newDuration;
   if (updates.mode) meeting.mode = updates.mode;
   if (updates.location !== undefined) meeting.location = updates.location;
   if (updates.meetUrl !== undefined) meeting.meetUrl = updates.meetUrl;
@@ -450,6 +587,40 @@ export async function endMeetingWithAttendance(
   return meeting;
 }
 
+/**
+ * Ends an internal (student-only) meeting — no MoM/attendance step, so unlike
+ * endMeetingWithAttendance this is a plain status flip any current attendee can
+ * trigger (not just the creator/scheduler), at any point after it's started —
+ * early, on time, or long overdue. Fixes internal meetings never reaching a
+ * terminal state on their own (they'd otherwise sit "scheduled" forever) and,
+ * combined with assertNoSchedulingConflict treating `endedAt` as the real busy-window
+ * end, immediately frees up the rest of the originally-planned duration.
+ */
+export async function endInternalMeeting(meetingId: string, actorId: string, actor?: AuditActor): Promise<IMeetingLog> {
+  const meeting = await MeetingLog.findById(meetingId);
+  if (!meeting) throw new MeetingError('MEETING_NOT_FOUND', 'Meeting not found');
+  if (meeting.type !== 'internal') throw new MeetingError('NOT_INTERNAL_MEETING', 'Only internal meetings can be ended this way');
+  if (!isParticipant(meeting, actorId)) throw new MeetingError('NOT_AUTHORIZED', 'You are not part of this meeting');
+  if (meeting.status !== 'scheduled') throw new MeetingError('ALREADY_ENDED', 'This meeting has already been ended');
+  if (meeting.startedAt.getTime() > Date.now()) throw new MeetingError('MEETING_NOT_STARTED', 'This meeting has not started yet — cancel it instead');
+
+  meeting.status = 'ended';
+  meeting.endedAt = new Date();
+  await meeting.save();
+
+  await audit({
+    actor: actor ?? { userId: actorId },
+    action: 'meeting.end-internal',
+    entity: 'MeetingLog',
+    entityId: meeting._id,
+    termId: meeting.termId,
+  });
+
+  await notifyParticipants(meeting, 'meeting.ended-internal', {}, actorId);
+
+  return meeting;
+}
+
 // ---------------------------------------------------------------------------
 // Reschedule requests (item 10) — original time stands until faculty approves
 // ---------------------------------------------------------------------------
@@ -514,6 +685,13 @@ export async function respondReschedule(
   const meeting = await MeetingLog.findById(request.meetingId);
   if (!meeting) throw new MeetingError('MEETING_NOT_FOUND', 'Meeting not found');
   if (meeting.facultyId?.toString() !== facultyId) throw new MeetingError('NOT_AUTHORIZED', 'Only the supervising faculty can decide this request');
+
+  if (action === 'approved') {
+    // Check before persisting anything — a conflict must leave both the request
+    // and the meeting untouched rather than "approving" a slot no one actually got.
+    const newEnd = meetingEndDate(request.proposedSlot.start, meeting.durationMinutes);
+    await assertNoSchedulingConflict(meetingParticipantIds(meeting), request.proposedSlot.start, newEnd, meeting._id);
+  }
 
   request.status = action;
   request.facultyNote = note;
@@ -707,7 +885,13 @@ export async function approveMom(
 // Calendar + notification helpers
 // ---------------------------------------------------------------------------
 
-/** Builds a real, type-aware event summary/description instead of a generic placeholder. */
+/**
+ * Builds a real, type-aware event summary/description instead of a generic placeholder.
+ * The event's actual start/end are always correct — Google just displays them in each
+ * viewer's own account-level timezone setting, which we don't control. The first
+ * description line spells out the intended local time with an explicit zone label so
+ * it reads unambiguously regardless of the viewer's own Calendar timezone preference.
+ */
 async function buildCalendarEventContent(meeting: IMeetingLog): Promise<{ summary: string; description: string }> {
   let subject = 'Project Meeting';
   if (meeting.type === 'internal') {
@@ -722,7 +906,14 @@ async function buildCalendarEventContent(meeting: IMeetingLog): Promise<{ summar
     ? `Online${meeting.meetUrl ? ` — ${meeting.meetUrl}` : ''}`
     : `In-person${meeting.location ? ` — ${meeting.location}` : ''}`;
 
+  const { timezone } = await getEffectiveSystemConfig();
+  const end = meeting.scheduledEndAt ?? meetingEndDate(meeting.startedAt, meeting.durationMinutes);
+  const dateFmt = new Intl.DateTimeFormat('en-US', { timeZone: timezone, weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' });
+  const timeFmt = new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit', hour12: true });
+  const scheduledLine = `Scheduled: ${dateFmt.format(meeting.startedAt)}, ${timeFmt.format(meeting.startedAt)} – ${timeFmt.format(end)} (${timezone})`;
+
   const lines = [
+    scheduledLine,
     meeting.type === 'internal' ? 'Internal group meeting (no faculty).' : 'Project supervisor meeting.',
     `Mode: ${modeLine}`,
   ];
@@ -740,7 +931,7 @@ async function otherParticipantEmails(meeting: IMeetingLog): Promise<string[]> {
 
 async function syncCreateCalendarEvents(meeting: IMeetingLog): Promise<void> {
   try {
-    const end = await meetingEndDate(meeting.startedAt);
+    const end = meeting.scheduledEndAt ?? meetingEndDate(meeting.startedAt, meeting.durationMinutes);
     const { summary, description } = await buildCalendarEventContent(meeting);
     const { timezone } = await getEffectiveSystemConfig();
     const refs = await createEventForOrganizer(meeting.createdBy, await otherParticipantEmails(meeting), {
@@ -760,7 +951,7 @@ async function syncCreateCalendarEvents(meeting: IMeetingLog): Promise<void> {
 
 async function syncUpdateCalendarEvents(meeting: IMeetingLog): Promise<void> {
   try {
-    const end = await meetingEndDate(meeting.startedAt);
+    const end = meeting.scheduledEndAt ?? meetingEndDate(meeting.startedAt, meeting.durationMinutes);
     const { summary, description } = await buildCalendarEventContent(meeting);
     const { timezone } = await getEffectiveSystemConfig();
     await updateEventForParticipants(meeting.calendarEventIds as unknown as CalendarEventRef[], {

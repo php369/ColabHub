@@ -9,7 +9,8 @@ import mongoose, { Document, Schema } from 'mongoose';
  */
 export interface IProposedSlot {
   start: Date;
-  end?: Date;
+  /** Planned length in minutes — optional so pre-existing documents stay valid; DEFAULT_DURATION_MINUTES (MeetingLog.ts) applies wherever it's read but unset. */
+  durationMinutes?: number;
   note?: string;
 }
 
@@ -40,7 +41,7 @@ export interface IMeetingRequest extends Document {
    * 'counter-proposed' and nothing is scheduled until the student accepts via
    * respond-counter; when false, these values are used to schedule immediately.
    */
-  counterSlot?: { start: Date; end?: Date };
+  counterSlot?: { start: Date; durationMinutes?: number };
   counterMode?: 'online' | 'in-person';
   counterMeetUrl?: string;
   counterLocation?: string;
@@ -53,7 +54,7 @@ export interface IMeetingRequest extends Document {
 
 const ProposedSlotSchema = new Schema<IProposedSlot>({
   start: { type: Date, required: true },
-  end: { type: Date },
+  durationMinutes: { type: Number, min: 5, max: 480 },
   note: { type: String, trim: true, maxlength: 200 },
 }, { _id: false });
 
@@ -94,7 +95,7 @@ const MeetingRequestSchema = new Schema<IMeetingRequest>({
   respondedAt: { type: Date },
   counterSlot: {
     start: { type: Date },
-    end: { type: Date },
+    durationMinutes: { type: Number, min: 5, max: 480 },
     _id: false,
   },
   counterMode: { type: String, enum: ['online', 'in-person'] },

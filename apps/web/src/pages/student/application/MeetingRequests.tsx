@@ -8,6 +8,7 @@ import { Textarea } from '../../../components/ui/Textarea';
 import { Input } from '../../../components/ui/Input';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { MeetingDateTimePicker } from '../../../components/ui/MeetingDateTimePicker';
+import { DurationInput } from '../../../components/ui/DurationInput';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
@@ -153,8 +154,9 @@ export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectI
     mode: '' as '' | 'online' | 'in-person',
     meetUrl: '',
     location: '',
+    durationMinutes: 30,
   });
-  const { purpose, slots, mode, meetUrl, location } = draft;
+  const { purpose, slots, mode, meetUrl, location, durationMinutes } = draft;
   const setPurpose = (value: string) => setDraft(d => ({ ...d, purpose: value }));
   const setSlots = (updater: (slots: string[]) => string[]) => setDraft(d => ({ ...d, slots: updater(d.slots) }));
   const setMode = (value: '' | 'online' | 'in-person') => setDraft(d => ({ ...d, mode: value }));
@@ -170,7 +172,7 @@ export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectI
       facultyId: faculty._id,
       projectId,
       purpose: purpose || undefined,
-      proposedSlots: validSlots.map(s => ({ start: new Date(s).toISOString() })),
+      proposedSlots: validSlots.map(s => ({ start: new Date(s).toISOString(), durationMinutes })),
       mode: mode || undefined,
       meetUrl: mode === 'online' ? (meetUrl || undefined) : undefined,
       location: mode === 'in-person' ? (location || undefined) : undefined,
@@ -224,6 +226,11 @@ export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectI
                 <Plus className="mr-1 h-4 w-4" /> Add another slot
               </Button>
             )}
+          </div>
+
+          <div className="space-y-2">
+            <Label>Duration</Label>
+            <DurationInput value={durationMinutes} onChange={(v) => setDraft(d => ({ ...d, durationMinutes: v }))} />
           </div>
 
           <div className="space-y-2">
