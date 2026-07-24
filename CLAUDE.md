@@ -13,6 +13,24 @@ A 10-phase production refactor is in progress:
 
 When the user says "execute phase N", follow the protocol at the top of MASTER_PLAN.md.
 
+## Active visual design refresh — separate track, READ THIS TOO
+
+A full frontend visual restyle (features/content untouched, look-and-feel only) is in progress,
+independent of the phase refactor above:
+
+- **Plan (canonical):** `docs/plan/DESIGN_REFRESH_PLAN.md` — phases D0–D7, locked decisions
+  R1–R12, full page inventory by role. Uses `D*` phase numbers to avoid clashing with the
+  refactor's `P*` numbers — they are unrelated tracks.
+- **Design tokens/patterns (canonical):** `docs/design/SIGNAL_DESIGN_SYSTEM.md` — the frozen
+  Signal design system (colors, type, spacing, motion, sidebar/glass chrome spec, component
+  patterns) extracted from a Claude Design exploration. Implementation follows this file, not the
+  live Claude Design project.
+- **Execution trace:** `docs/plan/DESIGN_REFRESH_STATUS.md` — same protocol as `PHASE_STATUS.md`:
+  verify phase D(N−1) is `DONE` before starting D(N), spot-check its evidence, update on completion.
+
+When the user says "execute design phase N" (or similarly references the design refresh), follow
+the protocol at the top of `DESIGN_REFRESH_PLAN.md`, not the backend refactor's protocol.
+
 ## Repo layout
 
 pnpm monorepo:
