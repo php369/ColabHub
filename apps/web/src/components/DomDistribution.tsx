@@ -36,7 +36,7 @@ export function DomDistribution({ dom, className }: DomDistributionProps) {
           </span>
         )}
       </div>
-      <GlassCard variant="subtle" className="p-4" hoverEffect={false}>
+      <GlassCard className="p-4" hoverEffect={false}>
         <div className="space-y-3">
           {components.map(component => {
             const share = totalWeight > 0 ? (component.convertedWeight / totalWeight) * 100 : 0;

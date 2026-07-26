@@ -15,7 +15,6 @@ import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/Textarea';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
-import { CalendarConnectCard } from '../../components/meetings/CalendarConnectCard';
 import { MeetingTypeFilter, MeetingTypeFilterValue } from '../../components/meetings/MeetingTypeFilter';
 import { MomPdfViewer } from '../../components/meetings/MomPdfViewer';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
@@ -83,7 +82,7 @@ export function MeetingsPage() {
   const [rescheduleReason, setRescheduleReason] = useState('');
   const [rescheduleSlot, setRescheduleSlot] = useState<Date | undefined>(undefined);
 
-  const [activeTab, setActiveTab] = useState<'upcoming' | 'past' | 'settings'>('upcoming');
+  const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
   const [typeFilter, setTypeFilter] = useState<MeetingTypeFilterValue>('all');
 
   const [internalForm, setInternalForm] = useState({
@@ -167,7 +166,7 @@ export function MeetingsPage() {
         {meetingsUnlocked && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button className="bg-terracotta text-white shadow-sm shadow-terracotta/30 hover:bg-terracotta-deep">
+              <Button className="bg-primary text-primary-foreground shadow-sm hover:bg-primary/90">
                 <Plus className="w-4 h-4 mr-2" /> Schedule Meeting
               </Button>
             </DropdownMenuTrigger>
@@ -183,11 +182,10 @@ export function MeetingsPage() {
         )}
       </div>
 
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'upcoming' | 'past' | 'settings')} className="w-full">
-        <TabsList className="grid w-full grid-cols-3 lg:w-[480px] mb-6 p-1 bg-slate-100 dark:bg-slate-800/50 rounded-xl">
-          <TabsTrigger value="upcoming" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Active Meetings</TabsTrigger>
-          <TabsTrigger value="past" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Meeting History</TabsTrigger>
-          <TabsTrigger value="settings" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Preferences</TabsTrigger>
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'upcoming' | 'past')} className="w-full">
+        <TabsList className="grid w-full grid-cols-2 lg:w-[320px] mb-6 p-1 bg-surfaceAlt rounded-xl">
+          <TabsTrigger value="upcoming" className="data-[state=active]:bg-surface data-[state=active]:shadow-sm rounded-lg">Active Meetings</TabsTrigger>
+          <TabsTrigger value="past" className="data-[state=active]:bg-surface data-[state=active]:shadow-sm rounded-lg">Meeting History</TabsTrigger>
         </TabsList>
 
         <TabsContent value="upcoming" className="focus-visible:outline-none space-y-8">
@@ -275,10 +273,6 @@ export function MeetingsPage() {
             onViewSignedMom={(meeting) => setMomViewer({ meetingId: meeting._id, variant: 'signed', title: 'Signed MoM' })}
           />
         </TabsContent>
-
-        <TabsContent value="settings" className="focus-visible:outline-none space-y-4 max-w-2xl">
-          <CalendarConnectCard />
-        </TabsContent>
       </Tabs>
 
       {/* REQUEST MEETING (SUPERVISOR) MODAL */}
@@ -324,7 +318,7 @@ export function MeetingsPage() {
             </div>
             <DialogFooter className="pt-2">
               <Button type="button" variant="ghost" onClick={() => setShowInternalModal(false)}>Cancel</Button>
-              <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 text-white min-w-[150px]" disabled={scheduleInternal.isPending}>
+              <Button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground min-w-[150px]" disabled={scheduleInternal.isPending}>
                 {scheduleInternal.isPending ? 'Scheduling...' : 'Schedule'}
               </Button>
             </DialogFooter>

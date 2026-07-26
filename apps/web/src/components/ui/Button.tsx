@@ -9,21 +9,21 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 hover:border-slate-300 shadow-sm",
+          "bg-surface text-text border border-border hover:bg-surfaceAlt hover:border-text/20 shadow-sm",
         primary:
-          "bg-primary text-primary-foreground hover:bg-srm-500 shadow-sm shadow-amber-200",
+          "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-slate-600 shadow-sm",
+          "bg-secondary text-secondary-foreground hover:bg-secondary/90 shadow-sm",
         destructive:
           "bg-destructive text-destructive-foreground hover:bg-destructive/90 shadow-sm",
         outline:
-          "border border-border bg-transparent text-slate-700 hover:bg-slate-50",
+          "border border-border bg-transparent text-text hover:bg-black/5 dark:hover:bg-white/5",
         ghost:
-          "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+          "text-textSecondary hover:bg-black/5 dark:hover:bg-white/10 hover:text-text",
         link: "text-primary underline-offset-4 hover:underline",
-        success: "bg-success text-white hover:bg-emerald-700 shadow-sm",
-        warning: "bg-warning text-white hover:bg-amber-600 shadow-sm",
-        error: "bg-error text-white hover:bg-red-600 shadow-sm",
+        success: "bg-success text-white hover:bg-success/90 shadow-sm",
+        warning: "bg-warning text-white hover:bg-warning/90 shadow-sm",
+        error: "bg-error text-white hover:bg-error/90 shadow-sm",
       },
       size: {
         default: "h-9 px-4 py-2",

@@ -12,14 +12,14 @@ export function Badge({ children, variant = 'default', size = 'md', className }:
   const baseClasses = 'inline-flex items-center font-medium rounded-full';
 
   const variantClasses = {
-    default: 'bg-slate-100 text-slate-800 border border-slate-200',
-    secondary: 'bg-slate-100 text-slate-600 border border-slate-200',
-    outline: 'border border-slate-200 text-slate-700 bg-transparent',
-    success: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-    warning: 'bg-amber-50 text-amber-700 border border-amber-200',
-    error: 'bg-red-50 text-red-700 border border-red-200',
-    info: 'bg-blue-50 text-blue-700 border border-blue-200',
-    glass: 'bg-white/80 border border-slate-200 text-slate-700', // Fallback to opaque
+    default: 'bg-surfaceAlt text-text border border-border',
+    secondary: 'bg-surfaceAlt text-textSecondary border border-border',
+    outline: 'border border-border text-text bg-transparent',
+    success: 'bg-success/10 text-success border border-success/20',
+    warning: 'bg-warning/10 text-warning border border-warning/20',
+    error: 'bg-error/10 text-error border border-error/20',
+    info: 'bg-info/10 text-info border border-info/20',
+    glass: 'bg-surface/80 border border-border text-text',
   };
 
   const sizeClasses = {

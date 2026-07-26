@@ -248,16 +248,16 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
         className={cn(
           'group relative rounded-lg border border-l-4 p-4 pr-10 transition-colors',
           selected
-            ? 'border-slate-200 border-l-terracotta bg-terracotta-light/40'
-            : 'border-slate-200 bg-slate-50',
-          selectable && 'cursor-pointer hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta/40'
+            ? 'border-border border-l-terracotta bg-terracotta-light/40'
+            : 'border-border bg-surfaceAlt',
+          selectable && 'cursor-pointer hover:border-text/20 hover:bg-black/5 dark:hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta/40'
         )}
       >
         <button
           type="button"
           aria-label="View project details"
           onClick={e => { e.stopPropagation(); setShowDetail(true); }}
-          className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white hover:text-foreground"
+          className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 dark:hover:bg-white/10 hover:text-foreground"
         >
           <Eye className="h-4 w-4" />
         </button>
@@ -305,7 +305,7 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
                 </div>
               </div>
             )}
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="flex items-center justify-between rounded-lg border border-border bg-surfaceAlt px-3 py-2">
               <span className="text-xs font-medium text-muted-foreground">Project code</span>
               <span className="text-xs font-semibold">{project.projectId}</span>
             </div>

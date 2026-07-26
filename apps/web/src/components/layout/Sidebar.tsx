@@ -3,11 +3,13 @@ import { NavLink, Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAuthStore } from '../../stores/authStore';
-import { ROLE_NAVIGATION, ROUTES } from '../../utils/constants';
+import { ROLE_NAVIGATION, ROUTES, getRoleNavColors, getActiveNavColorIndex } from '../../utils/constants';
+import { ShellBackdrop } from './ShellBackdrop';
 import { cn } from '../../utils/cn';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
 import { TOUCH_TARGET_CLASS } from '../ui/responsive';
 import { ThemeToggle } from '../ui/ThemeToggle';
+import { withAlpha } from '../../utils/color';
 import {
   HomeIcon,
   FileTextIcon,
@@ -55,16 +57,18 @@ const GlassSurface = ({
   top,
   height,
   width,
-  left
+  left,
+  color
 }: {
   top: number;
   height: number;
   width: number;
   left: number;
+  color: string;
 }) => {
   return (
     <motion.div
-      className="absolute z-0 rounded-lg border border-white/20 shadow-sm pointer-events-none"
+      className="absolute z-0 rounded-lg border border-border shadow-sm pointer-events-none"
       initial={false}
       animate={{
         top,
@@ -79,7 +83,7 @@ const GlassSurface = ({
       }}
       style={{
         backdropFilter: "blur(8px)",
-        backgroundColor: "rgba(0, 0, 0, 0.05)", // Darker/05
+        backgroundColor: withAlpha(color, 0.12),
       }}
     />
   );
@@ -94,10 +98,12 @@ export function Sidebar() {
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const navigationItems = user ? ROLE_NAVIGATION[user.role] || [] : [];
   const logout = useAuthStore(state => state.logout);
+  const navColors = getRoleNavColors(user?.role);
+  const activeColorIndex = getActiveNavColorIndex(user?.role, location.pathname);
 
   // Ref for nav items to measure position
   const navItemRefs = useRef<{ [key: string]: HTMLAnchorElement | null }>({});
-  const [glassState, setGlassState] = useState({ top: 0, height: 0, width: 0, left: 0, opacity: 0 });
+  const [glassState, setGlassState] = useState({ top: 0, height: 0, width: 0, left: 0, opacity: 0, color: 'oklch(51% 0.19 262)' });
 
   // Update position when location changes
   useEffect(() => {
@@ -118,7 +124,8 @@ export function Sidebar() {
           height: el.offsetHeight,
           width: el.offsetWidth,
           left: el.offsetLeft,
-          opacity: 1
+          opacity: 1,
+          color: (activeItem as any).color || 'oklch(51% 0.19 262)'
         });
       }
     } else {
@@ -207,8 +214,10 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex flex-col w-64 fixed inset-y-0 left-0 z-40 bg-[#f7f7f7]">
+      {/* Desktop Sidebar — no background of its own: nav items sit directly on
+          the shared ShellBackdrop behind AppLayout (Signal's two-layer depth
+          model, docs/design/SIGNAL_DESIGN_SYSTEM.md). */}
+      <aside className="hidden lg:flex flex-col w-64 fixed inset-y-0 left-0 z-40">
         {/* Logo and Brand */}
         <div className="px-6 pt-6 pb-6">
           <div className="flex items-center justify-between">
@@ -218,7 +227,7 @@ export function Sidebar() {
                 alt="ColabHub"
                 className="w-6 h-6 object-contain flex-shrink-0"
               />
-              <span className="font-geist font-bold text-xl tracking-tight text-slate-900 leading-none truncate">
+              <span className="font-heading font-bold text-xl tracking-tight text-text leading-none truncate">
                 ColabHub
               </span>
             </div>
@@ -228,23 +237,23 @@ export function Sidebar() {
 
         {/* Institution Info */}
         <div className="px-7 pb-5 flex flex-col space-y-1.5">
-          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+          <div className="text-xs font-semibold text-textSecondary uppercase tracking-wider">
             Institution
           </div>
           {isLoading ? (
-            <div className="h-5 w-32 bg-slate-200/80 animate-pulse rounded-md" />
+            <div className="h-5 w-32 bg-black/5 dark:bg-white/10 animate-pulse rounded-md" />
           ) : (
-            <div className="text-sm font-bold text-slate-600 tracking-tight truncate">
+            <div className="text-sm font-bold text-text tracking-tight truncate">
               {instituteName}
             </div>
           )}
         </div>
 
-        <div className="border-b border-slate-200/40 mx-6" />
+        <div className="border-b border-border mx-6" />
 
         {/* Navigation */}
         <nav className="flex-1 px-4 space-y-1 overflow-y-auto pt-5 pb-4 relative">
-          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider px-3 mb-2">Navigation</div>
+          <div className="text-xs font-semibold text-textSecondary uppercase tracking-wider px-3 mb-2">Navigation</div>
 
           {/* Glass Surface Active Indicator */}
           {glassState.opacity > 0 && (
@@ -253,6 +262,7 @@ export function Sidebar() {
               height={glassState.height}
               width={glassState.width}
               left={glassState.left}
+              color={glassState.color}
             />
           )}
 
@@ -284,7 +294,7 @@ export function Sidebar() {
                     'group flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-all duration-200 relative z-10',
                     isCurrentPage
                       ? '' // Color is handled via style
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-[#eeedeb]'
+                      : 'text-textSecondary hover:text-text hover:bg-black/5 dark:hover:bg-white/10'
                   );
                 }}
                 style={() => {
@@ -293,7 +303,7 @@ export function Sidebar() {
                     (item.path !== ROUTES.DASHBOARD && currentPath.startsWith(item.path));
 
                   if (isCurrentPage) {
-                    return { color: (item as any).color || '#2563EB' };
+                    return { color: (item as any).color || 'oklch(51% 0.19 262)' };
                   }
                   return {};
                 }}
@@ -306,7 +316,7 @@ export function Sidebar() {
                   // "Single lamp" effect: only the active item is tinted by its
                   // module color — inactive items stay neutral slate (set via the
                   // NavLink's own className) so the sidebar isn't a wall of color.
-                  const itemColor = (item as any).color || '#64748B';
+                  const itemColor = (item as any).color || 'oklch(48% 0.015 260)';
 
                   return (
                     <>
@@ -345,18 +355,18 @@ export function Sidebar() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 10, scale: 0.95 }}
                 transition={{ duration: 0.2 }}
-                className="absolute bottom-full left-4 right-4 mb-2 p-1 bg-white rounded-xl shadow-lg border border-slate-200 z-50"
+                className="absolute bottom-full left-4 right-4 mb-2 p-1 bg-surface rounded-lg shadow-lg border border-border z-50"
               >
-                <div className="px-3 py-2 border-b border-slate-100">
-                  <p className="text-sm font-semibold text-slate-900 truncate">
+                <div className="px-3 py-2 border-b border-border">
+                  <p className="text-sm font-semibold text-text truncate">
                     {user?.name ? user.name.split(' ').slice(0, 2).join(' ') : 'Unknown'}
                   </p>
-                  <p className="text-xs text-slate-500 truncate">{user?.email}</p>
+                  <p className="text-xs text-textSecondary truncate">{user?.email}</p>
                 </div>
                 <Link
                   to={ROUTES.PROFILE}
                   onClick={() => setIsProfileMenuOpen(false)}
-                  className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                  className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
                 >
                   <UserIcon className="w-4 h-4" />
                   Profile
@@ -364,14 +374,14 @@ export function Sidebar() {
                 <Link
                   to={ROUTES.SETTINGS}
                   onClick={() => setIsProfileMenuOpen(false)}
-                  className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                  className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
                 >
                   <SettingsIcon className="w-4 h-4" />
                   Settings
                 </Link>
                 <button
                   onClick={() => logout()}
-                  className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                  className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
                 >
                   <XIcon className="w-4 h-4" />
                   Sign Out
@@ -382,19 +392,19 @@ export function Sidebar() {
 
           <button
             onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
-            className="w-full flex items-center p-2 rounded-xl transition-all duration-200 text-left hover:bg-[#eeedeb]"
+            className="w-full flex items-center p-2 rounded-lg transition-all duration-200 text-left hover:bg-black/5 dark:hover:bg-white/10"
           >
             <div className="flex-shrink-0">
-              <div className="w-9 h-9 bg-[#e2e2e2] rounded-lg flex items-center justify-center">
-                <UserIcon className="w-5 h-5 text-slate-700" />
+              <div className="w-9 h-9 bg-black/5 dark:bg-white/10 rounded-lg flex items-center justify-center">
+                <UserIcon className="w-5 h-5 text-textSecondary" />
               </div>
             </div>
             <div className="ml-3 flex-1 min-w-0">
-              <p className="text-sm font-semibold text-slate-900 truncate">
+              <p className="text-sm font-semibold text-text truncate">
                 {user?.name ? user.name.split(' ').slice(0, 2).join(' ') : 'Loading...'}
               </p>
               <div className="flex items-center">
-                <span className="text-xs text-slate-500 capitalize">
+                <span className="text-xs text-textSecondary capitalize">
                   {user?.role || 'user'}
                 </span>
               </div>
@@ -430,18 +440,20 @@ export function Sidebar() {
                 exit={{ x: '-100%' }}
                 transition={{ type: 'spring', stiffness: 380, damping: 38 }}
               >
-                <div className="h-full bg-surface border-r border-border shadow-2xl flex flex-col">
+                <div className="relative h-full border-r border-border shadow-2xl flex flex-col overflow-hidden">
+                  {/* Nav sits directly on the shared backdrop here too, matching the
+                      desktop sidebar — no separate opaque panel background. */}
+                  <ShellBackdrop colors={navColors} activeIndex={activeColorIndex} />
                   {/* Header: current section label + close button */}
                   <div className="flex items-center justify-between px-4 h-16 border-b border-border/10 flex-shrink-0">
                     {isLoading ? (
-                      <div className="h-5 w-32 bg-slate-200/60 dark:bg-white/10 animate-pulse rounded-md" />
+                      <div className="h-5 w-32 bg-black/5 dark:bg-white/10 animate-pulse rounded-md" />
                     ) : (
                       <span className="text-sm font-bold text-text tracking-tight truncate">
                         {instituteName}
                       </span>
                     )}
                     <div className="flex items-center gap-1 flex-shrink-0">
-                      <ThemeToggle />
                       <button
                         onClick={closeMobileSidebar}
                         className={cn('flex items-center justify-center text-textSecondary hover:text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-all duration-200', TOUCH_TARGET_CLASS)}
@@ -476,16 +488,17 @@ export function Sidebar() {
                           return cn(
                             'group flex items-center px-4 py-3.5 text-base font-medium rounded-2xl transition-all duration-300 relative overflow-hidden',
                             isCurrentPage
-                              ? 'bg-primary/10 shadow-sm ring-1 ring-primary/20' // Keeping bg-primary/10 as highlight, but we need to override text color
-                              : 'text-textSecondary hover:bg-surface/50 hover:text-text'
+                              ? 'shadow-sm'
+                              : 'text-textSecondary hover:bg-black/5 dark:hover:bg-white/10 hover:text-text'
                           );
                         }}
                         style={() => {
                           const currentPath = location.pathname;
                           const isCurrentPage = currentPath === item.path ||
                             (item.path !== ROUTES.DASHBOARD && currentPath.startsWith(item.path));
+                          const itemColor = (item as any).color || 'oklch(51% 0.19 262)';
                           if (isCurrentPage) {
-                            return { color: (item as any).color || '#2563EB' };
+                            return { color: itemColor, backgroundColor: withAlpha(itemColor, 0.12), boxShadow: `inset 0 0 0 1px ${withAlpha(itemColor, 0.2)}` };
                           }
                           return {};
                         }}
@@ -495,7 +508,7 @@ export function Sidebar() {
                           const isCurrentPage = currentPath === item.path ||
                             (item.path !== ROUTES.DASHBOARD && currentPath.startsWith(item.path));
 
-                          const itemColor = (item as any).color || '#64748B';
+                          const itemColor = (item as any).color || 'oklch(48% 0.015 260)';
 
                           return (
                             <>
@@ -551,7 +564,7 @@ export function Sidebar() {
                   </Link>
                   <button
                     onClick={() => logout()}
-                    className={cn('flex items-center justify-center text-textSecondary hover:text-red-600 hover:bg-red-50 rounded-full transition-colors flex-shrink-0', TOUCH_TARGET_CLASS)}
+                    className={cn('flex items-center justify-center text-textSecondary hover:text-destructive hover:bg-destructive/10 rounded-full transition-colors flex-shrink-0', TOUCH_TARGET_CLASS)}
                     aria-label="Sign out"
                   >
                     <LogOutIcon className="w-5 h-5" />

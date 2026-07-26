@@ -78,48 +78,89 @@ export const THEMES = {
   },
 } as const;
 
-// Role-based Navigation
+// Role-based Navigation — per-page nav accent colors (Signal design system,
+// docs/design/SIGNAL_DESIGN_SYSTEM.md's "Per-page nav accent set"). One OKLCH
+// hue per nav CONCEPT, reused across roles when the concept repeats (Home,
+// Meetings, Assessment, Control Panel); Application Phase's purple is locked
+// from the design mockups. Only the active nav item is ever tinted by its
+// color (the "single lamp" effect in Sidebar.tsx) — these never appear next
+// to each other at full saturation, so hues only need to be distinct enough
+// across a single role's own list, not globally unique.
 const studentNavigation = [
-  { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: '#2563EB' },
-  { label: 'Application', path: ROUTES.APPLICATION, icon: 'Users', color: '#14B8A6' },
-  { label: 'Submission', path: ROUTES.SUBMISSION, icon: 'Upload', color: '#7C3AED' },
-  { label: 'Assessment', path: ROUTES.ASSESSMENT, icon: 'FileText', color: '#F59E0B' },
-  { label: 'Meetings', path: ROUTES.MEETINGS, icon: 'Calendar', color: '#06B6D4' },
+  { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: 'oklch(51% 0.19 262)' },
+  { label: 'Application', path: ROUTES.APPLICATION, icon: 'Users', color: 'oklch(55% 0.18 300)' },
+  { label: 'Submission', path: ROUTES.SUBMISSION, icon: 'Upload', color: 'oklch(58% 0.13 165)' },
+  { label: 'Assessment', path: ROUTES.ASSESSMENT, icon: 'FileText', color: 'oklch(65% 0.15 75)' },
+  { label: 'Meetings', path: ROUTES.MEETINGS, icon: 'Calendar', color: 'oklch(58% 0.15 200)' },
 ];
 
 export const ROLE_NAVIGATION = {
   student: studentNavigation,
   faculty: [
-    { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: '#2563EB' },
-    { label: 'Projects', path: ROUTES.FACULTY_PROJECTS, icon: 'FolderOpen', color: '#EA580C' },
-    { label: 'Applications', path: '/dashboard/faculty/applications', icon: 'Users', color: '#14B8A6' },
-    { label: 'Assessment', path: '/dashboard/faculty/assessment', icon: 'Award', color: '#F59E0B' },
-    { label: 'Meetings', path: '/dashboard/faculty/meetings', icon: 'Calendar', color: '#06B6D4' },
-    { label: 'Panel Duties', path: '/dashboard/faculty/panels', icon: 'UserCheck', color: '#9333EA' },
+    { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: 'oklch(51% 0.19 262)' },
+    { label: 'Projects', path: ROUTES.FACULTY_PROJECTS, icon: 'FolderOpen', color: 'oklch(60% 0.17 45)' },
+    { label: 'Applications', path: '/dashboard/faculty/applications', icon: 'Users', color: 'oklch(60% 0.14 135)' },
+    { label: 'Assessment', path: '/dashboard/faculty/assessment', icon: 'Award', color: 'oklch(65% 0.15 75)' },
+    { label: 'Meetings', path: '/dashboard/faculty/meetings', icon: 'Calendar', color: 'oklch(58% 0.15 200)' },
+    { label: 'Panel Duties', path: '/dashboard/faculty/panels', icon: 'UserCheck', color: 'oklch(58% 0.17 335)' },
   ],
   coordinator: [
-    { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: '#2563EB' },
-    { label: 'Projects', path: ROUTES.FACULTY_PROJECTS, icon: 'FolderOpen', color: '#EA580C' },
-    { label: 'Applications', path: '/dashboard/faculty/applications', icon: 'Users', color: '#14B8A6' },
-    { label: 'Assessment', path: '/dashboard/faculty/assessment', icon: 'Award', color: '#F59E0B' },
-    { label: 'Meetings', path: '/dashboard/faculty/meetings', icon: 'Calendar', color: '#06B6D4' },
-    { label: 'Panel Duties', path: '/dashboard/faculty/panels', icon: 'UserCheck', color: '#9333EA' },
-    { label: 'Control Panel', path: '/dashboard/control', icon: 'Settings', color: '#DC2626' },
+    { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: 'oklch(51% 0.19 262)' },
+    { label: 'Projects', path: ROUTES.FACULTY_PROJECTS, icon: 'FolderOpen', color: 'oklch(60% 0.17 45)' },
+    { label: 'Applications', path: '/dashboard/faculty/applications', icon: 'Users', color: 'oklch(60% 0.14 135)' },
+    { label: 'Assessment', path: '/dashboard/faculty/assessment', icon: 'Award', color: 'oklch(65% 0.15 75)' },
+    { label: 'Meetings', path: '/dashboard/faculty/meetings', icon: 'Calendar', color: 'oklch(58% 0.15 200)' },
+    { label: 'Panel Duties', path: '/dashboard/faculty/panels', icon: 'UserCheck', color: 'oklch(58% 0.17 335)' },
+    { label: 'Control Panel', path: '/dashboard/control', icon: 'Settings', color: 'oklch(50% 0.15 250)' },
   ],
   admin: [
-    { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: '#2563EB' },
-    { label: 'Eligibility Upload', path: '/dashboard/admin/eligibility', icon: 'Upload', color: '#22C55E' },
-    { label: 'Term Plan', path: '/dashboard/admin/terms', icon: 'CalendarRange', color: '#0EA5E9' },
-    { label: 'Feedback', path: '/dashboard/admin/feedback', icon: 'MessageSquare', color: '#8B5CF6' },
-    { label: 'Control Panel', path: '/dashboard/admin/control', icon: 'Settings', color: '#DC2626' },
-    { label: 'Notifications', path: '/dashboard/admin/notification-channels', icon: 'Bell', color: '#F59E0B' },
-    { label: 'Master Control', path: '/dashboard/admin/system', icon: 'Shield', color: '#154259' },
+    { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: 'oklch(51% 0.19 262)' },
+    { label: 'Eligibility Upload', path: '/dashboard/admin/eligibility', icon: 'Upload', color: 'oklch(60% 0.15 145)' },
+    { label: 'Term Plan', path: '/dashboard/admin/terms', icon: 'CalendarRange', color: 'oklch(58% 0.14 195)' },
+    { label: 'Feedback', path: '/dashboard/admin/feedback', icon: 'MessageSquare', color: 'oklch(58% 0.16 300)' },
+    { label: 'Control Panel', path: '/dashboard/admin/control', icon: 'Settings', color: 'oklch(50% 0.15 250)' },
+    { label: 'Notifications', path: '/dashboard/admin/notification-channels', icon: 'Bell', color: 'oklch(60% 0.18 330)' },
+    // Deliberately lower lightness/chroma than the rest of the set — Master
+    // Control is the highest-stakes admin surface, so its accent reads as a
+    // muted, serious navy rather than another bright category color.
+    { label: 'Master Control', path: '/dashboard/admin/system', icon: 'Shield', color: 'oklch(38% 0.06 240)' },
   ],
   'view-only': [
-    { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: '#2563EB' },
+    { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: 'oklch(51% 0.19 262)' },
   ],
 
 } as const;
+
+function findActiveNavItem(role: string | undefined, pathname: string) {
+  const items = role ? (ROLE_NAVIGATION as Record<string, readonly { path: string; color: string }[]>)[role] || [] : [];
+  return items.find((item) =>
+    pathname === item.path || (item.path !== ROUTES.DASHBOARD && pathname.startsWith(item.path))
+  );
+}
+
+/**
+ * A role's nav accent colors, in nav order, de-duplicated. ShellBackdrop
+ * rotates its sphere cluster through this sequence — the active page's color
+ * always occupies the dominant slot, with the next colors in the role's own
+ * nav order filling the remaining slots, so switching pages visibly rotates
+ * the cluster rather than just recoloring one sphere in place.
+ */
+export function getRoleNavColors(role: string | undefined): string[] {
+  const items = role ? (ROLE_NAVIGATION as Record<string, readonly { color: string }[]>)[role] || [] : [];
+  const colors: string[] = [];
+  for (const item of items) {
+    if (!colors.includes(item.color)) colors.push(item.color);
+  }
+  return colors.length ? colors : ['oklch(51% 0.19 262)'];
+}
+
+/** Index of the active nav item's color within getRoleNavColors(role). */
+export function getActiveNavColorIndex(role: string | undefined, pathname: string): number {
+  const active = findActiveNavItem(role, pathname);
+  if (!active) return 0;
+  const idx = getRoleNavColors(role).indexOf(active.color);
+  return idx === -1 ? 0 : idx;
+}
 
 export const DEPARTMENTS = [
   'Computer Science and Engineering',

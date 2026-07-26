@@ -140,17 +140,17 @@ export function DashboardPage() {
   }
 
   return (
-    <div className="space-y-8 p-6">
+    <div className="space-y-8 p-4 sm:p-6">
       {/* Header with greeting */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 py-4 border-b border-slate-200/60">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 py-4 border-b border-border">
         <div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight flex items-center gap-3">
-            Welcome back, {user?.name?.split(' ').slice(0, 4).join(' ')}! 
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-text tracking-tight flex flex-wrap items-center gap-2 sm:gap-3">
+            Welcome back, {user?.name?.split(' ').slice(0, 4).join(' ')}!
             <motion.div
               animate={{ y: [0, -4, 0] }}
               transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
             >
-              <Rocket className="w-8 h-8 text-indigo-500" />
+              <Rocket className="w-6 h-6 sm:w-8 sm:h-8 text-indigo-500" />
             </motion.div>
           </h1>
         </div>
@@ -158,7 +158,7 @@ export function DashboardPage() {
           const { greeting, GreetingIcon, colorClass, bgClass, dateStr } = getGreetingInfo(activeAcademicYear);
           return (
             <motion.div
-              className="flex items-center gap-3 bg-white/70 dark:bg-slate-900/70 border border-slate-200/50 dark:border-slate-800/50 shadow-sm rounded-xl p-3 backdrop-blur-md hover:border-slate-300/70 dark:hover:border-slate-700 transition-colors duration-200 self-end md:self-auto flex-shrink-0"
+              className="flex items-center gap-3 bg-surface/70 border border-border shadow-sm rounded-xl p-3 backdrop-blur-md hover:border-text/20 transition-colors duration-200 self-start md:self-auto flex-shrink-0"
             >
               <div className={`p-2.5 rounded-lg ${bgClass} flex items-center justify-center`}>
                 <GreetingIcon className={`w-5 h-5 ${colorClass}`} />

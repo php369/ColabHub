@@ -63,6 +63,53 @@ refactor, `D*` = this design refresh).
   disabled in code — see D0 evidence). Restored real dark mode + added a toggle; placement and
   visual treatment were left to implementer judgment, done in D0 (sidebar header, both
   desktop/mobile).
+- **R14** — D1 fixed dark mode at the infrastructure level (`tailwind.config.js`'s `darkMode`
+  config was `['class', 'class']`, a pre-existing bug that silently no-op'd **every**
+  `dark:`-prefixed utility class app-wide — see D1 evidence). That fix makes existing `dark:`
+  classes on any page start working retroactively, but does **not** mean every page is now
+  dark-mode-correct: many pages likely have literal hardcoded light-only colors (`bg-white`,
+  `text-slate-900`, hex values) that were never given a `dark:` counterpart at all, D1's
+  `darkMode` fix can't help those. Every D3–D6 page phase must include an active dark-mode check
+  (toggle it on, look, don't assume) alongside the restyle — it's cheap now that the
+  infrastructure is fixed, but it's still a per-page pass, not automatic.
+- **R15** — The user flagged (testing D1) that every page currently uses its own ad-hoc layout
+  conventions — title placement, card padding, alignment, custom one-off icon/text colors that
+  don't reference the token system. This is real and expected (D0/D1 only touch shell + tokens,
+  never page content) but is called out explicitly here so it isn't lost: D3–D6 should establish
+  one shared page-header/page-container layout primitive (title placement, padding, section
+  spacing) the first time it's needed and reuse it across that role's pages, rather than
+  restyling each page's existing bespoke structure in place. Flag layout changes when made, per
+  the standing instruction below.
+- **R16** — Shared components can hide widespread bugs behind one file — this pattern repeated
+  three more times after D1's initial pass: `Button.tsx` (57 files consume it) had a mismatched
+  legacy-amber hover on `primary`, and its `outline`/`ghost`/`default` variants were fully
+  hardcoded light-only, making "Request meeting"/"Restart application"/every Cancel button look
+  washed-out/disabled in dark mode — fixed. Before touching any page's buttons/cards/badges
+  directly in D3–D6, check whether the issue actually lives in a shared `components/ui/*`
+  primitive first (`Input`, `select`, `Textarea`, `tabs`, `dropdown-menu` etc. have **not** been
+  individually audited yet — only `GlassCard`, `Badge`, `QuickActionCard`, and `Button` have).
+- **R17** — `GlassCard`'s `variant="subtle"` (grey `bg-surfaceAlt`) vs the default variant (white
+  `bg-surface`) reads as an inconsistent "why is this card grey" when placed next to a default
+  card in the same layout — happened on the Home page (`DomDistribution`'s "Mark Distribution"
+  vs `GroupCard`'s "Team Python", fixed). Three more `variant="subtle"` usages exist and have
+  **not** been checked for the same problem: `RubricsViewer.tsx`, `SubmissionDetail.tsx`,
+  `AssessmentDetail.tsx` — check each in context during D3/D4 (Assessment/Submission pages).
+- **R18** — One-off hardcoded brand colors unrelated to the token system keep turning up
+  page-by-page (the "Schedule Meeting" button was `bg-terracotta`, its own form's submit button
+  was `bg-cyan-600` — both fixed to `bg-primary`). These aren't part of the tracked
+  `srm`/`terracotta` legacy-token migration (R below) — they're just ad-hoc one-off colors picked
+  per-component. D3–D6 must grep each page being touched for arbitrary Tailwind palette colors
+  (`bg-cyan-`, `bg-emerald-`, `bg-amber-`, etc., anything that isn't a design-system token) and
+  replace with the token system, not just fix the specific instances already reported.
+- **R19** — Legacy `srm`/`terracotta` Tailwind tokens (D0/D1 evidence) are still live in the
+  Marketplace project-card "selected" state and elsewhere — still deferred to D3 (student
+  Application Phase) when that page gets its full restyle, not fixed piecemeal.
+- **R20** — Mobile-viewport verification remains blocked by an environment/tool limitation
+  (`mcp__claude-in-chrome__resize_window` does not resize the automated tab) since D1. The
+  mobile drawer backdrop, `AppLayout`'s mobile main-content opacity, and the Home page's
+  responsive header (D1 follow-up rounds 3–4) were all fixed by code/logic review only, never
+  seen on an actual narrow viewport. Before D2 is considered done, get a real mobile check —
+  physical device, browser devtools device emulation done by the user, or a working resize tool.
 
 ## Full page inventory (per role — each may have sub-pages/sub-tabs to discover while reading code)
 
@@ -78,9 +125,11 @@ refactor, `D*` = this design refresh).
 Standing instruction for every page/sub-page/sub-tab: read the actual code to understand what
 content it loads before restyling it — graphs, charts, animated counters, custom calendar, custom
 date picker, custom date-time picker, and others not enumerated here will turn up. Streamline all
-of them to the same system. If a page's current layout is genuinely inconvenient for users (not
-just unstyled), fixing the layout is in scope — flag the change when it happens, don't silently
-redesign without noting why.
+of them to the same system, including layout conventions (title placement, card padding, section
+spacing — see R15) not just color/type. If a page's current layout is genuinely inconvenient for
+users (not just unstyled), fixing the layout is in scope — flag the change when it happens, don't
+silently redesign without noting why. Toggle dark mode on and actually look at the page before
+calling it done (see R14) — don't assume it's fine because the shell is.
 
 ## Phases
 

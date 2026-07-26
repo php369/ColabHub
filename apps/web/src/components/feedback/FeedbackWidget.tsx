@@ -99,7 +99,7 @@ export function FeedbackWidget() {
     <>
       {/* Floating Button */}
       <motion.button
-        className="fixed bottom-6 right-6 z-50 p-3 bg-slate-900 text-white rounded-full shadow-lg hover:bg-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-900"
+        className="fixed bottom-6 right-6 z-50 p-3 bg-primary text-primary-foreground rounded-full shadow-lg hover:bg-primary/90 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary"
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
         onClick={() => setIsOpen(true)}
@@ -117,7 +117,7 @@ export function FeedbackWidget() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-slate-900/20 backdrop-blur-sm pointer-events-auto"
+              className="fixed inset-0 bg-black/20 backdrop-blur-sm pointer-events-auto"
               onClick={resetAndClose}
             />
 
@@ -127,19 +127,19 @@ export function FeedbackWidget() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 20, scale: 0.95 }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl pointer-events-auto overflow-hidden sm:mr-6 sm:mb-6 sm:absolute sm:bottom-20 sm:right-0"
+              className="relative w-full max-w-sm bg-surface rounded-lg shadow-2xl pointer-events-auto overflow-hidden sm:mr-6 sm:mb-6 sm:absolute sm:bottom-20 sm:right-0"
             >
               {/* Header */}
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+              <div className="px-5 py-4 border-b border-border flex items-center justify-between bg-surfaceAlt">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 bg-indigo-100 text-indigo-600 rounded-lg">
+                  <div className="p-1.5 bg-primary/10 text-primary rounded-lg">
                     <MessageSquareIcon className="w-4 h-4" />
                   </div>
-                  <h3 className="font-semibold text-slate-900">Send Feedback</h3>
+                  <h3 className="font-semibold text-text">Send Feedback</h3>
                 </div>
                 <button
                   onClick={resetAndClose}
-                  className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                  className="p-1.5 text-textSecondary hover:text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
                 >
                   <XIcon className="w-4 h-4" />
                 </button>
@@ -148,24 +148,24 @@ export function FeedbackWidget() {
               {/* Body */}
               <div className="p-5">
                 {isSuccess ? (
-                  <motion.div 
+                  <motion.div
                     initial={{ opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
                     className="flex flex-col items-center justify-center py-6 text-center"
                   >
-                    <div className="w-12 h-12 bg-green-100 text-green-600 rounded-full flex items-center justify-center mb-3">
+                    <div className="w-12 h-12 bg-success/10 text-success rounded-full flex items-center justify-center mb-3">
                       <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                       </svg>
                     </div>
-                    <h4 className="font-semibold text-slate-900 mb-1">Thanks — this helps us improve the platform.</h4>
-                    <p className="text-sm text-slate-500 mb-4">We may contact you if needed.</p>
-                    <div className="text-xs font-mono text-slate-400 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
+                    <h4 className="font-semibold text-text mb-1">Thanks — this helps us improve the platform.</h4>
+                    <p className="text-sm text-textSecondary mb-4">We may contact you if needed.</p>
+                    <div className="text-xs font-mono text-textSecondary bg-surfaceAlt px-3 py-1.5 rounded-lg border border-border">
                       ID: {feedbackId}
                     </div>
                     <button
                       onClick={resetAndClose}
-                      className="mt-6 w-full py-2 bg-slate-900 text-white rounded-xl text-sm font-medium hover:bg-slate-800 transition-colors"
+                      className="mt-6 w-full py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors"
                     >
                       Close
                     </button>
@@ -173,7 +173,7 @@ export function FeedbackWidget() {
                 ) : (
                   <form onSubmit={handleSubmit} className="space-y-4">
                     {restored && isDirty && (
-                      <p className="text-xs text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-1.5">
+                      <p className="text-xs text-primary bg-primary/5 border border-primary/20 rounded-lg px-3 py-1.5">
                         Draft restored from your last visit.
                       </p>
                     )}
@@ -181,11 +181,11 @@ export function FeedbackWidget() {
                       <Label htmlFor="feedback-type" className="text-xs mb-1">
                         Type
                       </Label>
-                      <Select 
-                        value={formData.type} 
+                      <Select
+                        value={formData.type}
                         onValueChange={(val) => setFormData({ ...formData, type: val })}
                       >
-                        <SelectTrigger className="w-full text-sm border-slate-300 focus:border-slate-400 focus:ring-slate-400 bg-white">
+                        <SelectTrigger className="w-full text-sm border-border focus:border-primary/60 focus:ring-primary/30 bg-surface">
                           <SelectValue placeholder="Select type" />
                         </SelectTrigger>
                         <SelectContent className="z-[200]">
@@ -206,11 +206,11 @@ export function FeedbackWidget() {
                         value={formData.title}
                         onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                         placeholder="Brief summary..."
-                        className="w-full text-sm border-slate-300 focus:border-slate-400 focus:ring-slate-400 bg-white"
+                        className="w-full text-sm border-border focus:border-primary/60 focus:ring-primary/30 bg-surface"
                         maxLength={200}
                         required
                       />
-                      <p className="text-xs text-gray-400 text-right">{formData.title.length}/200</p>
+                      <p className="text-xs text-textSecondary text-right">{formData.title.length}/200</p>
                     </div>
 
                     <div>
@@ -223,22 +223,22 @@ export function FeedbackWidget() {
                         onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                         placeholder="Please provide details..."
                         rows={4}
-                        className="w-full text-sm resize-none border-slate-300 focus:border-slate-400 focus:ring-slate-400 bg-white"
+                        className="w-full text-sm resize-none border-border focus:border-primary/60 focus:ring-primary/30 bg-surface"
                         maxLength={5000}
                         required
                       />
-                      <p className="text-xs text-gray-400 text-right">{formData.description.length}/5000</p>
+                      <p className="text-xs text-textSecondary text-right">{formData.description.length}/5000</p>
                     </div>
 
                     <div className="pt-2">
                       <Button
                         type="submit"
                         disabled={isSubmitting}
-                        className="w-full flex items-center justify-center py-2.5 px-4 bg-slate-900 text-white rounded-xl text-sm font-medium hover:bg-slate-800 transition-colors disabled:opacity-70 disabled:cursor-not-allowed"
+                        className="w-full flex items-center justify-center py-2.5 px-4 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-70 disabled:cursor-not-allowed"
                       >
                         {isSubmitting ? (
                           <>
-                            <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                            <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-primary-foreground" fill="none" viewBox="0 0 24 24">
                               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                               <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                             </svg>

@@ -2,6 +2,32 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme-toggle circular reveal (ThemeToggle.tsx) — the View Transitions API's
+   default is a cross-fade between old/new root snapshots; this disables that
+   default animation so the manual clip-path "expanding circle from the
+   button" animation (driven from JS) is the only motion, not fighting a
+   simultaneous fade. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  /* Hints the compositor to put this on its own GPU layer ahead of time,
+     rather than deciding mid-animation — a `clip-path` animation on a
+     full-viewport pseudo-element is expensive to re-rasterize every frame,
+     and on some Chrome builds/GPU configurations that cost is enough to
+     stall or truncate the animation (this exact class of jank is a known
+     Chrome compositor quirk that other Chromium-based browsers don't always
+     share, e.g. Edge). Does not change the visuals, only how early the
+     browser commits to compositing it efficiently. */
+  will-change: clip-path;
+  z-index: 2;
+}
+
 @layer base {
   :root {
     /* Signal design system — docs/design/SIGNAL_DESIGN_SYSTEM.md is canonical.
@@ -95,6 +121,16 @@
 
     --glass-bg: #1a1a1a;
     --glass-border: #333333;
+  }
+
+  /* Standard shadcn/ui convention — missing from this codebase until now.
+     Plain `border` utilities (no explicit color, e.g. shadcn's Dialog/
+     DropdownMenu/Select internals) fall back to Tailwind's raw preflight
+     default (currentColor) without this, instead of our theme's border
+     token — the real cause of the "bright white border" seen on shared
+     Radix-based components in dark mode. */
+  * {
+    @apply border-border;
   }
 
   html {

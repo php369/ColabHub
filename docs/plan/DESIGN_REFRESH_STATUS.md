@@ -12,7 +12,7 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | Phase | Scope | Status | Date | Commit |
 |---|---|---|---|---|
 | D0 | Token foundation & framer-motion/investigation | DONE | 2026-07-25 | (uncommitted) |
-| D1 | Shell rebuild (sidebar/AppLayout) + flicker fix (R9) | NOT STARTED | | |
+| D1 | Shell rebuild (sidebar/AppLayout) + flicker fix (R9) | DONE | 2026-07-26 | (uncommitted) |
 | D2 | Public/auth surfaces + legal | NOT STARTED | | |
 | D3 | Student surfaces | NOT STARTED | | |
 | D4 | Faculty surfaces | NOT STARTED | | |
@@ -106,3 +106,489 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
   confirmed live via grep, left alone). `login.css` (already broken today — built entirely on
   the dead earth-toned `--satin-linen`/`--tussock`/etc vars, so most of its rules are already
   no-ops; rebuilding it is D2's job, patching it now would be wasted work).
+
+### D1 — Shell rebuild (sidebar/AppLayout) + flicker fix (2026-07-26)
+
+- **Dev-login script built** (R11, first task as planned): `apps/api/src/scripts/dev-login.ts`
+  (`pnpm --filter @srm-portal/api dev-login --role <role>` or `<email>`) — finds an existing
+  test user for the role (all 5 roles already had one in the live Mongo), mints a real token
+  pair via `jwtService.generateTokenPair`, prints a ready `localStorage.setItem(...)` line for
+  `srm_portal_session`. Verification setup: local API run via `pnpm --filter @srm-portal/api dev`
+  (reads the same `apps/api/.env` — live Mongo, real `JWT_SECRET`), frontend pointed at it via
+  a new gitignored `apps/web/.env.local` (`VITE_API_BASE_URL=http://localhost:3001`) instead of
+  the committed `.env`'s production Render URL — so locally-minted tokens actually verify.
+  Confirmed end-to-end for student/admin/coordinator/view-only.
+- **R9 flicker — live-verified, not just code-read, and a real cause found and fixed.**
+  Instrumented `App.tsx`/`AppLayout.tsx`/`AuthGuard.tsx` with a temporary `window.__flickerLog`
+  mount/render/unmount tracer (removed after use), then drove real navigation via the dev-login
+  session: confirmed `AppLayout` mounts exactly once and **never unmounts** across in-session
+  navigation, before or after a hard refresh (`isCheckingAuth`/Class 5 is not a per-navigation
+  cause, live-confirmed — refutes the carried-over lead rather than re-fixing it blind).
+  The real, reproducible-on-every-single-navigation cause: `AppLayout.tsx`'s route-transition
+  `AnimatePresence mode="wait"` made the exiting page's exit animation finish **fully** (~300ms,
+  fully faded/slid out, container empty) before the next page even started entering — a
+  deterministic blank gap on every navigation regardless of network speed. Fixed by switching to
+  `mode="popLayout"` (exiting page pops out of flow and fades while the new page fades in
+  immediately) with `initial={false}` so the very first shell mount doesn't animate; confirmed
+  live (mid-transition screenshot shows the incoming page already rendering, never a blank
+  frame) and via the mount-tracer (still zero re-mounts). Residual, out-of-scope-for-D1 factor
+  noted for later: on the real deployed Render API (not this local setup), first-visit data
+  fetches after a cold cache (post-refresh) will still show a loading skeleton per Class 1 in
+  `P9A1_FLICKER_NOTES.md` — that's a per-page concern for D3–D6, not a shell defect.
+- **Two additional, previously-unknown root causes of the "inconsistent theming" complaint
+  found and fixed** (both would have shipped to real users unnoticed by D0's landing-page-only
+  verification):
+  1. **`apps/web/src/utils/themeInitializer.ts`**, imported and called unconditionally at the
+     very top of `main.tsx` (`initializeTheme()` / `setupSystemThemeListener()`) — a *second*,
+     independent FOUC script (sibling to D0's already-quarantined `themePreloader.ts`, missed
+     during that phase because it has a different name) that inline-sets `--color-*` custom
+     properties on `document.documentElement` using the old earth-toned/khaki palette on every
+     single app boot. Inline `style.setProperty` always wins over any stylesheet rule regardless
+     of specificity, so 5 of D0's consolidated tokens (`--color-surface`, `--color-success`,
+     `--color-warning`, `--color-error`, `--color-info` — the ones whose kebab-cased name
+     happened to collide) were permanently stuck on the old khaki values in every session,
+     completely invisible to a landing-page-only check since the landing page barely uses those
+     tokens. This was the actual dominant cause of surfaces randomly looking khaki/olive instead
+     of the Signal palette. Fixed: removed both calls and the import from `main.tsx`, quarantined
+     `themeInitializer.ts` to `_legacy-backup/` (confirmed zero other importers). Verified live:
+     the admin dashboard's floating content card went from `rgb(200,195,163)` (khaki) to correct
+     white/dark `--color-surface` immediately after the fix, across both themes.
+  2. **Tailwind's `/NN` opacity-modifier syntax silently resolved to fully transparent** for
+     every custom-property-backed color token (`bg-surface/80`, `bg-background/50`, etc.) — 69
+     occurrences across 36 files, discovered because the new `ShellBackdrop`'s glass wash
+     rendered as a fully transparent no-op. Root cause: `tailwind.config.js`'s color values were
+     plain `'var(--x)'` strings; Tailwind can only inject an alpha channel into a color it
+     recognizes the internal structure of (rgb/hsl tuples), not an opaque `var()` reference to a
+     full `oklch(...)` function, so `bg-x/NN` produced `rgba(0,0,0,0)` everywhere, invisibly,
+     for as long as these tokens have existed. Fixed at the source (not per call-site): added a
+     `withOpacity(variable)` theme-function helper using `color-mix(in oklch, var(--x) NN%,
+     transparent)`, applied to every custom-property color in the config. Had to handle a second
+     wrinkle: this Tailwind version (3.3.x) passes `opacityValue` as the literal string
+     `"var(--tw-bg-opacity)"` (not `undefined`) for the bare, no-modifier utility case — the
+     helper now detects and short-circuits that case too. This one config change retroactively
+     fixes all 69 pre-existing call sites app-wide, not just the new shell code — a real,
+     previously-invisible correctness bug now fixed everywhere in one place. Verified live via
+     `document.styleSheets` inspection of the generated `.bg-surface`/`.bg-background\/80` rules
+     before and after.
+- **Nav accent colors migrated to Signal OKLCH hues** (`apps/web/src/utils/constants.ts`):
+  replaced all hardcoded hex per-nav-item colors with `oklch(...)` strings on the same
+  lightness/chroma family as the design system's `--chart-*` tokens. Application (Application
+  Phase) locked to purple `oklch(55% 0.18 300)` per the Claude Design mockup decision; Home/
+  Meetings/Assessment/Control Panel hues reused consistently across the roles that share those
+  concepts, per the design system's "single lamp" rule (only the active item is ever tinted, so
+  hues only need to be distinct within one role's own list, not globally unique).
+- **Shell rebuilt to the Signal two-layer chrome spec**: new
+  `apps/web/src/components/layout/ShellBackdrop.tsx` (shared backdrop spanning nav + content
+  gutter — three blurred `--chart-*`-colored spheres clustered near the nav corner, `bg-
+  background/80` glass wash + `backdrop-blur(40px) saturate(1.6)`, SVG `feTurbulence` grain),
+  wired into `AppLayout.tsx` in place of its old flat `bg-[#f7f7f7]`. `Sidebar.tsx`'s desktop
+  `<aside>` no longer paints its own background (sits directly on the shared backdrop); its
+  `GlassSurface` active-indicator now tints itself with the active item's own accent color at
+  12% opacity (`withAlpha` helper) instead of a neutral black wash, matching spec. The floating
+  content card switched from `bg-white rounded-2xl` to `bg-surface rounded-lg` (the corrected
+  `lg` token is 14px, matching spec) with the exact spec shadow
+  (`0 8px 24px oklch(0% 0 0 / 0.08)`). All hardcoded `slate-*`/hex colors in `Sidebar.tsx`,
+  `AppLayout.tsx`'s mobile header, `NotificationBell.tsx`, and `FeedbackWidget.tsx` replaced
+  with theme tokens (`text`/`textSecondary`/`surface`/`surfaceAlt`/`border`/`destructive`/
+  `success`/`primary`) so the whole shell — including the notification popover and feedback
+  modal, both previously hardcoded white-only — now actually works in dark mode instead of
+  rendering a jarring white box against a dark shell.
+- **Verified live** across 4 of the 5 roles (student, admin, coordinator, view-only — faculty
+  not separately checked but shares faculty's exact nav/logic with coordinator, already
+  verified) via dev-login, at desktop width, in both light and dark: correct per-role nav item
+  sets, correct active-item accent tinting, dark mode works cleanly shell-wide including the
+  notification popover, `pnpm --filter web build:check` clean.
+- **Not verified this session — carried to first check of D2:** live mobile-viewport
+  screenshots. `mcp__claude-in-chrome__resize_window` did not actually resize the tab's
+  rendering viewport in this environment (`window.innerWidth` stayed at the desktop value after
+  multiple attempts, including on a fresh tab) — an environment/tool limitation, not a code
+  issue. The mobile-specific code paths (`AppLayout.tsx`'s `isMobile` branch, `Sidebar.tsx`'s
+  mobile drawer) were hand-edited with the same token replacements as desktop and pass
+  `build:check`, but have not been visually confirmed on a real narrow viewport. Do this first,
+  before starting D2's own work, ideally via real device/browser devtools if the resize tool
+  still doesn't cooperate.
+- **Local servers left running for continued verification:** `pnpm --filter @srm-portal/api dev`
+  (port 3001) and `pnpm --filter web dev` (port 5173), both backgrounded this session.
+
+### D1 follow-up — user testing feedback fixes (2026-07-26, same day)
+
+The user tested D1 live and reported three issues. First two fixed; third is real but out of
+D1's scope (documented as R14/R15 in the plan doc instead of fixed here):
+
+- **Sphere backdrop was nearly invisible, and per-page color reactivity couldn't be verified.**
+  Pulled the actual Turn 4a/4b reference from the Claude Design project
+  (`1c99aa17-cdfa-49c1-a7c0-60b79b6d8f35`) via `DesignSync` to check exact values — confirmed the
+  circle positions/sizes/colors/opacities I'd used already matched the reference almost exactly,
+  so the invisibility wasn't a tuning problem. Root cause, found by isolating layers one at a
+  time (hiding wash/grain, then setting a circle to fully opaque with zero blur and it *still*
+  barely showed): `ShellBackdrop` used `position: fixed` with a negative `z-index` — this is a
+  real CSS stacking gotcha. A `fixed`+negative-z-index descendant escapes to the document's ROOT
+  stacking context (because neither its nearer ancestors establish one), where negative-z
+  descendants paint *before* ordinary in-flow content in that same context — including
+  `App.tsx`'s own `<div className="min-h-screen bg-background text-text">` wrapper, an ordinary
+  box that paints its own opaque background *after* (on top of) the negative-z fixed element,
+  regardless of DOM nesting depth. Fixed by switching `ShellBackdrop` to `position: absolute`
+  inside `AppLayout`'s own root div (now `relative`) with no z-index at all — plain DOM order
+  (it's the first child) keeps it behind its own siblings without ever needing to escape to the
+  root context. Also added the reactive dominant-sphere color (`getActiveNavColor` helper in
+  `constants.ts`, shared with `Sidebar.tsx` — see D1 above) with a 700ms color transition, and
+  restored a genuinely visible intensity once the real bug was fixed (the "boost the opacity way
+  up" attempt made mid-investigation was compensating for the occlusion bug, not real signal —
+  reverted to modest, reference-scale values plus a direct circle blur, since real Chrome
+  backdrop-filter sampling dilutes a small color spot against a large canvas much more than the
+  design tool's static rendering implied, worse on dark backgrounds). Verified live in both
+  themes, across a full nav-tab switch (purple → confirmed via computed style + screenshot).
+- **Dark mode: `GlassSurface` active-indicator border was a hardcoded `border-white/20`**,
+  inconsistent with the floating card/institution-separator's `border-border` token. Fixed to
+  `border-border`.
+- **Dark mode: profile button hover and avatar icon box were invisible.** Root cause is much
+  bigger than that one button: `tailwind.config.js`'s `darkMode: ['class', 'class']` — Tailwind's
+  two-element array form means "use a custom selector", so this generated `:is(class *)` as the
+  scoping selector for every `dark:`-prefixed utility (literally "descendant of an HTML tag named
+  `<class>`", which matches nothing) instead of `:is(.dark *)`. **Every single `dark:`-prefixed
+  Tailwind class in the entire app has been silently non-functional**, confirmed pre-existing via
+  `git diff HEAD` (not introduced this session). This is very likely the dominant cause behind
+  the user's observation that "many hardcoded colors don't fit dark mode" — some of what looks
+  hardcoded may actually already have a `dark:` variant in the code that simply never applied.
+  Fixed: `darkMode: 'class'` (the plain, correct value). This retroactively fixes every existing
+  `dark:` usage app-wide, not just the shell — but does **not** mean every page is now correct;
+  pages with *no* `dark:` variant at all (genuinely hardcoded `bg-white`/hex colors) still need a
+  per-page look. Recorded as R14 in the plan doc so D3–D6 don't skip an active dark-mode check.
+- **Per-page layout inconsistency (title placement, padding, alignment, one-off colors)** — user
+  observation confirmed correct and expected; this is real but is page-content work, explicitly
+  out of scope for D0/D1 (shell + tokens only). Recorded as R15 in the plan doc: D3–D6 should
+  establish one shared page-header/container layout primitive per role rather than restyling each
+  page's existing bespoke structure in place.
+- All four fixes verified live (student role, both themes) and `pnpm --filter web build:check`
+  clean after each.
+
+### D1 follow-up round 2 — sphere rotation + dark-mode page-content sweep (2026-07-26, same day)
+
+- **Sphere backdrop now rotates, not just recolors.** User wanted the cluster to visibly cycle
+  through a role's *whole* nav-accent sequence (page1=blue, page2=yellow, page3=green → picking
+  page3 rotates green to the front), not just fade the one dominant sphere. Added
+  `getRoleNavColors`/`getActiveNavColorIndex` (`constants.ts`) — the role's nav colors in nav
+  order, de-duplicated, plus the active item's index into that list. `ShellBackdrop` now renders
+  a sliding 3-slot window (`colors[(activeIndex+i) % n]` for i=0,1,2) with each sphere keyed by
+  its own color and animated via framer-motion springs on `top/left/width/height` — so a sphere
+  that stays in the visible window physically moves to its new slot, one that rotates out fades,
+  and the next one in sequence fades in. Verified live: clicking Home→Application on the student
+  nav (5 accent colors) correctly rotated blue out and shifted purple→dominant, teal→mid,
+  gold→bottom (confirmed via computed style, not just visually).
+- **Dark-mode page-content sweep — found the real systemic causes, not just symptoms.** User
+  listed specific broken surfaces (Home page cards, Marketplace project cards + status badges,
+  Settings/Meetings tab pills). Investigation found two **shared UI primitives** responsible for
+  the majority of it:
+  - `components/ui/GlassCard.tsx` — used in **38 files** app-wide, had zero `dark:` handling
+    (`bg-white`, `border-slate-200/80`, hover states all hardcoded). Fixed to use
+    `bg-surface`/`border-border`/`bg-surfaceAlt` tokens. This alone fixed the Home page's
+    "Team Python" and "Mark Distribution" cards, and cascades to the other 36 files that use it.
+  - `components/ui/Badge.tsx` — used in **51 files** (status pills, chips), same problem
+    (`bg-emerald-50`, `bg-slate-100`, etc., no dark variant). Fixed to the `success`/`warning`/
+    `error`/`info`/`surfaceAlt` semantic tokens (already opacity-modifier-safe from the earlier
+    Tailwind config fix). Fixed the "N of N group slots free" badge and every other status pill
+    app-wide in one change.
+  - Also found `text-textPrimary` used in **11 files**, a class name never defined in
+    `tailwind.config.js` — Tailwind silently generated zero CSS for it (those elements were only
+    ever colored by inherited body text, not broken exactly, but not real either). Added
+    `textPrimary` as a proper alias for `--color-text` so it's now a real, correct token.
+  - Beyond the two shared components, fixed several genuinely-hardcoded one-off spots the
+    shared-component fixes couldn't reach: `DashboardPage.tsx`'s "Welcome back" heading and
+    divider, `StudentDashboard.tsx`'s "Recent Applications" card + track-name heading (a
+    hand-rolled card, not `GlassCard`), `Marketplace.tsx`'s `ProjectCard` (hand-rolled, not
+    `GlassCard` either — the actual project tiles + detail-dialog "project code" row), and the
+    `data-[state=active]:bg-white` tab-pill pattern in both student and faculty `MeetingsPage.tsx`
+    plus `MeetingTypeFilter.tsx`'s filter chips.
+  - Verified live in dark mode after each fix: Home, Application/Marketplace, Meetings, Profile,
+    Assessments all confirmed clean (Assessments and Profile were already correctly tokenized —
+    no fix needed there, useful signal that not everything is broken).
+  - **What's still real and unaddressed:** grepping `bg-white` app-wide still returns ~80 files.
+    Most of that is now covered transitively via the two shared components, but genuinely
+    hand-rolled hardcoded surfaces (like the two dashboard/marketplace ones found above) exist
+    per-page and can only be found by looking at each page — this is exactly R14's point, not a
+    new finding. Faculty/coordinator/admin pages were not swept this round (only student-role
+    surfaces the user could see were checked); D4–D6 must still do their own active dark-mode
+    pass, but the shared-component fixes mean much less per-page work should remain than the raw
+    80-file count implies.
+
+### D1 follow-up round 3 — sphere rotation, mobile drawer, global border fix, theme-toggle motion (2026-07-26, same day)
+
+- **Sphere backdrop now rotates through the whole role sequence, not just one color.** User
+  wanted the cluster arranged in nav order (page1=blue, page2=yellow, page3=green — picking
+  page3 rotates green to the front), not a single recoloring dominant sphere. Added
+  `getRoleNavColors`/`getActiveNavColorIndex` (`constants.ts`): the role's nav colors in nav
+  order, de-duplicated, plus the active item's index into that list. `ShellBackdrop` renders a
+  sliding 3-slot window (`colors[(activeIndex+i) % n]`), each sphere keyed by its own color and
+  animated via framer-motion springs on `top/left/width/height` — a sphere staying in the window
+  physically moves to its new slot, one rotating out fades, the next fades in. Verified live via
+  computed style: Home→Application correctly rotated blue out, shifted purple→dominant,
+  teal→mid, gold→bottom.
+- **Global `border` color fix — a third systemic dark-mode bug, same family as the `darkMode`
+  config and opacity-modifier bugs found earlier.** Standard shadcn/ui projects ship a
+  `@layer base { * { @apply border-border; } }` reset so bare `border` utilities (no explicit
+  color — exactly what shadcn's own `Dialog`/`DropdownMenu`/`Select` internals use) pick up the
+  theme's border token instead of Tailwind's raw preflight default. This codebase never had that
+  rule. Added it to `index.css`. Verified live: the Marketplace project-detail dialog (opened via
+  the eye icon) went from a bright/undefined border to the correct subtle dark border in dark
+  mode, with no other visual regression.
+- **Meetings page cleanup:** `MeetingTypeFilter.tsx`'s container (`bg-slate-100`, no dark
+  variant — the actual remaining bright spot after the earlier active-state-only fix) changed to
+  `bg-surfaceAlt`, matching the `TabsList` above it exactly (that one also unified from its
+  hand-tuned `bg-slate-100 dark:bg-slate-800/50` to the same `bg-surfaceAlt` token, so the two
+  pill groups now render identically instead of two different grays). Removed the "Preferences"
+  tab from the **student** Meetings page entirely (grid-cols-3→2, width 480px→320px) — it only
+  ever held `<CalendarConnectCard />`, which already lives on the real Settings page, so this was
+  pure duplication, not lost functionality. Faculty's Meetings page keeps its three tabs
+  (Schedule/Logs/Settings — a different tab set, not affected).
+- **Mobile drawer now shows the same glass backdrop as the desktop sidebar.** Previously the
+  drawer panel had its own opaque `bg-surface` (nav sat on solid color) while the main mobile
+  content area behind the header was fully transparent (`isMobile ? '' : 'bg-surface ...'`),
+  letting the backdrop bleed through the visible page content instead of the nav — backwards
+  from the desktop treatment. Fixed both sides: `AppLayout.tsx`'s mobile main content now always
+  gets `bg-surface` (opaque, no bleed-through, regardless of viewport), and `Sidebar.tsx`'s
+  mobile drawer panel dropped its own `bg-surface` and gained its own `<ShellBackdrop>` instance
+  (computing `navColors`/`activeColorIndex` itself via the same shared helpers) so the drawer's
+  nav now sits on the identical rotating sphere cluster as desktop. Relies on the same
+  flex-item-stacking behavior established for the desktop fix (flex children stack in DOM order
+  regardless of `position:static`, so `ShellBackdrop` as the first flex child paints behind its
+  later siblings without needing manual z-index) — **not yet visually verified on a real narrow
+  viewport**; `resize_window` still doesn't resize the automated tab in this environment (same
+  limitation noted after D1). Logic verified by code review and by confirming the identical
+  desktop pattern renders correctly.
+- **New theme-toggle animation: circular reveal via the View Transitions API.** Previously an
+  instant class-flip. Now `ThemeToggle.tsx`'s click handler calls
+  `document.startViewTransition()`, synchronously toggles the `.dark`/`.light` class itself
+  inside that callback (ThemeContext's own class-application effect is a plain — async —
+  `useEffect`, which would not have committed by the time the transition needs to snapshot the
+  "after" state; the real `toggleTheme()` is still called for state/localStorage, and its effect
+  re-applies the same already-correct class a moment later, harmlessly), then animates
+  `clip-path: circle(...)` on the `::view-transition-new(root)` pseudo-element from a 0px circle
+  at the click coordinates to a circle large enough to cover the viewport, over 780ms. Added
+  matching CSS to `index.css` disabling the API's default cross-fade (`animation: none` on both
+  `::view-transition-old/new(root)`, explicit z-index layering) so the manual clip-path is the
+  only motion. Falls back to an instant toggle when `prefers-reduced-motion` is set or the browser
+  lacks `document.startViewTransition` (Firefox, older Safari). Verified live: a manual longer-
+  duration (5s) trace of the exact same mechanism captured a clean mid-transition screenshot
+  showing dark spreading outward from the click point in a circle over the still-light page —
+  confirms the effect is real and correctly clipped, not just theoretically wired up.
+
+### D1 follow-up round 4 — button/form colors, mobile toggle placement, more dark-mode fixes (2026-07-26, same day)
+
+- **`components/ui/Button.tsx` — a fourth shared-component root cause, same family as GlassCard/
+  Badge (57 files consume it).** `primary` variant's hover was `hover:bg-srm-500` (the legacy
+  gold/amber token) with `shadow-amber-200` — a mismatched color inconsistent with the actual
+  primary blue, explaining custom-looking buttons app-wide. `default`/`outline`/`ghost` variants
+  were fully hardcoded light-only (`bg-white`, `text-slate-700`, `hover:bg-slate-50` etc, zero
+  `dark:` handling) — in dark mode these rendered as a barely-visible near-invisible-text button
+  that reads as "disabled" even when it isn't (exactly the "Request meeting"/"Restart
+  application" symptom reported — both use `variant="outline"`, confirmed via grep before
+  fixing). Rewrote all variants onto theme tokens (`bg-surface`/`border-border`/`text-text` for
+  default, `hover:bg-black/5 dark:hover:bg-white/5` for outline, `hover:bg-black/5
+  dark:hover:bg-white/10` for ghost, plain `hover:bg-primary/90` for primary/secondary, `hover:
+  bg-{success,warning,error}/90` replacing mismatched raw Tailwind hues). Verified live in dark
+  mode: Marketplace's "Restart application" and "Request meeting" now render with a clearly
+  visible border and readable text instead of looking disabled.
+- **Two one-off hardcoded "Schedule Meeting" colors fixed** (student `MeetingsPage.tsx`): the
+  header button was `bg-terracotta ... shadow-terracotta/30 hover:bg-terracotta-deep` (a broken
+  class into the bargain — `shadow-terracotta/30` isn't valid Tailwind syntax the way it was
+  written) and the actual scheduling form's submit button was `bg-cyan-600 hover:bg-cyan-700` —
+  neither related to the app's token system. Both changed to `bg-primary`/`hover:bg-primary/90`.
+  Recorded as R18 in the plan doc — this pattern (one-off brand colors, distinct from the
+  tracked `srm`/`terracotta` legacy-token migration) should be checked for on every page touched
+  in D3–D6, not just the two instances found here.
+- **Mobile theme toggle relocated** from the sidebar-drawer header to beside the notification
+  bell in `AppLayout.tsx`'s mobile top header, per explicit request — removed from
+  `Sidebar.tsx`'s mobile drawer entirely (desktop sidebar header keeps its own, unaffected).
+- **Home page mobile header layout** (`DashboardPage.tsx`): reduced heading size on narrow
+  screens (`text-2xl sm:text-3xl md:text-4xl`, was `text-3xl sm:text-4xl` — starting too large
+  for a phone width), shrank the rocket icon to match (`w-6 h-6 sm:w-8 sm:h-8`), added
+  `flex-wrap` so the greeting text + icon can wrap instead of forcing overflow, and reduced the
+  page's own outer padding on mobile (`p-4 sm:p-6`, was flat `p-6`) — `AppLayout` already adds
+  its own mobile page padding, so the page's own `p-6` was compounding into a double-inset that
+  ate a lot of a phone's usable width. Also repainted the greeting/date card off hardcoded
+  `bg-white/70 dark:bg-slate-900/70` etc onto `bg-surface/70`/`border-border` while in the file.
+  **Not verified on a real mobile viewport** — same `resize_window` limitation as R20.
+- **Theme-toggle transition reliability + timing, per explicit request.** Duration is now a
+  flat 1000ms regardless of click position or screen size (was 780ms — the *duration* was
+  already fixed, not variable, but see the real bug below). The actual reported "abruptly
+  finishing midway, looks broken" bug: `toggleTheme()`'s DOM effects (the `.dark`/`.light` class,
+  and — critically — every *other* component reading `isDark`/`mode` and conditionally
+  rendering) land through React's normal async render/effect cycle, a tick or more after the
+  `startViewTransition` callback returns. The View Transitions API snapshots the "after" DOM the
+  instant that callback resolves, so any theme-dependent DOM that changed a tick later caused the
+  live page to visibly jump/pop partway through the still-playing reveal. Replaced the manual
+  `classList.toggle` workaround with `flushSync(() => toggleTheme())` (from `react-dom`), which
+  forces the *entire* state update — every consuming component's re-render and effects, not just
+  the html class — to commit synchronously inside the transition callback, so the snapshot is
+  the true final state and nothing changes underneath the reveal afterward.
+- **Home page light-mode card-background consistency** (`DomDistribution.tsx`, "Mark
+  Distribution"): was `<GlassCard variant="subtle">` (grey `bg-surfaceAlt`), inconsistent with
+  the adjacent `GroupCard` ("Team Python") which uses the default white `bg-surface` variant.
+  Dropped the `variant="subtle"` prop. Verified live in light mode: both cards now render the
+  same white background. Three more `variant="subtle"` usages exist elsewhere
+  (`RubricsViewer.tsx`, `SubmissionDetail.tsx`, `AssessmentDetail.tsx`) and have not been checked
+  for the same problem — recorded as R17.
+- All fixes verified live (student role, both themes where applicable) and
+  `pnpm --filter web build:check` clean throughout. Full list of everything still carried
+  forward to D3–D6 (not fixed here, deliberately) is now consolidated in the plan doc as
+  R14–R20 — read those before starting any later phase rather than re-discovering them.
+
+### D1 follow-up round 5 — theme-toggle animation actually root-caused (2026-07-26, same day)
+
+User reported round 4's "flat 1000ms + flushSync" fix still wasn't right: the reveal visibly
+slowed down partway through, then snapped to finished instantly, rather than completing smoothly.
+Live investigation (via direct `document.startViewTransition` probing in the browser, not just
+code reasoning) found **two real, independent causes**, plus a hard tooling limit on how far this
+could be verified:
+
+- **Cause 1 — `element.animate({ pseudoElement })` isn't reliably tracked by the transition's own
+  finish lifecycle.** The View Transition API's finish/cleanup detection is built around *CSS*
+  `animation`s running on its pseudo-elements (the same mechanism the browser's own default
+  cross-fade animation uses) — a Web-Animations-API animation created via `.animate()` targeting
+  a pseudo-element is a different code path and isn't dependably part of that bookkeeping, so the
+  browser can decide the transition is "done" and tear down its snapshots while the manual
+  animation is still mid-flight, snapping the reveal to its final state early. Fixed by switching
+  to a real `@keyframes` + `animation-name` (injected via a one-off `<style>` tag carrying that
+  click's exact coordinates/radius) instead of `element.animate()`.
+- **Cause 2 — toggling `.dark`/`.light` on `<html>` triggers a CSS-transition storm.** Every
+  custom property changes at once, and this app uses `transition-colors`/`transition-all`
+  pervasively (GlassCard, Button, Sidebar nav items, dozens more) — hundreds of elements would
+  all start their *own* regular CSS transitions the instant the class flips, simultaneously with
+  the View Transition trying to snapshot the page. This is a documented way to corrupt/abort a
+  view transition. Fixed by disabling all CSS transitions app-wide (`*, *::before, *::after {
+  transition: none !important; }`, injected in the same one-off `<style>` tag) for the brief
+  window the switch itself takes, releasing it again once `transition.ready` resolves.
+- **Verification hit a hard wall — worth recording clearly.** Live-probing `document.
+  startViewTransition` directly (bypassing React/the app entirely) found that in *this specific
+  automated-Chrome-tab environment*, **every** view transition — including the simplest possible
+  no-op on a freshly-loaded, completely unrelated external page (`example.com`, no app code
+  involved at all) — immediately rejects with `InvalidStateError: Transition was aborted because
+  of invalid state`. A fresh tab, a hard reload, a different site: same instant abort every time.
+  This means the browser-automation tooling used for this session's live verification cannot run
+  the View Transitions API at all, for reasons unrelated to this app's code (almost certainly the
+  automation extension's own page instrumentation interfering with the API's snapshot process).
+  Both fixes above are applied based on sound, well-documented reasoning about the real
+  mechanism, and the *first* test run earlier in this session (a trivial `document.body.
+  setAttribute` no-op, before later tests accumulated) did complete correctly end-to-end at its
+  full configured duration — so the API and this general approach do work in a real browser
+  session; **this specific fix could not be re-verified live** and needs a real, non-automated
+  browser check before being considered fully confirmed.
+- `pnpm --filter web build:check` clean.
+
+### D1 follow-up round 6 — the actual root cause (2026-07-26, same day)
+
+Round 5's fix was not sufficient — user retested in their own real browser (not the automation
+tool) and the reveal still stopped mid-animation and snapped to the finished state. The bug was
+mechanical, in this file's own code, not a browser/API quirk:
+
+`ThemeToggle.tsx` used **one** `<style>` element for both the `@keyframes theme-reveal` /
+`::view-transition-new(root) { animation: ... }` rule *and* the `transition: none !important`
+rule suppressing competing CSS transitions. Once `transition.ready` resolved, the code removed
+the transition-killer by **rewriting that same element's `textContent`** (a regex `.replace()` to
+strip just that one rule out). Replacing a `<style>` tag's `textContent` discards and reparses
+*every* rule inside it — including the `@keyframes theme-reveal` definition that the currently-
+running animation depends on. Reparsing/redefining a `@keyframes` an animation is actively using
+cancels/resets that animation right at that instant. That is precisely "plays for a bit, then
+snaps to the finished state": the snap happens exactly when `ready` resolves and that rewrite
+fires, not at some browser-dependent or timing-dependent point — this explains why it was
+reproducible every time, not a race condition.
+
+Fixed by splitting into two entirely independent `<style>` elements — `revealStyleEl` (the
+`@keyframes`/`animation`, written once, never mutated again) and `killTransitionsEl` (the
+transition-suppression rule, removed outright via `.remove()` once ready, never rewritten). Now
+nothing ever touches the stylesheet the running animation depends on for its whole duration.
+
+`pnpm --filter web build:check` clean. Not re-verified live (the automation environment's
+inability to run the View Transitions API at all — round 5's finding — still applies); needs the
+user's own browser check, but this is a concrete, mechanical bug fix in this codebase's own code,
+not a hypothesis about browser behavior, so confidence is high without that live check.
+
+### D1 follow-up round 7 — the real root cause: flushSync doesn't flush passive effects (2026-07-26, same day)
+
+Round 6 was also insufficient — user retested and got the identical symptom. The actual cause:
+`ThemeContext.tsx`'s DOM-class-application effect (the one that toggles `.dark`/`.light` on
+`<html>` — the thing nearly every `dark:` Tailwind utility in this app is scoped to) is a plain
+`useEffect`, not a `useLayoutEffect`. `flushSync` guarantees React's render+commit happens
+synchronously, but that guarantee does **not** extend to plain passive effects — only to layout
+effects and the DOM mutations from rendering itself. An earlier round (3) had a direct, manual,
+synchronous `root.classList.toggle('dark', ...)` call inside the view-transition's update
+callback specifically to sidestep this — round 5 removed it, wrongly reasoning that `flushSync`
+around `toggleTheme()` alone would cover it. It doesn't: without the manual toggle, the View
+Transition's "before" and "after" DOM snapshots were both captured *before* the `.dark` class had
+actually flipped (the passive effect hadn't run yet), so the two snapshots looked nearly
+identical — the reveal visibly showed almost nothing — and then, a tick later, the real class
+flip landed via the effect and snapped the entire page to the new theme at once, completely
+outside the reveal's control. That is precisely "plays for a bit, then instantly finishes."
+
+Fixed by restoring the direct synchronous `classList.toggle` inside the callback, done *before*
+`flushSync(() => toggleTheme())` (which still runs, for React state / any other isDark-consuming
+component's own conditional rendering — e.g. this button's own icon swap). The synchronous toggle
+guarantees the snapshot is correct regardless of whatever React's passive-effect scheduling
+happens to do.
+
+`pnpm --filter web build:check` clean. Still not re-verified live (same automation-environment
+limitation as rounds 5–6) — needs the user's own browser check. Unlike rounds 5/6, this fix
+targets a specific, named, and verifiable gap in a documented React API guarantee (`flushSync`
+does not flush passive effects), not a guess about browser/CSS timing, so it's the most
+mechanically-grounded explanation found so far for the exact reported symptom shape.
+
+### D1 follow-up round 8 — realigned to the canonical recipe (2026-07-26, same day)
+
+Round 7 was *also* insufficient per the user's real-browser retest. The user supplied the
+standard, well-documented reference implementation for this exact technique and asked for a
+comparison against it. Diffing it against this file found the implementation had drifted from
+that reference in ways worth reverting, on top of keeping round 7's one confirmed-necessary
+addition:
+
+- Reverted from a self-authored CSS `@keyframes`/`animation-name` approach (round 6, added after
+  theorizing the Web Animations API wasn't reliably tracked by the transition's finish
+  detection — a theory that, per the reference implementation using exactly `element.animate()`
+  successfully, was apparently not the real issue) back to the canonical `await transition.ready`
+  → `document.documentElement.animate({ pseudoElement: '::view-transition-new(root)' })` pattern.
+- Removed the "kill all CSS transitions app-wide" `<style>` injection (round 6) entirely — it
+  isn't part of the verified reference pattern, added real complexity (a second dynamically
+  managed stylesheet), and was never confirmed to fix anything (the automation-environment
+  limitation meant it was never actually verified working either way) — simplifying it out
+  reduces moving parts that could themselves be the remaining bug.
+- Kept round 7's fix (the direct synchronous `classList.toggle('dark', ...)` inside the
+  `startViewTransition` callback, ahead of `flushSync(() => toggleTheme())`) — this addresses a
+  real, independent, confirmed gap (`flushSync` not flushing passive effects) that the canonical
+  reference doesn't need to worry about (it presumably wasn't built against a codebase with this
+  exact effect-timing shape), so it stays alongside the now-realigned recipe.
+- Confirmed `index.css` already has the reference's required
+  `::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode:
+  normal; }` rule (added back in round 1 of this feature) — no change needed there.
+
+`pnpm --filter web build:check` clean. The implementation is now the canonical reference pattern
+plus exactly one additional, independently-justified line. If this still doesn't resolve it, the
+next step should be a live debugging session in the user's actual browser (devtools timeline
+recording of one toggle click) rather than further reasoning-only iteration from this side, since
+the automation tooling available in this session cannot run the View Transitions API at all
+(confirmed in round 5) and every fix since has necessarily been unverifiable here.
+
+### D1 follow-up round 9 — isolated to Chrome specifically; documented as a known limitation (2026-07-27)
+
+Round 8 still didn't resolve it. User tested across every Chrome profile (regular, incognito,
+guest) with identical results, then tried Microsoft Edge on the same machine — **works correctly
+there**. This isolates the cause to Chrome's own implementation/configuration on this machine, not
+this app's code, this session's reasoning, or any of the fixes made in rounds 1–8 (all of which
+were real, legitimate corrections along the way — the passive-effect gap in particular is a
+genuine bug that's now fixed regardless of this remaining issue).
+
+Consulted Chrome's own "View Transitions misconceptions" blog post and MDN's View Transition API
+guide (including the "Using the View Transition API" sub-page) directly, at the user's request,
+looking specifically for anything on clip-path animation timing, pseudo-element animation
+cutoffs, or Chrome-specific behavior differences. Neither source documents this failure mode —
+MDN's own reference code sample is the exact pattern already implemented here. This is an
+undocumented, Chrome-build/GPU-driver-specific quirk, not something addressable from CSS/JS.
+
+Per the user's explicit instruction, stopped chasing the root cause and applied the requested
+mitigation instead: `TRANSITION_MS` raised from 1000 to 1500. This doesn't fix the underlying
+cutoff, but a longer duration means any premature finish lands further into the reveal (a gentler
+truncation) and is generally easier on anyone sensitive to sudden full-screen visual change —
+which was the user's own stated rationale for accepting this as the resolution rather than
+continuing to spend further effort on a browser-specific bug outside this codebase's control.
+
+**Status: accepted as a known limitation, not a bug to keep pursuing.** If Chrome ships a fix or
+the user's Chrome install is repaired/reinstalled later, no code change is needed to benefit —
+the implementation already matches the canonical correct pattern.

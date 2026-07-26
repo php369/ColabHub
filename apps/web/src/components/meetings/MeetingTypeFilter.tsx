@@ -19,7 +19,7 @@ export function MeetingTypeFilter({ value, onChange }: {
   onChange: (value: MeetingTypeFilterValue) => void;
 }) {
   return (
-    <div className="inline-flex items-center gap-0.5 rounded-lg bg-slate-100 p-1">
+    <div className="inline-flex items-center gap-0.5 rounded-lg bg-surfaceAlt p-1">
       {OPTIONS.map(o => (
         <button
           key={o.key}
@@ -28,7 +28,7 @@ export function MeetingTypeFilter({ value, onChange }: {
           aria-pressed={value === o.key}
           className={cn(
             'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors',
-            value === o.key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+            value === o.key ? 'bg-surface text-text shadow-sm' : 'text-textSecondary hover:text-text'
           )}
         >
           {o.label}

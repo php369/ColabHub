@@ -29,6 +29,7 @@
     "reset-db": "tsx src/scripts/reset-database.ts",
     "migrate-meeting-status": "tsx src/scripts/migrate-meeting-status.ts",
     "create-admin": "tsx src/scripts/create-admin.ts",
+    "dev-login": "tsx src/scripts/dev-login.ts",
     "clean": "rm -rf dist",
     "migrate-storage": "tsx src/scripts/migrate-storage-to-r2.ts"
   },

@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useState, Suspense, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Sidebar } from './Sidebar';
+import { ShellBackdrop } from './ShellBackdrop';
 import { UserOnboardingModal } from '../modals/UserOnboardingModal';
 import { useAuth } from '../../contexts/AuthContext';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
@@ -12,7 +13,9 @@ import { MenuIcon } from '../ui/Icons';
 import { PageLoader } from '../common/PageLoader';
 import { FeedbackWidget } from '../feedback/FeedbackWidget';
 import { NotificationBell } from '../notifications/NotificationBell';
+import { ThemeToggle } from '../ui/ThemeToggle';
 import { TOUCH_TARGET_CLASS } from '../ui/responsive';
+import { getRoleNavColors, getActiveNavColorIndex } from '../../utils/constants';
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -36,6 +39,8 @@ export function AppLayout({ children }: AppLayoutProps) {
   // route must still mount so it can finish the token exchange and hand back
   // to /dashboard, where the onboarding modal reopens on the calendar step.
   const isCalendarCallbackRoute = location.pathname === '/dashboard/meetings/settings/calendar/callback';
+  const navColors = getRoleNavColors(user?.role);
+  const activeColorIndex = getActiveNavColorIndex(user?.role, location.pathname);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
 
@@ -102,8 +107,9 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   return (
     <div
-      className="flex h-screen overflow-hidden bg-[#f7f7f7]"
+      className="relative flex h-screen overflow-hidden"
     >
+      <ShellBackdrop colors={navColors} activeIndex={activeColorIndex} />
       {/* User Onboarding Modal - user name check */}
       <UserOnboardingModal isOpen={needsOnboarding && !isCalendarCallbackRoute} />
 
@@ -121,21 +127,22 @@ export function AppLayout({ children }: AppLayoutProps) {
         }`}>
         {/* Mobile Header */}
         {isMobile && (
-          <div className="sticky top-0 z-30 flex items-center justify-between px-4 h-16 bg-white/80 backdrop-blur-md border-b border-slate-200/60 shadow-sm transition-all duration-200">
+          <div className="sticky top-0 z-30 flex items-center justify-between px-4 h-16 bg-surface/80 backdrop-blur-md border-b border-border shadow-sm transition-all duration-200">
             <div className="flex items-center gap-2.5">
               <img src="/branding/ColabHub-Logo.svg" alt="ColabHub Logo" className="w-8 h-8 object-contain" />
               <div className="flex flex-col">
-                <span className="text-sm font-geist font-bold text-slate-900 leading-tight">ColabHub</span>
-                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider truncate max-w-[150px]">
+                <span className="text-sm font-heading font-bold text-text leading-tight">ColabHub</span>
+                <span className="text-[10px] font-semibold text-textSecondary uppercase tracking-wider truncate max-w-[150px]">
                   {instituteName || 'University'}
                 </span>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
+              <ThemeToggle />
               {showNotificationBell && <NotificationBell />}
               <button
                 onClick={() => document.dispatchEvent(new CustomEvent('open-mobile-sidebar'))}
-                className={`flex items-center justify-center text-slate-600 hover:bg-slate-100 rounded-full transition-colors ${TOUCH_TARGET_CLASS}`}
+                className={`flex items-center justify-center text-textSecondary hover:text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-colors ${TOUCH_TARGET_CLASS}`}
                 aria-label="Open navigation menu"
               >
                 <MenuIcon className="w-6 h-6" />
@@ -154,23 +161,30 @@ export function AppLayout({ children }: AppLayoutProps) {
         {/* Framed Canvas */}
         <main className={`flex-1 relative flex flex-col min-h-0 ${isMobile ? 'p-0' : 'p-3'
           }`}>
-          <div className={`w-full flex-1 flex flex-col overflow-hidden ${isMobile
-            ? ''
-            : 'bg-white rounded-2xl shadow-sm border border-slate-200/60'
-            }`}>
+          <div
+            className={`w-full flex-1 flex flex-col overflow-hidden bg-surface ${isMobile ? '' : 'rounded-lg border border-border'
+              }`}
+            style={isMobile ? undefined : { boxShadow: '0 8px 24px oklch(0% 0 0 / 0.08)' }}
+          >
             <div
               ref={scrollContainerRef}
               className="flex-1 overflow-y-auto"
             >
-              <div className={`max-w-7xl mx-auto min-h-full flex flex-col ${isMobile ? 'px-4 py-6 pb-24' : 'p-8'}`}>
+              <div className={`relative max-w-7xl mx-auto min-h-full flex flex-col ${isMobile ? 'px-4 py-6 pb-24' : 'p-8'}`}>
                 <Suspense fallback={<PageLoader />}>
-                  <AnimatePresence mode="wait">
+                  {/* popLayout (not "wait"): the exiting page pops out of flow and
+                      fades out while the new page fades in immediately — "wait"
+                      left a ~300ms blank gap between every navigation (page content
+                      fully gone before the next one started), which read as a
+                      flicker on every single route change regardless of data
+                      speed (verified live via dev-login, R9). */}
+                  <AnimatePresence mode="popLayout" initial={false}>
                     <motion.div
                       key={location.pathname}
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                       className="flex-1"
                     >
                       {children}

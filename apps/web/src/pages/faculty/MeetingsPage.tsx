@@ -264,12 +264,12 @@ export function FacultyMeetingsPage() {
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'meetings' | 'logs' | 'settings')} className="w-full">
         <TabsList className="grid w-full grid-cols-3 lg:w-[520px] mb-8 p-1 bg-slate-100 dark:bg-slate-800/50 rounded-xl">
-          <TabsTrigger value="meetings" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Schedule</TabsTrigger>
-          <TabsTrigger value="logs" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">
+          <TabsTrigger value="meetings" className="data-[state=active]:bg-surface data-[state=active]:shadow-sm rounded-lg">Schedule</TabsTrigger>
+          <TabsTrigger value="logs" className="data-[state=active]:bg-surface data-[state=active]:shadow-sm rounded-lg">
             Review MoM
             {pendingLogs.length > 0 && <Badge className="ml-2 bg-orange-100 text-orange-700 hover:bg-orange-100 border-none px-1.5 py-0 h-5 text-[10px]">{pendingLogs.length}</Badge>}
           </TabsTrigger>
-          <TabsTrigger value="settings" className="data-[state=active]:bg-white data-[state=active]:shadow-sm rounded-lg">Settings</TabsTrigger>
+          <TabsTrigger value="settings" className="data-[state=active]:bg-surface data-[state=active]:shadow-sm rounded-lg">Settings</TabsTrigger>
         </TabsList>
 
         <AnimatePresence mode="wait">

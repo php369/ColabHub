@@ -6,9 +6,6 @@ import App from './App'
 import './index.css'
 import "sonner/dist/styles.css"
 
-// Initialize theme on app start
-import { initializeTheme, setupSystemThemeListener } from './utils/themeInitializer'
-
 // Service Worker registration
 import * as serviceWorkerRegistration from './utils/serviceWorkerRegistration'
 
@@ -26,12 +23,6 @@ if (sentryDsn) {
     })
     .catch(() => { /* error tracking must never break the app */ })
 }
-
-// Initialize theme immediately to prevent FOUC
-initializeTheme()
-
-// Set up system theme preference listener
-setupSystemThemeListener()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   // <React.StrictMode> // Disabled to prevent duplicate auth requests in development

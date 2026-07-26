@@ -154,10 +154,10 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                 ))
             )}
 
-            <div className="p-6 rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div className="p-6 rounded-xl border border-border bg-surface shadow-sm">
                 <div className="flex items-center justify-between mb-6">
-                    <h3 className="text-lg font-semibold text-slate-900">Recent Applications</h3>
-                    <span className="text-xs font-medium px-2 py-1 rounded-md bg-slate-100 text-slate-500">
+                    <h3 className="text-lg font-semibold text-text">Recent Applications</h3>
+                    <span className="text-xs font-medium px-2 py-1 rounded-md bg-surfaceAlt text-textSecondary">
                         Total: {dashboardData?.applications?.length || 0}
                     </span>
                 </div>
@@ -167,19 +167,19 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                         {dashboardData.applications.map((application: any, i: number) => (
                             <div
                                 key={application._id}
-                                className="p-4 rounded-xl bg-slate-50 border border-slate-100 transition-all duration-200 hover:border-slate-200 hover:shadow-sm animate-in fade-in slide-in-from-bottom-1 fill-mode-both"
+                                className="p-4 rounded-xl bg-surfaceAlt border border-border transition-all duration-200 hover:border-text/20 hover:shadow-sm animate-in fade-in slide-in-from-bottom-1 fill-mode-both"
                                 style={{ animationDelay: `${i * 60}ms`, animationDuration: '350ms' }}
                             >
                                 <div className="flex items-center justify-between mb-2">
-                                    <h4 className="font-medium text-slate-900 line-clamp-1">{application.projectId?.title}</h4>
+                                    <h4 className="font-medium text-text line-clamp-1">{application.projectId?.title}</h4>
                                     <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${appStatusColors[application.status as keyof typeof appStatusColors] || appStatusColors.pending}`}>
                                         {application.status}
                                     </span>
                                 </div>
                                 {application.projectId?.facultyName && (
-                                    <p className="text-xs text-slate-500">Faculty: {application.projectId.facultyName}</p>
+                                    <p className="text-xs text-textSecondary">Faculty: {application.projectId.facultyName}</p>
                                 )}
-                                <p className="text-xs text-slate-400 mt-2">Applied on {new Date(application.createdAt || Date.now()).toLocaleDateString()}</p>
+                                <p className="text-xs text-textSecondary mt-2">Applied on {new Date(application.createdAt || Date.now()).toLocaleDateString()}</p>
                             </div>
                         ))}
                     </div>
@@ -199,14 +199,14 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                 )}
 
                 {dashboardData?.studentStatus && (
-                    <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-2 gap-4 text-center">
+                    <div className="mt-6 pt-6 border-t border-border grid grid-cols-2 gap-4 text-center">
                         <div>
                             <p className="text-2xl font-bold text-primary">{dashboardData.studentStatus.approvedApplications}</p>
-                            <p className="text-xs text-slate-500 uppercase tracking-wider">Approved</p>
+                            <p className="text-xs text-textSecondary uppercase tracking-wider">Approved</p>
                         </div>
                         <div>
-                            <p className="text-2xl font-bold text-slate-900">{dashboardData.studentStatus.applicationsCount}</p>
-                            <p className="text-xs text-slate-500 uppercase tracking-wider">Applied</p>
+                            <p className="text-2xl font-bold text-text">{dashboardData.studentStatus.applicationsCount}</p>
+                            <p className="text-xs text-textSecondary uppercase tracking-wider">Applied</p>
                         </div>
                     </div>
                 )}
@@ -230,7 +230,7 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
     return (
         <div className="space-y-4">
             <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-slate-900">{trackName}</h2>
+                <h2 className="text-base font-bold text-text">{trackName}</h2>
                 {track.project && (
                     <Badge variant="success" size="sm">Project assigned</Badge>
                 )}

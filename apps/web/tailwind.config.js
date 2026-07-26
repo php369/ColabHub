@@ -1,13 +1,40 @@
 /** @type {import('tailwindcss').Config} */
 import { heroui } from "@heroui/react";
 
+// The design tokens below are stored as full OKLCH color functions (e.g.
+// `--primary: oklch(51% 0.19 262)`), not the bare RGB/HSL triplets Tailwind's
+// own `<alpha-value>` placeholder expects — so a plain `'var(--primary)'`
+// value makes every `bg-primary/50`-style opacity modifier silently resolve
+// to fully transparent (Tailwind can't inject an alpha channel into an
+// opaque var() reference). `color-mix()` works on any resolved color
+// regardless of its underlying function, so it's used here instead of the
+// placeholder pattern.
+function withOpacity(variable) {
+  return ({ opacityValue }) => {
+    // Tailwind 3.3's core color plugins pass opacityValue as the literal
+    // string "var(--tw-bg-opacity)" (not undefined) for the bare, no-slash
+    // utility — that placeholder exists so the legacy `bg-opacity-NN`
+    // utilities can still override it, but Number() on it is NaN. Only a
+    // real `/NN` modifier gives a plain numeric fraction.
+    if (opacityValue === undefined || `${opacityValue}`.startsWith('var(')) {
+      return `var(${variable})`;
+    }
+    return `color-mix(in oklch, var(${variable}) ${Number(opacityValue) * 100}%, transparent)`;
+  };
+}
+
 export default {
   content: [
     './index.html',
     './src/**/*.{js,ts,jsx,tsx}',
     "./node_modules/@heroui/theme/dist/**/*.{js,ts,jsx,tsx}"
   ],
-  darkMode: ['class', 'class'], // Enable class-based dark mode
+  // Was ['class', 'class'] — Tailwind's two-element array form means
+  // "custom selector", so that produced the selector `:is(class *)`
+  // (literally an HTML tag named <class>), silently no-oping every single
+  // `dark:`-prefixed utility class in the entire app. Plain 'class' is the
+  // correct value — scope dark: variants to any `.dark` ancestor.
+  darkMode: 'class',
   theme: {
   	extend: {
   		transitionTimingFunction: {
@@ -34,52 +61,56 @@ export default {
   				deep: '#9E4C2C'
   			},
   			primary: {
-  				DEFAULT: 'var(--primary)',
-  				foreground: 'var(--primary-foreground)'
+  				DEFAULT: withOpacity('--primary'),
+  				foreground: withOpacity('--primary-foreground')
   			},
   			secondary: {
-  				DEFAULT: 'var(--secondary)',
-  				foreground: 'var(--secondary-foreground)'
+  				DEFAULT: withOpacity('--secondary'),
+  				foreground: withOpacity('--secondary-foreground')
   			},
   			accent: {
-  				DEFAULT: 'var(--accent)',
-  				foreground: 'var(--accent-foreground)'
+  				DEFAULT: withOpacity('--accent'),
+  				foreground: withOpacity('--accent-foreground')
   			},
-  			background: 'var(--background)',
-  			surface: 'var(--color-surface)',
-  			surfaceAlt: 'var(--color-surface-alt)',
-  			text: 'var(--color-text)',
-  			textSecondary: 'var(--color-textSecondary)',
-  			border: 'var(--border)',
-  			success: 'var(--color-success)',
-  			warning: 'var(--color-warning)',
-  			error: 'var(--color-error)',
-  			info: 'var(--color-info)',
-  			foreground: 'var(--foreground)',
+  			background: withOpacity('--background'),
+  			surface: withOpacity('--color-surface'),
+  			surfaceAlt: withOpacity('--color-surface-alt'),
+  			text: withOpacity('--color-text'),
+  			// Alias — `text-textPrimary` shows up in ~11 files but was never
+  			// defined here, so it silently generated no CSS rule at all
+  			// (those elements were only ever colored by inherited body text).
+  			textPrimary: withOpacity('--color-text'),
+  			textSecondary: withOpacity('--color-textSecondary'),
+  			border: withOpacity('--border'),
+  			success: withOpacity('--color-success'),
+  			warning: withOpacity('--color-warning'),
+  			error: withOpacity('--color-error'),
+  			info: withOpacity('--color-info'),
+  			foreground: withOpacity('--foreground'),
   			card: {
-  				DEFAULT: 'var(--card)',
-  				foreground: 'var(--card-foreground)'
+  				DEFAULT: withOpacity('--card'),
+  				foreground: withOpacity('--card-foreground')
   			},
   			popover: {
-  				DEFAULT: 'var(--popover)',
-  				foreground: 'var(--popover-foreground)'
+  				DEFAULT: withOpacity('--popover'),
+  				foreground: withOpacity('--popover-foreground')
   			},
   			muted: {
-  				DEFAULT: 'var(--muted)',
-  				foreground: 'var(--muted-foreground)'
+  				DEFAULT: withOpacity('--muted'),
+  				foreground: withOpacity('--muted-foreground')
   			},
   			destructive: {
-  				DEFAULT: 'var(--destructive)',
-  				foreground: 'var(--destructive-foreground)'
+  				DEFAULT: withOpacity('--destructive'),
+  				foreground: withOpacity('--destructive-foreground')
   			},
-  			input: 'var(--input)',
-  			ring: 'var(--ring)',
+  			input: withOpacity('--input'),
+  			ring: withOpacity('--ring'),
   			chart: {
-  				'1': 'var(--chart-1)',
-  				'2': 'var(--chart-2)',
-  				'3': 'var(--chart-3)',
-  				'4': 'var(--chart-4)',
-  				'5': 'var(--chart-5)'
+  				'1': withOpacity('--chart-1'),
+  				'2': withOpacity('--chart-2'),
+  				'3': withOpacity('--chart-3'),
+  				'4': withOpacity('--chart-4'),
+  				'5': withOpacity('--chart-5')
   			}
   		},
   		fontFamily: {
