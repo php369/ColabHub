@@ -4,70 +4,101 @@
 
 @layer base {
   :root {
-    /* Core Modern Palette - SRM Gold */
-    --srm-400: #f5bb3e;
-    --srm-600: #c49b60;
-    --slate-900: #0f172a;
-    --slate-600: #475569;
-    --slate-500: #64748b;
-    --slate-200: #e2e8f0;
-    --slate-50: #f8fafc;
-    --white: #ffffff;
+    /* Signal design system — docs/design/SIGNAL_DESIGN_SYSTEM.md is canonical.
+       This replaces two previously-competing systems that lived here side by
+       side: a hand-rolled "SRM Gold" --color-* set and the untouched stock
+       shadcn/ui scaffold defaults (--primary: 0 0% 9% etc). Different
+       components consumed different ones, which is why some surfaces looked
+       branded and others looked like raw unstyled shadcn — see
+       DESIGN_REFRESH_STATUS.md's D0 evidence for the full diagnosis. There is
+       now exactly one set of values per name, referenced directly (no hsl()
+       wrapper — these are OKLCH, set to match the design system's source
+       values exactly rather than a lossy HSL conversion). */
+    --background: oklch(98.5% 0.004 250);
+    --foreground: oklch(18% 0.02 260);
+    --card: oklch(100% 0 0);
+    --card-foreground: oklch(18% 0.02 260);
+    --popover: oklch(100% 0 0);
+    --popover-foreground: oklch(18% 0.02 260);
+    --primary: oklch(51% 0.19 262);
+    --primary-foreground: oklch(99% 0 0);
+    --secondary: oklch(58% 0.13 165);
+    --secondary-foreground: oklch(99% 0 0);
+    --muted: oklch(96% 0.006 250);
+    --muted-foreground: oklch(48% 0.015 260);
+    --accent: oklch(96% 0.006 250);
+    --accent-foreground: oklch(18% 0.02 260);
+    --destructive: oklch(55% 0.19 25);
+    --destructive-foreground: oklch(99% 0 0);
+    --border: oklch(89% 0.008 250);
+    --input: oklch(89% 0.008 250);
+    --ring: oklch(51% 0.19 262);
+    --chart-1: oklch(51% 0.19 262);
+    --chart-2: oklch(58% 0.13 165);
+    --chart-3: oklch(65% 0.15 75);
+    --chart-4: oklch(55% 0.18 300);
+    --chart-5: oklch(55% 0.19 25);
+    --radius: 0.625rem;
 
-    /* Semantic Colors - Light Mode Only */
-    --color-background: var(--slate-50);
-    --color-surface: var(--white);
-    --color-primary: var(--srm-400);
-    --color-primary-foreground: #ffffff;
-    --color-secondary: var(--slate-500);
-    --color-secondary-foreground: #ffffff;
-    --color-accent: var(--srm-600);
-    --color-accent-foreground: #ffffff;
-
-    --color-text: var(--slate-900);
-    --color-textSecondary: var(--slate-600);
-    --color-border: var(--slate-200);
-
-    --color-success: #059669;
-    --color-warning: #f59e0b;
-    --color-error: #ef4444;
-    --color-info: #3b82f6;
+    /* Semantic extras with no shadcn-standard equivalent — still direct var()
+       consumers in tailwind.config.js (surface/text/textSecondary/surfaceAlt/
+       success/warning/error/info), kept under their existing names. */
+    --color-surface: oklch(100% 0 0);
+    --color-surface-alt: oklch(96% 0.006 250);
+    --color-text: oklch(18% 0.02 260);
+    --color-textSecondary: oklch(48% 0.015 260);
+    --color-success: oklch(58% 0.13 165);
+    --color-warning: oklch(65% 0.15 75);
+    --color-error: oklch(55% 0.19 25);
+    --color-info: oklch(51% 0.19 262);
 
     /* Solid Effects */
     --glass-bg: #ffffff;
     --glass-border: #e2e8f0;
     --glass-blur: 0px;
-    --background: 0 0% 100%;
-    --foreground: 0 0% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 3.9%;
-    --primary: 0 0% 9%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 0 0% 96.1%;
-    --secondary-foreground: 0 0% 9%;
-    --muted: 0 0% 96.1%;
-    --muted-foreground: 0 0% 45.1%;
-    --accent: 0 0% 96.1%;
-    --accent-foreground: 0 0% 9%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 89.8%;
-    --input: 0 0% 89.8%;
-    --ring: 0 0% 3.9%;
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
-    --radius: 0.5rem;
   }
 
-  /* Dark Mode Removed */
+  .dark {
+    --background: oklch(16% 0.012 260);
+    --foreground: oklch(95% 0.006 260);
+    --card: oklch(21% 0.014 260);
+    --card-foreground: oklch(95% 0.006 260);
+    --popover: oklch(21% 0.014 260);
+    --popover-foreground: oklch(95% 0.006 260);
+    --primary: oklch(68% 0.17 262);
+    --primary-foreground: oklch(16% 0.012 260);
+    --secondary: oklch(68% 0.13 165);
+    --secondary-foreground: oklch(16% 0.012 260);
+    --muted: oklch(24% 0.016 260);
+    --muted-foreground: oklch(65% 0.02 260);
+    --accent: oklch(24% 0.016 260);
+    --accent-foreground: oklch(95% 0.006 260);
+    --destructive: oklch(68% 0.18 25);
+    --destructive-foreground: oklch(16% 0.012 260);
+    --border: oklch(30% 0.02 260);
+    --input: oklch(30% 0.02 260);
+    --ring: oklch(68% 0.17 262);
+    --chart-1: oklch(68% 0.17 262);
+    --chart-2: oklch(68% 0.13 165);
+    --chart-3: oklch(75% 0.13 75);
+    --chart-4: oklch(70% 0.16 300);
+    --chart-5: oklch(68% 0.18 25);
+
+    --color-surface: oklch(21% 0.014 260);
+    --color-surface-alt: oklch(24% 0.016 260);
+    --color-text: oklch(95% 0.006 260);
+    --color-textSecondary: oklch(65% 0.02 260);
+    --color-success: oklch(68% 0.13 165);
+    --color-warning: oklch(75% 0.13 75);
+    --color-error: oklch(68% 0.18 25);
+    --color-info: oklch(68% 0.17 262);
+
+    --glass-bg: #1a1a1a;
+    --glass-border: #333333;
+  }
 
   html {
-    font-family: 'Inter', system-ui, sans-serif;
+    font-family: 'Manrope', system-ui, sans-serif;
     scroll-behavior: smooth;
     /*
       Custom arrow cursor — SVG as data URL, hotspot at tip (4 2).
@@ -123,32 +154,6 @@
   h4 {
     @apply text-lg font-semibold;
     line-height: 1.35;
-  }
-  .dark {
-    --background: 0 0% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 0 0% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 0 0% 9%;
-    --secondary: 0 0% 14.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 14.9%;
-    --muted-foreground: 0 0% 63.9%;
-    --accent: 0 0% 14.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 14.9%;
-    --input: 0 0% 14.9%;
-    --ring: 0 0% 83.1%;
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
   }
 }
 

@@ -65,8 +65,6 @@ import { AppLayout } from './components/layout/AppLayout';
 import { ROUTES } from './utils/constants';
 
 // Theme preloader and styles
-import './utils/themePreloader';
-import './styles/dashboard-theme.css';
 
 // Create React Query client — P9A.1 policy:
 // - keys come from src/lib/queryKeys.ts (never inline);

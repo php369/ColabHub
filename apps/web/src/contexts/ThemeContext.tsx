@@ -2,7 +2,11 @@ import React, { createContext, useContext, useEffect, useState, ReactNode } from
 import { ThemeContextType, ThemeMode, ThemeConfig } from '../types';
 import { MODERN_PALETTE, STORAGE_KEYS } from '../utils/constants';
 
-// Theme configurations based on the modern palette
+// Colors below are legacy/unused metadata on ThemeConfig — actual theming is
+// driven entirely by CSS (index.css's :root/.dark blocks, Signal design
+// system) toggled via the `.dark` class. Nothing reads `.colors` today (grep
+// confirmed zero consumers of useTheme().colors) — kept only so the
+// ThemeConfig/ColorScheme type shape doesn't need a wider change in D0.
 const LIGHT_THEME: ThemeConfig = {
   mode: 'light',
   colors: {
@@ -25,8 +29,7 @@ const LIGHT_THEME: ThemeConfig = {
   },
 };
 
-// Dark theme deprecated - identical to light
-const DARK_THEME: ThemeConfig = { ...LIGHT_THEME, mode: 'light' };
+const DARK_THEME: ThemeConfig = { ...LIGHT_THEME, mode: 'dark' };
 
 // Create the theme context
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -48,7 +51,12 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   // Get current theme configuration
   const theme = mode === 'light' ? LIGHT_THEME : DARK_THEME;
 
-  // Load theme from localStorage on mount
+  // Load theme from localStorage on mount. The inline script in index.html
+  // already applied the correct class before first paint (FOUC prevention) —
+  // this just brings React's own state in sync with what's already on <html>,
+  // it must NOT override that class again on mount (that was the previous
+  // bug: this effect unconditionally forced `.light`, snapping any
+  // system-dark-mode user back to light a moment after first paint).
   useEffect(() => {
     const loadThemeFromStorage = () => {
       try {
@@ -57,11 +65,13 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
           const parsedTheme = JSON.parse(storedTheme);
           if (parsedTheme.mode === 'light' || parsedTheme.mode === 'dark') {
             setMode(parsedTheme.mode);
+            return;
           }
         }
+        // No stored preference — read what the FOUC script already applied.
+        setMode(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
       } catch (error) {
         console.warn('Failed to load theme from localStorage:', error);
-        // Fallback to default theme
         setMode(defaultTheme);
       } finally {
         setIsLoading(false);
@@ -71,49 +81,50 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     loadThemeFromStorage();
   }, [defaultTheme]);
 
-  // Apply theme to DOM when theme changes
+  // Apply theme to DOM when theme changes. Colors themselves live entirely in
+  // index.css's :root/.dark blocks — this only ever toggles the class/attr.
   useEffect(() => {
     if (isLoading) return;
 
-    const applyThemeToDOM = (themeConfig: ThemeConfig) => {
-      const root = document.documentElement;
-
-      // Apply CSS custom properties
-      Object.entries(themeConfig.colors).forEach(([key, value]) => {
-        root.style.setProperty(`--color-${key.replace(/([A-Z])/g, '-$1').toLowerCase()}`, value);
-      });
-
-      // Set data-theme attribute
-      root.setAttribute('data-theme', 'light');
-
-      // Handle Tailwind CSS dark mode class - always remove dark
-      root.classList.add('light');
-      root.classList.remove('dark');
-    };
-
-    applyThemeToDOM(theme);
-  }, [theme, isLoading]);
-
-  // Save theme to localStorage when it changes
-  useEffect(() => {
-    if (isLoading) return;
-
-    // We don't really need to save it anymore since it's always light, but we'll keep it for legacy compat
+    const root = document.documentElement;
+    root.setAttribute('data-theme', mode);
+    root.classList.toggle('dark', mode === 'dark');
+    root.classList.toggle('light', mode === 'light');
   }, [mode, isLoading]);
 
-  // Listen for theme changes from other tabs
+  // Persist to localStorage when it changes
   useEffect(() => {
-    // No-op
-  }, [mode]);
+    if (isLoading) return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.THEME, JSON.stringify({ mode }));
+    } catch (error) {
+      console.warn('Failed to persist theme to localStorage:', error);
+    }
+  }, [mode, isLoading]);
 
-  // Toggle - Disabled
+  // Keep in sync across tabs
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEYS.THEME || !e.newValue) return;
+      try {
+        const parsed = JSON.parse(e.newValue);
+        if (parsed.mode === 'light' || parsed.mode === 'dark') {
+          setMode(parsed.mode);
+        }
+      } catch {
+        // ignore malformed cross-tab payloads
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
   const toggleTheme = () => {
-    setMode('light');
+    setMode(prev => (prev === 'light' ? 'dark' : 'light'));
   };
 
-  // Set specific theme - Force light
   const setTheme = (newMode: ThemeMode) => {
-    setMode('light');
+    setMode(newMode);
   };
 
   // Context value

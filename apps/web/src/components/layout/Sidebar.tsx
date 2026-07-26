@@ -7,6 +7,7 @@ import { ROLE_NAVIGATION, ROUTES } from '../../utils/constants';
 import { cn } from '../../utils/cn';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
 import { TOUCH_TARGET_CLASS } from '../ui/responsive';
+import { ThemeToggle } from '../ui/ThemeToggle';
 import {
   HomeIcon,
   FileTextIcon,
@@ -210,15 +211,18 @@ export function Sidebar() {
       <aside className="hidden lg:flex flex-col w-64 fixed inset-y-0 left-0 z-40 bg-[#f7f7f7]">
         {/* Logo and Brand */}
         <div className="px-6 pt-6 pb-6">
-          <div className="flex items-center space-x-2.5">
-             <img
-              src="/branding/ColabHub-Logo.svg"
-              alt="ColabHub"
-              className="w-6 h-6 object-contain flex-shrink-0"
-            />
-            <span className="font-geist font-bold text-xl tracking-tight text-slate-900 leading-none">
-              ColabHub
-            </span>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2.5 min-w-0">
+              <img
+                src="/branding/ColabHub-Logo.svg"
+                alt="ColabHub"
+                className="w-6 h-6 object-contain flex-shrink-0"
+              />
+              <span className="font-geist font-bold text-xl tracking-tight text-slate-900 leading-none truncate">
+                ColabHub
+              </span>
+            </div>
+            <ThemeToggle className="flex-shrink-0" />
           </div>
         </div>
 
@@ -436,13 +440,16 @@ export function Sidebar() {
                         {instituteName}
                       </span>
                     )}
-                    <button
-                      onClick={closeMobileSidebar}
-                      className={cn('flex items-center justify-center text-textSecondary hover:text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-all duration-200', TOUCH_TARGET_CLASS)}
-                      aria-label="Close navigation menu"
-                    >
-                      <XIcon className="w-6 h-6" />
-                    </button>
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      <ThemeToggle />
+                      <button
+                        onClick={closeMobileSidebar}
+                        className={cn('flex items-center justify-center text-textSecondary hover:text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-all duration-200', TOUCH_TARGET_CLASS)}
+                        aria-label="Close navigation menu"
+                      >
+                        <XIcon className="w-6 h-6" />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Reuse existing sidebar content logic but wrapped in our new container */}

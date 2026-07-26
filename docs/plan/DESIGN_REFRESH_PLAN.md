@@ -59,6 +59,10 @@ refactor, `D*` = this design refresh).
   `apps/web`'s `localStorage['srm_portal_session']`) — never real Google OAuth, never production.
 - **R12** — "Marketplace" sub-tab label (inside Application Phase) needs renaming — exact
   replacement not yet decided, resolve during D3.
+- **R13** — The app had no light/dark theme toggle UI (dark mode was in fact deliberately
+  disabled in code — see D0 evidence). Restored real dark mode + added a toggle; placement and
+  visual treatment were left to implementer judgment, done in D0 (sidebar header, both
+  desktop/mobile).
 
 ## Full page inventory (per role — each may have sub-pages/sub-tabs to discover while reading code)
 

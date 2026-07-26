@@ -54,9 +54,9 @@
     gtag('config', 'G-QF61QV4WL5');
   </script>
 
-  <!-- Theme color for mobile browsers -->
-  <meta name="theme-color" content="#c89643" />
-  <meta name="msapplication-TileColor" content="#c89643" />
+  <!-- Theme color for mobile browsers (Signal primary, oklch(51% 0.19 262)) -->
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="msapplication-TileColor" content="#2563eb" />
   <!-- Landing-page hero images: NOT preloaded here for the same reason as
        above — same shared index.html on every route, so this preload was
        firing (and going unused) on every non-landing page too. LandingPage
@@ -70,7 +70,11 @@
     href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap"
     rel="stylesheet">
 
-  <!-- Theme initialization script to prevent FOUC -->
+  <!-- Theme initialization script to prevent FOUC. Colors themselves live in
+       src/index.css's :root/.dark blocks (Signal design system) — this only
+       picks the right class before first paint so there's no flash of the
+       wrong theme. Must stay in sync with ThemeContext.tsx's own class-toggle
+       logic (same localStorage key, same class names). -->
   <script>
     (function () {
       try {
@@ -87,52 +91,7 @@
           mode = 'dark';
         }
 
-        const colors = {
-          light: {
-            bg: '#e5e4d3',
-            surface: '#c8c3a3',
-            textPrimary: '#4a4724',
-            textSecondary: '#817f63',
-            accent: '#c89643',
-            highlight: '#918a41',
-            border: '#aaa46c',
-            success: '#918a41',
-            warning: '#c89643',
-            error: '#d4704a',
-            info: '#817f63',
-            hover: 'rgba(200, 150, 67, 0.1)',
-            active: 'rgba(200, 150, 67, 0.2)',
-            focus: '#c89643',
-            glass: 'rgba(200, 195, 163, 0.7)',
-            glassBorder: 'rgba(170, 164, 108, 0.3)'
-          },
-          dark: {
-            bg: '#1f1e17',
-            surface: '#2b2a22',
-            textPrimary: '#d4b57d',
-            textSecondary: '#c8c3a3',
-            accent: '#d4b57d',
-            highlight: '#c89643',
-            border: '#3e3c2f',
-            success: '#c89643',
-            warning: '#d4b57d',
-            error: '#d4704a',
-            info: '#c8c3a3',
-            hover: 'rgba(212, 181, 125, 0.1)',
-            active: 'rgba(212, 181, 125, 0.2)',
-            focus: '#d4b57d',
-            glass: 'rgba(43, 42, 34, 0.7)',
-            glassBorder: 'rgba(62, 60, 47, 0.3)'
-          }
-        };
-
         const root = document.documentElement;
-
-        Object.entries(colors[mode]).forEach(([key, value]) => {
-          const cssVarName = '--color-' + key.replace(/([A-Z])/g, '-$1').toLowerCase();
-          root.style.setProperty(cssVarName, value);
-        });
-
         root.setAttribute('data-theme', mode);
         root.classList.add(mode);
         root.classList.remove(mode === 'light' ? 'dark' : 'light');

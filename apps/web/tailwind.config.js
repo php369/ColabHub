@@ -34,55 +34,57 @@ export default {
   				deep: '#9E4C2C'
   			},
   			primary: {
-  				DEFAULT: 'hsl(var(--primary))',
-  				foreground: 'hsl(var(--primary-foreground))'
+  				DEFAULT: 'var(--primary)',
+  				foreground: 'var(--primary-foreground)'
   			},
   			secondary: {
-  				DEFAULT: 'hsl(var(--secondary))',
-  				foreground: 'hsl(var(--secondary-foreground))'
+  				DEFAULT: 'var(--secondary)',
+  				foreground: 'var(--secondary-foreground)'
   			},
   			accent: {
-  				DEFAULT: 'hsl(var(--accent))',
-  				foreground: 'hsl(var(--accent-foreground))'
+  				DEFAULT: 'var(--accent)',
+  				foreground: 'var(--accent-foreground)'
   			},
-  			background: 'hsl(var(--background))',
+  			background: 'var(--background)',
   			surface: 'var(--color-surface)',
+  			surfaceAlt: 'var(--color-surface-alt)',
   			text: 'var(--color-text)',
   			textSecondary: 'var(--color-textSecondary)',
-  			border: 'hsl(var(--border))',
+  			border: 'var(--border)',
   			success: 'var(--color-success)',
   			warning: 'var(--color-warning)',
   			error: 'var(--color-error)',
   			info: 'var(--color-info)',
-  			foreground: 'hsl(var(--foreground))',
+  			foreground: 'var(--foreground)',
   			card: {
-  				DEFAULT: 'hsl(var(--card))',
-  				foreground: 'hsl(var(--card-foreground))'
+  				DEFAULT: 'var(--card)',
+  				foreground: 'var(--card-foreground)'
   			},
   			popover: {
-  				DEFAULT: 'hsl(var(--popover))',
-  				foreground: 'hsl(var(--popover-foreground))'
+  				DEFAULT: 'var(--popover)',
+  				foreground: 'var(--popover-foreground)'
   			},
   			muted: {
-  				DEFAULT: 'hsl(var(--muted))',
-  				foreground: 'hsl(var(--muted-foreground))'
+  				DEFAULT: 'var(--muted)',
+  				foreground: 'var(--muted-foreground)'
   			},
   			destructive: {
-  				DEFAULT: 'hsl(var(--destructive))',
-  				foreground: 'hsl(var(--destructive-foreground))'
+  				DEFAULT: 'var(--destructive)',
+  				foreground: 'var(--destructive-foreground)'
   			},
-  			input: 'hsl(var(--input))',
-  			ring: 'hsl(var(--ring))',
+  			input: 'var(--input)',
+  			ring: 'var(--ring)',
   			chart: {
-  				'1': 'hsl(var(--chart-1))',
-  				'2': 'hsl(var(--chart-2))',
-  				'3': 'hsl(var(--chart-3))',
-  				'4': 'hsl(var(--chart-4))',
-  				'5': 'hsl(var(--chart-5))'
+  				'1': 'var(--chart-1)',
+  				'2': 'var(--chart-2)',
+  				'3': 'var(--chart-3)',
+  				'4': 'var(--chart-4)',
+  				'5': 'var(--chart-5)'
   			}
   		},
   		fontFamily: {
   			sans: [
+  				'Manrope',
   				'Inter',
   				'system-ui',
   				'sans-serif'
@@ -146,9 +148,12 @@ export default {
   			}
   		},
   		borderRadius: {
-  			lg: 'var(--radius)',
-  			md: 'calc(var(--radius) - 2px)',
-  			sm: 'calc(var(--radius) - 4px)'
+  			/* --radius: 0.625rem (10px) = Signal's radiusMd; lg/sm derived to hit
+  			   the design system's exact 8/10/14 scale (was a flat -2px/-4px
+  			   shadcn default, which no longer lines up with Signal's spec). */
+  			sm: 'calc(var(--radius) - 2px)',
+  			md: 'var(--radius)',
+  			lg: 'calc(var(--radius) + 4px)'
   		}
   	}
   },
