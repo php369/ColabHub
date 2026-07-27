@@ -2,11 +2,12 @@ import { useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
+import { toast } from 'sonner';
 import { Toaster } from './components/ui/sonner';
 import { Analytics } from '@vercel/analytics/react';
 
 // Stores
-import { useAuthStore } from './stores/authStore';
+import { useAuthStore, useIsAuthenticated } from './stores/authStore';
 
 // Components
 import { AuthGuard } from './components/auth/AuthGuard';
@@ -82,6 +83,23 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+// Any URL that doesn't match a known top-level route (typo'd, stale bookmark,
+// direct navigation to something that was never registered) — bounce straight
+// to login (if not signed in) or the dashboard home (if signed in), with a
+// toast, rather than rendering blank (there was previously no top-level "*"
+// route at all, only one nested under /dashboard/*).
+function NotFoundRedirect() {
+  const isAuthenticated = useIsAuthenticated();
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      toast.error('Invalid route!');
+    }
+  }, [isAuthenticated]);
+
+  return <Navigate to={isAuthenticated ? ROUTES.DASHBOARD : ROUTES.LOGIN} replace />;
+}
 
 function App() {
   const { checkAuth, isCheckingAuth } = useAuthStore();
@@ -243,6 +261,11 @@ function App() {
                           </AuthGuard>
                         }
                       />
+
+                      {/* Any other top-level URL — not just unmatched paths under
+                          /dashboard/*, which the nested catch-all above already
+                          handles */}
+                      <Route path="*" element={<NotFoundRedirect />} />
                     </Routes>
 
                   {/* Toast notifications */}

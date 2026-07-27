@@ -177,14 +177,19 @@ export function AppLayout({ children }: AppLayoutProps) {
                       left a ~300ms blank gap between every navigation (page content
                       fully gone before the next one started), which read as a
                       flicker on every single route change regardless of data
-                      speed (verified live via dev-login, R9). */}
+                      speed (verified live via dev-login, R9). Pure opacity only
+                      (no y-transform): the previous +8/-8 offset had the exiting
+                      page sliding up while the entering page slid down, both
+                      overlapping in the same spot for ~200ms — that opposite-
+                      direction motion read as an in-place vibration rather than a
+                      clean crossfade. */}
                   <AnimatePresence mode="popLayout" initial={false}>
                     <motion.div
                       key={location.pathname}
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
                       className="flex-1"
                     >
                       {children}

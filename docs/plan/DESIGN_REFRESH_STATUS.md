@@ -818,3 +818,45 @@ Submission, Assessment, Meetings, plus every shared component these pages route 
   (`/submissions/:id`) — confirmed via route/import inspection this is the faculty grading view,
   not a student surface, despite living under a shared-sounding `components/submissions/`
   directory — left for D4. Faculty/coordinator/admin authenticated surfaces generally — D4–D6.
+
+### D3 follow-up — user testing feedback fixes (2026-07-27, same day)
+
+User tested D3 live and reported three issues before starting D4. All three are shell/routing-level
+(D1 scope), not student-surface bugs:
+
+- **Page-transition "vibrate" fixed.** `AppLayout.tsx`'s route-crossfade (`AnimatePresence
+  mode="popLayout"`) had the exiting page animate `y: 0 → -8` while the entering page animated
+  `y: 8 → 0` simultaneously — opposite-direction motion overlapping in the same spot for the
+  ~200ms both were mounted, which read as an in-place vibration rather than the blank-gap flicker
+  R9 originally fixed. Removed the y-transform entirely (opacity-only crossfade, duration trimmed
+  200ms→150ms) — no positional motion left to overlap. Verified live: clicked Home→Application
+  repeatedly, no console errors, transition renders cleanly.
+- **Mobile drawer profile/settings/sign-out footer was being clipped off-screen, not missing from
+  the code.** `Sidebar.tsx`'s mobile drawer already had the footer (added in an earlier D1 round)
+  but its content wrapper used `h-full` inside a flex-column parent that already reserves 64px for
+  the header above — asking for 100% of the parent's own height *on top of* that 64px overflowed
+  the drawer and got clipped by its `overflow-hidden`, pushing the `mt-auto` footer out of the
+  visible area. This is exactly the kind of bug R20 (mobile-viewport verification blocked since D0
+  — `resize_window` still doesn't affect the automated tab's real viewport) predicted would go
+  unnoticed until a real device check. Fixed: `h-full` → `flex-1 min-h-0`. Verified functionally
+  (not visually — same R20 blocker) via a forced-viewport JS harness (override `window.innerWidth`
+  + inject a temporary stylesheet toggling the `lg:` breakpoint classes) to open the drawer; the
+  harness didn't render a clean layout to screenshot (real CSS media queries vs. the JS override
+  fought each other) so this fix is code-review-confirmed, not visually confirmed — needs the
+  user's own phone/devtools check, same as every other mobile-only change since D1.
+- **No top-level 404 route + role-mismatched routes showed a whole "Access Denied" page instead of
+  bouncing.** Two related gaps: (1) the outer `<Routes>` in `App.tsx` had no top-level `"*"` route
+  at all — only one nested under `/dashboard/*` — so any unmatched top-level URL (typo, stale
+  bookmark) rendered blank. Added `NotFoundRedirect` (`App.tsx`): redirects to `/dashboard` (with
+  an "Invalid route!" toast) if authenticated, `/login` (no toast — that page already communicates
+  the reason) if not. (2) `AuthGuard.tsx`'s role/permission-mismatch path rendered a dedicated
+  `AccessDeniedPage` (confirmed unused elsewhere — `showAccessDenied`/`requiredPermission` were
+  never overridden or passed anywhere in the app) instead of just bouncing — replaced with the same
+  redirect+toast pattern, `AccessDeniedPage` and its now-unused imports (`GlassCard`,
+  `UnauthorizedCharacter3D`, `lucide-react` icons) deleted from this file (`UnauthorizedCharacter3D`
+  itself confirmed still used by `AuthCallbackPage.tsx`, not removed). Verified live end-to-end via
+  dev-login (student role): direct nav to a nonexistent path and to an admin-only path
+  (`/dashboard/admin/system`) both bounced to `/dashboard`; temporarily disabling the redirect
+  confirmed the toast itself renders correctly (screenshotted); direct nav to a protected path with
+  no session redirected cleanly to `/login` with no toast.
+- `pnpm --filter web build:check` clean (4036 modules) after all three fixes.

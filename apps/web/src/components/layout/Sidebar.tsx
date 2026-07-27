@@ -464,10 +464,14 @@ export function Sidebar() {
                     </div>
                   </div>
 
-                  {/* Reuse existing sidebar content logic but wrapped in our new container */}
+                  {/* Reuse existing sidebar content logic but wrapped in our new container.
+                      flex-1 (not h-full): the parent already reserves 64px for the header
+                      above, so h-full (100% of the parent) overflowed the drawer and got
+                      clipped by its overflow-hidden — pushing this footer (profile/settings/
+                      sign-out) out of the visible area on real mobile viewports. */}
                   <div
                     className={cn(
-                      'flex flex-col h-full min-h-0',
+                      'flex flex-col flex-1 min-h-0',
                       'w-full' // Override specific widths from desktop logic
                     )}
                   >
