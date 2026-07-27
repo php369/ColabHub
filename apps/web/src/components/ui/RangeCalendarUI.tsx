@@ -63,20 +63,20 @@ export function RangeCalendarUI({
         const isDisabled = isDateDisabled(date);
         const isOutsideMonth = !isSameMonth(date, month);
 
-        if (isOutsideMonth) return "invisible"; // Hide days outside the specific month for cleaner look, or just text-slate-200
+        if (isOutsideMonth) return "invisible"; // Hide days outside the specific month for cleaner look
 
-        if (isDisabled) return "text-slate-300 cursor-not-allowed decoration-slice";
+        if (isDisabled) return "text-textSecondary/40 cursor-not-allowed decoration-slice";
 
         const isStart = startDate && isSameDay(date, startDate);
         const isEnd = endDate && isSameDay(date, endDate);
         const inRange = startDate && endDate && isWithinInterval(date, { start: startDate, end: endDate });
 
-        const baseClass = "cursor-pointer transition-all relative z-10 hover:bg-slate-100";
+        const baseClass = "cursor-pointer transition-all relative z-10 hover:bg-black/5 dark:hover:bg-white/10";
 
         if (isStart || isEnd) {
             return cn(
                 baseClass,
-                "bg-blue-600 text-white font-bold hover:bg-blue-700 shadow-md",
+                "bg-primary text-white font-bold hover:bg-primary/90 shadow-md",
                 isStart && "rounded-l-full",
                 isEnd && "rounded-r-full",
                 (isStart && isEnd) && "rounded-full"
@@ -86,12 +86,12 @@ export function RangeCalendarUI({
         if (inRange) {
             return cn(
                 baseClass,
-                "bg-blue-50 text-blue-700 font-medium hover:bg-blue-100",
+                "bg-primary/10 text-primary font-medium hover:bg-primary/15",
                 "rounded-none" // Rectangular for range body
             );
         }
 
-        return cn(baseClass, "text-slate-700 rounded-full", isSameDay(date, today) && "bg-slate-100 font-semibold text-blue-600");
+        return cn(baseClass, "text-text rounded-full", isSameDay(date, today) && "bg-surfaceAlt font-semibold text-primary");
     };
 
     const handlePrev = () => onMonthChange(subMonths(currentMonth, 1));
@@ -99,13 +99,13 @@ export function RangeCalendarUI({
 
     const renderMonth = (month: Date, days: Date[]) => (
         <div className="w-64 space-y-4">
-            <div className="flex items-center justify-center font-semibold text-slate-900">
+            <div className="flex items-center justify-center font-semibold text-text">
                 {format(month, 'MMMM yyyy')}
             </div>
 
             <div className="grid grid-cols-7 gap-1 text-center mb-2">
                 {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => (
-                    <div key={d} className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{d}</div>
+                    <div key={d} className="text-[10px] font-bold text-textSecondary uppercase tracking-wider">{d}</div>
                 ))}
             </div>
 
@@ -123,7 +123,7 @@ export function RangeCalendarUI({
                             {/* Background Strip for Range */}
                             {(inRange || isStart || isEnd) && !isDateDisabled(day) && (startDate && endDate) && (
                                 <div className={cn(
-                                    "absolute inset-y-0.5 w-full bg-blue-50/80 z-0",
+                                    "absolute inset-y-0.5 w-full bg-primary/10 z-0",
                                     isStart && "left-1/2 w-1/2 rounded-l-none", // Start day: strip starts from center to right
                                     isEnd && "right-1/2 w-1/2 rounded-r-none", // End day: strip ends at center from left
                                     (isStart && isEnd) && "invisible" // Single day range: no strip
@@ -154,7 +154,7 @@ export function RangeCalendarUI({
                 <Button
                     variant="ghost"
                     size="icon"
-                    className="absolute -left-2 top-0 h-7 w-7 rounded-full text-slate-400 hover:text-slate-700"
+                    className="absolute -left-2 top-0 h-7 w-7 rounded-full text-textSecondary hover:text-text"
                     onClick={handlePrev}
                 >
                     <ChevronLeft className="w-4 h-4" />
@@ -165,7 +165,7 @@ export function RangeCalendarUI({
                 <Button
                     variant="ghost"
                     size="icon"
-                    className="absolute -right-2 top-0 h-7 w-7 rounded-full text-slate-400 hover:text-slate-700"
+                    className="absolute -right-2 top-0 h-7 w-7 rounded-full text-textSecondary hover:text-text"
                     onClick={handleNext}
                 >
                     <ChevronRight className="w-4 h-4" />

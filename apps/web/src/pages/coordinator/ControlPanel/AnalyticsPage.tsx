@@ -63,8 +63,8 @@ function DistributionChart({ dist }: { dist: MarkDistribution }) {
   return (
     <div className="az-viz-root" style={{
       // @ts-expect-error CSS custom properties
-      '--az-surface-1': '#fcfcfb', '--az-text-primary': '#0b0b0b', '--az-text-secondary': '#52514e',
-      '--az-muted': '#898781', '--az-grid': '#e1e0d9', '--az-series-1': '#2a78d6', '--az-series-2': '#008300',
+      '--az-surface-1': 'var(--color-surface)', '--az-text-primary': 'var(--color-text)', '--az-text-secondary': 'var(--color-textSecondary)',
+      '--az-muted': 'var(--color-textSecondary)', '--az-grid': 'var(--color-border)', '--az-series-1': 'var(--chart-1)', '--az-series-2': 'var(--chart-2)',
     }}>
       <div className="flex items-center gap-4 mb-2 text-xs">
         <span className="flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded-sm" style={{ background: SERIES_1 }} /> Actual distribution</span>
@@ -97,7 +97,7 @@ function DistributionChart({ dist }: { dist: MarkDistribution }) {
           </text>
         ))}
       </svg>
-      <div className="flex gap-6 text-xs text-slate-500 mt-1">
+      <div className="flex gap-6 text-xs text-textSecondary mt-1">
         <span>n = {dist.count}</span>
         <span>mean = {dist.mean}</span>
         <span>std dev = {dist.stddev}</span>
@@ -118,7 +118,7 @@ function TermComparisonChart({ rows }: { rows: TermComparisonRow[] }) {
     <div>
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto">
         {[0, 0.5, 1].map((f, i) => (
-          <line key={i} x1={padL} x2={width - padR} y1={padT + plotH * (1 - f)} y2={padT + plotH * (1 - f)} stroke="#e1e0d9" strokeWidth={1} />
+          <line key={i} x1={padL} x2={width - padR} y1={padT + plotH * (1 - f)} y2={padT + plotH * (1 - f)} stroke="var(--color-border)" strokeWidth={1} />
         ))}
         {rows.map((r, i) => {
           const barW = Math.min(28, bandW - 16);
@@ -127,15 +127,15 @@ function TermComparisonChart({ rows }: { rows: TermComparisonRow[] }) {
           const y = padT + plotH - h;
           return (
             <g key={r.termId}>
-              <rect x={x} y={y} width={barW} height={h} rx={4} fill="#2a78d6">
+              <rect x={x} y={y} width={barW} height={h} rx={4} fill="var(--chart-1)">
                 <title>{`${r.academicYear} ${r.name}: avg ${r.avgTotal}, ${r.publishedPct}% published, ${r.studentCount} students`}</title>
               </rect>
-              <text x={x + barW / 2} y={y - 6} textAnchor="middle" fontSize={11} fill="#0b0b0b">{r.avgTotal}</text>
-              <text x={x + barW / 2} y={height - padB + 16} textAnchor="middle" fontSize={10} fill="#898781">{r.academicYear}</text>
+              <text x={x + barW / 2} y={y - 6} textAnchor="middle" fontSize={11} fill="var(--color-text)">{r.avgTotal}</text>
+              <text x={x + barW / 2} y={height - padB + 16} textAnchor="middle" fontSize={10} fill="var(--color-textSecondary)">{r.academicYear}</text>
             </g>
           );
         })}
-        <line x1={padL} x2={width - padR} y1={padT + plotH} y2={padT + plotH} stroke="#c3c2b7" strokeWidth={1} />
+        <line x1={padL} x2={width - padR} y1={padT + plotH} y2={padT + plotH} stroke="var(--color-border)" strokeWidth={1} />
       </svg>
     </div>
   );
@@ -194,14 +194,14 @@ export function AnalyticsPage() {
   return (
     <div className="space-y-8 max-w-5xl">
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">Analytics</h1>
-        <p className="text-slate-500 text-sm mt-1">Performance, mark distributions, and term-over-term comparisons.</p>
+        <h1 className="text-2xl font-bold text-text">Analytics</h1>
+        <p className="text-textSecondary text-sm mt-1">Performance, mark distributions, and term-over-term comparisons.</p>
       </div>
 
       <div className="space-y-2 max-w-md">
-        <label className="text-sm font-semibold text-slate-600">Track</label>
+        <label className="text-sm font-semibold text-textSecondary">Track</label>
         <Select value={selectedTrackId} onValueChange={setSelectedTrackId}>
-          <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-white">
+          <SelectTrigger className="w-full h-11 rounded-xl border-border bg-surface">
             <SelectValue placeholder={trackOptions.length === 0 ? "No finalized tracks" : "Select a track"} />
           </SelectTrigger>
           <SelectContent>
@@ -212,12 +212,12 @@ export function AnalyticsPage() {
         </Select>
       </div>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-        <div className="flex items-center gap-2 text-slate-700 font-bold"><Users className="w-5 h-5" /> Faculty Performance</div>
+      <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
+        <div className="flex items-center gap-2 text-text font-bold"><Users className="w-5 h-5" /> Faculty Performance</div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-slate-400 text-xs uppercase">
+              <tr className="text-left text-textSecondary/70 text-xs uppercase">
                 <th className="py-2 pr-4">Faculty</th>
                 <th className="py-2 pr-4">Students</th>
                 <th className="py-2 pr-4">Meetings</th>
@@ -228,7 +228,7 @@ export function AnalyticsPage() {
             </thead>
             <tbody>
               {facultyQuery.isLoading ? (
-                <tr><td colSpan={6} className="py-8 text-center text-slate-400">Loading…</td></tr>
+                <tr><td colSpan={6} className="py-8 text-center text-textSecondary">Loading…</td></tr>
               ) : facultyQuery.isError ? (
                 <tr><td colSpan={6}>
                   <EmptyState variant="error" size="sm" title="Couldn't load faculty performance"
@@ -240,8 +240,8 @@ export function AnalyticsPage() {
                   <EmptyState variant="empty" size="sm" title="No data yet" description="No faculty performance data for this track yet." />
                 </td></tr>
               ) : facultyRows.map((r) => (
-                <tr key={r.facultyId} className="border-t border-slate-100">
-                  <td className="py-2 pr-4 font-medium text-slate-800">{r.name}</td>
+                <tr key={r.facultyId} className="border-t border-border">
+                  <td className="py-2 pr-4 font-medium text-text">{r.name}</td>
                   <td className="py-2 pr-4">{r.studentsAssigned}</td>
                   <td className="py-2 pr-4">{r.meetingsCompleted}/{r.meetingsScheduled}</td>
                   <td className="py-2 pr-4">{r.offlineMeetings}</td>
@@ -254,12 +254,12 @@ export function AnalyticsPage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-        <div className="flex items-center gap-2 text-slate-700 font-bold"><GraduationCap className="w-5 h-5" /> Student Performance</div>
+      <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
+        <div className="flex items-center gap-2 text-text font-bold"><GraduationCap className="w-5 h-5" /> Student Performance</div>
         <div className="overflow-x-auto max-h-96 overflow-y-auto">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-white">
-              <tr className="text-left text-slate-400 text-xs uppercase">
+            <thead className="sticky top-0 bg-surface">
+              <tr className="text-left text-textSecondary/70 text-xs uppercase">
                 <th className="py-2 pr-4">Student</th>
                 <th className="py-2 pr-4">Reg No</th>
                 <th className="py-2 pr-4">Group</th>
@@ -270,7 +270,7 @@ export function AnalyticsPage() {
             </thead>
             <tbody>
               {studentQuery.isLoading ? (
-                <tr><td colSpan={6} className="py-8 text-center text-slate-400">Loading…</td></tr>
+                <tr><td colSpan={6} className="py-8 text-center text-textSecondary">Loading…</td></tr>
               ) : studentQuery.isError ? (
                 <tr><td colSpan={6}>
                   <EmptyState variant="error" size="sm" title="Couldn't load student performance"
@@ -282,8 +282,8 @@ export function AnalyticsPage() {
                   <EmptyState variant="empty" size="sm" title="No data yet" description="No student performance data for this track yet." />
                 </td></tr>
               ) : studentRows.map((r) => (
-                <tr key={r.studentId} className="border-t border-slate-100">
-                  <td className="py-2 pr-4 font-medium text-slate-800">{r.name}</td>
+                <tr key={r.studentId} className="border-t border-border">
+                  <td className="py-2 pr-4 font-medium text-text">{r.name}</td>
                   <td className="py-2 pr-4">{r.regNo}</td>
                   <td className="py-2 pr-4">{r.groupCode ?? '—'}</td>
                   <td className="py-2 pr-4">{r.meetingsAttended}</td>
@@ -296,11 +296,11 @@ export function AnalyticsPage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+      <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-slate-700 font-bold"><BarChart3 className="w-5 h-5" /> Mark Distribution</div>
+          <div className="flex items-center gap-2 text-text font-bold"><BarChart3 className="w-5 h-5" /> Mark Distribution</div>
           <Select value={selectedComponent} onValueChange={setSelectedComponent}>
-            <SelectTrigger className="w-[180px] h-9 rounded-lg border-slate-200 bg-white">
+            <SelectTrigger className="w-[180px] h-9 rounded-lg border-border bg-surface">
               <SelectValue placeholder="Select component" />
             </SelectTrigger>
             <SelectContent>
@@ -311,9 +311,9 @@ export function AnalyticsPage() {
           </Select>
         </div>
         {!selectedComponent ? (
-          <p className="text-slate-400 text-sm">Select a component to see its distribution.</p>
+          <p className="text-textSecondary text-sm">Select a component to see its distribution.</p>
         ) : distributionQuery.isLoading ? (
-          <p className="text-slate-400 text-sm">Loading…</p>
+          <p className="text-textSecondary text-sm">Loading…</p>
         ) : distributionQuery.isError ? (
           <EmptyState variant="error" size="sm" title="Couldn't load the distribution"
             description="Something went wrong while fetching this component's marks."
@@ -326,9 +326,9 @@ export function AnalyticsPage() {
       </section>
 
       {termComparison.length > 1 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-          <div className="flex items-center gap-2 text-slate-700 font-bold"><TrendingUp className="w-5 h-5" /> Term-over-Term ({selectedOption?.projectType.label})</div>
-          <p className="text-xs text-slate-500">Average total marks per term, across active and archived terms of this project type.</p>
+        <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
+          <div className="flex items-center gap-2 text-text font-bold"><TrendingUp className="w-5 h-5" /> Term-over-Term ({selectedOption?.projectType.label})</div>
+          <p className="text-xs text-textSecondary">Average total marks per term, across active and archived terms of this project type.</p>
           <TermComparisonChart rows={termComparison} />
         </section>
       )}

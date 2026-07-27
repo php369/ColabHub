@@ -68,13 +68,13 @@ export function WindowsList({
         className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 bg-surface/50 border border-border rounded-lg"
       >
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full sm:w-auto">
-          <span className="text-sm font-medium text-gray-700">Window Display Options:</span>
+          <span className="text-sm font-medium text-text">Window Display Options:</span>
           <div className="flex items-center space-x-3">
-            <span className="text-sm text-gray-600">Show inactive windows</span>
+            <span className="text-sm text-textSecondary">Show inactive windows</span>
             {/* Toggle Switch */}
             <button
               onClick={() => onShowInactiveToggle(!showInactiveWindows)}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${showInactiveWindows ? 'bg-blue-600' : 'bg-gray-300'
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${showInactiveWindows ? 'bg-primary' : 'bg-border'
                 }`}
             >
               <span
@@ -84,7 +84,7 @@ export function WindowsList({
             </button>
           </div>
         </div>
-        <div className="text-xs text-gray-500 self-end sm:self-auto">
+        <div className="text-xs text-textSecondary self-end sm:self-auto">
           {windowsLoading ? 'Loading...' : `${filteredWindows.length} of ${windows.length} windows shown`}
         </div>
       </motion.div>
@@ -126,7 +126,7 @@ export function WindowsList({
               className="space-y-3"
             >
               <div
-                className="flex items-center justify-between group/header cursor-pointer select-none py-2 px-1 hover:bg-slate-50/50 rounded-lg transition-colors"
+                className="flex items-center justify-between group/header cursor-pointer select-none py-2 px-1 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg transition-colors"
                 onClick={() => toggleGroup(track._id)}
               >
                 <div className="flex items-center space-x-3">
@@ -141,9 +141,9 @@ export function WindowsList({
                   )}
                   <div className="flex items-center gap-2">
                     {isCollapsed ? (
-                      <ChevronRight className="w-5 h-5 text-slate-400 group-hover/header:text-primary transition-colors" />
+                      <ChevronRight className="w-5 h-5 text-textSecondary group-hover/header:text-primary transition-colors" />
                     ) : (
-                      <ChevronDown className="w-5 h-5 text-slate-400 group-hover/header:text-primary transition-colors" />
+                      <ChevronDown className="w-5 h-5 text-textSecondary group-hover/header:text-primary transition-colors" />
                     )}
                     <h2 className="text-xl font-bold text-text">{option.label}</h2>
                     <span className="px-2 py-1 text-xs bg-surface border border-border text-textSecondary rounded-full">
@@ -159,12 +159,12 @@ export function WindowsList({
                         e.stopPropagation();
                         onSelectAll?.(trackWindowIds, false);
                       }}
-                      className="text-xs text-blue-600 hover:text-blue-700 font-medium"
+                      className="text-xs text-primary hover:text-primary/80 font-medium"
                     >
                       Deselect {trackWindows.filter(w => selectedIds.includes(w._id)).length} windows
                     </button>
                   ) : null}
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 opacity-0 group-hover/header:opacity-100 transition-opacity">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-textSecondary opacity-0 group-hover/header:opacity-100 transition-opacity">
                     {isCollapsed ? 'Expand' : 'Collapse'}
                   </span>
                 </div>

@@ -16,14 +16,16 @@ import { ISTClock } from '../../../components/ui/ISTClock';
 
 // --- CONSTANTS & CONFIG ---
 
+// Signal chart-hue family (see docs/design/SIGNAL_DESIGN_SYSTEM.md); Application's
+// purple matches the app-wide locked Application Phase nav accent.
 const PHASE_COLORS = {
-    PROPOSAL: '#EA580C',      // Orange
-    APPLICATION: '#14B8A6',   // Teal
-    COMPONENT_THEME: '#7C3AED',// Violet (for step headers)
-    COMPONENT_SUBMISSION: '#7C3AED',// Violet
-    COMPONENT_ASSESSMENT: '#F59E0B',// Amber
-    GRADE_RELEASE: '#50C878', // Emerald
-    NEUTRAL: '#334155'
+    PROPOSAL: 'oklch(55% 0.19 25)',          // chart-5 red
+    APPLICATION: 'oklch(55% 0.18 300)',      // chart-4 purple (locked Application Phase hue)
+    COMPONENT_THEME: 'oklch(51% 0.19 262)',  // chart-1 blue (for step headers)
+    COMPONENT_SUBMISSION: 'oklch(51% 0.19 262)', // chart-1 blue
+    COMPONENT_ASSESSMENT: 'oklch(65% 0.15 75)',  // chart-3 gold
+    GRADE_RELEASE: 'oklch(58% 0.13 165)',    // chart-2 teal/success
+    NEUTRAL: 'oklch(48% 0.015 260)'
 };
 
 const WIZARD_STEPS = Object.freeze([
@@ -359,21 +361,21 @@ export function IndividualWindowWizardPage() {
                                     disabled={loading}
                                     className={`
                                         relative p-6 rounded-xl border-2 text-left transition-all duration-200
-                                        ${trackIsFullyScheduled ? 'opacity-50 grayscale cursor-not-allowed bg-slate-50 border-slate-100' :
+                                        ${trackIsFullyScheduled ? 'opacity-50 grayscale cursor-not-allowed bg-surfaceAlt border-border' :
                                             selectedTrackId === option.track._id
-                                                ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900/10'
-                                                : 'border-slate-100 bg-white hover:border-slate-200 hover:shadow-sm'
+                                                ? 'border-primary bg-primary/5 ring-1 ring-primary/10'
+                                                : 'border-border bg-surface hover:border-text/20 hover:shadow-sm'
                                         }
                                     `}
                                 >
                                     <div className="flex flex-col gap-3">
-                                        <div className={`p-3 rounded-lg w-fit transition-colors ${selectedTrackId === option.track._id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                                        <div className={`p-3 rounded-lg w-fit transition-colors ${selectedTrackId === option.track._id ? 'bg-primary text-white' : 'bg-surfaceAlt text-textSecondary'}`}>
                                             <Layers className="w-6 h-6" />
                                         </div>
                                         <div>
-                                            <h3 className="font-bold text-lg text-slate-900">{option.projectType.label}</h3>
-                                            <p className="text-sm text-slate-500 mt-1">{option.label}</p>
-                                            <p className="text-sm text-slate-500 mt-1">
+                                            <h3 className="font-bold text-lg text-text">{option.projectType.label}</h3>
+                                            <p className="text-sm text-textSecondary mt-1">{option.label}</p>
+                                            <p className="text-sm text-textSecondary mt-1">
                                                 {existingCount > 0
                                                     ? trackIsFullyScheduled ? 'All windows scheduled' : `${existingCount} windows scheduled`
                                                     : 'No windows scheduled'}
@@ -381,32 +383,32 @@ export function IndividualWindowWizardPage() {
                                         </div>
                                     </div>
                                     {selectedTrackId === option.track._id && (
-                                        <div className="absolute top-4 right-4"><CheckCircle2 className="w-6 h-6 fill-slate-900 text-white" /></div>
+                                        <div className="absolute top-4 right-4"><CheckCircle2 className="w-6 h-6 fill-primary text-white" /></div>
                                     )}
                                 </button>
                             );
                         })}
                         {trackOptions.length === 0 && !tracksLoading && (
-                            <p className="text-sm text-slate-500 col-span-3">No finalized tracks are available for the active term.</p>
+                            <p className="text-sm text-textSecondary col-span-3">No finalized tracks are available for the active term.</p>
                         )}
                     </div>
-                    {errors.track && <p className="text-red-600 flex items-center gap-2"><AlertCircle className="w-4 h-4" /> {errors.track}</p>}
+                    {errors.track && <p className="text-error flex items-center gap-2"><AlertCircle className="w-4 h-4" /> {errors.track}</p>}
 
                     {selectedTrackOption && (
-                        <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 mt-6">
-                            <h4 className="text-sm font-semibold text-slate-900 mb-2">Existing Schedule for {selectedTrackOption.label}</h4>
+                        <div className="bg-surfaceAlt border border-border rounded-lg p-4 mt-6">
+                            <h4 className="text-sm font-semibold text-text mb-2">Existing Schedule for {selectedTrackOption.label}</h4>
                             <div className="flex flex-wrap gap-2">
                                 {workflowSlots.map(slot => {
                                     const exists = !!findWindowForSlot(trackWindows, slot);
                                     if (!exists) return null;
                                     return (
-                                        <span key={`${slot.windowType}-${slot.componentKey ?? ''}`} className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 border border-green-200">
+                                        <span key={`${slot.windowType}-${slot.componentKey ?? ''}`} className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-success/10 text-success border border-success/20">
                                             <Check className="w-3 h-3 mr-1" />
                                             {slot.label}
                                         </span>
                                     );
                                 })}
-                                {trackWindows.length === 0 && <span className="text-sm text-slate-500 italic">None</span>}
+                                {trackWindows.length === 0 && <span className="text-sm text-textSecondary italic">None</span>}
                             </div>
                         </div>
                     )}
@@ -426,11 +428,11 @@ export function IndividualWindowWizardPage() {
 
             return (
                 <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
-                    <div className="p-4 bg-blue-50 border border-blue-100 rounded-lg flex items-start gap-3">
-                        <AlertCircle className="w-5 h-5 text-blue-600 mt-0.5 shrink-0" />
+                    <div className="p-4 bg-info/10 border border-info/20 rounded-lg flex items-start gap-3">
+                        <AlertCircle className="w-5 h-5 text-info mt-0.5 shrink-0" />
                         <div>
-                            <h4 className="text-sm font-semibold text-blue-900">Sequence Enforced</h4>
-                            <p className="text-sm text-blue-700 mt-1">
+                            <h4 className="text-sm font-semibold text-info">Sequence Enforced</h4>
+                            <p className="text-sm text-info/90 mt-1">
                                 {isFullyScheduled
                                     ? 'All windows have been scheduled for this track.'
                                     : nextExpectedSlot
@@ -457,17 +459,17 @@ export function IndividualWindowWizardPage() {
                                     disabled={disabled}
                                     className={`
                                         relative p-4 rounded-xl border-2 text-left transition-all
-                                        ${disabled ? 'opacity-40 cursor-not-allowed bg-slate-50 border-slate-100 grayscale' :
+                                        ${disabled ? 'opacity-40 cursor-not-allowed bg-surfaceAlt border-border grayscale' :
                                             selectedWindowType === t.id
                                                 ? 'bg-primary/5'
-                                                : 'border-slate-100 hover:border-slate-200'
+                                                : 'border-border hover:border-text/20'
                                         }
                                     `}
                                     style={selectedWindowType === t.id ? { borderColor: getPhaseColor() } : {}}
                                 >
                                     <div className="flex items-center gap-3">
-                                        <t.icon className={`w-5 h-5 ${selectedWindowType === t.id ? 'text-primary' : 'text-slate-500'}`} style={selectedWindowType === t.id ? { color: getPhaseColor() } : {}} />
-                                        <span className="font-semibold text-slate-900">{t.label}</span>
+                                        <t.icon className={`w-5 h-5 ${selectedWindowType === t.id ? 'text-primary' : 'text-textSecondary'}`} style={selectedWindowType === t.id ? { color: getPhaseColor() } : {}} />
+                                        <span className="font-semibold text-text">{t.label}</span>
                                     </div>
                                     {!disabled && selectedWindowType === t.id && <CheckCircle2 className="absolute top-4 right-4 w-5 h-5" style={{ color: getPhaseColor() }} />}
                                 </button>
@@ -477,8 +479,8 @@ export function IndividualWindowWizardPage() {
 
                     {/* Component Selection */}
                     {(selectedWindowType === 'submission' || selectedWindowType === 'assessment') && (
-                        <div className="bg-slate-50 p-6 rounded-xl border border-slate-200 mt-6 animate-in fade-in slide-in-from-top-2">
-                            <h4 className="font-semibold text-slate-900 mb-4">Select DOM Component</h4>
+                        <div className="bg-surfaceAlt p-6 rounded-xl border border-border mt-6 animate-in fade-in slide-in-from-top-2">
+                            <h4 className="font-semibold text-text mb-4">Select DOM Component</h4>
                             <div className="flex gap-4 flex-wrap">
                                 {sortedComponents.map((component) => {
                                     const slot = workflowSlots.find(s => s.windowType === selectedWindowType && s.componentKey === component.key);
@@ -489,10 +491,10 @@ export function IndividualWindowWizardPage() {
                                             key={`component-${component.key}`}
                                             disabled={!isOpen}
                                             onClick={() => { setSelectedComponentKey(component.key); setErrors({}); }}
-                                            className={`px-4 py-2 rounded-lg border font-medium transition-all ${!isOpen ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400' :
+                                            className={`px-4 py-2 rounded-lg border font-medium transition-all ${!isOpen ? 'opacity-40 cursor-not-allowed bg-surfaceAlt text-textSecondary/60' :
                                                 selectedComponentKey === component.key
-                                                    ? 'bg-white shadow-sm ring-1'
-                                                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                                                    ? 'bg-surface shadow-sm ring-1'
+                                                    : 'bg-surface border-border text-textSecondary hover:bg-black/5 dark:hover:bg-white/5'
                                                 }`}
                                             style={selectedComponentKey === component.key && isOpen ? { borderColor: getPhaseColor(), color: getPhaseColor() } : {}}
                                         >
@@ -504,7 +506,7 @@ export function IndividualWindowWizardPage() {
                         </div>
                     )}
                     {(errors.windowType || errors.componentKey) && (
-                        <p className="text-red-600 flex items-center gap-2"><AlertCircle className="w-4 h-4" /> {errors.windowType || errors.componentKey}</p>
+                        <p className="text-error flex items-center gap-2"><AlertCircle className="w-4 h-4" /> {errors.windowType || errors.componentKey}</p>
                     )}
                 </div>
             );
@@ -516,14 +518,14 @@ export function IndividualWindowWizardPage() {
                 <div className="max-w-xl animate-in fade-in slide-in-from-right-4 duration-300">
                     <div className="mb-4">
                         {suggestionMessage && (
-                            <div className="p-3 bg-blue-50 text-blue-700 text-sm rounded-lg border border-blue-200 flex items-start gap-2">
+                            <div className="p-3 bg-info/10 text-info text-sm rounded-lg border border-info/20 flex items-start gap-2">
                                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                                 <p>{suggestionMessage}</p>
                             </div>
                         )}
                     </div>
 
-                    <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden">
+                    <div className="bg-surface p-6 rounded-xl border border-border shadow-sm relative overflow-hidden">
                         <div className="absolute left-0 top-0 bottom-0 w-1" style={{ backgroundColor: getPhaseColor() }} />
                         <DateRangePickerField
                             label="Select Duration"
@@ -544,26 +546,26 @@ export function IndividualWindowWizardPage() {
         if (step.id === 'preview') {
             return (
                 <div className="max-w-2xl animate-in fade-in slide-in-from-right-4 duration-300">
-                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                        <div className="p-6 border-b border-slate-100 bg-slate-50/50">
-                            <h3 className="font-bold text-lg text-slate-900">Summary</h3>
-                            <p className="text-sm text-slate-500">Review your settings before creating</p>
+                    <div className="bg-surface rounded-xl border border-border overflow-hidden shadow-sm">
+                        <div className="p-6 border-b border-border bg-surfaceAlt/50">
+                            <h3 className="font-bold text-lg text-text">Summary</h3>
+                            <p className="text-sm text-textSecondary">Review your settings before creating</p>
                         </div>
                         <div className="p-6 space-y-6">
                             <div className="grid grid-cols-2 gap-8">
                                 <div>
-                                    <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1 block">Track</label>
-                                    <p className="font-bold text-slate-900 text-lg">{selectedTrackOption?.label}</p>
+                                    <label className="text-xs font-semibold text-textSecondary uppercase tracking-wider mb-1 block">Track</label>
+                                    <p className="font-bold text-text text-lg">{selectedTrackOption?.label}</p>
                                 </div>
                                 <div>
-                                    <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1 block">Window Type</label>
+                                    <label className="text-xs font-semibold text-textSecondary uppercase tracking-wider mb-1 block">Window Type</label>
                                     <div className="flex items-center gap-2">
-                                        <p className="font-bold text-slate-900 text-lg">
+                                        <p className="font-bold text-text text-lg">
                                             {selectedWindowType === 'grade_release' ? 'Grade Release' :
                                                 selectedWindowType ? selectedWindowType.charAt(0).toUpperCase() + selectedWindowType.slice(1) : ''}
                                         </p>
                                         {(selectedWindowType === 'submission' || selectedWindowType === 'assessment') && (
-                                            <span className="px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                            <span className="px-2 py-0.5 rounded text-xs font-bold bg-surfaceAlt text-textSecondary border border-border">
                                                 {sortedComponents.find(c => c.key === selectedComponentKey)?.name}
                                             </span>
                                         )}
@@ -571,26 +573,26 @@ export function IndividualWindowWizardPage() {
                                 </div>
                             </div>
 
-                            <div className="pt-6 border-t border-slate-100">
-                                <label className="text-xs font-semibold text-slate-500 uppercase mb-3 block tracking-wider">Duration</label>
-                                <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                            <div className="pt-6 border-t border-border">
+                                <label className="text-xs font-semibold text-textSecondary uppercase mb-3 block tracking-wider">Duration</label>
+                                <div className="flex items-center gap-4 bg-surfaceAlt p-4 rounded-xl border border-border">
                                     <div className={`p-2 rounded-lg text-white`} style={{ backgroundColor: getPhaseColor() }}>
                                         <Calendar className="w-5 h-5" />
                                     </div>
 
                                     <div className="flex items-center gap-4 flex-1">
                                         <div>
-                                            <p className="text-xs text-slate-500 font-medium mb-0.5">Start Date</p>
-                                            <p className="font-semibold text-slate-900">
+                                            <p className="text-xs text-textSecondary font-medium mb-0.5">Start Date</p>
+                                            <p className="font-semibold text-text">
                                                 {dateRange?.start ? new Date(dateRange.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hour12: true }) : '-'}
                                             </p>
                                         </div>
-                                        <div className="flex-1 h-px bg-slate-300 mx-2 relative">
-                                            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-slate-50 px-2 text-xs text-slate-400">to</div>
+                                        <div className="flex-1 h-px bg-border mx-2 relative">
+                                            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-surfaceAlt px-2 text-xs text-textSecondary">to</div>
                                         </div>
                                         <div className="text-right">
-                                            <p className="text-xs text-slate-500 font-medium mb-0.5">End Date</p>
-                                            <p className="font-semibold text-slate-900">
+                                            <p className="text-xs text-textSecondary font-medium mb-0.5">End Date</p>
+                                            <p className="font-semibold text-text">
                                                 {dateRange?.end ? new Date(dateRange.end).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hour12: true }) : '-'}
                                             </p>
                                         </div>
@@ -610,23 +612,23 @@ export function IndividualWindowWizardPage() {
                 the fixed-viewport split-scroll shell never clips content. */}
             <div className="w-full md:w-80 flex-shrink-0 flex flex-col md:h-full">
                 <div className="mb-8">
-                    <h1 className="text-2xl font-bold text-slate-900">Create Window</h1>
-                    <p className="text-slate-500 mt-2 text-sm leading-relaxed mb-6">
+                    <h1 className="text-2xl font-bold text-text">Create Window</h1>
+                    <p className="text-textSecondary mt-2 text-sm leading-relaxed mb-6">
                         Configure a single window for specific academic activities.
                     </p>
                     <ISTClock />
                 </div>
                 <div className="space-y-1 relative flex-1">
-                    <div className="absolute left-6 top-4 bottom-80 w-0.5 bg-slate-100" />
+                    <div className="absolute left-6 top-4 bottom-80 w-0.5 bg-border" />
                     {WIZARD_STEPS.map((step, index) => {
                         const Icon = step.icon;
                         const isActive = currentStep === index;
                         const isCompleted = index < currentStep;
                         const showColor = isActive || isCompleted;
 
-                        let stepColor = '#334155';
+                        let stepColor = PHASE_COLORS.NEUTRAL;
                         if (isActive || isCompleted) {
-                            if (index === 0 && selectedTrackId) stepColor = '#334155';
+                            if (index === 0 && selectedTrackId) stepColor = PHASE_COLORS.NEUTRAL;
                             if (index > 0 && selectedWindowType) stepColor = getPhaseColor();
                         }
 
@@ -636,20 +638,20 @@ export function IndividualWindowWizardPage() {
                                 onClick={() => handleStepClick(index)}
                                 className={`
                                     relative flex items-center gap-4 w-full p-3 rounded-xl transition-all duration-200 text-left
-                                    ${isActive ? 'bg-white shadow-sm ring-1 ring-slate-200' : 'hover:bg-slate-50'}
+                                    ${isActive ? 'bg-surface shadow-sm ring-1 ring-border' : 'hover:bg-black/5 dark:hover:bg-white/5'}
                                 `}
                             >
                                 <div
                                     className={`
                                         w-10 h-10 rounded-lg flex items-center justify-center transition-all
-                                        ${showColor ? 'text-white shadow-md' : 'bg-slate-100 text-slate-400'}
+                                        ${showColor ? 'text-white shadow-md' : 'bg-surfaceAlt text-textSecondary'}
                                     `}
                                     style={showColor ? { backgroundColor: stepColor } : {}}
                                 >
                                     {<Icon className="w-5 h-5" />}
                                 </div>
                                 <div>
-                                    <p className={`font-semibold text-sm ${isActive ? 'text-slate-900' : 'text-slate-600'}`}>{step.label}</p>
+                                    <p className={`font-semibold text-sm ${isActive ? 'text-text' : 'text-textSecondary'}`}>{step.label}</p>
                                 </div>
                             </button>
                         );
@@ -658,25 +660,25 @@ export function IndividualWindowWizardPage() {
             </div>
 
             {/* Main Content */}
-            <div className="flex-1 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col md:overflow-hidden md:h-full">
-                <div className="p-4 sm:p-8 border-b border-slate-100 flex items-center justify-between">
+            <div className="flex-1 bg-surface rounded-2xl shadow-sm border border-border flex flex-col md:overflow-hidden md:h-full">
+                <div className="p-4 sm:p-8 border-b border-border flex items-center justify-between">
                     <div>
-                        <h2 className="text-xl font-bold text-slate-900">{WIZARD_STEPS[currentStep].label}</h2>
-                        <p className="text-sm text-slate-500 mt-1">{WIZARD_STEPS[currentStep].description}</p>
+                        <h2 className="text-xl font-bold text-text">{WIZARD_STEPS[currentStep].label}</h2>
+                        <p className="text-sm text-textSecondary mt-1">{WIZARD_STEPS[currentStep].description}</p>
                     </div>
                 </div>
 
                 <div className="flex-1 p-4 sm:p-8 overflow-y-auto custom-scrollbar">{renderStepContent()}</div>
 
-                <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-                    <button onClick={handleBack} className="px-6 py-2.5 text-slate-600 hover:text-slate-900 font-medium">
+                <div className="p-4 sm:p-6 bg-surfaceAlt border-t border-border flex items-center justify-between">
+                    <button onClick={handleBack} className="px-6 py-2.5 text-textSecondary hover:text-text font-medium">
                         {currentStep === 0 ? 'Cancel' : 'Back'}
                     </button>
                     <button
                         onClick={handleNext}
                         disabled={loading}
                         className="px-8 py-2.5 text-white rounded-lg hover:opacity-90 font-medium shadow-lg transition-all disabled:opacity-50"
-                        style={{ backgroundColor: getPhaseColor() === PHASE_COLORS.NEUTRAL ? '#0F172A' : getPhaseColor() }}
+                        style={{ backgroundColor: getPhaseColor() }}
                     >
                         {currentStep === WIZARD_STEPS.length - 1 ? (loading ? 'Creating...' : 'Create Window') : 'Next Step'}
                     </button>

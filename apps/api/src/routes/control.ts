@@ -4,6 +4,7 @@ import { authenticate } from '../middleware/auth';
 import { Window } from '../models/Window';
 import { Submission } from '../models/Submission';
 import { Project } from '../models/Project';
+import { ProjectType } from '../models/ProjectType';
 import { Application } from '../models/Application';
 import { Group } from '../models/Group';
 import { User } from '../models/User';
@@ -495,9 +496,28 @@ router.get('/stats', authenticate, isCoordinatorAdminOrViewOnly, async (req: Req
       };
     });
 
-    // Get project breakdown (by project type reference — types are config rows)
+    // Get project breakdown (by project type reference — types are config rows).
+    // Resolves the projectType's own code/label rather than exposing the raw
+    // ObjectId grouping key to the frontend.
     const projectsByType = await Project.aggregate([
-      { $group: { _id: '$projectTypeId', count: { $sum: 1 } } }
+      { $group: { _id: '$projectTypeId', count: { $sum: 1 } } },
+      {
+        $lookup: {
+          from: ProjectType.collection.name,
+          localField: '_id',
+          foreignField: '_id',
+          as: 'projectType'
+        }
+      },
+      { $unwind: { path: '$projectType', preserveNullAndEmptyArrays: true } },
+      {
+        $project: {
+          _id: 1,
+          count: 1,
+          code: '$projectType.code',
+          label: '$projectType.label'
+        }
+      }
     ]);
 
     // Get application breakdown

@@ -120,7 +120,7 @@ export interface Stats {
     }>;
   };
   breakdown: {
-    projectsByType: Array<{ _id: string; count: number }>;
+    projectsByType: Array<{ _id: string; count: number; code?: string; label?: string }>;
     applicationsByStatus: Array<{ _id: string; count: number }>;
     submissionsByAssessment: Array<{ _id: string; count: number }>;
   };

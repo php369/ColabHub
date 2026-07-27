@@ -11,16 +11,18 @@ import { useWindowManagement, WindowPayload } from './hooks/useWindowManagement'
 import { useTermTracks } from './hooks/useTermTracks';
 import { convertLocalDateTimeToISO } from './utils/dateTimeUtils';
 import { ISTClock } from '../../../components/ui/ISTClock';
+import { withAlpha } from '../../../utils/color';
 
-// Color Palette
+// Color Palette — Signal chart-hue family (see docs/design/SIGNAL_DESIGN_SYSTEM.md);
+// Application's purple matches the app-wide locked Application Phase nav accent.
 const PHASE_COLORS = {
-    PROPOSAL: '#EA580C',      // Orange
-    APPLICATION: '#14B8A6',   // Teal
-    COMPONENT_THEME: '#7C3AED',     // Violet (for step headers)
-    COMPONENT_SUBMISSION: '#7C3AED',// Violet
-    COMPONENT_ASSESSMENT: '#F59E0B',// Amber
-    GRADE_RELEASE: '#50C878',  // Emerald
-    NEUTRAL: '#334155'
+    PROPOSAL: 'oklch(55% 0.19 25)',          // chart-5 red
+    APPLICATION: 'oklch(55% 0.18 300)',      // chart-4 purple (locked Application Phase hue)
+    COMPONENT_THEME: 'oklch(51% 0.19 262)',  // chart-1 blue (for step headers)
+    COMPONENT_SUBMISSION: 'oklch(51% 0.19 262)', // chart-1 blue
+    COMPONENT_ASSESSMENT: 'oklch(65% 0.15 75)',  // chart-3 gold
+    GRADE_RELEASE: 'oklch(58% 0.13 165)',    // chart-2 teal/success
+    NEUTRAL: 'oklch(48% 0.015 260)'
 };
 
 interface PhaseDates {
@@ -397,8 +399,8 @@ export function SemesterPlanWizardPage() {
 
     // Helper component for Preview Phase timeline items
     const TimelineItem = ({ label, dateRange, color }: { label: string, dateRange: PhaseDates | ComponentDates, color?: string }) => {
-        const dotStyle = { backgroundColor: color ? `${color}20` : undefined, borderColor: color };
-        const borderStyle = { borderColor: color ? `${color}40` : undefined };
+        const dotStyle = { backgroundColor: color ? withAlpha(color, 0.15) : undefined, borderColor: color };
+        const borderStyle = { borderColor: color ? withAlpha(color, 0.3) : undefined };
         const formatDate = (dateStr?: string) => {
             if (!dateStr) return 'Not Set';
             return new Date(dateStr).toLocaleString('en-IN', {
@@ -408,44 +410,44 @@ export function SemesterPlanWizardPage() {
 
         return (
             <div className={`pl-4 border-l-2 ml-2 relative pb-6 last:pb-0`} style={borderStyle}>
-                <div className={`absolute -left-[9px] top-0 w-4 h-4 rounded-full border-2 bg-white`} style={dotStyle} />
+                <div className={`absolute -left-[9px] top-0 w-4 h-4 rounded-full border-2 bg-surface`} style={dotStyle} />
                 <div>
-                    <h4 className="font-medium text-slate-900 text-sm">{label}</h4>
+                    <h4 className="font-medium text-text text-sm">{label}</h4>
                     {'startDate' in dateRange ? (
                         <div className="flex items-center gap-2 mt-1">
-                            <span className="text-xs font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            <span className="text-xs font-medium text-textSecondary bg-surfaceAlt px-2 py-0.5 rounded border border-border">
                                 {formatDate(dateRange.startDate)}
                             </span>
-                            <span className="text-xs text-slate-400">to</span>
-                            <span className="text-xs font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            <span className="text-xs text-textSecondary/70">to</span>
+                            <span className="text-xs font-medium text-textSecondary bg-surfaceAlt px-2 py-0.5 rounded border border-border">
                                 {formatDate(dateRange.endDate)}
                             </span>
                         </div>
                     ) : (
                         <div className="space-y-2 mt-2">
                             {(dateRange.submissionStart || dateRange.submissionEnd) && (
-                                <div className="bg-blue-50/50 p-2.5 rounded-lg border border-blue-100">
-                                    <span className="text-[10px] font-bold text-blue-700 uppercase tracking-wide block mb-1.5">Submission</span>
+                                <div className="bg-info/5 p-2.5 rounded-lg border border-info/20">
+                                    <span className="text-[10px] font-bold text-info uppercase tracking-wide block mb-1.5">Submission</span>
                                     <div className="flex items-center gap-2 flex-wrap">
-                                        <span className="text-xs font-medium text-slate-700 bg-white px-2 py-0.5 rounded border border-blue-200">
+                                        <span className="text-xs font-medium text-textSecondary bg-surface px-2 py-0.5 rounded border border-info/20">
                                             {formatDate(dateRange.submissionStart)}
                                         </span>
-                                        <span className="text-xs text-slate-400">→</span>
-                                        <span className="text-xs font-medium text-slate-700 bg-white px-2 py-0.5 rounded border border-blue-200">
+                                        <span className="text-xs text-textSecondary/70">→</span>
+                                        <span className="text-xs font-medium text-textSecondary bg-surface px-2 py-0.5 rounded border border-info/20">
                                             {formatDate(dateRange.submissionEnd)}
                                         </span>
                                     </div>
                                 </div>
                             )}
                             {(dateRange.assessmentStart || dateRange.assessmentEnd) && (
-                                <div className="bg-amber-50/50 p-2.5 rounded-lg border border-amber-100">
-                                    <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wide block mb-1.5">Assessment</span>
+                                <div className="bg-warning/5 p-2.5 rounded-lg border border-warning/20">
+                                    <span className="text-[10px] font-bold text-warning uppercase tracking-wide block mb-1.5">Assessment</span>
                                     <div className="flex items-center gap-2 flex-wrap">
-                                        <span className="text-xs font-medium text-slate-700 bg-white px-2 py-0.5 rounded border border-amber-200">
+                                        <span className="text-xs font-medium text-textSecondary bg-surface px-2 py-0.5 rounded border border-warning/20">
                                             {formatDate(dateRange.assessmentStart)}
                                         </span>
-                                        <span className="text-xs text-slate-400">→</span>
-                                        <span className="text-xs font-medium text-slate-700 bg-white px-2 py-0.5 rounded border border-amber-200">
+                                        <span className="text-xs text-textSecondary/70">→</span>
+                                        <span className="text-xs font-medium text-textSecondary bg-surface px-2 py-0.5 rounded border border-warning/20">
                                             {formatDate(dateRange.assessmentEnd)}
                                         </span>
                                     </div>
@@ -467,9 +469,9 @@ export function SemesterPlanWizardPage() {
             return (
                 <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
                     {tracksLoading ? (
-                        <p className="text-sm text-slate-500">Loading finalized tracks...</p>
+                        <p className="text-sm text-textSecondary">Loading finalized tracks...</p>
                     ) : trackOptions.length === 0 ? (
-                        <p className="text-sm text-slate-500">No finalized tracks are available for the active term.</p>
+                        <p className="text-sm text-textSecondary">No finalized tracks are available for the active term.</p>
                     ) : (
                         <div className="grid md:grid-cols-3 gap-4">
                             {trackOptions.map((option) => (
@@ -479,24 +481,24 @@ export function SemesterPlanWizardPage() {
                                     className={`
                                         relative p-6 rounded-xl border-2 text-left transition-all duration-200
                                         ${selectedTrackId === option.track._id
-                                            ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900/10'
-                                            : 'border-slate-100 bg-white hover:border-slate-200 hover:shadow-sm'
+                                            ? 'border-primary bg-primary/5 ring-1 ring-primary/10'
+                                            : 'border-border bg-surface hover:border-text/20 hover:shadow-sm'
                                         }
                                     `}
                                 >
                                     <div className="flex flex-col gap-3">
-                                        <div className={`p-3 rounded-lg w-fit transition-colors ${selectedTrackId === option.track._id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                                        <div className={`p-3 rounded-lg w-fit transition-colors ${selectedTrackId === option.track._id ? 'bg-primary text-white' : 'bg-surfaceAlt text-textSecondary'}`}>
                                             <Layers className="w-6 h-6" />
                                         </div>
                                         <div>
-                                            <h3 className="font-bold text-lg text-slate-900">{option.projectType.label}</h3>
-                                            <p className="text-sm text-slate-500 mt-1">{option.label}</p>
-                                            <p className="text-xs text-slate-400 mt-1">{option.track.dom.components.length} DOM component{option.track.dom.components.length !== 1 ? 's' : ''}</p>
+                                            <h3 className="font-bold text-lg text-text">{option.projectType.label}</h3>
+                                            <p className="text-sm text-textSecondary mt-1">{option.label}</p>
+                                            <p className="text-xs text-textSecondary/70 mt-1">{option.track.dom.components.length} DOM component{option.track.dom.components.length !== 1 ? 's' : ''}</p>
                                         </div>
                                     </div>
                                     {selectedTrackId === option.track._id && (
-                                        <div className="absolute top-4 right-4 text-slate-900">
-                                            <CheckCircle2 className="w-6 h-6 fill-slate-900 text-white" />
+                                        <div className="absolute top-4 right-4 text-primary">
+                                            <CheckCircle2 className="w-6 h-6 fill-primary text-white" />
                                         </div>
                                     )}
                                 </button>
@@ -504,7 +506,7 @@ export function SemesterPlanWizardPage() {
                         </div>
                     )}
                     {errors.track && (
-                        <p className="text-sm text-red-600 flex items-center gap-2 mt-2">
+                        <p className="text-sm text-error flex items-center gap-2 mt-2">
                             <AlertCircle className="w-4 h-4" /> {errors.track}
                         </p>
                     )}
@@ -520,7 +522,7 @@ export function SemesterPlanWizardPage() {
 
             return (
                 <div className="max-w-xl space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
-                    <div className="bg-slate-50/50 p-6 rounded-xl border border-slate-100 relative overflow-hidden">
+                    <div className="bg-surfaceAlt/50 p-6 rounded-xl border border-border relative overflow-hidden">
                         <div className="absolute left-0 top-0 bottom-0 w-1" style={{ backgroundColor: step.color }} />
                         <DateRangePickerField
                             label="Duration"
@@ -548,20 +550,20 @@ export function SemesterPlanWizardPage() {
             return (
                 <div className="max-w-xl space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
                     <div className="flex items-center gap-2">
-                        <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wide border ${step.component?.kind === 'external' ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-indigo-50 text-indigo-700 border-indigo-200'}`}>
+                        <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wide border ${step.component?.kind === 'external' ? 'bg-warning/10 text-warning border-warning/20' : 'bg-info/10 text-info border-info/20'}`}>
                             {step.component?.kind === 'external' ? 'External' : 'Internal'}
                         </span>
-                        <span className="text-sm text-slate-500">{step.component?.conductedMarks} marks · {step.component?.convertedWeight}% weight</span>
+                        <span className="text-sm text-textSecondary">{step.component?.conductedMarks} marks · {step.component?.convertedWeight}% weight</span>
                     </div>
 
                     {/* Submission Window */}
-                    <div className="bg-slate-50/30 p-6 rounded-xl border border-slate-200/60 relative overflow-hidden">
+                    <div className="bg-surfaceAlt/30 p-6 rounded-xl border border-border relative overflow-hidden">
                         <div className="absolute left-0 top-0 bottom-0 w-1" style={{ backgroundColor: PHASE_COLORS.COMPONENT_SUBMISSION }} />
                         <div className="flex items-center gap-3 mb-6">
                             <div className="p-2 rounded-lg text-white" style={{ backgroundColor: PHASE_COLORS.COMPONENT_SUBMISSION }}>
                                 <Calendar className="w-5 h-5" />
                             </div>
-                            <h4 className="font-semibold text-slate-900">Submission Window</h4>
+                            <h4 className="font-semibold text-text">Submission Window</h4>
                         </div>
 
                         <DateRangePickerField
@@ -575,12 +577,12 @@ export function SemesterPlanWizardPage() {
                     </div>
 
                     {/* Assessment Window */}
-                    <div className="bg-amber-50/30 p-6 rounded-xl border border-amber-100">
+                    <div className="bg-warning/5 p-6 rounded-xl border border-warning/20">
                         <div className="flex items-center gap-3 mb-6">
-                            <div className="p-2 bg-amber-100 rounded-lg text-amber-700">
+                            <div className="p-2 bg-warning/15 rounded-lg text-warning">
                                 <ClipboardList className="w-5 h-5" />
                             </div>
-                            <h4 className="font-semibold text-slate-900">Assessment Window</h4>
+                            <h4 className="font-semibold text-text">Assessment Window</h4>
                         </div>
 
                         <DateRangePickerField
@@ -631,15 +633,15 @@ export function SemesterPlanWizardPage() {
                 data-lenis-prevent
             >
                 <div className="mb-8">
-                    <h1 className="text-2xl font-bold text-slate-900">Semester Plan</h1>
-                    <p className="text-slate-500 mt-2 text-sm leading-relaxed mb-6">
+                    <h1 className="text-2xl font-bold text-text">Semester Plan</h1>
+                    <p className="text-textSecondary mt-2 text-sm leading-relaxed mb-6">
                         Configure the entire semester schedule for a track in sequence.
                     </p>
                     <ISTClock />
                 </div>
 
                 <div className="space-y-1 relative flex-1">
-                    <div className="absolute left-6 top-4 bottom-8 w-0.5 bg-slate-100" />
+                    <div className="absolute left-6 top-4 bottom-8 w-0.5 bg-border" />
 
                     {steps.map((step, index) => {
                         const Icon = step.icon;
@@ -653,7 +655,7 @@ export function SemesterPlanWizardPage() {
                                 onClick={() => handleStepClick(index)}
                                 className={`
                                                 relative flex items-center gap-4 w-full p-3 rounded-xl transition-all duration-200 text-left group
-                                                ${isActive ? 'bg-white shadow-sm ring-1 ring-slate-200' : 'hover:bg-slate-50'}
+                                                ${isActive ? 'bg-surface shadow-sm ring-1 ring-border' : 'hover:bg-black/5 dark:hover:bg-white/5'}
                                                 ${isCompleted ? 'opacity-100' : isActive ? 'opacity-100' : 'opacity-60'}
                                             `}
                             >
@@ -661,17 +663,17 @@ export function SemesterPlanWizardPage() {
                                     className={`
                                                     w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-300
                                                     ${isActive ? 'shadow-md scale-105' : ''}
-                                                    ${!showColor ? 'bg-slate-100 text-slate-400' : ''}
+                                                    ${!showColor ? 'bg-surfaceAlt text-textSecondary' : ''}
                                                 `}
                                     style={showColor ? { backgroundColor: step.color, color: 'white' } : {}}
                                 >
                                     <Icon className="w-5 h-5" />
                                 </div>
                                 <div>
-                                    <p className={`font-semibold text-sm ${isActive ? 'text-slate-900' : 'text-slate-600'}`}>
+                                    <p className={`font-semibold text-sm ${isActive ? 'text-text' : 'text-textSecondary'}`}>
                                         {step.label}
                                     </p>
-                                    <p className="text-xs text-slate-400">
+                                    <p className="text-xs text-textSecondary/70">
                                         {step.description}
                                     </p>
                                 </div>
@@ -682,20 +684,20 @@ export function SemesterPlanWizardPage() {
             </div>
 
             {/* Main Content */}
-            <div className="flex-1 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col md:overflow-hidden md:h-full">
+            <div className="flex-1 bg-surface rounded-2xl shadow-sm border border-border flex flex-col md:overflow-hidden md:h-full">
                 {/* Header */}
-                <div className="p-4 sm:p-8 border-b border-slate-100 flex items-center justify-between flex-shrink-0">
+                <div className="p-4 sm:p-8 border-b border-border flex items-center justify-between flex-shrink-0">
                     <div>
-                        <h2 className="text-xl font-bold text-slate-900">
+                        <h2 className="text-xl font-bold text-text">
                             {steps[currentStep]?.label}
                         </h2>
-                        <p className="text-sm text-slate-500 mt-1">
+                        <p className="text-sm text-textSecondary mt-1">
                             Step {currentStep + 1} of {steps.length}
                         </p>
                     </div>
                     <div className="text-right hidden md:block">
-                        <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Target Track</p>
-                        <p className="text-sm font-medium text-slate-900">{selectedTrackOption?.label ?? 'Not Selected'}</p>
+                        <p className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Target Track</p>
+                        <p className="text-sm font-medium text-text">{selectedTrackOption?.label ?? 'Not Selected'}</p>
                     </div>
                 </div>
 
@@ -705,10 +707,10 @@ export function SemesterPlanWizardPage() {
                 </div>
 
                 {/* Footer Actions */}
-                <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between flex-shrink-0">
+                <div className="p-4 sm:p-6 bg-surfaceAlt border-t border-border flex items-center justify-between flex-shrink-0">
                     <button
                         onClick={handleBack}
-                        className="px-6 py-2.5 text-slate-600 hover:text-slate-900 font-medium transition-colors"
+                        className="px-6 py-2.5 text-textSecondary hover:text-text font-medium transition-colors"
                     >
                         {currentStep === 0 ? 'Cancel' : 'Back'}
                     </button>
@@ -719,8 +721,8 @@ export function SemesterPlanWizardPage() {
                         className={`
                             group flex items-center gap-2 px-6 py-2.5 rounded-xl font-medium shadow-sm transition-all
                             ${currentStep === steps.length - 1
-                                ? 'bg-green-600 text-white hover:bg-green-700 shadow-green-600/20'
-                                : 'bg-slate-900 text-white hover:bg-slate-800 shadow-slate-900/20'
+                                ? 'bg-success text-white hover:bg-success/90'
+                                : 'bg-primary text-white hover:bg-primary/90'
                             }
                             disabled:opacity-50 disabled:cursor-not-allowed
                         `}

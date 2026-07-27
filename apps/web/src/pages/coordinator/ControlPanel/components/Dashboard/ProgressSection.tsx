@@ -25,7 +25,7 @@ const SimpleDonut = ({ percentage, color }: { percentage: number, color: string 
                     stroke="currentColor"
                     strokeWidth="8"
                     fill="transparent"
-                    className="text-slate-100"
+                    className="text-border"
                 />
                 <circle
                     cx="64"
@@ -41,7 +41,7 @@ const SimpleDonut = ({ percentage, color }: { percentage: number, color: string 
                     style={{ transition: 'stroke-dashoffset 1s ease-in-out' }}
                 />
             </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-800">
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-text">
                 <span className="text-2xl font-black"><AnimatedCounter value={percentage} />%</span>
             </div>
         </div>
@@ -73,11 +73,11 @@ export const ProgressSection = ({ stats, loading }: ProgressSectionProps) => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 }}
-                className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 lg:col-span-2 flex flex-col"
+                className="bg-surface rounded-xl p-6 shadow-sm border border-border lg:col-span-2 flex flex-col"
             >
                 <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                        <BarChart3 className="w-5 h-5 text-indigo-500" />
+                    <h3 className="text-lg font-bold text-text flex items-center gap-2">
+                        <BarChart3 className="w-5 h-5 text-info" />
                         Program Distribution
                     </h3>
                 </div>
@@ -86,29 +86,29 @@ export const ProgressSection = ({ stats, loading }: ProgressSectionProps) => {
                 <div className="flex-1 flex items-end justify-around gap-4 px-4 pb-4 min-h-[180px]">
                     {stats.breakdown.projectsByType.map((item, i) => {
                         const height = Math.max((item.count / maxProjectCount) * 100, 10); // Min 10% height
-                        const colors = ['bg-blue-500', 'bg-sky-500', 'bg-indigo-500'];
+                        const colors = ['bg-chart-1', 'bg-chart-2', 'bg-chart-4'];
 
                         return (
                             <div key={item._id} className="flex flex-col items-center gap-2 group w-full">
-                                <div className="relative w-full max-w-[80px] h-[160px] bg-slate-50 rounded-t-xl overflow-hidden flex items-end">
+                                <div className="relative w-full max-w-[80px] h-[160px] bg-surfaceAlt rounded-t-xl overflow-hidden flex items-end">
                                     <motion.div
                                         initial={{ height: 0 }}
                                         animate={{ height: `${height}%` }}
                                         transition={{ duration: 1, delay: i * 0.1 }}
                                         className={`w-full ${colors[i % colors.length]} opacity-80 group-hover:opacity-100 transition-opacity relative`}
                                     >
-                                        <div className="absolute -top-8 w-full text-center font-bold text-slate-700 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <div className="absolute -top-8 w-full text-center font-bold text-text opacity-0 group-hover:opacity-100 transition-opacity">
                                             {item.count}
                                         </div>
                                     </motion.div>
                                 </div>
-                                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">{item._id}</span>
+                                <span className="text-xs font-bold text-textSecondary uppercase tracking-wider">{item.code || item.label || 'Unknown'}</span>
                             </div>
                         );
                     })}
 
                     {(!stats.breakdown.projectsByType || stats.breakdown.projectsByType.length === 0) && (
-                        <div className="flex-1 flex items-center justify-center text-slate-400 text-sm font-medium italic">
+                        <div className="flex-1 flex items-center justify-center text-textSecondary text-sm font-medium italic">
                             No project data available to visualize
                         </div>
                     )}
@@ -120,30 +120,30 @@ export const ProgressSection = ({ stats, loading }: ProgressSectionProps) => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.3 }}
-                className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col gap-6"
+                className="bg-surface rounded-xl p-6 shadow-sm border border-border flex flex-col gap-6"
             >
-                <h3 className="text-lg font-bold text-slate-800 pb-2 border-b border-slate-50">Operational Health</h3>
+                <h3 className="text-lg font-bold text-text pb-2 border-b border-border">Operational Health</h3>
 
                 <div className="flex items-center gap-4">
-                    <SimpleDonut percentage={stats.overview.evaluationProgress.percentage} color="text-emerald-500" />
+                    <SimpleDonut percentage={stats.overview.evaluationProgress.percentage} color="text-success" />
                     <div className="flex-1">
-                        <h4 className="font-bold text-slate-700 flex items-center gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Evaluations
+                        <h4 className="font-bold text-text flex items-center gap-2">
+                            <CheckCircle2 className="w-4 h-4 text-success" /> Evaluations
                         </h4>
-                        <p className="text-sm text-slate-500 mt-1">
-                            <span className="font-bold text-slate-900">{stats.overview.evaluationProgress.completed}</span> of {stats.overview.evaluationProgress.total} completed
+                        <p className="text-sm text-textSecondary mt-1">
+                            <span className="font-bold text-text">{stats.overview.evaluationProgress.completed}</span> of {stats.overview.evaluationProgress.total} completed
                         </p>
                     </div>
                 </div>
 
                 <div className="flex items-center gap-4">
-                    <SimpleDonut percentage={stats.overview.meetingCompletionRate.percentage} color="text-violet-500" />
+                    <SimpleDonut percentage={stats.overview.meetingCompletionRate.percentage} color="text-chart-4" />
                     <div className="flex-1">
-                        <h4 className="font-bold text-slate-700 flex items-center gap-2">
-                            <Video className="w-4 h-4 text-violet-500" /> Meetings
+                        <h4 className="font-bold text-text flex items-center gap-2">
+                            <Video className="w-4 h-4 text-chart-4" /> Meetings
                         </h4>
-                        <p className="text-sm text-slate-500 mt-1">
-                            <span className="font-bold text-slate-900">{stats.overview.meetingCompletionRate.completed}</span> of {stats.overview.meetingCompletionRate.total} logged
+                        <p className="text-sm text-textSecondary mt-1">
+                            <span className="font-bold text-text">{stats.overview.meetingCompletionRate.completed}</span> of {stats.overview.meetingCompletionRate.total} logged
                         </p>
                     </div>
                 </div>

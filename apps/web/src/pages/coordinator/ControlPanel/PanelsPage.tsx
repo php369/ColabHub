@@ -164,8 +164,8 @@ export function PanelsPage() {
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-purple-50 dark:bg-purple-900/20 rounded-xl">
-            <Users className="w-6 h-6 text-purple-600 dark:text-purple-400" />
+          <div className="p-2.5 bg-chart-4/10 rounded-xl">
+            <Users className="w-6 h-6 text-chart-4" />
           </div>
           <div>
             <h1 className="text-2xl font-bold text-text">Evaluation Panels</h1>
@@ -206,7 +206,7 @@ export function PanelsPage() {
         <>
           {/* Self-evaluation conflict banner — must always be empty */}
           {conflicts.length > 0 && (
-            <div className="flex items-center gap-3 p-4 rounded-xl border border-red-300 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-400">
+            <div className="flex items-center gap-3 p-4 rounded-xl border border-error/30 bg-error/10 text-error">
               <AlertTriangle className="w-5 h-5 flex-shrink-0" />
               <p className="text-sm font-medium">
                 {conflicts.length} assignment(s) have their supervisor sitting on the assigned panel — move them immediately.
@@ -225,8 +225,8 @@ export function PanelsPage() {
               </span>
               <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
                 isPublished
-                  ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-                  : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
+                  ? 'bg-success/10 text-success'
+                  : 'bg-warning/10 text-warning'
               }`}>
                 {isPublished ? <><ShieldCheck className="w-3.5 h-3.5" /> Published</> : 'Draft'}
               </span>
@@ -283,14 +283,14 @@ export function PanelsPage() {
                     <h3 className="font-bold text-text">Panel {panel.panelNumber}</h3>
                     <div className="flex items-center gap-2">
                       {panel.department && (
-                        <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400">
+                        <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-info/10 text-info">
                           {panel.department}
                         </span>
                       )}
                       <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
                         panel.status === 'published'
-                          ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-                          : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
+                          ? 'bg-success/10 text-success'
+                          : 'bg-warning/10 text-warning'
                       }`}>
                         {panel.status}
                       </span>
@@ -520,7 +520,7 @@ function AssignModal({ trackId, unitCount, panelCount, onClose, onDone }: {
             {dates.length > 1 && (
               <button
                 onClick={() => setDates(prev => prev.filter((_, j) => j !== i))}
-                className="p-2 rounded-md text-red-500 hover:bg-red-500/10"
+                className="p-2 rounded-md text-error hover:bg-error/10"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -586,7 +586,7 @@ function SwapModal({ target, onClose, onDone }: {
         {target.panel.status === 'published' && ' This panel is published — only an admin can perform this swap.'}
       </p>
       {facultyPoolQuery.isError && (
-        <p className="text-xs text-red-500">Couldn't load the faculty list — try reopening this dialog.</p>
+        <p className="text-xs text-error">Couldn't load the faculty list — try reopening this dialog.</p>
       )}
       <Select value={replacementId} onValueChange={setReplacementId} disabled={facultyPoolQuery.isLoading}>
         <SelectTrigger className="w-full">

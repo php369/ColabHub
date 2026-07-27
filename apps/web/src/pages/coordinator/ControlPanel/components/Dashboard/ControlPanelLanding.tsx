@@ -67,25 +67,25 @@ export function ControlPanelLanding({
                 {/* Manage Windows Card */}
                 <div
                     onClick={onManageWindows}
-                    className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-blue-500/30 transition-all duration-200 overflow-hidden"
+                    className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-1/30 transition-all duration-200 overflow-hidden"
                 >
                     <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
-                        <CalendarIcon className="w-32 h-32 text-blue-600" />
+                        <CalendarIcon className="w-32 h-32 text-chart-1" />
                     </div>
 
                     <div className="relative z-10">
                         <div className="flex items-center justify-between mb-4">
-                            <div className="p-3 bg-blue-50 rounded-lg group-hover:bg-blue-100 dark:bg-blue-900/20 dark:group-hover:bg-blue-900/30 transition-colors">
-                                <CalendarIcon className="w-8 h-8 text-blue-600 dark:text-blue-400" />
+                            <div className="p-3 bg-chart-1/10 rounded-lg group-hover:bg-chart-1/15 transition-colors">
+                                <CalendarIcon className="w-8 h-8 text-chart-1" />
                             </div>
                             {activeWindowsCount > 0 && (
-                                <span className="px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-xs font-bold uppercase tracking-wider rounded-full">
+                                <span className="px-3 py-1 bg-success/10 text-success text-xs font-bold uppercase tracking-wider rounded-full">
                                     {activeWindowsCount} Active
                                 </span>
                             )}
                         </div>
 
-                        <h3 className="text-xl font-bold text-text mb-2 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                        <h3 className="text-xl font-bold text-text mb-2 group-hover:text-chart-1 transition-colors">
                             Manage Windows
                         </h3>
                         <p className="text-textSecondary text-sm mb-6 max-w-xs">
@@ -97,7 +97,7 @@ export function ControlPanelLanding({
                                 <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Status</span>
                                 <span className="text-sm font-medium text-text">{deadlineText}</span>
                             </div>
-                            <div className="p-2 bg-background rounded-full group-hover:bg-blue-600 group-hover:text-white transition-all text-textSecondary">
+                            <div className="p-2 bg-background rounded-full group-hover:bg-chart-1 group-hover:text-white transition-all text-textSecondary">
                                 <ChevronRightIcon className="w-5 h-5" />
                             </div>
                         </div>
@@ -107,20 +107,20 @@ export function ControlPanelLanding({
                 {/* Evaluation Panels Card (P6) */}
                 <div
                     onClick={onManagePanels}
-                    className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-purple-500/30 transition-all duration-200 overflow-hidden"
+                    className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-4/30 transition-all duration-200 overflow-hidden"
                 >
                     <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
-                        <UserCheckIcon className="w-32 h-32 text-purple-600" />
+                        <UserCheckIcon className="w-32 h-32 text-chart-4" />
                     </div>
 
                     <div className="relative z-10">
                         <div className="flex items-center justify-between mb-4">
-                            <div className="p-3 rounded-lg transition-colors bg-purple-50 group-hover:bg-purple-100 dark:bg-purple-900/20 dark:group-hover:bg-purple-900/30">
-                                <UserCheckIcon className="w-8 h-8 text-purple-600 dark:text-purple-400" />
+                            <div className="p-3 rounded-lg transition-colors bg-chart-4/10 group-hover:bg-chart-4/15">
+                                <UserCheckIcon className="w-8 h-8 text-chart-4" />
                             </div>
                         </div>
 
-                        <h3 className="text-xl font-bold mb-2 transition-colors text-text group-hover:text-purple-600 dark:group-hover:text-purple-400">
+                        <h3 className="text-xl font-bold mb-2 transition-colors text-text group-hover:text-chart-4">
                             Evaluation Panels
                         </h3>
                         <p className="text-textSecondary text-sm mb-6 max-w-xs">
@@ -132,7 +132,7 @@ export function ControlPanelLanding({
                                 <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
                                 <span className="text-sm font-medium text-text">Manage Panels</span>
                             </div>
-                            <div className="p-2 bg-background rounded-full group-hover:bg-purple-600 group-hover:text-white transition-all text-textSecondary">
+                            <div className="p-2 bg-background rounded-full group-hover:bg-chart-4 group-hover:text-white transition-all text-textSecondary">
                                 <ChevronRightIcon className="w-5 h-5" />
                             </div>
                         </div>
@@ -143,20 +143,20 @@ export function ControlPanelLanding({
                 {onManageExtensions && (
                     <div
                         onClick={onManageExtensions}
-                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-emerald-500/30 transition-all duration-200 overflow-hidden"
+                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-2/30 transition-all duration-200 overflow-hidden"
                     >
                         <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
-                            <Maximize2 className="w-32 h-32 text-emerald-600" />
+                            <Maximize2 className="w-32 h-32 text-chart-2" />
                         </div>
 
                         <div className="relative z-10">
                             <div className="flex items-center justify-between mb-4">
-                                <div className="p-3 bg-emerald-50 rounded-lg group-hover:bg-emerald-100 dark:bg-emerald-900/20 dark:group-hover:bg-emerald-900/30 transition-colors">
-                                    <Maximize2 className="w-8 h-8 text-emerald-600 dark:text-emerald-400" />
+                                <div className="p-3 bg-chart-2/10 rounded-lg group-hover:bg-chart-2/15 transition-colors">
+                                    <Maximize2 className="w-8 h-8 text-chart-2" />
                                 </div>
                             </div>
 
-                            <h3 className="text-xl font-bold text-text mb-2 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                            <h3 className="text-xl font-bold text-text mb-2 group-hover:text-chart-2 transition-colors">
                                 Size Extensions
                             </h3>
                             <p className="text-textSecondary text-sm mb-6 max-w-xs">
@@ -168,7 +168,7 @@ export function ControlPanelLanding({
                                     <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
                                     <span className="text-sm font-medium text-text">Review Requests</span>
                                 </div>
-                                <div className="p-2 bg-background rounded-full group-hover:bg-emerald-600 group-hover:text-white transition-all text-textSecondary">
+                                <div className="p-2 bg-background rounded-full group-hover:bg-chart-2 group-hover:text-white transition-all text-textSecondary">
                                     <ChevronRightIcon className="w-5 h-5" />
                                 </div>
                             </div>
@@ -180,20 +180,20 @@ export function ControlPanelLanding({
                 {onManageExports && (
                     <div
                         onClick={onManageExports}
-                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-amber-500/30 transition-all duration-200 overflow-hidden"
+                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-3/30 transition-all duration-200 overflow-hidden"
                     >
                         <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
-                            <Download className="w-32 h-32 text-amber-600" />
+                            <Download className="w-32 h-32 text-chart-3" />
                         </div>
 
                         <div className="relative z-10">
                             <div className="flex items-center justify-between mb-4">
-                                <div className="p-3 bg-amber-50 rounded-lg group-hover:bg-amber-100 dark:bg-amber-900/20 dark:group-hover:bg-amber-900/30 transition-colors">
-                                    <Download className="w-8 h-8 text-amber-600 dark:text-amber-400" />
+                                <div className="p-3 bg-chart-3/10 rounded-lg group-hover:bg-chart-3/15 transition-colors">
+                                    <Download className="w-8 h-8 text-chart-3" />
                                 </div>
                             </div>
 
-                            <h3 className="text-xl font-bold text-text mb-2 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                            <h3 className="text-xl font-bold text-text mb-2 group-hover:text-chart-3 transition-colors">
                                 Exports
                             </h3>
                             <p className="text-textSecondary text-sm mb-6 max-w-xs">
@@ -205,7 +205,7 @@ export function ControlPanelLanding({
                                     <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
                                     <span className="text-sm font-medium text-text">Download Data</span>
                                 </div>
-                                <div className="p-2 bg-background rounded-full group-hover:bg-amber-600 group-hover:text-white transition-all text-textSecondary">
+                                <div className="p-2 bg-background rounded-full group-hover:bg-chart-3 group-hover:text-white transition-all text-textSecondary">
                                     <ChevronRightIcon className="w-5 h-5" />
                                 </div>
                             </div>
@@ -217,20 +217,20 @@ export function ControlPanelLanding({
                 {onManageAnalytics && (
                     <div
                         onClick={onManageAnalytics}
-                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-sky-500/30 transition-all duration-200 overflow-hidden"
+                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-info/30 transition-all duration-200 overflow-hidden"
                     >
                         <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
-                            <BarChart3 className="w-32 h-32 text-sky-600" />
+                            <BarChart3 className="w-32 h-32 text-info" />
                         </div>
 
                         <div className="relative z-10">
                             <div className="flex items-center justify-between mb-4">
-                                <div className="p-3 bg-sky-50 rounded-lg group-hover:bg-sky-100 dark:bg-sky-900/20 dark:group-hover:bg-sky-900/30 transition-colors">
-                                    <BarChart3 className="w-8 h-8 text-sky-600 dark:text-sky-400" />
+                                <div className="p-3 bg-info/10 rounded-lg group-hover:bg-info/15 transition-colors">
+                                    <BarChart3 className="w-8 h-8 text-info" />
                                 </div>
                             </div>
 
-                            <h3 className="text-xl font-bold text-text mb-2 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                            <h3 className="text-xl font-bold text-text mb-2 group-hover:text-info transition-colors">
                                 Analytics
                             </h3>
                             <p className="text-textSecondary text-sm mb-6 max-w-xs">
@@ -242,7 +242,7 @@ export function ControlPanelLanding({
                                     <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
                                     <span className="text-sm font-medium text-text">View Analytics</span>
                                 </div>
-                                <div className="p-2 bg-background rounded-full group-hover:bg-sky-600 group-hover:text-white transition-all text-textSecondary">
+                                <div className="p-2 bg-background rounded-full group-hover:bg-info group-hover:text-white transition-all text-textSecondary">
                                     <ChevronRightIcon className="w-5 h-5" />
                                 </div>
                             </div>

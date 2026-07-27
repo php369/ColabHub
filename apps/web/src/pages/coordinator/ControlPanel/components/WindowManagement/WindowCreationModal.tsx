@@ -60,12 +60,12 @@ export function WindowCreationModal({
             >
                 {/* Loading Overlay */}
                 {loading && (
-                    <div className="absolute inset-0 z-50 bg-white/80 backdrop-blur-sm flex items-center justify-center animate-in fade-in duration-200 rounded-lg">
+                    <div className="absolute inset-0 z-50 bg-surface/80 backdrop-blur-sm flex items-center justify-center animate-in fade-in duration-200 rounded-lg">
                         <div className="flex flex-col items-center gap-3">
-                            <div className="p-4 bg-white rounded-full shadow-lg border border-slate-100">
+                            <div className="p-4 bg-surface rounded-full shadow-lg border border-border">
                                 <Loader2 className="w-8 h-8 text-primary animate-spin" />
                             </div>
-                            <p className="text-sm font-medium text-slate-600 animate-pulse">
+                            <p className="text-sm font-medium text-textSecondary animate-pulse">
                                 {editingWindow ? 'Updating Window...' : 'Creating Window...'}
                             </p>
                         </div>

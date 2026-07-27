@@ -22,7 +22,7 @@ export const HeroMetrics = ({ stats, loading }: HeroMetricsProps) => {
         return (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
                 {[1, 2, 3, 4].map((i) => (
-                    <div key={i} className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 h-[140px] flex flex-col justify-between">
+                    <div key={i} className="bg-surface rounded-xl p-6 shadow-sm border border-border h-[140px] flex flex-col justify-between">
                         <div className="flex justify-between items-start">
                             <Skeleton className="h-10 w-10 rounded-xl" />
                             <Skeleton className="h-4 w-16" />
@@ -42,7 +42,7 @@ export const HeroMetrics = ({ stats, loading }: HeroMetricsProps) => {
             label: 'Total Projects',
             value: stats.overview.totalProjects,
             icon: Layout,
-            color: 'bg-blue-50 text-blue-600',
+            color: 'bg-primary/10 text-primary',
             trend: '+12%', // This would typically come from backend too
             trendUp: true
         },
@@ -50,14 +50,14 @@ export const HeroMetrics = ({ stats, loading }: HeroMetricsProps) => {
             label: 'Active Groups',
             value: stats.overview.totalGroups,
             icon: Users,
-            color: 'bg-indigo-50 text-indigo-600',
+            color: 'bg-info/10 text-info',
             subLabel: `${stats.overview.averageGroupSize} avg. size`
         },
         {
             label: 'Pending Reviews',
             value: stats.overview.pendingApplications,
             icon: Clock,
-            color: 'bg-amber-50 text-amber-600',
+            color: 'bg-warning/10 text-warning',
             urgent: stats.overview.pendingApplications > 0
         },
         {
@@ -65,7 +65,7 @@ export const HeroMetrics = ({ stats, loading }: HeroMetricsProps) => {
             value: stats.overview.evaluationProgress.percentage,
             suffix: '%',
             icon: Activity,
-            color: 'bg-emerald-50 text-emerald-600',
+            color: 'bg-success/10 text-success',
             subLabel: `${stats.overview.evaluationProgress.completed}/${stats.overview.evaluationProgress.total} Evals`
         }
     ];
@@ -96,35 +96,35 @@ export const HeroMetrics = ({ stats, loading }: HeroMetricsProps) => {
                 <motion.div
                     key={idx}
                     variants={item}
-                    className="bg-white rounded-2xl p-6 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-slate-100 hover:border-slate-200 hover:bg-slate-50/40 transition-colors duration-200"
+                    className="bg-surface rounded-xl p-6 shadow-sm border border-border hover:border-text/20 hover:bg-surfaceAlt transition-colors duration-200"
                 >
                     <div className="flex justify-between items-start mb-4">
                         <div className={`p-3 rounded-xl ${metric.color}`}>
                             <metric.icon className="w-6 h-6" />
                         </div>
                         {metric.trend && (
-                            <span className={`text-xs font-bold px-2 py-1 rounded-full ${metric.trendUp ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
+                            <span className={`text-xs font-bold px-2 py-1 rounded-full ${metric.trendUp ? 'bg-success/10 text-success' : 'bg-error/10 text-error'}`}>
                                 {metric.trend}
                             </span>
                         )}
                         {metric.urgent && (
                             <span className="flex h-3 w-3 relative">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                                <span className="relative inline-flex rounded-full h-3 w-3 bg-amber-500"></span>
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-warning opacity-75"></span>
+                                <span className="relative inline-flex rounded-full h-3 w-3 bg-warning"></span>
                             </span>
                         )}
                     </div>
 
                     <div>
-                        <h3 className="text-3xl font-black text-slate-800 tracking-tight">
+                        <h3 className="text-3xl font-black text-text tracking-tight">
                             <AnimatedCounter value={metric.value} />
                             {metric.suffix}
                         </h3>
-                        <p className="text-sm font-bold text-slate-400 mt-1 uppercase tracking-wide text-[11px]">
+                        <p className="text-sm font-bold text-textSecondary mt-1 uppercase tracking-wide text-[11px]">
                             {metric.label}
                         </p>
                         {metric.subLabel && (
-                            <p className="text-xs font-medium text-slate-500 mt-2 bg-slate-50 inline-block px-2 py-1 rounded-md">
+                            <p className="text-xs font-medium text-textSecondary mt-2 bg-surfaceAlt inline-block px-2 py-1 rounded-md">
                                 {metric.subLabel}
                             </p>
                         )}

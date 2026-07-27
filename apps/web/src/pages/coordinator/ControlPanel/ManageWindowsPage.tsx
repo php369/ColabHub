@@ -155,21 +155,21 @@ export function ManageWindowsPage() {
                         <motion.div
                             initial={{ opacity: 0, x: 20 }}
                             animate={{ opacity: 1, x: 0 }}
-                            className="flex items-center gap-2 bg-blue-50 border border-blue-100 px-3 py-1.5 rounded-lg mr-2"
+                            className="flex items-center gap-2 bg-info/10 border border-info/20 px-3 py-1.5 rounded-lg mr-2"
                         >
-                            <span className="text-sm font-semibold text-blue-700">
+                            <span className="text-sm font-semibold text-info">
                                 {selectedWindowIds.length} Selected
                             </span>
-                            <div className="h-4 w-px bg-blue-200 mx-1" />
+                            <div className="h-4 w-px bg-info/20 mx-1" />
                             <button
                                 onClick={() => setShowDeleteModal(true)}
-                                className="text-sm font-bold text-red-600 hover:text-red-700 transition-colors"
+                                className="text-sm font-bold text-error hover:text-error/80 transition-colors"
                             >
                                 Delete All
                             </button>
                             <button
                                 onClick={() => setSelectedWindowIds([])}
-                                className="text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors"
+                                className="text-sm font-medium text-textSecondary hover:text-text transition-colors"
                             >
                                 Cancel
                             </button>
@@ -197,10 +197,10 @@ export function ManageWindowsPage() {
                             </button>
 
                             {/* Dropdown Menu */}
-                            <div className="absolute right-0 top-full mt-1 w-48 bg-white rounded-md shadow-lg border border-slate-200 py-1 hidden group-focus-within:block focus-within:block z-50">
+                            <div className="absolute right-0 top-full mt-1 w-48 bg-surface rounded-md shadow-lg border border-border py-1 hidden group-focus-within:block focus-within:block z-50">
                                 <button
                                     onClick={() => navigate('../wizard')}
-                                    className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-100 transition-colors"
+                                    className="w-full text-left px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
                                 >
                                     Create Semester Plan
                                 </button>
@@ -260,9 +260,9 @@ export function ManageWindowsPage() {
                             This action cannot be undone. This will permanently delete the window
                             configuration{isBulkDelete ? 's' : ''} from the database.
                         </p>
-                        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex items-start gap-2">
-                            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                            <p className="text-xs text-amber-700 leading-relaxed">
+                        <div className="bg-warning/10 border border-warning/20 rounded-lg p-3 flex items-start gap-2">
+                            <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
+                            <p className="text-xs text-warning leading-relaxed">
                                 Deleting {isBulkDelete ? 'these windows' : 'this window'} may{' '}
                                 <strong>break the sequential workflow</strong> for associated projects.
                                 Future windows depending on {isBulkDelete ? 'these phases' : 'this phase'} might
@@ -297,9 +297,9 @@ export function ManageWindowsPage() {
                             </div>
                         )}
                         {isBulkDelete && (
-                            <div className="rounded-lg border bg-blue-50/50 p-3 flex items-center gap-2">
-                                <AlertCircle className="w-4 h-4 text-blue-600 shrink-0" />
-                                <p className="text-sm text-blue-800">
+                            <div className="rounded-lg border border-info/20 bg-info/10 p-3 flex items-center gap-2">
+                                <AlertCircle className="w-4 h-4 text-info shrink-0" />
+                                <p className="text-sm text-info">
                                     You are about to delete <strong>{selectedWindowIds.length}</strong> assessment
                                     windows across different project types.
                                 </p>

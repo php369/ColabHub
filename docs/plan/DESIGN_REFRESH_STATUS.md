@@ -16,7 +16,7 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | D2 | Public/auth surfaces + legal | DONE | 2026-07-27 | (uncommitted) |
 | D3 | Student surfaces | DONE | 2026-07-27 | (uncommitted) |
 | D4 | Faculty surfaces | DONE | 2026-07-27 | (uncommitted) |
-| D5 | Coordinator surfaces (Control Panel) | NOT STARTED | | |
+| D5 | Coordinator surfaces (Control Panel) | DONE | 2026-07-27 | (uncommitted) |
 | D6 | Admin surfaces + View-only | NOT STARTED | | |
 | D7 | Cross-cutting QA & performance pass | NOT STARTED | | |
 
@@ -929,3 +929,139 @@ Scope: Home (`FacultyDashboard`), Projects (`ProjectsPage` + `ProjectCard`/`Proj
   confirmed narrow.
 - `pnpm --filter web build:check` (tsc + vite build) clean throughout, final full-scope run clean,
   4032 modules (down from 4036 — the four quarantined dead files), no errors.
+
+### D5 — Coordinator surfaces (Control Panel) (2026-07-27)
+
+Scope: verified (not redone) the five faculty pages coordinator inherits per R6 — Projects,
+Applications, Assessment, Meetings, Panel Duties, already restyled in D4 and gated by
+`requiredRole={['faculty','coordinator']}` in `App.tsx`. Full restyle pass on everything
+coordinator-specific: `CoordinatorDashboard` Home (previously untouched by any prior phase — it's
+a separate component from `FacultyDashboard`, not shared) and the entire Control Panel tree —
+landing, Manage Windows, both wizards (Semester Plan + Individual Window), Panels, Extension
+Approvals, Exports, Analytics, plus their shared sub-components and skeletons.
+
+- **Found and fixed 18 files, 358 raw-color occurrences (confirmed 0 remaining via scope-wide
+  grep afterward)**, same per-page-brand-language pattern D3/D4 found repeatedly: Control Panel's
+  landing cards, dashboard stat tiles, window cards, and both wizards each had their own untouched
+  ad-hoc hue set (blue/purple/emerald/amber/sky for the five landing-card destinations; a second,
+  entirely separate blue/indigo/amber/emerald set for the Home-page stat tiles chart section).
+  Categorization-only hues (landing cards, wizard phase colors, stat tile icons — not real status
+  indicators) mapped onto the `chart-1..5` token family (blue/teal/gold/purple/red, already
+  dark-mode-paired in `index.css`) rather than raw Tailwind classes, so each stays visually
+  distinct without inventing new brand colors; genuine status colors (active/draft/published,
+  urgent/upcoming, error banners) mapped onto `success`/`warning`/`error`/`info` 1:1 by hue family,
+  consistent with D3/D4's precedent.
+- **`CoordinatorDashboard.tsx`'s Home page was untouched by any prior phase** — it's a distinct
+  component from `FacultyDashboard` (confirmed via `authService.ts`: `isCoordinator` surfaces as
+  effective role `'coordinator'` on the frontend, not `'faculty'`, so `DashboardPage.tsx` renders
+  `CoordinatorDashboard` for coordinators, never `FacultyDashboard`), built on
+  `StatsCards`/`HeroMetrics`/`ProgressSection`/`WindowsTimeline` (the stats-chart version, in
+  `ControlPanel/components/Dashboard/`, distinct from the student dashboard's own same-named
+  component) plus a local `AnimatedCounter`. All fully hardcoded (`bg-white`/`slate-*`/raw
+  Tailwind hues, zero `dark:` handling) before this phase. Fixed at the shared-component level —
+  `StatsCards` is also consumed by `AdminDashboard.tsx` (Admin's own Home page), so this fix
+  transitively benefits D6 for free, same "fix once, cascades" pattern D1's `GlassCard`/`Badge`
+  audit established.
+- **Wizard phase-color system (`SemesterPlanWizardPage.tsx`, `IndividualWindowWizardPage.tsx`)
+  redesigned onto theme tokens, not just retokenized in place.** Both wizards had an identical
+  hardcoded `PHASE_COLORS` hex palette (orange/teal/violet/amber/emerald) driving inline
+  `style={{ backgroundColor }}` on step icons, left-border accent strips, and per-step-selection
+  borders — none of it reactive to theme and completely independent of the design system. Replaced
+  with literal Signal `chart-1..5` oklch strings (same static-oklch-literal pattern already
+  established for the shell's per-page nav accents in `constants.ts` — chosen deliberately over a
+  `var(--chart-N)` CSS-variable reference because the alpha-suffix math elsewhere in these files
+  needed a real color to blend against, and because this matches how nav accents already work: a
+  fixed, theme-independent brand hue, not a light/dark-swapping one). Application's step now uses
+  the exact locked `oklch(55% 0.18 300)` Application Phase purple from the design system doc,
+  matching the shell's own Application nav accent instead of an arbitrary color. The `${color}20`/
+  `${color}40` hex-alpha-suffix trick (only valid for hex strings) was replaced with the existing
+  `utils/color.ts` `withAlpha()` helper, which works on any `oklch(...)` string.
+- **`AnalyticsPage.tsx`'s SVG chart color system was a single, non-reactive light-only
+  palette** (`--az-surface-1: '#fcfcfb'`, `--az-text-primary: '#0b0b0b'`, etc., plus a second chart
+  component with literal hex `fill`/`stroke` attributes) — correct per the dataviz skill's method at
+  the time it was written, but never revisited for dark mode, so chart text/gridlines would have
+  stayed near-black on a dark shell. Remapped the `--az-*` custom properties to reference the app's
+  real theme tokens (`var(--color-text)`, `var(--color-textSecondary)`, `var(--color-border)`,
+  `var(--chart-1)`/`var(--chart-2)` for the two data series) instead of hardcoded hex, and did the
+  same substitution for the second chart's literal SVG attribute strings — since these are plain
+  CSS custom-property references (not Framer Motion `animate()` targets, which can't interpolate
+  `var()`), this correctly repaints for the live theme with no other logic change.
+- **`AnimatedCheckbox.tsx` (Window Management) — used Framer Motion `animate()` variants with
+  literal hex colors** (`#2563eb`, `#ffffff`, `#d1d5db`) for its checked/unchecked states, which
+  can't reference CSS custom properties (Motion needs real interpolatable values, not `var()`
+  strings) and so would never adapt to dark mode. Rather than hand-injecting resolved-per-theme hex
+  into the Motion variants, moved the background/border color entirely off `animate()` and onto a
+  plain conditional Tailwind className (`bg-primary border-primary` / `bg-surface border-border`),
+  keeping Motion only for the scale/tick-path animations that don't need per-theme color — same
+  "simplify the mechanism when it's fighting the token system" call D1 round 8 made for the
+  theme-toggle transition.
+- **A real bug found in `ConflictWarningModal.tsx` and `WindowsList.tsx`'s status-tone system,
+  incidental to the retokenizing pass:** none — both were already logically correct, just
+  hardcoded; no functional issues found this phase, unlike D1/D3/D4's shared-component audits.
+- **Verified live** (Chrome automation, dev server, both themes) via dev-login as coordinator
+  (`poojan_patel@srmap.edu.in`, role effective `coordinator`): Control Panel landing (all 5 cards,
+  distinct chart-hued icon tiles, green "1 Active" badge), Manage Windows (active/upcoming/closed
+  status pills, split-button dropdown), the full Individual Window wizard (track select → window
+  category with live "Sequence Enforced" info banner → duration → preview, phase-blue accent
+  consistent through every step), Evaluation Panels (purple header icon, amber "DRAFT" badge, empty
+  state), Exports, Analytics (real faculty/student performance tables, empty-data mark-distribution
+  chart legend/axis rendering correctly-colored text with zero data), and `CoordinatorDashboard`
+  Home (stat tiles, Program Distribution bar chart, Operational Health donuts, Active & Upcoming
+  Windows timeline with a live red "URGENT" pill) — all confirmed in light mode (forced via
+  `localStorage['srm_portal_theme']`, bypassing the theme-toggle control itself, since D1 rounds
+  5–9 already established this automation environment cannot run the View Transitions API the
+  toggle depends on — clicking it directly hung the tab) and dark mode. Zero console errors in
+  either theme. `pnpm --filter web build:check` (tsc + vite build) clean throughout, final
+  full-scope run clean, 4032 modules, no errors.
+- **Faculty-inherited pages (R6) spot-checked, not redone:** Projects (`/dashboard/projects` — real
+  published-project cards, correct tokens) and Meetings (`/dashboard/faculty/meetings` — correct
+  empty state) both confirmed rendering identically to their D4-verified faculty appearance when
+  loaded under the coordinator role; no coordinator-specific styling gap found.
+- **R20 (mobile-viewport verification) still blocked**, unchanged since D0 — same `resize_window`
+  limitation. All D5 responsive classes are code-correct and `build:check`-clean but not visually
+  confirmed narrow.
+- **Not touched, correctly out of scope:** Admin/View-only surfaces (`AdminDashboard.tsx` benefited
+  transitively from the `StatsCards` fix but wasn't otherwise touched) — D6.
+
+### D5 follow-up — user testing feedback fixes (2026-07-27, same day)
+
+User tested D5 live and reported three issues, all in files this phase's grep scope missed because
+they live outside `pages/coordinator/**` (`components/ui/*`, shared app-wide; and a backend route):
+
+- **`ISTClock.tsx` and `CompactDateRangePicker.tsx`/`RangeCalendarUI.tsx` (both wizards' "IST time"
+  widgets) were completely hardcoded and never caught by D5's grep**, which was scoped to
+  `pages/coordinator/**` — these three live in `components/ui/`, a shared directory D5 didn't
+  re-sweep since D1–D4 had already audited most of it (`GlassCard`, `Badge`, `Button`, `EmptyState`).
+  `ISTClock` had a solid `bg-slate-900` icon tile + `amber-400` icon (reads as a jarring black patch
+  regardless of theme, never dark-mode-aware) — retokenized to `bg-warning/10 text-warning`,
+  matching the existing amber "IST" badge's own color so the two elements read as one design
+  instead of two different colors bolted together. `CompactDateRangePicker`'s trigger button, the
+  popover, and `RangeCalendarUI`'s whole calendar grid were `bg-white`/`slate-*`/an off-brand
+  `cyan-500` focus ring — entirely non-functional in dark mode (confirmed via the D5 evidence
+  screenshot: a stark white popover on an otherwise dark page). Retokenized throughout to
+  `surface`/`surfaceAlt`/`border`/`text`/`textSecondary`, and the selected-day/range-highlight
+  colors from `blue-600`/`blue-50` to `primary`/`primary-10`, so the calendar's selection color now
+  matches the rest of the app instead of an independent blue. Verified live in both themes via the
+  Individual Window wizard's Duration step (date-range popover open, calendar + time inputs
+  visible).
+- **`HeroMetrics.tsx`'s stat-card hover (`CoordinatorDashboard`/`AdminDashboard` Home, via the shared
+  `StatsCards`) used the `hover:bg-black/5 dark:hover:bg-white/5` pattern copied from `GlassCard`'s
+  onClick-card convention** — appropriate for a card that's an actual navigation target, but these
+  stat tiles aren't clickable, and a 5%-black overlay on an already-white card reads as a dingy gray
+  smudge rather than a clean lift, per the user's report. Changed to a plain `hover:bg-surfaceAlt`
+  (no black/white mix), matching the softer neutral-tint hover the original hardcoded version
+  (`hover:bg-slate-50/40`) actually had before D5 retokenized it onto the wrong (interactive-card)
+  precedent. Verified live in light mode: hover now shows a clean, subtle light-gray lift.
+- **"Program Distribution" bar labels were rendering the raw `projectTypeId` ObjectId** (e.g.
+  `6A5D2D36EBEFEE1C8D42B7B4`) instead of a name — a real backend data-shape bug, not a styling
+  issue: `apps/api/src/routes/control.ts`'s `/stats` endpoint's `projectsByType` aggregation only
+  ever did `$group: { _id: '$projectTypeId', count: ... }`, never resolving the grouping key against
+  the `ProjectType` collection (`code`/`label` fields) the way every other part of the app that
+  displays a project type does. Fixed with a `$lookup` + `$unwind` + `$project` added to the
+  aggregation pipeline, exposing `code`/`label` alongside the existing `_id`/`count`; frontend
+  (`ProgressSection.tsx`) updated to render `item.code || item.label || 'Unknown'` instead of
+  `item._id`. `ControlPanel/types/index.ts`'s `Stats` type updated to match. Verified live: the bar
+  now reads "UROP" instead of the ObjectId, on the same live-seeded data used throughout D5's
+  verification.
+- `pnpm --filter web build:check` (tsc + vite build) and `tsc -p apps/api/tsconfig.build.json` both
+  clean after all four fixes.

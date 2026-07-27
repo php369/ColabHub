@@ -91,17 +91,17 @@ function TimeInput({ date, onChange, label, disabled }: { date: Date | null, onC
 
     return (
         <div className={cn("flex flex-col gap-1.5", disabled && "opacity-50 pointer-events-none")}>
-            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider pl-0.5">{label}</span>
+            <span className="text-[10px] uppercase font-bold text-textSecondary tracking-wider pl-0.5">{label}</span>
             <div className="relative">
                 <Input
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                     onBlur={handleBlur}
                     onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                    className="h-9 w-28 text-sm font-medium text-slate-800 bg-slate-50 border-slate-200 focus:border-cyan-500 pr-8"
+                    className="h-9 w-28 text-sm font-medium text-text bg-surfaceAlt border-border focus:border-primary pr-8"
                     disabled={disabled}
                 />
-                <Clock className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-3 pointer-events-none" />
+                <Clock className="w-3.5 h-3.5 text-textSecondary absolute right-2.5 top-3 pointer-events-none" />
             </div>
         </div>
     );
@@ -283,22 +283,22 @@ export function DateRangePickerField({
 
     return (
         <div className={cn("relative group space-y-2", className)}>
-            {label && <label className="text-sm font-semibold text-slate-700">{label}{isRequired && "*"}</label>}
+            {label && <label className="text-sm font-semibold text-text">{label}{isRequired && "*"}</label>}
 
             <Popover open={isOpen} onOpenChange={setIsOpen}>
                 <PopoverTrigger asChild>
                     <button
                         type="button"
                         className={cn(
-                            "w-full h-10 px-3 text-left bg-white border rounded-lg shadow-sm flex items-center gap-3 transition-all outline-none",
-                            "hover:border-slate-300 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100",
-                            errorMessage ? "border-red-300" : "border-slate-200",
-                            !internalStart && "text-slate-400"
+                            "w-full h-10 px-3 text-left bg-surface border rounded-lg shadow-sm flex items-center gap-3 transition-all outline-none",
+                            "hover:border-text/20 focus:border-primary focus:ring-2 focus:ring-primary/20",
+                            errorMessage ? "border-error/50" : "border-border",
+                            !internalStart && "text-textSecondary"
                         )}
                         style={color ? { borderLeft: `3px solid ${color}` } : undefined}
                     >
-                        <CalendarIcon className="w-4 h-4 text-slate-400 shrink-0" />
-                        <span className="text-sm font-medium text-slate-800 truncate flex-1">
+                        <CalendarIcon className="w-4 h-4 text-textSecondary shrink-0" />
+                        <span className="text-sm font-medium text-text truncate flex-1">
                             {displayValue}
                         </span>
                         {/* Optional: Add badge or indicator if active? */}
@@ -306,14 +306,14 @@ export function DateRangePickerField({
                 </PopoverTrigger>
 
                 <PopoverContent
-                    className="w-auto p-0 rounded-xl border-none shadow-2xl overflow-hidden bg-white"
+                    className="w-auto p-0 rounded-xl border border-border shadow-2xl overflow-hidden bg-surface"
                     align="start"
                     sideOffset={4}
                     onWheel={(e) => e.stopPropagation()} // Prevent Lenis interference
                 >
                     <div className="flex flex-col">
                         {/* Calendar Section */}
-                        <div className="p-3 bg-white">
+                        <div className="p-3 bg-surface">
                             <RangeCalendarUI
                                 currentMonth={currentMonth}
                                 onMonthChange={setCurrentMonth}
@@ -327,7 +327,7 @@ export function DateRangePickerField({
 
                         {/* Compact Time Row */}
                         {internalStart && (
-                            <div className="px-4 pb-4 pt-1 flex items-end justify-between border-t border-slate-50 bg-white">
+                            <div className="px-4 pb-4 pt-1 flex items-end justify-between border-t border-border bg-surface">
                                 <div className="flex items-center gap-6">
                                     <TimeInput
                                         label="Start"
@@ -335,7 +335,7 @@ export function DateRangePickerField({
                                         onChange={handleStartTimeChange}
                                         disabled={isStartDisabled}
                                     />
-                                    <div className="h-8 w-px bg-slate-100 mt-4 mx-2" />
+                                    <div className="h-8 w-px bg-border mt-4 mx-2" />
                                     <TimeInput
                                         label="End"
                                         date={internalEnd}
@@ -343,7 +343,7 @@ export function DateRangePickerField({
                                         disabled={!internalEnd}
                                     />
                                 </div>
-                                <Button size="sm" className="h-9 px-6 bg-slate-900 text-white hover:bg-slate-800" onClick={() => setIsOpen(false)}>
+                                <Button size="sm" className="h-9 px-6 bg-primary text-white hover:bg-primary/90" onClick={() => setIsOpen(false)}>
                                     Done
                                 </Button>
                             </div>
@@ -353,7 +353,7 @@ export function DateRangePickerField({
             </Popover>
 
             {errorMessage && (
-                <p className="text-xs text-red-500 font-medium animate-in slide-in-from-top-1">{errorMessage}</p>
+                <p className="text-xs text-error font-medium animate-in slide-in-from-top-1">{errorMessage}</p>
             )}
         </div>
     );

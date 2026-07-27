@@ -64,11 +64,11 @@ export function WindowForm({
   return (
     <div className="space-y-6">
       {!editingWindow && (
-        <div className="bg-blue-50 border border-blue-100 rounded-lg p-4 flex items-start gap-3">
-          <CheckCircle2 className="w-5 h-5 text-blue-600 mt-0.5" />
+        <div className="bg-info/10 border border-info/20 rounded-lg p-4 flex items-start gap-3">
+          <CheckCircle2 className="w-5 h-5 text-info mt-0.5" />
           <div>
-            <p className="text-sm font-medium text-blue-900">Pro Tip</p>
-            <p className="text-sm text-blue-700">
+            <p className="text-sm font-medium text-info">Pro Tip</p>
+            <p className="text-sm text-info/90">
               You are creating a single window. Ensure previous phases (like Proposal/Application) are completed before opening subsequent ones.
             </p>
           </div>
@@ -79,25 +79,25 @@ export function WindowForm({
         /* EDIT MODE UI */
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4">
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-              <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-1">Window Type</label>
-              <div className="flex items-center gap-2 font-semibold text-slate-900">
-                <Calendar className="w-4 h-4 text-slate-500" />
+            <div className="p-4 bg-surfaceAlt border border-border rounded-xl">
+              <label className="text-xs font-semibold text-textSecondary uppercase tracking-wider block mb-1">Window Type</label>
+              <div className="flex items-center gap-2 font-semibold text-text">
+                <Calendar className="w-4 h-4 text-textSecondary" />
                 {editingWindow.windowType.charAt(0).toUpperCase() + editingWindow.windowType.slice(1)}
               </div>
             </div>
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-              <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-1">Track</label>
-              <div className="flex items-center gap-2 font-semibold text-slate-900">
-                <Layers className="w-4 h-4 text-slate-500" />
+            <div className="p-4 bg-surfaceAlt border border-border rounded-xl">
+              <label className="text-xs font-semibold text-textSecondary uppercase tracking-wider block mb-1">Track</label>
+              <div className="flex items-center gap-2 font-semibold text-text">
+                <Layers className="w-4 h-4 text-textSecondary" />
                 {editTrackOption?.label ?? 'Unknown track'}
               </div>
             </div>
             {editComponent && (
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl col-span-2">
-                <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-1">Component</label>
-                <div className="flex items-center gap-2 font-semibold text-slate-900">
-                  <ClipboardList className="w-4 h-4 text-slate-500" />
+              <div className="p-4 bg-surfaceAlt border border-border rounded-xl col-span-2">
+                <label className="text-xs font-semibold text-textSecondary uppercase tracking-wider block mb-1">Component</label>
+                <div className="flex items-center gap-2 font-semibold text-text">
+                  <ClipboardList className="w-4 h-4 text-textSecondary" />
                   {editComponent.name}
                 </div>
               </div>
@@ -120,8 +120,8 @@ export function WindowForm({
           <div className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="trackId" className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-slate-500" />
-                Track <span className="text-red-500">*</span>
+                <Layers className="w-4 h-4 text-textSecondary" />
+                Track <span className="text-error">*</span>
               </Label>
               <Select
                 value={windowForm.trackId}
@@ -146,8 +146,8 @@ export function WindowForm({
 
             <div className="space-y-2">
               <Label htmlFor="windowType" className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-slate-500" />
-                Window Type <span className="text-red-500">*</span>
+                <Calendar className="w-4 h-4 text-textSecondary" />
+                Window Type <span className="text-error">*</span>
               </Label>
               <Select
                 value={windowForm.windowType || ''}
@@ -173,8 +173,8 @@ export function WindowForm({
             {needsComponent && (
               <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-200">
                 <Label htmlFor="componentKey" className="flex items-center gap-2">
-                  <ClipboardList className="w-4 h-4 text-slate-500" />
-                  Component <span className="text-red-500">*</span>
+                  <ClipboardList className="w-4 h-4 text-textSecondary" />
+                  Component <span className="text-error">*</span>
                 </Label>
                 <Select
                   value={windowForm.componentKey}
@@ -207,7 +207,7 @@ export function WindowForm({
                 value={dateRangeValue}
                 onChange={handleDateChange}
               />
-              <p className="text-xs text-slate-500 px-1">
+              <p className="text-xs text-textSecondary px-1">
                 Select start and end dates/times in IST.
               </p>
             </div>
@@ -215,17 +215,17 @@ export function WindowForm({
         </div>
       )}
 
-      <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-100 mt-6">
+      <div className="flex items-center justify-end gap-3 pt-6 border-t border-border mt-6">
         <button
           onClick={onCancel}
-          className="px-4 py-2 text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 font-medium transition-colors"
+          className="px-4 py-2 text-text bg-surface border border-border rounded-lg hover:bg-black/5 dark:hover:bg-white/5 font-medium transition-colors"
         >
           Cancel
         </button>
         <button
           onClick={onSubmit}
           disabled={loading}
-          className="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed font-medium shadow-sm transition-all"
+          className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed font-medium shadow-sm transition-all"
         >
           {loading ? 'Processing...' : (editingWindow ? 'Update Window' : 'Create Window')}
         </button>

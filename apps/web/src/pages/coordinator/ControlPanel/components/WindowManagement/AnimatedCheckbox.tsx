@@ -27,25 +27,13 @@ export function AnimatedCheckbox({ checked, indeterminate, onChange, className =
     };
 
     const boxVariants: Variants = {
-        checked: {
-            backgroundColor: "#2563eb", // blue-600
-            borderColor: "#2563eb",
-            scale: 1,
-        },
-        unchecked: {
-            backgroundColor: "#ffffff",
-            borderColor: "#d1d5db", // gray-300
-            scale: 1,
-        },
-        indeterminate: {
-            backgroundColor: "#2563eb",
-            borderColor: "#2563eb",
-            scale: 1,
-        },
-        pressed: {
-            scale: 0.92
-        }
+        checked: { scale: 1 },
+        unchecked: { scale: 1 },
+        indeterminate: { scale: 1 },
+        pressed: { scale: 0.92 }
     };
+
+    const isOn = checked || indeterminate;
 
     return (
         <motion.div
@@ -57,6 +45,7 @@ export function AnimatedCheckbox({ checked, indeterminate, onChange, className =
             className={`
         relative w-5 h-5 rounded-md border-2 cursor-pointer flex items-center justify-center
         transition-colors duration-200
+        ${isOn ? 'bg-primary border-primary' : 'bg-surface border-border'}
         ${className}
       `}
         >

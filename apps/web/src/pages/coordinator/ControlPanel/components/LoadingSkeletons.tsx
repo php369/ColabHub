@@ -6,7 +6,7 @@ export function WindowsListSkeleton() {
     return (
         <div className="space-y-8">
             {/* Header / Toggle Skeleton */}
-            <div className="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-lg">
+            <div className="flex items-center justify-between p-4 bg-surfaceAlt border border-border rounded-lg">
                 <div className="flex items-center space-x-4">
                     <Skeleton className="h-4 w-32" />
                     <Skeleton className="h-6 w-12 rounded-full" />
@@ -28,7 +28,7 @@ export function WindowsListSkeleton() {
                         {[1, 2].map((cardIndex) => (
                             <div
                                 key={cardIndex}
-                                className="p-5 border border-slate-100 rounded-xl bg-white shadow-sm flex flex-col md:flex-row gap-4"
+                                className="p-5 border border-border rounded-xl bg-surface shadow-sm flex flex-col md:flex-row gap-4"
                             >
                                 {/* Content */}
                                 <div className="flex-1 space-y-3">
@@ -146,7 +146,7 @@ export function WizardSkeleton() {
     return (
         <div className="h-[calc(100vh-140px)] flex flex-col md:flex-row gap-8 max-w-7xl mx-auto p-6 md:p-8 overflow-hidden">
             {/* Sidebar Skeleton */}
-            <div className="w-full md:w-80 flex-shrink-0 flex flex-col h-full bg-slate-50/50 rounded-xl p-4 border border-slate-100">
+            <div className="w-full md:w-80 flex-shrink-0 flex flex-col h-full bg-surfaceAlt/50 rounded-xl p-4 border border-border">
                 <div className="mb-8 space-y-2">
                     <Skeleton className="h-8 w-48" />
                     <Skeleton className="h-4 w-64" />
@@ -165,8 +165,8 @@ export function WizardSkeleton() {
             </div>
 
             {/* Main Content Skeleton */}
-            <div className="flex-1 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col overflow-hidden h-full">
-                <div className="p-8 border-b border-slate-100 space-y-2">
+            <div className="flex-1 bg-surface rounded-2xl shadow-sm border border-border flex flex-col overflow-hidden h-full">
+                <div className="p-8 border-b border-border space-y-2">
                     <Skeleton className="h-8 w-64" />
                     <Skeleton className="h-4 w-96" />
                 </div>
@@ -179,7 +179,7 @@ export function WizardSkeleton() {
                     </div>
                 </div>
 
-                <div className="p-6 bg-slate-50 border-t border-slate-100 flex justify-between">
+                <div className="p-6 bg-surfaceAlt border-t border-border flex justify-between">
                     <Skeleton className="h-10 w-24" />
                     <Skeleton className="h-10 w-32" />
                 </div>
