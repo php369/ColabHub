@@ -191,14 +191,14 @@ export function SubmissionPage() {
       <div className="flex-1 flex flex-col p-6 md:p-8 space-y-8 animate-in fade-in duration-500 max-w-7xl mx-auto w-full">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-4">
-            <Skeleton className="h-4 w-24 bg-violet-200/50 dark:bg-violet-900/20" />
+            <Skeleton className="h-4 w-24 bg-primary/20" />
             <Skeleton className="h-12 w-80 md:w-[450px] rounded-2xl" />
             <Skeleton className="h-4 w-64 md:w-[500px]" />
           </div>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <Skeleton className="h-[400px] rounded-[2.5rem] border border-slate-100 dark:border-slate-800" />
-          <Skeleton className="h-[400px] rounded-[2.5rem] border border-slate-100 dark:border-slate-800" />
+          <Skeleton className="h-[400px] rounded-[2.5rem] border border-border" />
+          <Skeleton className="h-[400px] rounded-[2.5rem] border border-border" />
         </div>
       </div>
     );
@@ -209,7 +209,7 @@ export function SubmissionPage() {
       <div className="flex-1 flex items-center justify-center min-h-[calc(100vh-10rem)] p-6">
         <EmptyState
           variant="not-yet-open"
-          theme="violet"
+          theme="indigo"
           size="lg"
           icon={FileUp}
           subtitle="Student Portal"
@@ -226,7 +226,7 @@ export function SubmissionPage() {
       <div className="flex-1 flex items-center justify-center min-h-[calc(100vh-10rem)] p-6">
         <EmptyState
           variant="not-yet-open"
-          theme="violet"
+          theme="indigo"
           size="lg"
           icon={FileUp}
           subtitle="Student Portal"
@@ -243,7 +243,7 @@ export function SubmissionPage() {
       <div className="flex-1 flex items-center justify-center min-h-[calc(100vh-10rem)] p-6">
         <EmptyState
           variant="not-yet-open"
-          theme="violet"
+          theme="indigo"
           size="lg"
           icon={FileUp}
           subtitle="Student Portal"
@@ -268,8 +268,8 @@ export function SubmissionPage() {
               className={cn(
                 'px-3 py-1.5 rounded-full text-xs font-bold border transition-colors',
                 e._id === activeEnrollment._id
-                  ? 'bg-violet-600 text-white border-violet-600'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-surface border-border text-textSecondary'
               )}
             >
               Track {idx + 1}
@@ -279,11 +279,11 @@ export function SubmissionPage() {
       )}
 
       <div className="text-center space-y-3">
-        <div className="inline-flex items-center gap-2 text-violet-600 dark:text-violet-400 font-bold uppercase text-xs tracking-widest">
+        <div className="inline-flex items-center gap-2 text-primary font-bold uppercase text-xs tracking-widest">
           <Shield className="w-4 h-4" /> Submission Portal
         </div>
-        <h1 className="text-4xl md:text-5xl font-black text-slate-900 dark:text-white tracking-tight">
-          Project <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-600 to-indigo-600">Submissions</span>
+        <h1 className="text-4xl md:text-5xl font-black text-text tracking-tight">
+          Project <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-secondary">Submissions</span>
         </h1>
         <ContextInfoRow group={group} isLeader={isLeader} />
       </div>
@@ -303,15 +303,15 @@ export function SubmissionPage() {
                 className={cn(
                   'w-full text-left p-4 rounded-2xl border transition-all',
                   selected
-                    ? 'border-violet-400 dark:border-violet-500 bg-violet-50 dark:bg-violet-500/10 shadow-md'
-                    : 'border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/40 hover:border-violet-200 dark:hover:border-violet-500/30'
+                    ? 'border-primary bg-primary/10 shadow-md'
+                    : 'border-border bg-surface/60 hover:border-primary/30'
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-sm text-slate-900 dark:text-white truncate">{c.name}</span>
+                  <span className="font-bold text-sm text-text truncate">{c.name}</span>
                   <StatusPill status={status} />
                 </div>
-                <span className="mt-1 inline-block text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+                <span className="mt-1 inline-block text-[10px] uppercase tracking-wider text-muted-foreground font-bold">
                   {c.kind}
                 </span>
               </button>
@@ -328,20 +328,20 @@ export function SubmissionPage() {
               evalComponent={selectedEvalComponent}
             />
           ) : !canSubmitForm ? (
-            <GlassCard className="p-10 text-center space-y-3 border-slate-100 dark:border-slate-800">
-              <Users className="w-10 h-10 mx-auto text-slate-300" />
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">Group Leader Submission</h3>
-              <p className="text-sm text-slate-500 max-w-sm mx-auto">
+            <GlassCard className="p-10 text-center space-y-3 border-border">
+              <Users className="w-10 h-10 mx-auto text-muted-foreground" />
+              <h3 className="text-lg font-bold text-text">Group Leader Submission</h3>
+              <p className="text-sm text-textSecondary max-w-sm mx-auto">
                 Only your group leader can submit {selectedComponent.name}. Coordinate with them before the window closes.
               </p>
             </GlassCard>
           ) : !selectedWindowOpen ? (
-            <GlassCard className="p-10 text-center space-y-3 border-slate-100 dark:border-slate-800">
-              <Lock className="w-10 h-10 mx-auto text-slate-300" />
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+            <GlassCard className="p-10 text-center space-y-3 border-border">
+              <Lock className="w-10 h-10 mx-auto text-muted-foreground" />
+              <h3 className="text-lg font-bold text-text">
                 {selectedWindow ? 'Submission Window Closed' : 'Submission Not Yet Open'}
               </h3>
-              <p className="text-sm text-slate-500 max-w-sm mx-auto">
+              <p className="text-sm text-textSecondary max-w-sm mx-auto">
                 {selectedWindow
                   ? `The submission window for ${selectedComponent.name} has ended.`
                   : `The coordinator hasn't scheduled a submission window for ${selectedComponent.name} yet.`}
@@ -369,10 +369,10 @@ export function SubmissionPage() {
 
 function StatusPill({ status }: { status: ComponentStatus }) {
   const map: Record<ComponentStatus, { label: string; cls: string }> = {
-    submitted: { label: 'Submitted', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400' },
-    open: { label: 'Open', cls: 'bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-400' },
-    closed: { label: 'Closed', cls: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' },
-    upcoming: { label: 'Not Open', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400' },
+    submitted: { label: 'Submitted', cls: 'bg-success/10 text-success' },
+    open: { label: 'Open', cls: 'bg-primary/10 text-primary' },
+    closed: { label: 'Closed', cls: 'bg-surfaceAlt text-muted-foreground' },
+    upcoming: { label: 'Not Open', cls: 'bg-warning/10 text-warning' },
   };
   const s = map[status];
   return <span className={cn('px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide shrink-0', s.cls)}>{s.label}</span>;
@@ -401,20 +401,20 @@ function RawUploadForm({
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
       <div className="text-center space-y-1">
-        <h2 className="text-2xl font-black text-slate-900 dark:text-white">{component.name}</h2>
-        <p className="text-sm text-slate-500">Upload your deliverables below.</p>
+        <h2 className="text-2xl font-black text-text">{component.name}</h2>
+        <p className="text-sm text-textSecondary">Upload your deliverables below.</p>
       </div>
 
       <SubmissionProgress currentStep={progressStep} />
 
-      <GlassCard className="p-8 md:p-10 border-violet-100/50 dark:border-violet-500/20 shadow-2xl shadow-violet-500/5">
+      <GlassCard className="p-8 md:p-10 border-primary/15 shadow-2xl shadow-primary/5">
         <div className="space-y-8">
           <div className="space-y-2">
-            <Label className="text-slate-900 dark:text-white font-black text-xs uppercase tracking-widest pl-1">
+            <Label className="text-text font-black text-xs uppercase tracking-widest pl-1">
               GitHub Repository Link *
             </Label>
             <div className="relative group">
-              <div className="absolute left-3 top-2.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg text-slate-500 group-focus-within:text-violet-600 transition-colors">
+              <div className="absolute left-3 top-2.5 p-1 bg-surfaceAlt rounded-lg text-textSecondary group-focus-within:text-primary transition-colors">
                 <Github className="w-4 h-4" />
               </div>
               <Input
@@ -423,18 +423,18 @@ function RawUploadForm({
                 onChange={e => setFormData(prev => ({ ...prev, githubLink: e.target.value }))}
                 placeholder="https://github.com/username/repository"
                 className={cn(
-                  'pl-12 h-12 border-slate-200 dark:border-slate-800 focus-visible:ring-violet-500 focus-visible:border-violet-500 rounded-xl bg-slate-50/50 dark:bg-slate-900/50',
-                  errors.githubLink && 'border-red-500'
+                  'pl-12 h-12 border-border focus-visible:ring-primary/40 focus-visible:border-primary rounded-xl bg-surfaceAlt',
+                  errors.githubLink && 'border-error'
                 )}
               />
               <RepoChip url={formData.githubLink} />
             </div>
-            {errors.githubLink && <p className="text-red-500 text-[10px] font-bold uppercase mt-1 ml-1">{errors.githubLink}</p>}
+            {errors.githubLink && <p className="text-error text-[10px] font-bold uppercase mt-1 ml-1">{errors.githubLink}</p>}
           </div>
 
           <div className="grid gap-6 grid-cols-1 md:grid-cols-2">
             <div className="space-y-2">
-              <Label className="text-slate-900 dark:text-white font-black text-xs uppercase tracking-widest pl-1">Report PDF *</Label>
+              <Label className="text-text font-black text-xs uppercase tracking-widest pl-1">Report PDF *</Label>
               <FileDropZone
                 accept=".pdf"
                 file={formData.reportFile}
@@ -443,11 +443,11 @@ function RawUploadForm({
                 placeholder="Upload Report"
                 onChange={file => onFileChange('report', file)}
               />
-              {errors.reportFile && <p className="text-red-500 text-[10px] font-bold uppercase mt-1 ml-1">{errors.reportFile}</p>}
+              {errors.reportFile && <p className="text-error text-[10px] font-bold uppercase mt-1 ml-1">{errors.reportFile}</p>}
             </div>
 
             <div className="space-y-2">
-              <Label className="text-slate-900 dark:text-white font-black text-xs uppercase tracking-widest pl-1">Presentation (optional)</Label>
+              <Label className="text-text font-black text-xs uppercase tracking-widest pl-1">Presentation (optional)</Label>
               <FileDropZone
                 accept=".ppt,.pptx"
                 file={formData.pptFile}
@@ -456,12 +456,12 @@ function RawUploadForm({
                 placeholder="Upload PPT"
                 onChange={file => onFileChange('ppt', file)}
               />
-              {errors.pptFile && <p className="text-red-500 text-[10px] font-bold uppercase mt-1 ml-1">{errors.pptFile}</p>}
+              {errors.pptFile && <p className="text-error text-[10px] font-bold uppercase mt-1 ml-1">{errors.pptFile}</p>}
             </div>
           </div>
 
           <div className="space-y-2">
-            <Label className="text-slate-900 dark:text-white font-black text-xs uppercase tracking-widest pl-1">
+            <Label className="text-text font-black text-xs uppercase tracking-widest pl-1">
               Or Presentation Link (optional)
             </Label>
             <Input
@@ -469,12 +469,12 @@ function RawUploadForm({
               value={formData.presentationUrl}
               onChange={e => setFormData(prev => ({ ...prev, presentationUrl: e.target.value }))}
               placeholder="https://docs.google.com/presentation/..."
-              className="h-12 border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-900/50"
+              className="h-12 border-border rounded-xl bg-surfaceAlt"
             />
           </div>
 
           <div className="space-y-2">
-            <Label className="text-slate-900 dark:text-white font-black text-xs uppercase tracking-widest pl-1 flex items-center gap-1.5">
+            <Label className="text-text font-black text-xs uppercase tracking-widest pl-1 flex items-center gap-1.5">
               <MessageSquare className="w-3.5 h-3.5" /> Remarks (optional)
             </Label>
             <Textarea
@@ -482,13 +482,13 @@ function RawUploadForm({
               onChange={e => setFormData(prev => ({ ...prev, comments: e.target.value }))}
               placeholder="Anything you'd like your faculty to know about this submission..."
               maxLength={1000}
-              className="min-h-[100px] border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-900/50"
+              className="min-h-[100px] border-border rounded-xl bg-surfaceAlt"
             />
           </div>
 
-          <div className="p-4 bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-900/20 rounded-2xl flex gap-3">
-            <Info className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-            <p className="text-xs text-amber-800 dark:text-amber-400 font-medium leading-relaxed">
+          <div className="p-4 bg-warning/10 border border-warning/20 rounded-2xl flex gap-3">
+            <Info className="w-5 h-5 text-warning shrink-0 mt-0.5" />
+            <p className="text-xs text-warning font-medium leading-relaxed">
               <span className="font-bold">Important:</span> Once submitted, your work is final for this component. Verify all links and files before proceeding.
             </p>
           </div>
@@ -499,8 +499,8 @@ function RawUploadForm({
             className={cn(
               'w-full h-14 rounded-2xl shadow-xl text-lg font-black tracking-tight transition-all relative overflow-hidden group',
               submitting || progressStep < 2
-                ? 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-600 shadow-none border border-slate-200 dark:border-slate-800'
-                : 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:scale-[1.02] active:scale-[0.98] shadow-violet-600/30'
+                ? 'bg-surfaceAlt text-muted-foreground shadow-none border border-border'
+                : 'bg-gradient-to-r from-primary to-secondary text-white hover:scale-[1.02] active:scale-[0.98] shadow-primary/30'
             )}
           >
             {submitting ? (
@@ -536,9 +536,9 @@ function FileDropZone({
       className={cn(
         'relative border-2 border-dashed rounded-2xl p-6 transition-all group flex flex-col items-center justify-center text-center cursor-pointer overflow-hidden',
         file
-          ? 'border-violet-500 bg-violet-50/50 dark:bg-violet-500/10'
-          : 'border-slate-200 dark:border-slate-800 hover:border-violet-400 hover:bg-slate-50 dark:hover:bg-slate-900/50',
-        error && 'border-red-500 bg-red-50 dark:bg-red-500/10'
+          ? 'border-primary bg-primary/10'
+          : 'border-border hover:border-primary/60 hover:bg-surfaceAlt',
+        error && 'border-error bg-error/10'
       )}
     >
       <input
@@ -548,8 +548,8 @@ function FileDropZone({
         className="absolute inset-0 opacity-0 cursor-pointer z-30"
       />
       {file && (
-        <div className="absolute inset-0 bg-white/90 dark:bg-slate-900/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-20 backdrop-blur-sm">
-          <div className="flex items-center gap-2 text-violet-600 font-bold text-xs uppercase tracking-wider">
+        <div className="absolute inset-0 bg-surface/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity z-20 backdrop-blur-sm">
+          <div className="flex items-center gap-2 text-primary font-bold text-xs uppercase tracking-wider">
             <RefreshCw className="w-4 h-4" /> <span>Replace File</span>
           </div>
         </div>
@@ -557,18 +557,18 @@ function FileDropZone({
       <div
         className={cn(
           'w-12 h-12 rounded-xl flex items-center justify-center mb-3 shadow-sm transition-transform group-hover:scale-110 relative z-10',
-          file ? 'bg-violet-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+          file ? 'bg-primary text-primary-foreground' : 'bg-surfaceAlt text-muted-foreground'
         )}
       >
         {file ? <CheckCircle className="w-6 h-6" /> : icon}
       </div>
       {file ? (
         <div className="space-y-1 relative z-10">
-          <p className="text-xs font-bold text-slate-900 dark:text-white truncate max-w-[150px]">{file.name}</p>
-          <p className="text-[10px] font-bold text-violet-600 dark:text-violet-400">{formatFileSize(file.size)}</p>
+          <p className="text-xs font-bold text-text truncate max-w-[150px]">{file.name}</p>
+          <p className="text-[10px] font-bold text-primary">{formatFileSize(file.size)}</p>
         </div>
       ) : (
-        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider relative z-10">{placeholder}</p>
+        <p className="text-[10px] font-bold text-textSecondary uppercase tracking-wider relative z-10">{placeholder}</p>
       )}
     </div>
   );
@@ -592,47 +592,47 @@ function SubmissionDossier({
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black text-slate-900 dark:text-white">{component.name}</h2>
-          <p className="text-sm text-slate-500">Submitted {formatDate(submittedAt)}</p>
+          <h2 className="text-2xl font-black text-text">{component.name}</h2>
+          <p className="text-sm text-textSecondary">Submitted {formatDate(submittedAt)}</p>
         </div>
-        <div className="p-3 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 rounded-xl flex items-center gap-3">
-          <div className="w-9 h-9 bg-emerald-500 rounded-lg flex items-center justify-center text-white">
+        <div className="p-3 bg-success/10 border border-success/20 rounded-xl flex items-center gap-3">
+          <div className="w-9 h-9 bg-success rounded-lg flex items-center justify-center text-white">
             <CheckCircle className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">Status</p>
-            <p className="text-sm font-black text-slate-900 dark:text-white leading-none">Received</p>
+            <p className="text-[10px] font-bold text-success uppercase tracking-wider">Status</p>
+            <p className="text-sm font-black text-text leading-none">Received</p>
           </div>
         </div>
       </div>
 
-      <GlassCard className="p-6 md:p-8 border-violet-100 dark:border-violet-500/20 space-y-4">
+      <GlassCard className="p-6 md:p-8 border-primary/15 space-y-4">
         {githubUrl && (
-          <div className="p-5 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
+          <div className="p-5 bg-surfaceAlt rounded-2xl border border-border flex items-center justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
-              <div className="w-11 h-11 bg-white dark:bg-slate-900 rounded-xl flex items-center justify-center shadow-sm border border-slate-100 dark:border-slate-800 shrink-0">
-                <Github className="w-5 h-5 text-slate-900 dark:text-white" />
+              <div className="w-11 h-11 bg-surface rounded-xl flex items-center justify-center shadow-sm border border-border shrink-0">
+                <Github className="w-5 h-5 text-text" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Source Code</p>
-                <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{githubUrl}</p>
+                <p className="text-xs font-bold text-textSecondary uppercase tracking-wider">Source Code</p>
+                <p className="text-sm font-bold text-text truncate">{githubUrl}</p>
               </div>
             </div>
-            <a href={githubUrl} target="_blank" rel="noopener noreferrer" className="p-2.5 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 hover:text-violet-600 transition-colors shrink-0">
+            <a href={githubUrl} target="_blank" rel="noopener noreferrer" className="p-2.5 bg-surface rounded-xl shadow-sm border border-border hover:text-primary transition-colors shrink-0">
               <ExternalLink className="w-4 h-4" />
             </a>
           </div>
         )}
 
         {reportUrl && (
-          <div className="p-5 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
+          <div className="p-5 bg-surfaceAlt rounded-2xl border border-border flex items-center justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
-              <div className="w-11 h-11 bg-white dark:bg-slate-900 rounded-xl flex items-center justify-center shadow-sm border border-slate-100 dark:border-slate-800 shrink-0">
-                <FileText className="w-5 h-5 text-violet-600" />
+              <div className="w-11 h-11 bg-surface rounded-xl flex items-center justify-center shadow-sm border border-border shrink-0">
+                <FileText className="w-5 h-5 text-primary" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Project Report</p>
-                <p className="text-sm font-bold text-slate-900 dark:text-white">PDF Document</p>
+                <p className="text-xs font-bold text-textSecondary uppercase tracking-wider">Project Report</p>
+                <p className="text-sm font-bold text-text">PDF Document</p>
               </div>
             </div>
             <div className="flex gap-2 shrink-0">
@@ -647,14 +647,14 @@ function SubmissionDossier({
         )}
 
         {(pptUrl || presentationUrl) && (
-          <div className="p-5 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
+          <div className="p-5 bg-surfaceAlt rounded-2xl border border-border flex items-center justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
-              <div className="w-11 h-11 bg-white dark:bg-slate-900 rounded-xl flex items-center justify-center shadow-sm border border-slate-100 dark:border-slate-800 shrink-0">
-                <Presentation className="w-5 h-5 text-orange-500" />
+              <div className="w-11 h-11 bg-surface rounded-xl flex items-center justify-center shadow-sm border border-border shrink-0">
+                <Presentation className="w-5 h-5 text-secondary" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Presentation</p>
-                <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{pptUrl ? 'Slide Deck' : presentationUrl}</p>
+                <p className="text-xs font-bold text-textSecondary uppercase tracking-wider">Presentation</p>
+                <p className="text-sm font-bold text-text truncate">{pptUrl ? 'Slide Deck' : presentationUrl}</p>
               </div>
             </div>
             {pptUrl ? (
@@ -662,7 +662,7 @@ function SubmissionDossier({
                 Download
               </Button>
             ) : (
-              <a href={presentationUrl} target="_blank" rel="noopener noreferrer" className="p-2.5 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 hover:text-violet-600 transition-colors shrink-0">
+              <a href={presentationUrl} target="_blank" rel="noopener noreferrer" className="p-2.5 bg-surface rounded-xl shadow-sm border border-border hover:text-primary transition-colors shrink-0">
                 <ExternalLink className="w-4 h-4" />
               </a>
             )}
@@ -670,39 +670,39 @@ function SubmissionDossier({
         )}
 
         {record.comments && (
-          <div className="p-5 bg-violet-50/50 dark:bg-violet-500/5 rounded-2xl border border-violet-100 dark:border-violet-500/20">
-            <p className="text-xs font-bold text-violet-700 dark:text-violet-400 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+          <div className="p-5 bg-primary/5 rounded-2xl border border-primary/15">
+            <p className="text-xs font-bold text-primary uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
               <MessageSquare className="w-3.5 h-3.5" /> Your Remarks
             </p>
-            <p className="text-sm text-slate-700 dark:text-slate-300 italic">"{record.comments}"</p>
+            <p className="text-sm text-textSecondary italic">"{record.comments}"</p>
           </div>
         )}
       </GlassCard>
 
-      <GlassCard className="p-6 md:p-8 border-violet-100 dark:border-violet-500/20">
-        <h4 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider mb-4">Grade</h4>
+      <GlassCard className="p-6 md:p-8 border-primary/15">
+        <h4 className="text-sm font-black text-text uppercase tracking-wider mb-4">Grade</h4>
         {!gradeReleased ? (
-          <div className="flex items-center gap-3 text-slate-500">
+          <div className="flex items-center gap-3 text-textSecondary">
             <Clock className="w-5 h-5" />
             <span className="text-sm font-medium">Pending release by your faculty</span>
           </div>
         ) : evalComponent?.absent ? (
           <div className="space-y-1">
-            <Badge className="bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-400">Absent</Badge>
-            {evalComponent.absentReason && <p className="text-sm text-slate-500 mt-2">{evalComponent.absentReason}</p>}
+            <Badge className="bg-error/10 text-error">Absent</Badge>
+            {evalComponent.absentReason && <p className="text-sm text-textSecondary mt-2">{evalComponent.absentReason}</p>}
           </div>
         ) : (
           <div className="space-y-3">
             <div className="flex items-baseline gap-2">
-              <span className="text-3xl font-black text-slate-900 dark:text-white">
+              <span className="text-3xl font-black text-text">
                 {evalComponent?.conduct ?? record.facultyGrade ?? '—'}
               </span>
-              <span className="text-sm text-slate-400 font-bold">
+              <span className="text-sm text-muted-foreground font-bold">
                 / {evalComponent?.conductedMarks ?? 100}
               </span>
             </div>
             {(evalComponent?.comments || record.facultyComments) && (
-              <p className="text-sm text-slate-600 dark:text-slate-300 italic border-l-2 border-violet-200 dark:border-violet-800 pl-3">
+              <p className="text-sm text-textSecondary italic border-l-2 border-primary/20 pl-3">
                 "{evalComponent?.comments || record.facultyComments}"
               </p>
             )}

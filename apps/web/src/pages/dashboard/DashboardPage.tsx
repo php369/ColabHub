@@ -150,7 +150,7 @@ export function DashboardPage() {
               animate={{ y: [0, -4, 0] }}
               transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
             >
-              <Rocket className="w-6 h-6 sm:w-8 sm:h-8 text-indigo-500" />
+              <Rocket className="w-6 h-6 sm:w-8 sm:h-8 text-primary" />
             </motion.div>
           </h1>
         </div>
@@ -164,10 +164,10 @@ export function DashboardPage() {
                 <GreetingIcon className={`w-5 h-5 ${colorClass}`} />
               </div>
               <div className="flex flex-col text-left">
-                <span className="text-sm font-semibold text-slate-850 dark:text-slate-200 tracking-tight leading-none mb-1">
+                <span className="text-sm font-semibold text-text tracking-tight leading-none mb-1">
                   {greeting}
                 </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-medium tracking-wide">
+                <span className="text-xs text-textSecondary font-medium tracking-wide">
                   {dateStr}
                 </span>
               </div>

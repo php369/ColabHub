@@ -111,7 +111,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
           <div className="flex items-center gap-3">
             <span className="text-sm">
               Quota: <b>{remaining - selected.length}</b>/{state.quota.max} left
-              {hasSelection && <span className="text-terracotta"> · {selected.length} selected</span>}
+              {hasSelection && <span className="text-primary"> · {selected.length} selected</span>}
               {state.quota.pending > 0 && ` · ${state.quota.pending} awaiting review`}
             </span>
             <Button
@@ -119,7 +119,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
               disabled={!canSelect || !hasSelection}
               onClick={() => setApplyOpen(true)}
               className={cn(
-                hasSelection && canSelect && 'bg-terracotta text-white shadow-sm shadow-terracotta/30 hover:bg-terracotta-deep'
+                hasSelection && canSelect && 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90'
               )}
             >
               Apply to {selected.length || ''} selected
@@ -135,7 +135,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
         </div>
       )}
 
-      <div className="divide-y divide-slate-100">
+      <div className="divide-y divide-border">
         {market?.faculty.map(entry => (
           <div key={entry.faculty._id} className="py-5 first:pt-0">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -248,9 +248,9 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
         className={cn(
           'group relative rounded-lg border border-l-4 p-4 pr-10 transition-colors',
           selected
-            ? 'border-border border-l-terracotta bg-terracotta-light/40'
+            ? 'border-border border-l-primary bg-primary/10'
             : 'border-border bg-surfaceAlt',
-          selectable && 'cursor-pointer hover:border-text/20 hover:bg-black/5 dark:hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta/40'
+          selectable && 'cursor-pointer hover:border-text/20 hover:bg-black/5 dark:hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40'
         )}
       >
         <button
@@ -263,7 +263,7 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
         </button>
 
         {selected && (
-          <span className="absolute right-3 top-12 flex h-5 w-5 items-center justify-center rounded-full bg-terracotta text-white">
+          <span className="absolute right-3 top-12 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
             <Check className="h-3 w-3" strokeWidth={3} />
           </span>
         )}
@@ -316,7 +316,7 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
             <Button variant="outline" onClick={() => setShowDetail(false)}>Close</Button>
             {selectable && (
               <Button
-                className={cn(!selected && 'bg-terracotta text-white hover:bg-terracotta-deep')}
+                className={cn(!selected && 'bg-primary text-primary-foreground hover:bg-primary/90')}
                 variant={selected ? 'outline' : undefined}
                 onClick={() => { onToggle(); setShowDetail(false); }}
               >

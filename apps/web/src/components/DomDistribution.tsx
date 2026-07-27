@@ -28,10 +28,10 @@ export function DomDistribution({ dom, className }: DomDistributionProps) {
   return (
     <div className={className}>
       <div className="flex items-center gap-2 mb-3">
-        <PieChart className="w-4 h-4 text-slate-400" />
-        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Mark Distribution</h3>
+        <PieChart className="w-4 h-4 text-muted-foreground" />
+        <h3 className="text-sm font-semibold text-text">Mark Distribution</h3>
         {dom.gradingMode === 'internal-external' && (
-          <span className="text-xs text-slate-500 dark:text-slate-400 ml-auto">
+          <span className="text-xs text-textSecondary ml-auto">
             Internal {dom.internalSplit ?? 0}% · External {dom.externalSplit ?? 0}%
           </span>
         )}
@@ -44,10 +44,10 @@ export function DomDistribution({ dom, className }: DomDistributionProps) {
               <div key={component.key}>
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-medium text-sm text-slate-800 dark:text-slate-200 truncate">{component.name}</span>
+                    <span className="font-medium text-sm text-text truncate">{component.name}</span>
                     <Badge size="sm" className="text-[10px] capitalize shrink-0">{component.kind}</Badge>
                   </div>
-                  <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                  <span className="text-xs text-textSecondary shrink-0">
                     {component.conductedMarks} marks · {component.convertedWeight}% weight
                   </span>
                 </div>

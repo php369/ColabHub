@@ -32,8 +32,8 @@ export function RubricsViewer({ components, defaultOpenKey, className }: Rubrics
   return (
     <div className={className}>
       <div className="flex items-center gap-2 mb-3">
-        <ClipboardList className="w-4 h-4 text-slate-400" />
-        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Grading Rubrics</h3>
+        <ClipboardList className="w-4 h-4 text-muted-foreground" />
+        <h3 className="text-sm font-semibold text-text">Grading Rubrics</h3>
       </div>
       <div className="space-y-2">
         {withRubrics.map(component => {
@@ -46,22 +46,22 @@ export function RubricsViewer({ components, defaultOpenKey, className }: Rubrics
                 className="w-full flex items-center justify-between text-left"
               >
                 <div className="flex items-center gap-2">
-                  <span className="font-medium text-sm text-slate-800 dark:text-slate-200">{component.name}</span>
+                  <span className="font-medium text-sm text-text">{component.name}</span>
                   <Badge className="text-[10px] capitalize">{component.kind}</Badge>
                 </div>
-                {isOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                {isOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
               </button>
               {isOpen && (
-                <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="mt-3 pt-3 border-t border-border space-y-2">
                   {component.rubricText?.trim() && (
-                    <p className="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-wrap">{component.rubricText}</p>
+                    <p className="text-sm text-textSecondary whitespace-pre-wrap">{component.rubricText}</p>
                   )}
                   {component.rubricUrl?.trim() && (
                     <a
                       href={component.rubricUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
                     >
                       <FileText className="w-3.5 h-3.5" /> View full rubric <ExternalLink className="w-3 h-3 opacity-60" />
                     </a>

@@ -31,7 +31,7 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
   const [tab, setTab] = useState<Tab>(accepted ? 'applications' : 'marketplace');
 
   const tabs: Array<{ key: Tab; label: string; icon: any; show: boolean; count?: number }> = [
-    { key: 'marketplace', label: 'Marketplace', icon: LayoutGrid, show: !accepted },
+    { key: 'marketplace', label: 'Browse Projects', icon: LayoutGrid, show: !accepted },
     { key: 'applications', label: accepted ? 'My project' : 'My applications', icon: accepted ? CheckCircle : FileText, show: true, count: accepted ? undefined : state.quota.pending },
     { key: 'group', label: 'My group', icon: Users, show: !!state.group },
   ];
@@ -39,9 +39,9 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       {accepted && acceptedProject && (
-        <GlassCard className="border-emerald-300/60 p-4">
+        <GlassCard className="border-success/40 p-4">
           <div className="flex items-center gap-3">
-            <CheckCircle className="h-6 w-6 text-emerald-500" />
+            <CheckCircle className="h-6 w-6 text-success" />
             <div>
               <p className="font-semibold">You're in!{acceptedApplication ? ' Your application was accepted.' : ''}</p>
               <p className="text-sm text-muted-foreground">

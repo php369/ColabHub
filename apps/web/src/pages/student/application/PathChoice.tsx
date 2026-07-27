@@ -82,7 +82,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
             Work on a project alone. You can still team up later through a team-up request.
           </p>
           {!allowSolo && (
-            <p className="mt-2 text-xs font-medium text-amber-600">Solo applications are disabled for this track.</p>
+            <p className="mt-2 text-xs font-medium text-warning">Solo applications are disabled for this track.</p>
           )}
         </button>
 
@@ -124,7 +124,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
       </div>
 
       {!windowOpen && (
-        <p className="mt-4 text-center text-sm text-amber-600">
+        <p className="mt-4 text-center text-sm text-warning">
           The application window is closed — you can choose a path once it opens.
         </p>
       )}

@@ -156,10 +156,10 @@ export function MeetingsPage() {
     <div className="min-h-screen p-6 max-w-6xl mx-auto space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="pb-0.5 text-3xl font-bold leading-[1.3] text-slate-900 dark:text-slate-100">
+          <h1 className="pb-0.5 text-3xl font-bold leading-[1.3] text-text">
             Meetings
           </h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-textSecondary mt-1">
             Schedule and manage your faculty mentor syncs and internal group meetings.
           </p>
         </div>
@@ -212,7 +212,7 @@ export function MeetingsPage() {
 
               {showFaculty && (
                 <section className="space-y-3">
-                  <h2 className="text-xs font-bold uppercase tracking-wide text-slate-400">Faculty mentor meetings</h2>
+                  <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Faculty mentor meetings</h2>
                   {activeSupervisor.length === 0 && openRequests.length === 0 ? (
                     <EmptyRow text="No faculty meetings scheduled or pending yet." />
                   ) : (
@@ -237,7 +237,7 @@ export function MeetingsPage() {
 
               {showInternal && (
                 <section className="space-y-3">
-                  <h2 className="text-xs font-bold uppercase tracking-wide text-slate-400">Internal group meetings</h2>
+                  <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Internal group meetings</h2>
                   {activeInternal.length === 0 ? (
                     <DashedEmptyRow
                       text="No active internal group meetings scheduled."
@@ -345,7 +345,7 @@ export function MeetingsPage() {
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setRescheduleMeeting(null)}>Cancel</Button>
-            <Button className="bg-cyan-600 hover:bg-cyan-700 text-white" onClick={submitReschedule} disabled={requestReschedule.isPending}>
+            <Button className="bg-info hover:bg-info/90 text-white" onClick={submitReschedule} disabled={requestReschedule.isPending}>
               {requestReschedule.isPending ? 'Sending...' : 'Send Request'}
             </Button>
           </DialogFooter>
@@ -387,19 +387,19 @@ function MeetingCardShell({ statusDot, statusLabel, statusTone, children }: {
   children: React.ReactNode;
 }) {
   const toneClasses: Record<string, string> = {
-    emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    amber: 'bg-amber-50 text-amber-700 border-amber-200',
-    cyan: 'bg-cyan-50 text-cyan-700 border-cyan-200',
-    red: 'bg-red-50 text-red-700 border-red-200',
-    slate: 'bg-slate-100 text-slate-500 border-slate-200',
-    orange: 'bg-orange-50 text-orange-700 border-orange-200',
+    emerald: 'bg-success/10 text-success border-success/20',
+    amber: 'bg-warning/10 text-warning border-warning/20',
+    cyan: 'bg-info/10 text-info border-info/20',
+    red: 'bg-error/10 text-error border-error/20',
+    slate: 'bg-surfaceAlt text-muted-foreground border-border',
+    orange: 'bg-secondary/10 text-secondary border-secondary/20',
   };
   const dotClasses: Record<string, string> = {
-    emerald: 'bg-emerald-500', amber: 'bg-amber-500', cyan: 'bg-cyan-500',
-    red: 'bg-red-500', slate: 'bg-slate-400', orange: 'bg-orange-500',
+    emerald: 'bg-success', amber: 'bg-warning', cyan: 'bg-info',
+    red: 'bg-error', slate: 'bg-muted-foreground', orange: 'bg-secondary',
   };
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+    <div className="rounded-lg border border-border bg-surface p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">{children}</div>
         <Badge variant="outline" className={cn('shrink-0 gap-1.5', toneClasses[statusTone])}>
@@ -414,7 +414,7 @@ function MeetingCardShell({ statusDot, statusLabel, statusTone, children }: {
 function PurposeQuote({ text }: { text?: string }) {
   if (!text) return null;
   return (
-    <p className="mt-2 rounded-md bg-slate-50 px-3 py-2 text-xs italic text-slate-600 dark:bg-slate-800/50 dark:text-slate-400">
+    <p className="mt-2 rounded-md bg-surfaceAlt px-3 py-2 text-xs italic text-textSecondary">
       “{text}”
     </p>
   );
@@ -431,15 +431,15 @@ function RequestCard({ request }: { request: MeetingRequestInfo }) {
       <div className="flex items-center gap-3">
         <Avatar name={facultyName} />
         <div className="min-w-0">
-          <h3 className="truncate font-semibold text-slate-900 dark:text-slate-100">{facultyName}</h3>
-          <p className="text-xs text-slate-500">
+          <h3 className="truncate font-semibold text-text">{facultyName}</h3>
+          <p className="text-xs text-textSecondary">
             {request.proposedSlots.length} slot{request.proposedSlots.length === 1 ? '' : 's'} proposed
           </p>
         </div>
       </div>
       <PurposeQuote text={request.purpose} />
       {request.status === 'counter-proposed' && request.counterSlot && (
-        <p className="mt-2 text-xs font-semibold text-cyan-700">
+        <p className="mt-2 text-xs font-semibold text-info">
           New time: {formatMeetingTime(request.counterSlot.start)} — review from the marketplace or this page's request panel to respond.
         </p>
       )}
@@ -466,12 +466,12 @@ function SupervisorMeetingCard({ meeting, isLeader, onReschedule, onFillMom, onV
       <div className="flex items-center gap-3">
         <Avatar name={meeting.facultyId?.name} />
         <div className="min-w-0">
-          <h3 className="truncate font-semibold text-slate-900 dark:text-slate-100">{meeting.facultyId?.name || 'Faculty mentor'}</h3>
-          <p className="truncate text-xs text-slate-500">{meeting.projectId?.title || 'Project meeting'}</p>
+          <h3 className="truncate font-semibold text-text">{meeting.facultyId?.name || 'Faculty mentor'}</h3>
+          <p className="truncate text-xs text-textSecondary">{meeting.projectId?.title || 'Project meeting'}</p>
         </div>
       </div>
       <PurposeQuote text={meeting.purpose} />
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-textSecondary">
         <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" />{formatMeetingTime(meeting.meetingDate)}</span>
         {meeting.mode === 'online' ? (
           <span className="inline-flex items-center gap-1.5"><Video className="h-3.5 w-3.5" />Online</span>
@@ -481,7 +481,7 @@ function SupervisorMeetingCard({ meeting, isLeader, onReschedule, onFillMom, onV
       </div>
 
       {meeting.status === 'rejected' && meeting.rejectionReason && (
-        <div className="mt-2 rounded-md border border-red-100 bg-red-50 p-2.5 text-xs text-red-700">
+        <div className="mt-2 rounded-md border border-error/20 bg-error/10 p-2.5 text-xs text-error">
           <div className="mb-1 flex items-center gap-1 font-semibold"><AlertCircle className="h-3 w-3" /> Faculty feedback</div>
           {meeting.rejectionReason}
         </div>
@@ -489,7 +489,7 @@ function SupervisorMeetingCard({ meeting, isLeader, onReschedule, onFillMom, onV
 
       <div className="mt-3 flex flex-wrap gap-2">
         {meeting.meetUrl && meeting.status === 'scheduled' && (
-          <Button size="sm" variant="outline" className="border-cyan-200 text-cyan-700 hover:bg-cyan-50" asChild>
+          <Button size="sm" variant="outline" className="border-info/30 text-info hover:bg-info/10" asChild>
             <a href={meeting.meetUrl} target="_blank" rel="noopener noreferrer">
               <Video className="w-3.5 h-3.5 mr-1.5" /> Join
             </a>
@@ -501,15 +501,15 @@ function SupervisorMeetingCard({ meeting, isLeader, onReschedule, onFillMom, onV
           </Button>
         )}
         {canFillMom && (
-          <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={onFillMom}>
+          <Button size="sm" className="bg-success hover:bg-success/90 text-white" onClick={onFillMom}>
             <FileText className="w-3.5 h-3.5 mr-1.5" /> {meeting.status === 'rejected' ? 'Resubmit MoM' : 'Fill MoM'}
           </Button>
         )}
         {!isLeader && meeting.status === 'ended' && (
-          <span className="py-1.5 text-xs text-slate-500">Only the group leader can submit the MoM</span>
+          <span className="py-1.5 text-xs text-textSecondary">Only the group leader can submit the MoM</span>
         )}
         {meeting.status === 'mom-submitted' && (
-          <span className="py-1.5 text-xs font-medium text-orange-600">MoM submitted — awaiting faculty review</span>
+          <span className="py-1.5 text-xs font-medium text-secondary">MoM submitted — awaiting faculty review</span>
         )}
         {meeting.status === 'approved' && meeting.hasMomSignedPdf && (
           <Button size="sm" variant="outline" onClick={onViewSignedMom}>
@@ -537,11 +537,11 @@ function InternalMeetingCard({ meeting, canCancel, onCancel, onEnd }: {
       <div className="flex items-center gap-3">
         {names.length > 0 ? <AvatarGroup names={names} /> : <Avatar name="Group" />}
         <div className="min-w-0">
-          <h3 className="font-semibold text-slate-900 dark:text-slate-100">Internal group meeting</h3>
-          <p className="text-xs text-slate-500">{formatMeetingTime(meeting.meetingDate)}</p>
+          <h3 className="font-semibold text-text">Internal group meeting</h3>
+          <p className="text-xs text-textSecondary">{formatMeetingTime(meeting.meetingDate)}</p>
         </div>
       </div>
-      {meeting.location && <p className="mt-2 text-xs text-slate-500">{meeting.location}</p>}
+      {meeting.location && <p className="mt-2 text-xs text-textSecondary">{meeting.location}</p>}
       <div className="mt-3 flex gap-2">
         {meeting.meetUrl && (
           <Button size="sm" variant="outline" asChild>
@@ -561,7 +561,7 @@ function InternalMeetingCard({ meeting, canCancel, onCancel, onEnd }: {
 
 function EmptyRow({ text }: { text: string }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50/60 px-4 py-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/40">
+    <div className="rounded-lg border border-border bg-surfaceAlt/60 px-4 py-6 text-center text-sm text-textSecondary">
       {text}
     </div>
   );
@@ -571,13 +571,13 @@ function DashedEmptyRow({ text, actionLabel, onAction, disabled }: {
   text: string; actionLabel: string; onAction: () => void; disabled?: boolean;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-slate-300 px-4 py-4 text-sm text-slate-500 dark:border-slate-700">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-border px-4 py-4 text-sm text-textSecondary">
       <span>{text}</span>
       <button
         type="button"
         onClick={onAction}
         disabled={disabled}
-        className="font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
+        className="font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
       >
         {actionLabel} →
       </button>
@@ -637,18 +637,18 @@ function HistoryList({ supervisor, internal, requests, onViewSignedMom }: {
   }
 
   return (
-    <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+    <div className="divide-y divide-border rounded-lg border border-border">
       {rows.map(row => (
         <div key={row.key} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3 min-w-0">
-            <span className={cn('h-2 w-2 shrink-0 rounded-full', row.tone === 'emerald' ? 'bg-emerald-500' : 'bg-slate-400')} />
+            <span className={cn('h-2 w-2 shrink-0 rounded-full', row.tone === 'emerald' ? 'bg-success' : 'bg-muted-foreground')} />
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">{row.primary}</p>
-              <p className="truncate text-xs text-slate-500">{row.secondary}</p>
+              <p className="truncate text-sm font-medium text-text">{row.primary}</p>
+              <p className="truncate text-xs text-textSecondary">{row.secondary}</p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-3">
-            <span className="text-xs text-slate-500">{formatMeetingTime(row.date)}</span>
+            <span className="text-xs text-textSecondary">{formatMeetingTime(row.date)}</span>
             <Badge variant="outline" size="sm">{row.status}</Badge>
             {row.action}
           </div>
@@ -691,20 +691,20 @@ function MomUploadForm({ meeting, onClose }: { meeting: MeetingRecord; onClose: 
   return (
     <div className="space-y-6 py-4">
       {restored && momSummary.trim() && (
-        <p className="text-xs text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-1.5">
+        <p className="text-xs text-info bg-info/10 border border-info/20 rounded-lg px-3 py-1.5">
           Draft summary restored from your last visit.
         </p>
       )}
       {meeting.attendees && meeting.attendees.length > 0 && (
-        <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 text-sm">
-          <div className="font-semibold text-slate-700 mb-1">Attendance (recorded by faculty)</div>
+        <div className="p-3 bg-surfaceAlt rounded-lg border border-border text-sm">
+          <div className="font-semibold text-text mb-1">Attendance (recorded by faculty)</div>
           {meeting.attendees.map((a) => {
             const student = typeof a.studentId === 'string' ? undefined : a.studentId;
             const id = typeof a.studentId === 'string' ? a.studentId : a.studentId._id;
             return (
-              <div key={id} className="flex justify-between text-slate-600">
+              <div key={id} className="flex justify-between text-textSecondary">
                 <span>{student?.name || 'Student'}</span>
-                <span className={a.present ? 'text-emerald-600' : 'text-red-500'}>{a.present ? 'Present' : 'Absent'}</span>
+                <span className={a.present ? 'text-success' : 'text-error'}>{a.present ? 'Present' : 'Absent'}</span>
               </div>
             );
           })}
@@ -714,7 +714,7 @@ function MomUploadForm({ meeting, onClose }: { meeting: MeetingRecord; onClose: 
         <Label>MoM PDF *</Label>
         <label className={cn(
           'flex flex-col items-center justify-center gap-2 border-2 border-dashed rounded-xl p-6 cursor-pointer transition-colors',
-          momFile ? 'border-emerald-400 bg-emerald-50/50' : 'border-slate-200 hover:border-emerald-300 hover:bg-slate-50'
+          momFile ? 'border-success/50 bg-success/10' : 'border-border hover:border-success/40 hover:bg-surfaceAlt'
         )}>
           <input
             type="file"
@@ -722,11 +722,11 @@ function MomUploadForm({ meeting, onClose }: { meeting: MeetingRecord; onClose: 
             className="hidden"
             onChange={(e) => setMomFile(e.target.files?.[0] || null)}
           />
-          <Upload className={cn('w-6 h-6', momFile ? 'text-emerald-600' : 'text-slate-400')} />
+          <Upload className={cn('w-6 h-6', momFile ? 'text-success' : 'text-muted-foreground')} />
           {momFile ? (
-            <span className="text-sm font-medium text-slate-700">{momFile.name} ({formatFileSize(momFile.size)})</span>
+            <span className="text-sm font-medium text-text">{momFile.name} ({formatFileSize(momFile.size)})</span>
           ) : (
-            <span className="text-sm text-slate-500">Click to upload PDF (max 10MB)</span>
+            <span className="text-sm text-textSecondary">Click to upload PDF (max 10MB)</span>
           )}
         </label>
       </div>
@@ -742,7 +742,7 @@ function MomUploadForm({ meeting, onClose }: { meeting: MeetingRecord; onClose: 
       </div>
       <DialogFooter className="pt-2">
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={handleSubmit} disabled={submitMom.isPending}>
+        <Button className="bg-success hover:bg-success/90 text-white" onClick={handleSubmit} disabled={submitMom.isPending}>
           {submitMom.isPending ? 'Submitting...' : 'Submit for Review'}
         </Button>
       </DialogFooter>

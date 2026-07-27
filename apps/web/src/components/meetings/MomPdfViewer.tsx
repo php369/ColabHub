@@ -117,24 +117,24 @@ export function MomPdfViewer({ meetingId, variant, title, onClose }: MomPdfViewe
 
   return createPortal(
     <div className="fixed inset-0 bg-black/80 z-[100] flex flex-col" onContextMenu={(e) => e.preventDefault()}>
-      <div className="flex items-center justify-between px-4 py-3 bg-white border-b shrink-0">
-        <h3 className="text-sm font-semibold truncate">{title}</h3>
-        <button onClick={onClose} className="p-1.5 rounded hover:bg-slate-100" aria-label="Close">
+      <div className="flex items-center justify-between px-4 py-3 bg-surface border-b border-border shrink-0">
+        <h3 className="text-sm font-semibold truncate text-text">{title}</h3>
+        <button onClick={onClose} className="p-1.5 rounded hover:bg-surfaceAlt" aria-label="Close">
           <X className="w-5 h-5" />
         </button>
       </div>
-      <div className="flex-1 overflow-auto bg-slate-200 p-4" onContextMenu={(e) => e.preventDefault()}>
+      <div className="flex-1 overflow-auto bg-surfaceAlt p-4" onContextMenu={(e) => e.preventDefault()}>
         {status === 'loading' && (
-          <div className="h-full flex items-center justify-center gap-2 text-slate-600">
+          <div className="h-full flex items-center justify-center gap-2 text-textSecondary">
             <Loader2 className="w-5 h-5 animate-spin" /> Loading document...
           </div>
         )}
         {status === 'error' && (
-          <div className="h-full flex items-center justify-center text-red-600 text-sm">{errorMessage}</div>
+          <div className="h-full flex items-center justify-center text-error text-sm">{errorMessage}</div>
         )}
         <div ref={containerRef} className={status === 'ready' ? '' : 'hidden'} />
       </div>
-      <div className="px-4 py-2 bg-white border-t text-[11px] text-slate-500 shrink-0">
+      <div className="px-4 py-2 bg-surface border-t border-border text-[11px] text-textSecondary shrink-0">
         View-only document. Downloading and printing are disabled here; the watermark ties any
         screenshot back to your account.
       </div>

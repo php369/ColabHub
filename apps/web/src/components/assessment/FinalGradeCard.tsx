@@ -16,22 +16,20 @@ export function FinalGradeCard({
 }: FinalGradeCardProps) {
   if (!isReleased) return null;
 
-  // Calculate grade percentage and determine color
+  // Calculate grade percentage and determine color. Collapsed onto the app's
+  // three semantic tiers (success/warning/error) rather than a 5-hue raw
+  // Tailwind scale — the label text below still keeps its finer 5-tier read.
   const percentage = (totalScore / maxScore) * 100;
   const getGradeColor = () => {
-    if (percentage >= 90) return 'text-green-600';
-    if (percentage >= 80) return 'text-blue-600';
-    if (percentage >= 70) return 'text-yellow-600';
-    if (percentage >= 60) return 'text-orange-600';
-    return 'text-red-600';
+    if (percentage >= 80) return 'text-success';
+    if (percentage >= 60) return 'text-warning';
+    return 'text-error';
   };
 
   const getGradeBg = () => {
-    if (percentage >= 90) return 'from-green-50 to-emerald-50 border-green-200';
-    if (percentage >= 80) return 'from-blue-50 to-indigo-50 border-blue-200';
-    if (percentage >= 70) return 'from-yellow-50 to-amber-50 border-yellow-200';
-    if (percentage >= 60) return 'from-orange-50 to-red-50 border-orange-200';
-    return 'from-red-50 to-pink-50 border-red-200';
+    if (percentage >= 80) return 'from-success/10 to-success/5 border-success/20';
+    if (percentage >= 60) return 'from-warning/10 to-warning/5 border-warning/20';
+    return 'from-error/10 to-error/5 border-error/20';
   };
 
   const getGradeLabel = () => {
@@ -51,24 +49,24 @@ export function FinalGradeCard({
       <div className="text-center">
         <div className="flex items-center justify-center gap-3 mb-4">
           {percentage >= 80 ? (
-            <Trophy className="w-8 h-8 text-yellow-500" />
+            <Trophy className="w-8 h-8 text-warning" />
           ) : (
-            <Award className="w-8 h-8 text-blue-500" />
+            <Award className="w-8 h-8 text-primary" />
           )}
-          <h4 className="text-2xl font-bold text-gray-800">Final Grade Released</h4>
+          <h4 className="text-2xl font-bold text-text">Final Grade Released</h4>
         </div>
-        
+
         <div className={`text-6xl font-bold ${getGradeColor()} mb-2`}>
           {totalScore}/{maxScore}
         </div>
-        
+
         <div className="mb-4">
-          <div className={`inline-block px-4 py-2 rounded-full text-lg font-semibold ${getGradeColor()} bg-white/50`}>
+          <div className={`inline-block px-4 py-2 rounded-full text-lg font-semibold ${getGradeColor()} bg-surface/50`}>
             {getGradeLabel()} ({percentage.toFixed(1)}%)
           </div>
         </div>
-        
-        <p className="text-gray-600">
+
+        <p className="text-textSecondary">
           🎉 Congratulations! Your assessment has been completed and your final grade is now available.
         </p>
       </div>

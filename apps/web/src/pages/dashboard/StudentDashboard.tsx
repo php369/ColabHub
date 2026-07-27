@@ -108,10 +108,10 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
     };
 
     const appStatusColors = {
-        pending: 'bg-yellow-500/10 text-yellow-500',
-        approved: 'bg-green-500/10 text-green-500',
-        rejected: 'bg-red-500/10 text-red-500',
-        released: 'bg-slate-500/10 text-slate-500',
+        pending: 'bg-warning/10 text-warning',
+        approved: 'bg-success/10 text-success',
+        rejected: 'bg-error/10 text-error',
+        released: 'bg-surfaceAlt text-muted-foreground',
     } as const;
 
     return (
@@ -241,8 +241,8 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
             {isPreFormation && isApplicationWindowOpen ? (
                 <GlassCard className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                        <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Choose how you'll work</h3>
-                        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                        <h3 className="text-lg font-semibold text-text">Choose how you'll work</h3>
+                        <p className="text-sm text-textSecondary mt-1">
                             Pick solo or team up with classmates to start your {trackName} application.
                         </p>
                     </div>
@@ -252,8 +252,8 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
                 </GlassCard>
             ) : isPreFormation ? (
                 <GlassCard className="p-6">
-                    <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Choose how you'll work</h3>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                    <h3 className="text-lg font-semibold text-text">Choose how you'll work</h3>
+                    <p className="text-sm text-textSecondary mt-1">
                         {applicationWindow
                             ? `The application window for ${trackName} hasn't opened yet — you'll be able to pick solo or team up once it does.`
                             : `The application window for ${trackName} hasn't been scheduled yet.`}
@@ -267,9 +267,9 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
                         <GlassCard className="p-6">
                             <div className="flex items-center gap-2 mb-2">
                                 <UserIcon className="w-4 h-4 text-primary" />
-                                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Solo project</h3>
+                                <h3 className="text-sm font-semibold text-text">Solo project</h3>
                             </div>
-                            <p className="text-sm text-slate-500 dark:text-slate-400">
+                            <p className="text-sm text-textSecondary">
                                 {track.project ? 'Working individually on your assigned project.' : 'Your application is being processed — check the Application tab for status.'}
                             </p>
                         </GlassCard>
@@ -279,12 +279,12 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
                         <GlassCard className="p-6">
                             <div className="flex items-center gap-2 mb-3">
                                 <GraduationCap className="w-4 h-4 text-primary" />
-                                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Faculty Mentor</h3>
+                                <h3 className="text-sm font-semibold text-text">Faculty Mentor</h3>
                             </div>
-                            <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{track.faculty.name}</p>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">{track.faculty.email}</p>
+                            <p className="text-base font-semibold text-text">{track.faculty.name}</p>
+                            <p className="text-xs text-textSecondary">{track.faculty.email}</p>
                             {track.faculty.cabinLocation && (
-                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 flex items-center gap-1.5">
+                                <p className="text-xs text-textSecondary mt-2 flex items-center gap-1.5">
                                     <MapPin className="w-3.5 h-3.5" /> {track.faculty.cabinLocation}
                                 </p>
                             )}
@@ -295,11 +295,11 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
                         <GlassCard className="p-6 lg:col-span-2">
                             <div className="flex items-center gap-2 mb-3">
                                 <Award className="w-4 h-4 text-primary" />
-                                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Project</h3>
-                                <span className="font-mono text-[10px] text-slate-400 ml-auto">{track.project.projectId}</span>
+                                <h3 className="text-sm font-semibold text-text">Project</h3>
+                                <span className="font-mono text-[10px] text-muted-foreground ml-auto">{track.project.projectId}</span>
                             </div>
-                            <p className="text-base font-semibold text-slate-900 dark:text-slate-100">{track.project.title}</p>
-                            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{track.project.brief}</p>
+                            <p className="text-base font-semibold text-text">{track.project.title}</p>
+                            <p className="text-sm text-textSecondary mt-1">{track.project.brief}</p>
                         </GlassCard>
                     )}
                 </div>
@@ -316,11 +316,11 @@ function GroupCard({ group, isGroupLeader, onRemoveMember }: {
     onRemoveMember: (id: string, name: string) => void;
 }) {
     const groupStatusColors = {
-        forming: 'bg-yellow-500/10 text-yellow-500',
-        complete: 'bg-purple-500/10 text-purple-500',
-        applied: 'bg-blue-500/10 text-blue-500',
-        approved: 'bg-green-500/10 text-green-500',
-        frozen: 'bg-gray-500/10 text-gray-500',
+        forming: 'bg-warning/10 text-warning',
+        complete: 'bg-info/10 text-info',
+        applied: 'bg-primary/10 text-primary',
+        approved: 'bg-success/10 text-success',
+        frozen: 'bg-surfaceAlt text-muted-foreground',
     } as const;
 
     return (
@@ -328,7 +328,7 @@ function GroupCard({ group, isGroupLeader, onRemoveMember }: {
             <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                     <Users className="w-4 h-4 text-primary" />
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <h3 className="text-sm font-semibold text-text">
                         {group.groupName || group.groupCode}
                     </h3>
                 </div>
@@ -337,23 +337,23 @@ function GroupCard({ group, isGroupLeader, onRemoveMember }: {
                 </span>
             </div>
 
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
+            <p className="text-xs text-textSecondary mb-3">
                 {group.members.length} / {group.effectiveMaxSize} members
             </p>
 
             <div className="space-y-2">
                 {group.members.map((member: any) => (
-                    <div key={member._id} className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50/50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+                    <div key={member._id} className="flex items-center justify-between p-2.5 rounded-lg bg-surfaceAlt border border-border">
                         <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm shrink-0">
                                 {member.name ? member.name.charAt(0).toUpperCase() : '?'}
                             </div>
                             <div className="min-w-0">
-                                <p className="text-sm font-medium text-slate-900 dark:text-slate-100 flex items-center gap-1 truncate">
+                                <p className="text-sm font-medium text-text flex items-center gap-1 truncate">
                                     {member.name || 'Unknown'}
-                                    {member._id === getLeaderId(group.leaderId) && <Crown className="w-3 h-3 text-amber-500 shrink-0" />}
+                                    {member._id === getLeaderId(group.leaderId) && <Crown className="w-3 h-3 text-warning shrink-0" />}
                                 </p>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{member.email || member.studentId}</p>
+                                <p className="text-xs text-textSecondary truncate">{member.email || member.studentId}</p>
                             </div>
                         </div>
                         {isGroupLeader && member._id !== getLeaderId(group.leaderId) && (
@@ -361,7 +361,7 @@ function GroupCard({ group, isGroupLeader, onRemoveMember }: {
                                 variant="ghost"
                                 size="icon"
                                 onClick={() => onRemoveMember(member._id, member.name || 'this member')}
-                                className="text-red-400 hover:text-red-500 hover:bg-red-500/10 h-7 w-7 shrink-0"
+                                className="text-error/70 hover:text-error hover:bg-error/10 h-7 w-7 shrink-0"
                                 title="Remove member"
                             >
                                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -379,9 +379,9 @@ function GroupCard({ group, isGroupLeader, onRemoveMember }: {
 function WindowsTimeline({ windows }: { windows: TrackWindow[] }) {
     const stateIcon = { open: CircleDot, upcoming: Clock, closed: CheckCircle2 } as const;
     const stateColor = {
-        open: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/50',
-        upcoming: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/50',
-        closed: 'text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800',
+        open: 'text-success bg-success/10 border-success/20',
+        upcoming: 'text-warning bg-warning/10 border-warning/20',
+        closed: 'text-muted-foreground bg-surfaceAlt border-border',
     } as const;
 
     // "What's next": open windows first, then the nearest upcoming, then closed history.
@@ -393,7 +393,7 @@ function WindowsTimeline({ windows }: { windows: TrackWindow[] }) {
 
     return (
         <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-            <ClipboardList className="w-4 h-4 text-slate-400 shrink-0" />
+            <ClipboardList className="w-4 h-4 text-muted-foreground shrink-0" />
             {ordered.map((w, idx) => {
                 const Icon = stateIcon[w.state];
                 const dateLabel = w.state === 'upcoming'

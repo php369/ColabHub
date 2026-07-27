@@ -44,7 +44,7 @@ export function ApplicationPhasePage() {
   if (!enrollments?.length || !activeEnrollment || !trackId) {
     return (
       <GlassCard className="p-8 text-center">
-        <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-amber-500" />
+        <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-warning" />
         <h2 className="text-lg font-semibold">No active enrollment</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           You are not enrolled in any track for the current term. Contact your coordinator if you believe this is an error.
@@ -62,7 +62,7 @@ export function ApplicationPhasePage() {
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Application Phase</h1>
+          <h1 className="text-2xl font-bold text-text">Application Phase</h1>
           <p className="text-sm text-muted-foreground">
             {trackLabel} · {termLabelOf(activeEnrollment)}
           </p>
@@ -79,7 +79,7 @@ export function ApplicationPhasePage() {
             </Select>
           )}
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <span className={cn('h-1.5 w-1.5 rounded-full', windowOpen ? 'bg-emerald-500' : 'bg-amber-500')} />
+            <span className={cn('h-1.5 w-1.5 rounded-full', windowOpen ? 'bg-success' : 'bg-warning')} />
             {windowOpen ? 'Application window open' : 'Application window closed'}
           </span>
           {state?.enrollment.applicationPath && !isAccepted && (

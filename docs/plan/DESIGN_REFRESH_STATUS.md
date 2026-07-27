@@ -14,7 +14,7 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | D0 | Token foundation & framer-motion/investigation | DONE | 2026-07-25 | (uncommitted) |
 | D1 | Shell rebuild (sidebar/AppLayout) + flicker fix (R9) | DONE | 2026-07-26 | (uncommitted) |
 | D2 | Public/auth surfaces + legal | DONE | 2026-07-27 | (uncommitted) |
-| D3 | Student surfaces | NOT STARTED | | |
+| D3 | Student surfaces | DONE | 2026-07-27 | (uncommitted) |
 | D4 | Faculty surfaces | NOT STARTED | | |
 | D5 | Coordinator surfaces (Control Panel) | NOT STARTED | | |
 | D6 | Admin surfaces + View-only | NOT STARTED | | |
@@ -701,3 +701,120 @@ the implementation already matches the canonical correct pattern.
   a working resize tool.
 - **Not touched, correctly out of scope:** R12 (Marketplace sub-tab rename) — explicitly deferred
   to D3. Student/faculty/coordinator/admin authenticated surfaces — D3–D6.
+
+### D3 — Student surfaces (2026-07-27)
+
+Scope: Home (`StudentDashboard`/`StudentPanelCard`/`DomDistribution`), Application Phase
+(`ApplicationPhasePage` + all `application/*` sub-pages incl. R12's Marketplace rename),
+Submission, Assessment, Meetings, plus every shared component these pages route through.
+
+- **R12 resolved:** the Application Phase sub-tab literally labeled "Marketplace"
+  (`ApplicationWorkspace.tsx`'s `tabs` array) renamed to **"Browse Projects"**. Internal
+  identifiers (`Marketplace.tsx` filename, `useMarketplace` hook, `MarketplaceProject`/
+  `MarketplaceData` types, `/application-phase/marketplace` API route) deliberately left alone —
+  R12 only ever targeted the user-facing label, and renaming internals here would be an
+  unrelated, unbounded refactor with zero visual payoff. Verified live: nav tab reads "Browse
+  Projects" in both themes.
+- **R19 resolved:** legacy `srm`/`terracotta` Tailwind tokens — the last live usage (Marketplace
+  project-card "selected" state: `border-l-terracotta`, `bg-terracotta-light/40`, the floating
+  checkmark badge, the "Apply to N selected" button, the detail-dialog select button) — migrated
+  to `primary`/`primary-foreground` tokens. Grepped `apps/web/src` after: zero remaining
+  `bg-terracotta`/`text-terracotta`/`border-l-terracotta` usages anywhere in the app (the
+  `srm`/`terracotta` Tailwind config entries themselves are now fully dead and could be removed
+  in a later cleanup pass — left in `tailwind.config.js` since removing config keys is a separate,
+  zero-risk-but-unrelated cleanup, not part of this restyle).
+- **R18 resolved page-by-page:** grepped every touched file for `bg-{cyan,emerald,amber,indigo,
+  violet,orange,red,green,yellow,slate,gray}-*` and one-off hex before calling any page done, not
+  just the previously-reported instances. Found and fixed far more than expected — `SubmissionPage.tsx`
+  and `AssessmentPage.tsx` in particular were each a **complete separate visual language** (violet
+  "brand" and amber "brand" respectively, full `font-black` weight scale, zero shared tokens with
+  the rest of the app) that D0–D2 never touched because they're student-only routes. Both fully
+  repaletted onto Signal tokens (violet→primary, amber→warning as its natural semantic home,
+  emerald→success, red→error, orange→secondary, indigo→info, all `slate-*` grays→
+  `text`/`textSecondary`/`muted-foreground`/`border`/`surface`/`surfaceAlt`). `MeetingsPage.tsx`
+  had the same pattern at smaller scale (a 6-tone `emerald/amber/cyan/red/slate/orange` status
+  system in `MeetingCardShell`, now mapped 1:1 onto `success/warning/info/error/muted/secondary`).
+- **Shared-component audit (R16 methodology), found three more root causes before they could hide
+  behind page-level fixes:**
+  1. **`EmptyState.tsx`** (used by every role, every empty/error/not-yet-open surface app-wide) —
+     its `theme` prop (`slate/amber/emerald/indigo/cyan/violet/orange/teal/blue/rose`) mapped to
+     raw Tailwind hues with no relationship to the token system, and the component's own chrome
+     (card border/bg, icon circle, heading/body text) was 100% hardcoded `slate-*`/`white` with a
+     `dark:` counterpart for every single class — meaning it was *not* actually broken in dark mode
+     (D1's `darkMode` config fix made these already work), but was still fighting the token system
+     rather than using it. Retokenized: all 10 theme names now resolve through
+     `success`/`warning`/`error`/`primary`/`secondary`/`info`/`muted-foreground` (several names
+     intentionally collapse onto the same token — callers pick a theme for semantic meaning, not a
+     specific hue), card chrome onto `surface`/`surfaceAlt`/`border`/`text`/`textSecondary`.
+  2. **`FinalGradeCard.tsx`** (student Assessment page + reused in faculty grading detail, not yet
+     reached by D3/D4) — had **zero** `dark:` classes anywhere (`bg-gradient-to-r from-green-50...`,
+     `text-gray-800`, `bg-white/50`), the only genuinely dark-mode-broken component found this
+     phase (would render a bright pastel card with invisible-adjacent gray text on a dark shell).
+     Collapsed its 5-hue raw-Tailwind grade-tier scale onto the app's 3 real semantic tiers
+     (success ≥80%, warning ≥60%, error <60% — the tier *labels* stay 5-way granular text, only the
+     color buckets simplified) and retokenized the card chrome.
+  3. **`RubricsViewer.tsx`** (student Home implicitly via `DomDistribution`, Submission, and
+     Assessment pages) — hardcoded `slate-*`/`indigo-*`. R17 checked: its `variant="subtle"`
+     `GlassCard` usage doesn't sit adjacent to a default-variant card in any of its three call
+     sites, so — unlike the D1 Home-page instance — no "why is this one grey" clash; left as
+     `subtle`, only retokenized the hardcoded colors.
+  4. **`MomPdfViewer.tsx`** (Meetings page's full-screen MoM viewer) — header/footer chrome was
+     `bg-white`/`slate-*`, retokenized to `surface`/`surfaceAlt`/`border`/`text`/`textSecondary`.
+     The PDF canvas's own `bg-white` was deliberately left alone — it represents an actual
+     rendered document page (paper), not app UI chrome, so it should stay white regardless of
+     theme, same reasoning as D2's mascot/illustration exceptions.
+- **A real bug caught before it shipped, worth recording:** early in this phase `text-muted` was
+  used for several secondary-text spots (by analogy with the design doc's abstract "muted" token
+  name). Grepping the actual `tailwind.config.js`/`index.css` showed `muted` (bare) resolves to
+  `--muted`, a *background*-intended shadcn-scaffold value (`oklch(96%...)` light / `oklch(24%...)`
+  dark) — nearly the same lightness as `surface`/`surfaceAlt`, so as text color it would have
+  rendered as near-invisible low-contrast text. The correct token for secondary/tertiary body text
+  in this codebase is `text-muted-foreground` (already the established convention in 30+ files,
+  confirmed via grep) — `--muted-foreground` and `--color-textSecondary` are in fact the same
+  numeric OKLCH value under two different names (a shadcn-convention name and this codebase's own
+  `text`/`textSecondary` naming, both wired to real Signal values). Caught and fixed all 8
+  introduced instances before this phase's first live check; documented here so a future phase
+  doesn't repeat the same reasonable-looking mistake.
+- **A pre-existing discrepancy found, not fixed (flagged for the record, out of D3's page scope):**
+  D2's evidence log states `components/modals/onboarding/fields.tsx`'s `INK` constant was "updated
+  from earth-tone hex to hex anchors of the actual Signal OKLCH token values (e.g. `terra:
+  '#2563EB'` for `--primary`)". Live inspection this phase found `INK.terra` is still `'#B85C38'`
+  (the original earth-tone terracotta) and the whole `INK` object is unchanged from its pre-D2
+  earth-tone values — the described fix does not appear to have actually landed, despite the log
+  entry. Not fixed here (onboarding is D2's surface, not D3's, and D3 has enough of its own scope)
+  — flagged so whoever next touches onboarding (or does a D2 re-audit) doesn't trust that log
+  line at face value. `#2563eb` is confirmed the correct real anchor (matches `index.html`'s
+  `theme-color`/`msapplication-TileColor` meta tags).
+- **R15 (shared page-header primitive):** evaluated, not introduced. Every D3 page already uses
+  its own bespoke header treatment on purpose (Home's greeting card, Application Phase's
+  track-selector + window-status row, Submission/Assessment's centered gradient-heading hero,
+  Meetings' title+CTA row) — none of them are copies of each other's layout, so extracting a
+  shared primitive now would mean building an abstraction with a sample size of one real use each.
+  Deferred again to whenever D4–D6 reveal an actual repeated pattern worth extracting, per R2's
+  "restyle not rebuild."
+- **R14 (active dark-mode check) applied throughout**, not assumed: every page toggled live via
+  the sidebar `ThemeToggle` (dev-login as `krishna_s@srmap.edu.in`, the same test student used
+  since D1/D2 — already past onboarding, has 3 pending applications, a formed group "Team Python",
+  and cancelled/ended internal meeting history, but no accepted project yet).
+- **Verified live** (Chrome automation, dev server, both themes unless noted): Home (dashboard +
+  Recent Applications card), full Application Phase flow (Browse Projects grid incl. selection
+  state, My Applications, My Group renders via code review — this student's group view wasn't
+  separately screenshotted but shares the exact same `GroupCard` component already verified via
+  Home), Assessment (Grading Rubrics accordion, DOM-driven timeline, per-component grade cards),
+  Meetings (Active Meetings empty states, Meeting History with real ended/cancelled rows, Schedule
+  Meeting dropdown, the internal-meeting scheduling modal). **Not reachable live with this test
+  student's current data** (no accepted project yet): Submission page's `RawUploadForm` and
+  `SubmissionDossier` states, Assessment's released-grade/`FinalGradeCard` state, Meetings'
+  `SupervisorMeetingCard`/MoM-upload states — all verified by careful code review and token
+  consistency instead (same fallback precedent D1/D2 used for states their own test data couldn't
+  reach). `pnpm --filter web build:check` (tsc + vite build) clean after every file group, final
+  full-scope run clean, 4037 modules, no errors.
+- **R20 (mobile-viewport verification) still blocked**, unchanged since D0 — `resize_window`
+  still doesn't affect the automated tab's actual viewport. All D3 responsive classes
+  (`sm:`/`md:`/`lg:` grid/flex branches across every touched page) are code-correct and
+  `build:check`-clean but not visually confirmed narrow. Carrying forward unresolved into D4+,
+  same as every prior phase.
+- **Not touched, correctly out of scope:** `SubmissionDetail.tsx`/`SubmissionDetailPage.tsx`
+  (`/submissions/:id`) — confirmed via route/import inspection this is the faculty grading view,
+  not a student surface, despite living under a shared-sounding `components/submissions/`
+  directory — left for D4. Faculty/coordinator/admin authenticated surfaces generally — D4–D6.

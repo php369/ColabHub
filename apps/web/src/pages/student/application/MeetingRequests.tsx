@@ -78,16 +78,16 @@ export function MeetingRequests({ trackId }: { trackId: string }) {
                     </div>
                   )}
                   {r.status === 'counter-proposed' && r.counterSlot && (
-                    <div className="mt-2 rounded-lg border border-cyan-200 bg-cyan-50 p-2.5">
-                      <p className="text-xs font-semibold text-cyan-800">
+                    <div className="mt-2 rounded-lg border border-info/20 bg-info/10 p-2.5">
+                      <p className="text-xs font-semibold text-info">
                         New time proposed: {formatMeetingTime(r.counterSlot.start)}
                       </p>
                       {r.counterMode && (
-                        <p className="mt-0.5 text-xs text-cyan-700">
+                        <p className="mt-0.5 text-xs text-info">
                           {r.counterMode === 'online' ? `Online${r.counterMeetUrl ? ` — ${r.counterMeetUrl}` : ''}` : `In-person${r.counterLocation ? ` — ${r.counterLocation}` : ''}`}
                         </p>
                       )}
-                      {r.counterNote && <p className="mt-1 text-xs text-cyan-700">“{r.counterNote}”</p>}
+                      {r.counterNote && <p className="mt-1 text-xs text-info">“{r.counterNote}”</p>}
                       <div className="mt-2 flex gap-2">
                         <Button
                           size="sm"
@@ -109,7 +109,7 @@ export function MeetingRequests({ trackId }: { trackId: string }) {
                     </div>
                   )}
                   {r.status === 'confirmed' && confirmedSlot && (
-                    <p className="mt-2 text-xs text-emerald-600">
+                    <p className="mt-2 text-xs text-success">
                       Confirmed for {formatMeetingTime(confirmedSlot.start)}
                       {r.facultyNote ? ` — ${r.facultyNote}` : ''}
                     </p>
@@ -189,7 +189,7 @@ export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectI
 
         <div className="space-y-3">
           {restored && isDirty && (
-            <p className="text-xs text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-1.5">
+            <p className="text-xs text-info bg-info/10 border border-info/20 rounded-lg px-3 py-1.5">
               Draft restored from your last visit.
             </p>
           )}

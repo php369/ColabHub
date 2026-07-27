@@ -37,17 +37,21 @@ const VARIANT_DEFAULTS: Record<EmptyStateVariant, { icon: LucideIcon; theme: Emp
   'filtered-out': { icon: FilterX, theme: 'slate' },
 };
 
+// Themes map onto the app's real semantic/brand tokens rather than raw
+// Tailwind hues — several names collapse onto the same token (there's no
+// dedicated token per hue), which is fine: callers pick a theme for its
+// semantic meaning (error vs warning vs neutral), not a specific shade.
 const THEME_ICON_COLOR: Record<EmptyStateTheme, string> = {
-  slate: 'text-slate-400 dark:text-slate-500',
-  amber: 'text-amber-500 dark:text-amber-400',
-  emerald: 'text-emerald-500 dark:text-emerald-400',
-  indigo: 'text-indigo-500 dark:text-indigo-400',
-  cyan: 'text-cyan-500 dark:text-cyan-400',
-  violet: 'text-violet-500 dark:text-violet-400',
-  orange: 'text-orange-500 dark:text-orange-400',
-  teal: 'text-teal-500 dark:text-teal-400',
-  blue: 'text-blue-500 dark:text-blue-400',
-  rose: 'text-rose-500 dark:text-rose-400',
+  slate: 'text-muted-foreground',
+  amber: 'text-warning',
+  emerald: 'text-success',
+  indigo: 'text-primary',
+  cyan: 'text-info',
+  violet: 'text-primary',
+  orange: 'text-warning',
+  teal: 'text-secondary',
+  blue: 'text-primary',
+  rose: 'text-error',
 };
 
 export function EmptyState({
@@ -68,14 +72,14 @@ export function EmptyState({
   if (size === 'sm') {
     return (
       <div className={cn('flex flex-col items-center justify-center text-center py-10 px-6 gap-3', className)}>
-        <div className={cn('p-3 rounded-xl bg-slate-100 dark:bg-slate-800', iconColor)}>
+        <div className={cn('p-3 rounded-xl bg-surfaceAlt', iconColor)}>
           <Icon className="w-5 h-5" />
         </div>
         <div className="space-y-1">
-          <p className="font-medium text-slate-700 dark:text-slate-200">{title}</p>
-          <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm">{description}</p>
+          <p className="font-medium text-text">{title}</p>
+          <p className="text-sm text-textSecondary max-w-sm">{description}</p>
           {subDescription && (
-            <p className="text-xs text-slate-400 dark:text-slate-500 max-w-sm">{subDescription}</p>
+            <p className="text-xs text-muted-foreground max-w-sm">{subDescription}</p>
           )}
         </div>
         {action && <div className="mt-1">{action}</div>}
@@ -86,24 +90,24 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'w-full max-w-lg mx-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40',
+        'w-full max-w-lg mx-auto rounded-2xl border border-border bg-surface',
         size === 'lg' ? 'p-10' : 'p-8',
         className
       )}
     >
       <div className="flex flex-col items-center text-center gap-4">
-        <div className={cn('p-4 rounded-2xl bg-slate-100 dark:bg-slate-800', iconColor)}>
+        <div className={cn('p-4 rounded-2xl bg-surfaceAlt', iconColor)}>
           <Icon className="w-8 h-8" />
         </div>
         <div className="space-y-2">
-          <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="text-xl font-semibold text-text">
             {title}
           </h2>
-          <p className="text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+          <p className="text-textSecondary max-w-sm mx-auto">
             {description}
           </p>
           {subDescription && (
-            <p className="text-slate-400 dark:text-slate-500 text-sm max-w-md mx-auto">
+            <p className="text-muted-foreground text-sm max-w-md mx-auto">
               {subDescription}
             </p>
           )}
