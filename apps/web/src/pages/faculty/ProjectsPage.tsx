@@ -146,24 +146,19 @@ export function FacultyProjectsPage() {
           {/* Header Section */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-slate-900 to-slate-700 dark:from-slate-100 dark:to-slate-300">
+              <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-text to-textSecondary">
                 Project Proposals
               </h1>
-              <p className="text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-textSecondary mt-1">
                 Manage your research projects for student applications
               </p>
             </div>
 
             <Button
+              variant="primary"
               onClick={handleOpenCreateModal}
               disabled={projects.length >= 5 || !hasActiveWindow}
-              className={`
-                shadow-lg transition-transform hover:scale-105 active:scale-95
-                ${hasActiveWindow
-                  ? 'bg-orange-600 hover:bg-orange-700 text-white shadow-orange-200 dark:shadow-none'
-                  : 'bg-slate-200 text-slate-400 cursor-not-allowed dark:bg-slate-800'
-                }
-              `}
+              className="shadow-lg transition-transform hover:scale-105 active:scale-95"
             >
               {hasActiveWindow ? (
                 <>

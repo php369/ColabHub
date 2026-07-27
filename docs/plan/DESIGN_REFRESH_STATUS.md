@@ -15,7 +15,7 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | D1 | Shell rebuild (sidebar/AppLayout) + flicker fix (R9) | DONE | 2026-07-26 | (uncommitted) |
 | D2 | Public/auth surfaces + legal | DONE | 2026-07-27 | (uncommitted) |
 | D3 | Student surfaces | DONE | 2026-07-27 | (uncommitted) |
-| D4 | Faculty surfaces | NOT STARTED | | |
+| D4 | Faculty surfaces | DONE | 2026-07-27 | (uncommitted) |
 | D5 | Coordinator surfaces (Control Panel) | NOT STARTED | | |
 | D6 | Admin surfaces + View-only | NOT STARTED | | |
 | D7 | Cross-cutting QA & performance pass | NOT STARTED | | |
@@ -860,3 +860,72 @@ User tested D3 live and reported three issues before starting D4. All three are 
   confirmed the toast itself renders correctly (screenshotted); direct nav to a protected path with
   no session redirected cleanly to `/login` with no toast.
 - `pnpm --filter web build:check` clean (4036 modules) after all three fixes.
+
+### D4 — Faculty surfaces (2026-07-27)
+
+Scope: Home (`FacultyDashboard`), Projects (`ProjectsPage` + `ProjectCard`/`ProjectForm`/
+`ActiveProposalEmptyState`/`ProjectDetailsModal`), Applications (`FacultyApplicationsPage` +
+`ExtensionRequestsPanel`/`CarryForwardPanel`), Assessment (`AssessmentPage` +
+`SoloGradingModal`/`GroupGradingModal`), Meetings (`MeetingsPage`), Panel Duties
+(`PanelDutiesPage`).
+
+- **Repaletted every raw-color occurrence found (271 across 11 files, confirmed 0 remaining via
+  scope-wide grep afterward).** Each page/component had its own ad-hoc "brand" hue never touched
+  by D0–D3 (student-only phases): Projects/grading dialogs were orange, Assessment/grading modals
+  were amber, Meetings was cyan, Panel Duties was purple — same pattern D3 found on the student
+  Submission/Assessment pages. Mapping used throughout: the page's own accent → `primary` (Projects'
+  orange, Meetings' cyan) or stays a distinct token when it's clearly a status color, not a brand
+  color (Assessment/grading's amber → `warning`, matching D3's precedent); status-tone systems
+  (project draft/published/frozen/assigned, meeting scheduled/ended, MoM pending/approved)
+  →`info`/`warning`/`success`/`error`/`muted-foreground` 1:1 by hue family; all `slate-*` grays →
+  `text`/`textSecondary`/`surface`/`surfaceAlt`/`border`. `FacultyDashboard`'s four home-page stat
+  tiles (Pending Applications/MoM Review/Upcoming Meetings/Panel Duties) and Panel Duties' own
+  accent were mapped onto `info`/`warning`/`success`/`chart-4` — the `chart-4` (violet, same hue
+  the shell's nav-color system already reuses) rather than a semantic status token, since these are
+  pure visual categorization, not status indicators.
+- **A real dead-code discovery, flagged and resolved per explicit user instruction (not a routine
+  restyle item):** `SubmissionDetailPage.tsx`/`SubmissionDetail.tsx` and
+  `AssessmentDetailPage.tsx`/`AssessmentDetail.tsx` (routed at `/dashboard/submissions/:id` and
+  `/dashboard/assessments/:id`) were entirely mock-data pages — hardcoded fake students/scores/
+  courses, never wired to any real API — confirmed via grep that no `navigate()`/`Link`/`to=` call
+  anywhere in the app points to either route (the real list pages, `SubmissionsPage`/
+  `AssessmentsPage`, don't link to them either; both are real, kept as-is). Leftover from before the
+  DOM-driven P1–P5 backend rewrite. Asked the user how to handle it (leave/restyle/delete);
+  instructed to delete and quarantine. Removed both routes + imports from `App.tsx`; `git mv`'d all
+  four files to `_legacy-backup/` (same convention as D0/D1/D2's dead-file quarantines, full history
+  preserved); cleaned up the now-dead exports left behind (`components/assessments/index.ts`'s
+  `AssessmentDetail`/`Submission` re-exports; `SubmissionCard.tsx`'s `Submission`/`SubmissionFile`
+  interfaces, which existed only for the deleted mock consumers — confirmed via grep no other
+  importer). `FinalGradeCard.tsx` (separately flagged by D3 as "reused in faculty grading detail")
+  turned out to be a false lead on re-check — it's only imported by the real student
+  `AssessmentPage.tsx` (already fixed in D3), not by the deleted `AssessmentDetail.tsx`.
+- **A real bug caught mid-phase, not introduced by this phase's edits:** an `Edit` tool call
+  silently converted straight ASCII quotes to smart/curly typographic quotes (`"`/`"`) across a
+  large pasted block in `MeetingsPage.tsx`, corrupting every JSX attribute in that block
+  (`className=”...”` is invalid JSX — quotes must be straight or the value must be an expression).
+  Caught immediately by `build:check` (a cascade of `TS1127`/`TS1382`/`TS17002` parse errors).
+  Fixed by a direct find-replace of the two smart-quote characters back to `"` (`python3`, since
+  the corruption spanned ~35 lines and needed byte-exact reversal, not another risky paste);
+  verified via grep that no smart quotes remained in this file afterward, and that the one
+  pre-existing legitimate smart-quote usage elsewhere (`ExtensionRequestsPanel.tsx`'s decorative
+  `"{r.reason}"` display text, untouched by this phase) was unaffected. Worth flagging for future
+  phases: if `build:check` ever reports a wall of `TS1127`/`TS1382` errors right after an edit,
+  check for this exact failure mode before assuming a logic bug.
+- **Verified live** (Chrome automation, dev server, both themes): dev-login as faculty
+  (`gautamraju_angajala@srmap.edu.in`) — Home (all four stat tiles, "Supervised This Term"/"Grading
+  Progress" cards), Projects (card grid incl. status/type badges, "View Details" modal), Applications
+  (already token-based pre-D4, confirmed still correct), Meetings (Schedule/Review MoM/Settings tabs,
+  cabin-location + Google Calendar settings card), Panel Duties (empty state, `chart-4` violet
+  accent matches the nav/dashboard mapping) — all clean in light and dark, zero console errors.
+  **Not reachable live with available test faculty accounts** (tried two — `gautamraju_angajala@`
+  and `gunatit_jariwala@srmap.edu.in` — neither has an accepted/assigned student yet, so
+  Assessment's real grading list, the meeting-card-with-data states, and both grading modals
+  (`SoloGradingModal`/`GroupGradingModal`) only show their empty states live): verified by careful
+  code-review token-consistency check instead — same fallback precedent D1–D3 used repeatedly for
+  states their own test data couldn't reach, and lower-risk here since only `className` token
+  strings changed, no JSX structure.
+- **R20 (mobile-viewport verification) still blocked**, unchanged since D0 — same `resize_window`
+  limitation. All D4 responsive classes are code-correct and `build:check`-clean but not visually
+  confirmed narrow.
+- `pnpm --filter web build:check` (tsc + vite build) clean throughout, final full-scope run clean,
+  4032 modules (down from 4036 — the four quarantined dead files), no errors.

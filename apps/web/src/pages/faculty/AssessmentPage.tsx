@@ -503,23 +503,23 @@ export function FacultyAssessmentPage() {
         <div className="mb-6">
           <div className="flex items-center gap-3 mb-1 flex-wrap">
             {selectedDomComponent?.kind === 'external' ? (
-              <UserCheck className="w-8 h-8 text-amber-600" />
+              <UserCheck className="w-8 h-8 text-warning" />
             ) : (
-              <Users className="w-8 h-8 text-amber-600" />
+              <Users className="w-8 h-8 text-warning" />
             )}
-            <h1 className="text-4xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-amber-600 to-amber-500 py-1">
+            <h1 className="text-4xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-warning to-warning/70 py-1">
               {selectedDomComponent?.kind === 'external' ? 'External Evaluation' : 'Internal Grading'}
             </h1>
             {selectedDomComponent && (
-              <span className="text-4xl font-extrabold text-slate-400 dark:text-slate-500 py-1">
+              <span className="text-4xl font-extrabold text-textSecondary py-1">
                 — {selectedDomComponent.name}
               </span>
             )}
           </div>
-          <p className="text-slate-500 font-medium mt-1 flex items-center gap-2 flex-wrap">
+          <p className="text-textSecondary font-medium mt-1 flex items-center gap-2 flex-wrap">
             Review submissions and provide grades
             {selectedTrackId && trackVisibility[selectedTrackId] !== undefined && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs font-medium rounded-full">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-surfaceAlt text-textSecondary text-xs font-medium rounded-full">
                 {trackVisibility[selectedTrackId] ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
                 Internal marks {trackVisibility[selectedTrackId] ? 'visible' : 'hidden'} to students
               </span>
@@ -530,15 +530,15 @@ export function FacultyAssessmentPage() {
         {/* Track selector — only shown when the faculty has students across more than one track */}
         {trackIds.length > 1 && (
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs text-slate-400 uppercase font-bold tracking-wider">Track</span>
-            <div className="flex bg-slate-100 dark:bg-slate-700/50 p-1 rounded-lg flex-wrap gap-1">
+            <span className="text-xs text-textSecondary uppercase font-bold tracking-wider">Track</span>
+            <div className="flex bg-surfaceAlt p-1 rounded-lg flex-wrap gap-1">
               {trackIds.map(tId => (
                 <button
                   key={tId}
                   onClick={() => { setSelectedTrackId(tId); setSelectedComponentKey(undefined); }}
                   className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${selectedTrackId === tId
-                    ? 'bg-white dark:bg-slate-600 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                    ? 'bg-surface text-text shadow-sm'
+                    : 'text-textSecondary hover:text-text'
                     }`}
                 >
                   {trackLabel(tId)}
@@ -563,7 +563,7 @@ export function FacultyAssessmentPage() {
 
         {/* Inline, informational window-status message (not blocking — item 16 note) */}
         {selectedDomComponent && !componentWindowOpen && (
-          <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-900/30 text-sm text-amber-700 dark:text-amber-400">
+          <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-warning/10 border border-warning/20 text-sm text-warning">
             <Clock className="w-4 h-4 flex-shrink-0" />
             Submission and assessment windows for <strong>&nbsp;{selectedDomComponent.name}&nbsp;</strong> are currently closed. You can still review and grade existing submissions.
           </div>
@@ -577,29 +577,29 @@ export function FacultyAssessmentPage() {
             </div>
           ) : !selectedDomComponent ? (
             <div className="py-12 flex flex-col items-center justify-center text-center opacity-60">
-              <FileText className="w-12 h-12 text-slate-300 mb-3" />
-              <p className="text-slate-500 font-medium">This track has no assessment components configured yet.</p>
+              <FileText className="w-12 h-12 text-textSecondary mb-3" />
+              <p className="text-textSecondary font-medium">This track has no assessment components configured yet.</p>
             </div>
           ) : (
             <>
               <div className="space-y-6">
                 {/* Filters */}
-                <div className="flex flex-wrap items-center gap-4 p-4 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-                  <div className="flex items-center gap-2 text-sm text-slate-500 font-medium">
+                <div className="flex flex-wrap items-center gap-4 p-4 bg-surface rounded-xl border border-border shadow-sm">
+                  <div className="flex items-center gap-2 text-sm text-textSecondary font-medium">
                     <Filter className="w-4 h-4" />
                     Filters:
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-400 uppercase font-bold tracking-wider">Status</span>
-                    <div className="flex bg-slate-100 dark:bg-slate-700/50 p-1 rounded-lg">
+                    <span className="text-xs text-textSecondary uppercase font-bold tracking-wider">Status</span>
+                    <div className="flex bg-surfaceAlt p-1 rounded-lg">
                       {(['All', 'Pending', 'Graded'] as const).map((status) => (
                         <button
                           key={status}
                           onClick={() => setFilterStatus(status)}
                           className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${filterStatus === status
-                            ? 'bg-white dark:bg-slate-600 text-slate-900 dark:text-white shadow-sm'
-                            : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                            ? 'bg-surface text-text shadow-sm'
+                            : 'text-textSecondary hover:text-text'
                             }`}
                         >
                           {status}
@@ -608,18 +608,18 @@ export function FacultyAssessmentPage() {
                     </div>
                   </div>
 
-                  <div className="w-px h-6 bg-slate-200 dark:bg-slate-700 mx-2" />
+                  <div className="w-px h-6 bg-border mx-2" />
 
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-400 uppercase font-bold tracking-wider">Type</span>
-                    <div className="flex bg-slate-100 dark:bg-slate-700/50 p-1 rounded-lg">
+                    <span className="text-xs text-textSecondary uppercase font-bold tracking-wider">Type</span>
+                    <div className="flex bg-surfaceAlt p-1 rounded-lg">
                       {(['All', 'Solo', 'Group'] as const).map((type) => (
                         <button
                           key={type}
                           onClick={() => setFilterType(type)}
                           className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${filterType === type
-                            ? 'bg-white dark:bg-slate-600 text-slate-900 dark:text-white shadow-sm'
-                            : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                            ? 'bg-surface text-text shadow-sm'
+                            : 'text-textSecondary hover:text-text'
                             }`}
                         >
                           {type}
@@ -628,18 +628,18 @@ export function FacultyAssessmentPage() {
                     </div>
                   </div>
 
-                  <div className="ml-auto text-xs text-slate-500 font-medium">
+                  <div className="ml-auto text-xs text-textSecondary font-medium">
                     Showing {filteredUnits.length} of {unitsWithStatus.length}
                   </div>
                 </div>
 
                 {filteredUnits.length === 0 ? (
                   <div className="py-12 flex flex-col items-center justify-center text-center opacity-60">
-                    <Filter className="w-12 h-12 text-slate-300 mb-3" />
-                    <p className="text-slate-500 font-medium">No students match your filters</p>
+                    <Filter className="w-12 h-12 text-textSecondary mb-3" />
+                    <p className="text-textSecondary font-medium">No students match your filters</p>
                     <button
                       onClick={() => { setFilterStatus('All'); setFilterType('All'); }}
-                      className="text-amber-600 text-sm mt-2 hover:underline"
+                      className="text-warning text-sm mt-2 hover:underline"
                     >
                       Clear filters
                     </button>
@@ -663,7 +663,7 @@ export function FacultyAssessmentPage() {
                               nested interactive element (grade button, deliverable links)
                               stops propagation so it doesn't also trigger the toggle. */}
                           <GlassCard
-                            className="group relative overflow-hidden transition-all hover:shadow-md border-l-4 border-l-transparent hover:border-l-amber-500"
+                            className="group relative overflow-hidden transition-all hover:shadow-md border-l-4 border-l-transparent hover:border-l-warning"
                             onClick={() => setExpandedUnitKey(isExpanded ? null : unit.key)}
                           >
                             <div className="p-5">
@@ -671,12 +671,12 @@ export function FacultyAssessmentPage() {
                                 <div className="flex-1 space-y-2">
                                   <div className="flex items-start justify-between md:justify-start gap-4">
                                     <div>
-                                      <h3 className="text-lg font-bold text-slate-900 dark:text-white group-hover:text-amber-700 dark:group-hover:text-amber-400 transition-colors leading-tight flex items-center gap-2">
+                                      <h3 className="text-lg font-bold text-text group-hover:text-warning transition-colors leading-tight flex items-center gap-2">
                                         {unit.project?.title || 'Untitled Project'}
-                                        {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                                        {isExpanded ? <ChevronUp className="w-4 h-4 text-textSecondary" /> : <ChevronDown className="w-4 h-4 text-textSecondary" />}
                                       </h3>
                                       <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                                        <Badge variant={unit.isGroup ? 'secondary' : 'outline'} className="text-[10px] h-5 px-2 bg-amber-50 text-amber-700 border-amber-100">
+                                        <Badge variant={unit.isGroup ? 'secondary' : 'outline'} className="text-[10px] h-5 px-2 bg-warning/10 text-warning border-warning/20">
                                           {unit.isGroup ? 'GROUP' : 'SOLO'}
                                         </Badge>
 
@@ -684,29 +684,29 @@ export function FacultyAssessmentPage() {
                                           {unit.isGroup ? (
                                             <div className="flex -space-x-1.5 overflow-hidden p-0.5">
                                               {unit.members.slice(0, 3).map((m, i) => (
-                                                <div key={i} className="w-6 h-6 rounded-full border-2 border-white dark:border-slate-900 bg-amber-100 flex items-center justify-center text-[10px] font-bold text-amber-700 shadow-sm" title={m.student.name}>
+                                                <div key={i} className="w-6 h-6 rounded-full border-2 border-surface bg-warning/20 flex items-center justify-center text-[10px] font-bold text-warning shadow-sm" title={m.student.name}>
                                                   {m.student.name?.charAt(0)}
                                                 </div>
                                               ))}
                                               {unit.members.length > 3 && (
-                                                <div className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 border-2 border-white dark:border-slate-900 flex items-center justify-center text-[9px] font-bold text-slate-500 shadow-sm">
+                                                <div className="w-6 h-6 rounded-full bg-surfaceAlt border-2 border-surface flex items-center justify-center text-[9px] font-bold text-textSecondary shadow-sm">
                                                   +{unit.members.length - 3}
                                                 </div>
                                               )}
                                             </div>
                                           ) : (
-                                            <div className="w-6 h-6 rounded-full bg-amber-100 dark:bg-amber-900/40 border-2 border-white dark:border-slate-900 flex items-center justify-center text-[10px] font-bold text-amber-700 dark:text-amber-400 shadow-sm">
+                                            <div className="w-6 h-6 rounded-full bg-warning/20 border-2 border-surface flex items-center justify-center text-[10px] font-bold text-warning shadow-sm">
                                               {unit.members[0]?.student.name?.charAt(0)}
                                             </div>
                                           )}
-                                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                          <span className="text-xs font-semibold text-text">
                                             {unit.isGroup ? `Group ${unit.group?.groupCode}` : unit.members[0]?.student.name}
                                           </span>
                                         </div>
 
                                         {isPublished && (
                                           <>
-                                            <div className="h-3 w-px bg-slate-200 dark:bg-slate-700 mx-1" />
+                                            <div className="h-3 w-px bg-border mx-1" />
                                             <Badge variant="info" className="text-[10px] h-5 px-2">Published</Badge>
                                           </>
                                         )}
@@ -715,11 +715,11 @@ export function FacultyAssessmentPage() {
 
                                     <div className="md:hidden">
                                       {isGraded ? (
-                                        <Badge className="bg-green-100 text-green-700 hover:bg-green-100 border-none">Graded</Badge>
+                                        <Badge className="bg-success/10 text-success hover:bg-success/10 border-none">Graded</Badge>
                                       ) : isPartial ? (
-                                        <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-none">Partial</Badge>
+                                        <Badge className="bg-warning/10 text-warning hover:bg-warning/10 border-none">Partial</Badge>
                                       ) : (
-                                        <Badge variant="outline" className="text-slate-500 border-dashed">Pending</Badge>
+                                        <Badge variant="outline" className="text-textSecondary border-dashed">Pending</Badge>
                                       )}
                                     </div>
                                   </div>
@@ -730,7 +730,7 @@ export function FacultyAssessmentPage() {
                                         href={githubUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white transition-colors bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-md"
+                                        className="inline-flex items-center gap-1.5 text-xs text-textSecondary hover:text-text transition-colors bg-surfaceAlt px-2 py-1 rounded-md"
                                         title="View GitHub Repository"
                                         onClick={(e) => e.stopPropagation()}
                                       >
@@ -744,7 +744,7 @@ export function FacultyAssessmentPage() {
                                         href={reportUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white transition-colors bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-md"
+                                        className="inline-flex items-center gap-1.5 text-xs text-textSecondary hover:text-text transition-colors bg-surfaceAlt px-2 py-1 rounded-md"
                                         title="View Report"
                                         onClick={(e) => e.stopPropagation()}
                                       >
@@ -754,19 +754,19 @@ export function FacultyAssessmentPage() {
                                     )}
 
                                     {submission?.submittedAt && (
-                                      <div className="flex items-center gap-1.5 text-xs text-slate-400 ml-auto md:ml-0">
+                                      <div className="flex items-center gap-1.5 text-xs text-textSecondary ml-auto md:ml-0">
                                         <Calendar className="w-3.5 h-3.5" />
                                         {new Date(submission.submittedAt).toLocaleDateString()}
                                       </div>
                                     )}
                                     {!submission && (
-                                      <span className="text-xs text-slate-400 italic">No submission received yet</span>
+                                      <span className="text-xs text-textSecondary italic">No submission received yet</span>
                                     )}
                                   </div>
 
                                   {isExpanded && submission?.comments && (
                                     <div
-                                      className="mt-2 p-3 bg-amber-50 dark:bg-amber-900/10 rounded-lg border border-amber-100 dark:border-amber-900/20 text-sm text-slate-700 dark:text-slate-300 italic"
+                                      className="mt-2 p-3 bg-warning/10 rounded-lg border border-warning/20 text-sm text-text italic"
                                       onClick={(e) => e.stopPropagation()}
                                     >
                                       "{submission.comments}"
@@ -774,34 +774,32 @@ export function FacultyAssessmentPage() {
                                   )}
                                 </div>
 
-                                <div className="flex items-center gap-4 pl-4 md:border-l border-slate-100 dark:border-slate-800">
+                                <div className="flex items-center gap-4 pl-4 md:border-l border-border">
                                   {isGraded ? (
                                     <div className="flex flex-col items-end">
-                                      <span className="text-xs font-bold text-green-600 flex items-center gap-1">
+                                      <span className="text-xs font-bold text-success flex items-center gap-1">
                                         <UserCheck className="w-3 h-3" /> Fully Graded
                                       </span>
-                                      <span className="text-[10px] text-slate-400">All students evaluated</span>
+                                      <span className="text-[10px] text-textSecondary">All students evaluated</span>
                                     </div>
                                   ) : isPartial ? (
                                     <div className="flex flex-col items-end">
-                                      <span className="text-xs font-bold text-amber-600 flex items-center gap-1">
+                                      <span className="text-xs font-bold text-warning flex items-center gap-1">
                                         <SlidersHorizontal className="w-3 h-3" /> In Progress
                                       </span>
-                                      <span className="text-[10px] text-slate-400">Some students graded</span>
+                                      <span className="text-[10px] text-textSecondary">Some students graded</span>
                                     </div>
                                   ) : (
                                     <div className="flex flex-col items-end">
-                                      <span className="text-xs font-bold text-slate-400 flex items-center gap-1">Not Graded</span>
-                                      <span className="text-[10px] text-slate-400">Ready for evaluation</span>
+                                      <span className="text-xs font-bold text-textSecondary flex items-center gap-1">Not Graded</span>
+                                      <span className="text-[10px] text-textSecondary">Ready for evaluation</span>
                                     </div>
                                   )}
 
                                   <Button
+                                    variant={isGraded ? 'default' : 'warning'}
                                     onClick={(e) => { e.stopPropagation(); openGradingModal(unit, submission); }}
-                                    className={`min-w-[120px] ${isGraded
-                                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                                      : 'bg-amber-600 hover:bg-amber-700 text-white'
-                                      }`}
+                                    className="min-w-[120px]"
                                   >
                                     {isGraded ? 'Edit Grades' : isPartial ? 'Continue Grading' : 'Grade Submission'}
                                     <ChevronRight className="w-4 h-4 ml-2 opacity-50" />
@@ -820,7 +818,7 @@ export function FacultyAssessmentPage() {
               {/* Meeting logs (unrelated to DOM components, kept as-is) */}
               {Object.keys(meetingLogs).length > 0 && (
                 <div className="mt-6">
-                  <h2 className="text-2xl font-bold text-slate-900 mb-4">Meeting Logs by Project</h2>
+                  <h2 className="text-2xl font-bold text-text mb-4">Meeting Logs by Project</h2>
                   <div className="grid gap-4">
                     {Object.entries(meetingLogs)
                       .filter(([_, logs]) => logs.length > 0)
@@ -840,7 +838,7 @@ export function FacultyAssessmentPage() {
                               <div className="flex-1">
                                 <div className="flex items-center gap-3 mb-1">
                                   <h3 className="text-lg font-semibold text-text">{projectTitle}</h3>
-                                  <span className="px-3 py-1 bg-amber-500/10 text-amber-700 dark:text-amber-400 text-sm font-bold rounded-xl border border-amber-500/20">
+                                  <span className="px-3 py-1 bg-warning/10 text-warning text-sm font-bold rounded-xl border border-warning/20">
                                     {totalGrade}/{maxGrade} marks
                                   </span>
                                 </div>
@@ -855,12 +853,12 @@ export function FacultyAssessmentPage() {
                             </button>
 
                             {isExpanded && (
-                              <div className="mt-4 space-y-3 border-t border-white/10 pt-4">
+                              <div className="mt-4 space-y-3 border-t border-border pt-4">
                                 {logs.map((log, index) => (
-                                  <div key={log._id} className="p-4 bg-white/5 rounded-lg">
+                                  <div key={log._id} className="p-4 bg-surfaceAlt rounded-lg">
                                     <div className="flex items-start justify-between mb-3">
                                       <div className="flex items-center gap-3">
-                                        <span className="text-base font-semibold text-slate-900">Meeting #{index + 1}</span>
+                                        <span className="text-base font-semibold text-text">Meeting #{index + 1}</span>
                                         {log.status === 'approved' && <Badge variant="success">Approved</Badge>}
                                         {log.status === 'completed' && <Badge variant="info">Completed</Badge>}
                                       </div>
@@ -879,7 +877,7 @@ export function FacultyAssessmentPage() {
                                       <div className="text-sm text-textSecondary mb-3">Location: {log.location}</div>
                                     )}
 
-                                    <div className="mt-3 p-3 bg-white/5 rounded-lg">
+                                    <div className="mt-3 p-3 bg-surfaceAlt rounded-lg">
                                       <h4 className="text-sm font-medium text-text mb-2 flex items-center gap-2">
                                         <MessageSquare className="w-4 h-4" />
                                         Minutes of Meeting
@@ -897,8 +895,8 @@ export function FacultyAssessmentPage() {
                                             <span
                                               key={idx}
                                               className={`px-2 py-1 text-xs rounded-lg ${attendee.present
-                                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                                : 'bg-slate-50 text-slate-500 border border-slate-200'
+                                                ? 'bg-success/10 text-success border border-success/20'
+                                                : 'bg-surfaceAlt text-textSecondary border border-border'
                                                 }`}
                                             >
                                               {attendee.studentId?.name || 'Student'}
@@ -909,7 +907,7 @@ export function FacultyAssessmentPage() {
                                       </div>
                                     )}
 
-                                    <div className="mt-4 pt-4 border-t border-white/10">
+                                    <div className="mt-4 pt-4 border-t border-border">
                                       <div className="flex items-center gap-4">
                                         <Label className="text-sm font-medium text-text">Grade (out of 5):</Label>
                                         <Input
@@ -919,7 +917,7 @@ export function FacultyAssessmentPage() {
                                           step="0.5"
                                           value={log.grade || ''}
                                           onChange={(e) => handleGradeChange(log._id, parseFloat(e.target.value))}
-                                          className="w-20 px-3 py-1 bg-white/5 border border-white/10 rounded-lg text-text focus:outline-none focus:ring-2 focus:ring-primary"
+                                          className="w-20 px-3 py-1 bg-surfaceAlt border border-border rounded-lg text-text focus:outline-none focus:ring-2 focus:ring-primary"
                                           placeholder="0-5"
                                         />
                                         {log.grade !== undefined && log.grade !== null && (

@@ -94,12 +94,12 @@ export function ProjectForm({
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="sm:max-w-[600px] border-orange-100 dark:border-orange-900/20">
+            <DialogContent className="sm:max-w-[600px] border-primary/20">
                 <DialogHeader>
-                    <DialogTitle className="text-2xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
+                    <DialogTitle className="text-2xl font-bold text-text flex items-center gap-2">
                         {readOnly ? 'Project Details' : (isEditing ? 'Edit Project' : 'Create New Project')}
                         {isEditing && project && (
-                            <Badge variant="outline" className="ml-2 text-xs font-normal border-orange-200 text-orange-700 bg-orange-50">
+                            <Badge variant="outline" className="ml-2 text-xs font-normal border-primary/20 text-primary bg-primary/10">
                                 {projectTypeLabel(project)}
                             </Badge>
                         )}
@@ -129,7 +129,7 @@ export function ProjectForm({
                                 onValueChange={(trackId) => setFormData({ ...formData, trackId })}
                                 disabled={loading}
                             >
-                                <SelectTrigger id="track" className="focus:ring-orange-500">
+                                <SelectTrigger id="track" className="focus:ring-primary">
                                     <SelectValue placeholder="Select a track" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -139,7 +139,7 @@ export function ProjectForm({
                                 </SelectContent>
                             </Select>
                         ) : (
-                            <div className="flex items-center gap-2 text-amber-600 text-xs mt-1 bg-amber-50 p-2 rounded">
+                            <div className="flex items-center gap-2 text-warning text-xs mt-1 bg-warning/10 p-2 rounded">
                                 <AlertCircle className="w-3 h-3" />
                                 <span>No proposal window is currently open for any track.</span>
                                 <Lock className="w-3 h-3 ml-auto" />
@@ -158,7 +158,7 @@ export function ProjectForm({
                                 required
                                 maxLength={200}
                                 disabled={readOnly || loading}
-                                className="focus-visible:ring-orange-500 disabled:opacity-70 disabled:cursor-not-allowed"
+                                className="focus-visible:ring-primary disabled:opacity-70 disabled:cursor-not-allowed"
                             />
                         </div>
 
@@ -173,9 +173,9 @@ export function ProjectForm({
                                 rows={5}
                                 maxLength={1000}
                                 disabled={readOnly || loading}
-                                className="focus-visible:ring-orange-500 resize-none disabled:opacity-70 disabled:cursor-not-allowed"
+                                className="focus-visible:ring-primary resize-none disabled:opacity-70 disabled:cursor-not-allowed"
                             />
-                            {!readOnly && <p className="text-xs text-gray-400 text-right">{formData.brief.length}/1000</p>}
+                            {!readOnly && <p className="text-xs text-textSecondary text-right">{formData.brief.length}/1000</p>}
                         </div>
 
                         <div className="grid grid-cols-2 gap-4">
@@ -187,11 +187,11 @@ export function ProjectForm({
                                     onChange={(e) => setFormData({ ...formData, department: e.target.value })}
                                     required
                                     disabled={readOnly || loading}
-                                    className="focus-visible:ring-orange-500 disabled:opacity-70 disabled:cursor-not-allowed"
+                                    className="focus-visible:ring-primary disabled:opacity-70 disabled:cursor-not-allowed"
                                 />
                             </div>
                             <div className="grid gap-2">
-                                <Label htmlFor="prerequisites">Prerequisites <span className="text-gray-400 font-normal">(Optional)</span></Label>
+                                <Label htmlFor="prerequisites">Prerequisites <span className="text-textSecondary font-normal">(Optional)</span></Label>
                                 <Input
                                     id="prerequisites"
                                     value={formData.prerequisites}
@@ -199,7 +199,7 @@ export function ProjectForm({
                                     placeholder="e.g. Python, Stats"
                                     disabled={readOnly || loading}
                                     maxLength={1000}
-                                    className="focus-visible:ring-orange-500 disabled:opacity-70 disabled:cursor-not-allowed"
+                                    className="focus-visible:ring-primary disabled:opacity-70 disabled:cursor-not-allowed"
                                 />
                             </div>
                         </div>
@@ -218,8 +218,9 @@ export function ProjectForm({
                         {!readOnly && (
                             <Button
                                 type="submit"
+                                variant="primary"
                                 disabled={loading || !canSubmit}
-                                className="bg-orange-600 hover:bg-orange-700 text-white min-w-[9rem] transition-all"
+                                className="min-w-[9rem] transition-all"
                             >
                                 {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                                 {loading

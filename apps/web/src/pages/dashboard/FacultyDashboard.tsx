@@ -68,18 +68,18 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
 
             {(data.pendingRescheduleCount > 0 || data.pendingMeetingRequestCount > 0) && (
                 <GlassCard
-                    className="p-4 flex items-center justify-between gap-4 cursor-pointer border-amber-200 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20"
+                    className="p-4 flex items-center justify-between gap-4 cursor-pointer border-warning/30 bg-warning/10"
                     onClick={() => navigate('/dashboard/faculty/applications?tab=meetings')}
                 >
                     <div className="flex items-center gap-3">
-                        <RefreshCcw className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
-                        <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                        <RefreshCcw className="w-5 h-5 text-warning shrink-0" />
+                        <p className="text-sm font-medium text-text">
                             {data.pendingMeetingRequestCount > 0 && `${data.pendingMeetingRequestCount} meeting request${data.pendingMeetingRequestCount === 1 ? '' : 's'} awaiting a slot`}
                             {data.pendingMeetingRequestCount > 0 && data.pendingRescheduleCount > 0 && ' · '}
                             {data.pendingRescheduleCount > 0 && `${data.pendingRescheduleCount} reschedule request${data.pendingRescheduleCount === 1 ? '' : 's'} pending`}
                         </p>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <ArrowRight className="w-4 h-4 text-warning shrink-0" />
                 </GlassCard>
             )}
 
@@ -98,14 +98,14 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                     <GlassCard className="p-6">
                         <div className="flex items-center gap-2 mb-4">
                             <Users className="w-4 h-4 text-primary" />
-                            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Supervised This Term</h3>
+                            <h3 className="text-sm font-semibold text-text">Supervised This Term</h3>
                         </div>
                         <div className="space-y-3">
                             {data.tracks.map(t => (
-                                <div key={t.trackId} className="flex items-center justify-between p-3 rounded-lg bg-slate-50/60 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
+                                <div key={t.trackId} className="flex items-center justify-between p-3 rounded-lg bg-surfaceAlt border border-border">
                                     <div>
-                                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{t.trackLabel || t.trackCode || 'Track'}</p>
-                                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                                        <p className="text-sm font-medium text-text">{t.trackLabel || t.trackCode || 'Track'}</p>
+                                        <p className="text-xs text-textSecondary">
                                             {t.supervisedGroupCount} group{t.supervisedGroupCount === 1 ? '' : 's'} · {t.supervisedSoloCount} solo · {t.projectCount} project{t.projectCount === 1 ? '' : 's'}
                                         </p>
                                     </div>
@@ -121,17 +121,17 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                     >
                         <div className="flex items-center gap-2 mb-4">
                             <ClipboardCheck className="w-4 h-4 text-primary" />
-                            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Grading Progress</h3>
+                            <h3 className="text-sm font-semibold text-text">Grading Progress</h3>
                         </div>
                         {data.gradingProgress.length === 0 ? (
-                            <p className="text-sm text-slate-500 dark:text-slate-400">No internal components to grade yet.</p>
+                            <p className="text-sm text-textSecondary">No internal components to grade yet.</p>
                         ) : (
                             <div className="space-y-3">
                                 {data.gradingProgress.map(g => (
                                     <div key={`${g.trackId}-${g.componentKey}`}>
                                         <div className="flex items-center justify-between text-xs mb-1">
-                                            <span className="font-medium text-slate-700 dark:text-slate-300">{g.componentName}</span>
-                                            <span className="text-slate-500 dark:text-slate-400">{g.graded} / {g.total}</span>
+                                            <span className="font-medium text-text">{g.componentName}</span>
+                                            <span className="text-textSecondary">{g.graded} / {g.total}</span>
                                         </div>
                                         <Progress value={g.graded} max={g.total || 1} variant={g.graded === g.total ? 'success' : 'default'} className="h-1.5" />
                                     </div>
@@ -163,7 +163,7 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                 <div className="space-y-4">
                     {data.tracks.filter(t => t.dom?.components?.length > 0).map(t => (
                         <GlassCard key={t.trackId} className="p-6">
-                            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-4">
+                            <h3 className="text-sm font-semibold text-text mb-4">
                                 {t.trackLabel || t.trackCode || 'Track'} — Grading Reference
                             </h3>
                             <DomDistribution dom={t.dom} />
@@ -179,13 +179,13 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                     onClick={() => navigate('/dashboard/faculty/panels')}
                 >
                     <div className="flex items-center gap-3">
-                        <MapPin className="w-5 h-5 text-violet-500 shrink-0" />
-                        <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                        <MapPin className="w-5 h-5 text-chart-4 shrink-0" />
+                        <p className="text-sm font-medium text-text">
                             {data.panelDuties.assignmentCount} panel evaluation{data.panelDuties.assignmentCount === 1 ? '' : 's'} across {data.panelDuties.publishedPanelCount} published panel{data.panelDuties.publishedPanelCount === 1 ? '' : 's'}
                             {data.panelDuties.nextDate && ` — next on ${new Date(data.panelDuties.nextDate).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })}`}
                         </p>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ArrowRight className="w-4 h-4 text-textSecondary shrink-0" />
                 </GlassCard>
             )}
         </div>
@@ -198,11 +198,14 @@ function StatTile({ icon: Icon, label, value, accent, onClick, delay = 0 }: {
     onClick: () => void;
     delay?: number;
 }) {
+    // These four are pure visual categorization, not status — reuse the
+    // chart-hue family (same tokens the shell's nav accent colors draw from)
+    // rather than misusing success/warning/error semantics for non-status tiles.
     const accentClasses = {
-        indigo: 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/30',
-        amber: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30',
-        emerald: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30',
-        violet: 'text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-950/30',
+        indigo: 'text-info bg-info/10',
+        amber: 'text-warning bg-warning/10',
+        emerald: 'text-success bg-success/10',
+        violet: 'text-chart-4 bg-chart-4/10',
     } as const;
 
     return (
@@ -214,8 +217,8 @@ function StatTile({ icon: Icon, label, value, accent, onClick, delay = 0 }: {
             <div className={`inline-flex p-2 rounded-lg mb-3 ${accentClasses[accent]}`}>
                 <Icon className="w-4 h-4" />
             </div>
-            <p className="text-2xl font-bold text-slate-900 dark:text-slate-100">{value}</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{label}</p>
+            <p className="text-2xl font-bold text-text">{value}</p>
+            <p className="text-xs text-textSecondary mt-1">{label}</p>
         </GlassCard>
     );
 }
@@ -233,30 +236,30 @@ function MeetingListCard({ title, icon: Icon, meetings, emptyLabel, onSeeAll, sh
             <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                     <Icon className="w-4 h-4 text-primary" />
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
+                    <h3 className="text-sm font-semibold text-text">{title}</h3>
                 </div>
                 {meetings.length > 0 && (
                     <button onClick={onSeeAll} className="text-xs font-medium text-primary hover:underline">See all</button>
                 )}
             </div>
             {meetings.length === 0 ? (
-                <p className="text-sm text-slate-500 dark:text-slate-400">{emptyLabel}</p>
+                <p className="text-sm text-textSecondary">{emptyLabel}</p>
             ) : (
                 <div className="space-y-2">
                     {meetings.map(m => (
                         <button
                             key={m._id}
                             onClick={onSeeAll}
-                            className="w-full text-left flex items-center justify-between p-2.5 rounded-lg bg-slate-50/60 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 hover:bg-slate-100/60 dark:hover:bg-slate-800/60 transition-colors"
+                            className="w-full text-left flex items-center justify-between p-2.5 rounded-lg bg-surfaceAlt border border-border hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                         >
                             <div className="min-w-0">
-                                <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                                <p className="text-sm font-medium text-text truncate">
                                     {m.groupName || m.studentName || 'Meeting'}
                                 </p>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{m.projectTitle}</p>
+                                <p className="text-xs text-textSecondary truncate">{m.projectTitle}</p>
                             </div>
                             {showDate && (
-                                <span className="text-xs text-slate-400 shrink-0 ml-2">
+                                <span className="text-xs text-textSecondary shrink-0 ml-2">
                                     {new Date(m.meetingDate).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })}
                                 </span>
                             )}

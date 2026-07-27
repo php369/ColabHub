@@ -150,19 +150,19 @@ export const GroupGradingModal = ({
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col p-0 overflow-hidden bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+            <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col p-0 overflow-hidden bg-surface border-border">
 
                 {/* Header - Sticky */}
-                <div className="p-6 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 backdrop-blur-sm">
+                <div className="p-6 border-b border-border bg-surfaceAlt/50 backdrop-blur-sm">
                     <div className="flex items-start justify-between">
                         <div>
-                            <DialogTitle className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-3 pr-12">
+                            <DialogTitle className="text-xl font-bold text-text flex items-center gap-3 pr-12">
                                 {group ? `Group ${group.groupCode}` : 'Group Submission'}
-                                <Badge variant="secondary" className="font-normal text-xs flex items-center gap-1 bg-slate-100 text-slate-600 border-slate-200">
+                                <Badge variant="secondary" className="font-normal text-xs flex items-center gap-1 bg-surfaceAlt text-textSecondary border-border">
                                     <Users className="w-3 h-3" /> {members.length} Members
                                 </Badge>
                             </DialogTitle>
-                            <div className="text-sm text-slate-500 mt-1 flex items-center gap-2">
+                            <div className="text-sm text-textSecondary mt-1 flex items-center gap-2">
                                 <Calendar className="w-3.5 h-3.5" />
                                 {submission?.submittedAt
                                     ? `Submitted on ${new Date(submission.submittedAt).toLocaleDateString()}`
@@ -170,38 +170,38 @@ export const GroupGradingModal = ({
                             </div>
                         </div>
                         <div className="flex flex-col items-end pr-10">
-                            <Badge className="bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300 border-purple-200 mb-1 capitalize">
+                            <Badge className="bg-chart-4/10 text-chart-4 border-chart-4/20 mb-1 capitalize">
                                 {componentName} <span className="opacity-60 ml-1">({componentKind})</span> - Group Grading
                             </Badge>
-                            <span className="text-xs text-slate-400 font-medium tracking-tight">Max Score: {maxScore}</span>
+                            <span className="text-xs text-textSecondary font-medium tracking-tight">Max Score: {maxScore}</span>
                         </div>
                     </div>
                 </div>
 
                 <div className="flex-1 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
                     {/* Left: Project & Submission Info - Scrollable */}
-                    <div className="md:w-1/3 p-6 md:overflow-y-auto border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/20">
+                    <div className="md:w-1/3 p-6 md:overflow-y-auto border-b md:border-b-0 md:border-r border-border bg-surfaceAlt/30">
                         <div className="space-y-6">
                             <div>
-                                <h3 className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-[0.2em] mb-4">Project Details</h3>
-                                <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 shadow-sm transition-all hover:shadow-md">
-                                    <h4 className="font-bold text-slate-800 dark:text-slate-200 mb-1.5 leading-snug">{submission?.projectTitle || "Project Title"}</h4>
+                                <h3 className="text-[10px] font-bold text-textSecondary uppercase tracking-[0.2em] mb-4">Project Details</h3>
+                                <div className="bg-surface p-5 rounded-2xl border border-border shadow-sm transition-all hover:shadow-md">
+                                    <h4 className="font-bold text-text mb-1.5 leading-snug">{submission?.projectTitle || "Project Title"}</h4>
                                     <Separator className="my-4 opacity-50" />
                                     <div className="flex flex-wrap gap-2 mt-3">
                                         {submission?.githubLink && (
                                             <a href={submission.githubLink} target="_blank" rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-700/50 px-2.5 py-1.5 rounded-lg hover:text-amber-600 transition-colors">
+                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-warning transition-colors">
                                                 <Github className="w-3.5 h-3.5" /> Source Code <ExternalLink className="w-3 h-3 opacity-50" />
                                             </a>
                                         )}
                                         {submission?.reportUrl && (
                                             <a href={submission.reportUrl} target="_blank" rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-700/50 px-2.5 py-1.5 rounded-lg hover:text-amber-600 transition-colors">
+                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-warning transition-colors">
                                                 <FileText className="w-3.5 h-3.5" /> Report <ExternalLink className="w-3 h-3 opacity-50" />
                                             </a>
                                         )}
                                         {!submission?.githubLink && !submission?.reportUrl && (
-                                            <span className="text-xs text-slate-400 italic">No deliverables submitted yet</span>
+                                            <span className="text-xs text-textSecondary italic">No deliverables submitted yet</span>
                                         )}
                                     </div>
                                 </div>
@@ -209,8 +209,8 @@ export const GroupGradingModal = ({
 
                             {submission?.comments && (
                                 <div>
-                                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white uppercase tracking-wider mb-3">Student Remarks</h3>
-                                    <div className="p-4 bg-amber-50 dark:bg-amber-900/10 rounded-xl border border-amber-100 dark:border-amber-900/20 text-sm text-slate-700 dark:text-slate-300 italic">
+                                    <h3 className="text-sm font-semibold text-text uppercase tracking-wider mb-3">Student Remarks</h3>
+                                    <div className="p-4 bg-warning/10 rounded-xl border border-warning/20 text-sm text-text italic">
                                         "{submission.comments}"
                                     </div>
                                 </div>
@@ -222,16 +222,16 @@ export const GroupGradingModal = ({
                     </div>
 
                     {/* Right: Grading Form */}
-                    <div className="flex-1 flex flex-col bg-white dark:bg-slate-900 md:h-full">
+                    <div className="flex-1 flex flex-col bg-surface md:h-full">
                         <div className="flex-1 p-6 md:overflow-y-auto">
                             <div className="space-y-6">
                                 {draftRestored && (
-                                    <p className="text-xs text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-1.5">
+                                    <p className="text-xs text-info bg-info/10 border border-info/20 rounded-lg px-3 py-1.5">
                                         Draft grades restored from your last visit.
                                     </p>
                                 )}
                                 <div className="flex items-center justify-between">
-                                    <h3 className="text-lg font-medium text-slate-900 dark:text-white">Student Grades</h3>
+                                    <h3 className="text-lg font-medium text-text">Student Grades</h3>
                                     <Button
                                         variant="outline"
                                         size="sm"
@@ -264,13 +264,13 @@ export const GroupGradingModal = ({
                                         const isAbsent = !!absentMap[studentId];
 
                                         return (
-                                            <div key={studentId} className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-amber-300 transition-colors space-y-3">
+                                            <div key={studentId} className="p-3 bg-surfaceAlt rounded-lg border border-border hover:border-warning/40 transition-colors space-y-3">
                                                 <div className="flex items-center justify-between">
                                                     <div className="flex-1">
-                                                        <p className="font-medium text-slate-900 dark:text-white">{member.student.name}</p>
+                                                        <p className="font-medium text-text">{member.student.name}</p>
                                                     </div>
                                                     <div className="flex items-center gap-4">
-                                                        <label className="flex items-center gap-1.5 text-xs text-slate-500 cursor-pointer select-none">
+                                                        <label className="flex items-center gap-1.5 text-xs text-textSecondary cursor-pointer select-none">
                                                             <Checkbox
                                                                 checked={isAbsent}
                                                                 onCheckedChange={(v) => handleAbsentChange(studentId, v === true)}
@@ -280,9 +280,9 @@ export const GroupGradingModal = ({
                                                         {!isAbsent && (
                                                             <>
                                                                 <div className="text-right w-24">
-                                                                    <span className="text-sm text-slate-500 font-medium">
+                                                                    <span className="text-sm text-textSecondary font-medium">
                                                                         {isValid && grade ? (
-                                                                            <span className="text-amber-600 dark:text-amber-400">
+                                                                            <span className="text-warning">
                                                                                 {getConvertedScore(parseFloat(grade))}
                                                                             </span>
                                                                         ) : '--'}
@@ -310,7 +310,7 @@ export const GroupGradingModal = ({
                                                             onChange={(e) => handleAbsentReasonChange(studentId, e.target.value)}
                                                             maxLength={500}
                                                             placeholder="Absence reason (required)..."
-                                                            className="min-h-[60px] resize-none border-slate-200 focus:border-amber-500 p-2.5 text-sm"
+                                                            className="min-h-[60px] resize-none border-border focus:border-warning p-2.5 text-sm"
                                                         />
                                                     </div>
                                                 )}
@@ -319,28 +319,29 @@ export const GroupGradingModal = ({
                                     })}
                                 </div>
 
-                                <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
-                                    <Label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
+                                <div className="pt-4 border-t border-border">
+                                    <Label className="block text-sm font-medium text-text mb-2">
                                         Group Feedback
                                     </Label>
                                     <Textarea
                                         value={comments}
                                         onChange={(e) => setComments(e.target.value)}
                                         placeholder="Provide feedback for the entire group..."
-                                        className="min-h-[100px] resize-none border-slate-200 focus:border-amber-500 p-4"
+                                        className="min-h-[100px] resize-none border-border focus:border-warning p-4"
                                     />
-                                    <p className="text-xs text-slate-400 mt-2">
+                                    <p className="text-xs text-textSecondary mt-2">
                                         This comment will be applied to all students in the group.
                                     </p>
                                 </div>
                             </div>
                         </div>
 
-                        <div className="p-6 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
+                        <div className="p-6 border-t border-border bg-surfaceAlt/50">
                             <Button
+                                variant="warning"
                                 onClick={handleSave}
                                 disabled={!isReadyToSubmit || isSubmitting}
-                                className="w-full h-11 bg-amber-600 hover:bg-amber-700 text-white font-medium shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:shadow-none"
+                                className="w-full h-11 font-medium shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:shadow-none"
                             >
                                 {isSubmitting ? (
                                     <span className="flex items-center gap-2">

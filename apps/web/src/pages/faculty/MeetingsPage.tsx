@@ -212,13 +212,13 @@ export function FacultyMeetingsPage() {
     <div className="min-h-screen p-6 max-w-7xl mx-auto space-y-6">
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="pb-0.5 text-3xl font-bold leading-[1.3] text-slate-900 dark:text-slate-100">
+          <h1 className="pb-0.5 text-3xl font-bold leading-[1.3] text-text">
             Meetings &amp; Logs
           </h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-1">Manage your schedule and review student MoM submissions</p>
+          <p className="text-textSecondary mt-1">Manage your schedule and review student MoM submissions</p>
         </div>
         {hasAssignments && (
-          <Button onClick={() => setShowScheduleModal(true)} className="bg-cyan-600 hover:bg-cyan-700 text-white shadow-lg shadow-cyan-600/20">
+          <Button variant="primary" onClick={() => setShowScheduleModal(true)} className="shadow-lg shadow-primary/20">
             <Plus className="w-4 h-4 mr-2" /> Schedule Meeting
           </Button>
         )}
@@ -227,7 +227,7 @@ export function FacultyMeetingsPage() {
       {/* Incoming meeting requests — absorbed from the retired application-phase "Meeting requests" tab */}
       {pendingRequests.length > 0 && (
         <div className="space-y-3">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-slate-400">Incoming meeting requests</h2>
+          <h2 className="text-xs font-bold uppercase tracking-wide text-textSecondary">Incoming meeting requests</h2>
           <div className="space-y-3">
             {pendingRequests.map(r => (
               <RequestInboxCard
@@ -243,18 +243,18 @@ export function FacultyMeetingsPage() {
 
       {/* Reschedule requests inbox (item 10) */}
       {rescheduleRequests.length > 0 && (
-        <Card className="border-amber-200 bg-amber-50/50">
+        <Card className="border-warning/30 bg-warning/10">
           <CardContent className="p-4 space-y-3">
-            <h3 className="text-sm font-semibold text-amber-800 flex items-center gap-2"><RotateCcw className="w-4 h-4" /> Pending Reschedule Requests</h3>
+            <h3 className="text-sm font-semibold text-warning flex items-center gap-2"><RotateCcw className="w-4 h-4" /> Pending Reschedule Requests</h3>
             {rescheduleRequests.map((r) => (
-              <div key={r._id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-white rounded-lg border border-amber-100">
-                <div className="text-sm">
+              <div key={r._id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-surface rounded-lg border border-warning/20">
+                <div className="text-sm text-text">
                   <span className="font-medium">{r.requestedBy?.name}</span> proposed <span className="font-medium">{formatMeetingTime(r.proposedSlot.start)}</span>
-                  <p className="text-slate-500 text-xs mt-0.5">{r.reason}</p>
+                  <p className="text-textSecondary text-xs mt-0.5">{r.reason}</p>
                 </div>
                 <div className="flex gap-2">
                   <Button size="sm" variant="outline" onClick={() => decideRescheduleHandler(r._id, 'decline')}>Decline</Button>
-                  <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white" onClick={() => decideRescheduleHandler(r._id, 'approve')}>Approve</Button>
+                  <Button size="sm" variant="warning" onClick={() => decideRescheduleHandler(r._id, 'approve')}>Approve</Button>
                 </div>
               </div>
             ))}
@@ -263,11 +263,11 @@ export function FacultyMeetingsPage() {
       )}
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'meetings' | 'logs' | 'settings')} className="w-full">
-        <TabsList className="grid w-full grid-cols-3 lg:w-[520px] mb-8 p-1 bg-slate-100 dark:bg-slate-800/50 rounded-xl">
+        <TabsList className="grid w-full grid-cols-3 lg:w-[520px] mb-8 p-1 bg-surfaceAlt rounded-xl">
           <TabsTrigger value="meetings" className="data-[state=active]:bg-surface data-[state=active]:shadow-sm rounded-lg">Schedule</TabsTrigger>
           <TabsTrigger value="logs" className="data-[state=active]:bg-surface data-[state=active]:shadow-sm rounded-lg">
             Review MoM
-            {pendingLogs.length > 0 && <Badge className="ml-2 bg-orange-100 text-orange-700 hover:bg-orange-100 border-none px-1.5 py-0 h-5 text-[10px]">{pendingLogs.length}</Badge>}
+            {pendingLogs.length > 0 && <Badge className="ml-2 bg-warning/10 text-warning hover:bg-warning/10 border-none px-1.5 py-0 h-5 text-[10px]">{pendingLogs.length}</Badge>}
           </TabsTrigger>
           <TabsTrigger value="settings" className="data-[state=active]:bg-surface data-[state=active]:shadow-sm rounded-lg">Settings</TabsTrigger>
         </TabsList>
@@ -284,12 +284,12 @@ export function FacultyMeetingsPage() {
               />
             ) : (
               <>
-            <div className="flex items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-4 overflow-x-auto">
+            <div className="flex items-center gap-4 border-b border-border pb-4 overflow-x-auto">
               <div className="flex gap-2">
                 {(['upcoming', 'past'] as const).map((tab) => (
                   <button key={tab} onClick={() => setMeetingsSubTab(tab)} className={cn(
                     "px-4 py-2 text-sm font-medium rounded-full transition-all border",
-                    meetingsSubTab === tab ? "bg-cyan-50 border-cyan-200 text-cyan-700" : "bg-transparent border-transparent text-slate-500 hover:text-slate-700"
+                    meetingsSubTab === tab ? "bg-primary/10 border-primary/20 text-primary" : "bg-transparent border-transparent text-textSecondary hover:text-text"
                   )}>
                     {tab.charAt(0).toUpperCase() + tab.slice(1)} ({tab === 'upcoming' ? upcoming.length : past.length})
                   </button>
@@ -300,23 +300,23 @@ export function FacultyMeetingsPage() {
             {meetingsSubTab === 'upcoming' ? (
               upcoming.length === 0 ? (
                 <EmptyState variant="empty" theme="cyan" icon={Calendar} title="No Scheduled Meetings" description="Schedule one to touch base with your students."
-                  action={<Button onClick={() => setShowScheduleModal(true)} className="bg-cyan-600 hover:bg-cyan-700 text-white"><Plus className="w-4 h-4 mr-2" />Schedule Meeting</Button>} />
+                  action={<Button variant="primary" onClick={() => setShowScheduleModal(true)}><Plus className="w-4 h-4 mr-2" />Schedule Meeting</Button>} />
               ) : (
                 <div className="space-y-3">
                   {upcoming.map((meeting) => (
                     <motion.div layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} key={meeting._id}>
-                      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                      <div className="rounded-lg border border-border bg-surface p-4">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="flex items-start gap-3 min-w-0">
                             <Avatar name={meeting.groupId ? meeting.groupId.groupCode : meeting.studentId?.name} />
                             <div className="min-w-0">
-                              <h3 className="truncate font-semibold text-slate-900 dark:text-slate-100">
+                              <h3 className="truncate font-semibold text-text">
                                 {meeting.groupId ? `Group ${meeting.groupId.groupCode}` : meeting.studentId?.name}
                               </h3>
                               {meeting.purpose && (
-                                <p className="mt-1 rounded-md bg-slate-50 px-2.5 py-1.5 text-xs italic text-slate-600 dark:bg-slate-800/50 dark:text-slate-400">“{meeting.purpose}”</p>
+                                <p className="mt-1 rounded-md bg-surfaceAlt px-2.5 py-1.5 text-xs italic text-textSecondary">"{meeting.purpose}"</p>
                               )}
-                              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-textSecondary">
                                 <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" />{formatMeetingTime(meeting.meetingDate)}</span>
                                 {meeting.mode === 'online' ? (
                                   <span className="inline-flex items-center gap-1.5"><Video className="h-3.5 w-3.5" />Online</span>
@@ -327,11 +327,11 @@ export function FacultyMeetingsPage() {
                               </div>
                             </div>
                           </div>
-                          <Badge variant="outline" className={cn(meeting.status === 'ended' ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-cyan-50 text-cyan-700 border-cyan-200")}>
+                          <Badge variant="outline" className={cn(meeting.status === 'ended' ? "bg-warning/10 text-warning border-warning/20" : "bg-primary/10 text-primary border-primary/20")}>
                             {STATUS_LABEL[meeting.status]}
                           </Badge>
                         </div>
-                        <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                        <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
                           {meeting.status === 'scheduled' ? (
                             <>
                               {meeting.meetUrl && (
@@ -339,12 +339,12 @@ export function FacultyMeetingsPage() {
                                   <a href={meeting.meetUrl} target="_blank" rel="noopener noreferrer"><Video className="w-3.5 h-3.5 mr-1.5" />Join</a>
                                 </Button>
                               )}
-                              <Button onClick={() => openAttendance(meeting)} size="sm" className="bg-cyan-600 hover:bg-cyan-700 text-white">End Meeting</Button>
+                              <Button onClick={() => openAttendance(meeting)} size="sm" variant="primary">End Meeting</Button>
                               <Button variant="ghost" size="sm" onClick={() => setEditMeeting({ ...meeting })}><Pencil className="w-3.5 h-3.5 mr-1.5" />Edit</Button>
-                              <Button variant="ghost" size="sm" className="text-red-600 hover:bg-red-50" onClick={() => cancelMeetingHandler(meeting._id)}><Ban className="w-3.5 h-3.5 mr-1.5" />Cancel</Button>
+                              <Button variant="ghost" size="sm" className="text-error hover:bg-error/10" onClick={() => cancelMeetingHandler(meeting._id)}><Ban className="w-3.5 h-3.5 mr-1.5" />Cancel</Button>
                             </>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 py-1.5 text-xs text-slate-400">
+                            <span className="inline-flex items-center gap-1.5 py-1.5 text-xs text-textSecondary">
                               <AlertCircle className="w-3.5 h-3.5" /> Waiting on group leader's MoM
                             </span>
                           )}
@@ -358,20 +358,20 @@ export function FacultyMeetingsPage() {
               past.length === 0 ? (
                 <EmptyState variant="empty" theme="slate" icon={Clock} title="No Past Meetings" description="Approved and cancelled meetings will appear here." />
               ) : (
-                <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                <div className="divide-y divide-border rounded-lg border border-border">
                   {past.map((meeting) => (
                     <div key={meeting._id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className={cn('h-2 w-2 shrink-0 rounded-full', meeting.status === 'approved' ? 'bg-emerald-500' : 'bg-slate-400')} />
+                        <span className={cn('h-2 w-2 shrink-0 rounded-full', meeting.status === 'approved' ? 'bg-success' : 'bg-textSecondary')} />
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                          <p className="truncate text-sm font-medium text-text">
                             {meeting.groupId ? `Group ${meeting.groupId.groupCode}` : meeting.studentId?.name}
                           </p>
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-3">
-                        <span className="text-xs text-slate-500">{formatMeetingTime(meeting.meetingDate)}</span>
-                        <Badge variant="outline" size="sm" className={meeting.status === 'approved' ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-50 text-slate-500"}>
+                        <span className="text-xs text-textSecondary">{formatMeetingTime(meeting.meetingDate)}</span>
+                        <Badge variant="outline" size="sm" className={meeting.status === 'approved' ? "border-success/20 bg-success/10 text-success" : "border-border bg-surfaceAlt text-textSecondary"}>
                           {STATUS_LABEL[meeting.status]}
                         </Badge>
                       </div>
@@ -385,14 +385,14 @@ export function FacultyMeetingsPage() {
           </TabsContent>
 
           <TabsContent value="logs" className="space-y-6 focus-visible:outline-none">
-            <div className="flex items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+            <div className="flex items-center gap-4 border-b border-border pb-4">
               <div className="flex gap-2">
                 <button onClick={() => setLogsSubTab('pending')} className={cn("px-4 py-2 text-sm font-medium rounded-full transition-all border",
-                  logsSubTab === 'pending' ? "bg-orange-50 border-orange-200 text-orange-700" : "bg-transparent border-transparent text-slate-500 hover:text-slate-700")}>
+                  logsSubTab === 'pending' ? "bg-warning/10 border-warning/20 text-warning" : "bg-transparent border-transparent text-textSecondary hover:text-text")}>
                   Pending Review ({pendingLogs.length})
                 </button>
                 <button onClick={() => setLogsSubTab('approved')} className={cn("px-4 py-2 text-sm font-medium rounded-full transition-all border",
-                  logsSubTab === 'approved' ? "bg-green-50 border-green-200 text-green-700" : "bg-transparent border-transparent text-slate-500 hover:text-slate-700")}>
+                  logsSubTab === 'approved' ? "bg-success/10 border-success/20 text-success" : "bg-transparent border-transparent text-textSecondary hover:text-text")}>
                   Approved History ({approvedLogs.length})
                 </button>
               </div>
@@ -405,20 +405,20 @@ export function FacultyMeetingsPage() {
                 <div className="grid gap-4">
                   {pendingLogs.map((log) => (
                     <motion.div layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} key={log._id}>
-                      <Card className="border-l-4 border-l-orange-400 hover:shadow-md transition-all cursor-pointer group" onClick={() => setSelectedLog(log)}>
+                      <Card className="border-l-4 border-l-warning hover:shadow-md transition-all cursor-pointer group" onClick={() => setSelectedLog(log)}>
                         <CardContent className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
                           <div className="flex items-start gap-4">
-                            <div className="p-3 bg-orange-50 text-orange-600 rounded-xl border border-orange-100 group-hover:bg-orange-100 transition-colors">
+                            <div className="p-3 bg-warning/10 text-warning rounded-xl border border-warning/20 group-hover:bg-warning/20 transition-colors">
                               <FileText className="w-6 h-6" />
                             </div>
                             <div>
-                              <h4 className="font-bold text-slate-900 dark:text-slate-100">{log.groupId ? `Group ${log.groupId.groupCode}` : log.studentId?.name}</h4>
-                              <div className="flex items-center gap-4 mt-2 text-xs text-slate-400">
+                              <h4 className="font-bold text-text">{log.groupId ? `Group ${log.groupId.groupCode}` : log.studentId?.name}</h4>
+                              <div className="flex items-center gap-4 mt-2 text-xs text-textSecondary">
                                 <span>{formatMeetingTime(log.meetingDate)}</span>
                               </div>
                             </div>
                           </div>
-                          <Button variant="ghost" size="sm" className="text-slate-400 group-hover:text-cyan-600">Review <ChevronRight className="w-4 h-4 ml-1" /></Button>
+                          <Button variant="ghost" size="sm" className="text-textSecondary group-hover:text-primary">Review <ChevronRight className="w-4 h-4 ml-1" /></Button>
                         </CardContent>
                       </Card>
                     </motion.div>
@@ -434,10 +434,10 @@ export function FacultyMeetingsPage() {
                     <Card key={log._id} className="opacity-90 hover:opacity-100 transition-opacity">
                       <CardContent className="p-5 flex items-center justify-between">
                         <div className="flex items-center gap-4">
-                          <div className="p-2 bg-slate-100 rounded-lg text-slate-500"><CheckCircle className="w-5 h-5" /></div>
+                          <div className="p-2 bg-surfaceAlt rounded-lg text-textSecondary"><CheckCircle className="w-5 h-5" /></div>
                           <div>
-                            <h4 className="font-medium text-slate-900">{log.groupId ? `Group ${log.groupId.groupCode}` : log.studentId?.name}</h4>
-                            <p className="text-sm text-slate-500">{formatMeetingTime(log.meetingDate)}</p>
+                            <h4 className="font-medium text-text">{log.groupId ? `Group ${log.groupId.groupCode}` : log.studentId?.name}</h4>
+                            <p className="text-sm text-textSecondary">{formatMeetingTime(log.meetingDate)}</p>
                           </div>
                         </div>
                         <div className="flex gap-2">
@@ -463,11 +463,11 @@ export function FacultyMeetingsPage() {
             <Card>
               <CardContent className="p-6 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-4 min-w-0">
-                  <div className="p-3 bg-slate-50 text-slate-600 rounded-xl border border-slate-100 shrink-0">
+                  <div className="p-3 bg-surfaceAlt text-textSecondary rounded-xl border border-border shrink-0">
                     <MapPin className="w-6 h-6" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="font-semibold text-slate-900 dark:text-slate-100">Cabin / Office Location</h3>
+                    <h3 className="font-semibold text-text">Cabin / Office Location</h3>
                     {editingCabin ? (
                       <Input
                         value={cabinLocation}
@@ -478,7 +478,7 @@ export function FacultyMeetingsPage() {
                         autoFocus
                       />
                     ) : (
-                      <p className="text-sm text-slate-500 truncate">
+                      <p className="text-sm text-textSecondary truncate">
                         {user?.cabinLocation || 'Not set yet — add it so students know where to find you.'}
                       </p>
                     )}
@@ -531,10 +531,10 @@ export function FacultyMeetingsPage() {
             <div className="space-y-2">
               <Label>Meeting Mode</Label>
               <div className="grid grid-cols-2 gap-4">
-                <div className={cn("cursor-pointer border-2 rounded-xl p-4 flex flex-col items-center gap-2", scheduleData.mode === 'online' ? "border-cyan-500 bg-cyan-50/50 text-cyan-700" : "border-slate-200 text-slate-600")} onClick={() => setScheduleData({ ...scheduleData, mode: 'online' })}>
+                <div className={cn("cursor-pointer border-2 rounded-xl p-4 flex flex-col items-center gap-2", scheduleData.mode === 'online' ? "border-primary bg-primary/5 text-primary" : "border-border text-textSecondary")} onClick={() => setScheduleData({ ...scheduleData, mode: 'online' })}>
                   <Video className="w-6 h-6" /><span className="font-medium text-sm">Online Meeting</span>
                 </div>
-                <div className={cn("cursor-pointer border-2 rounded-xl p-4 flex flex-col items-center gap-2", scheduleData.mode === 'in-person' ? "border-cyan-500 bg-cyan-50/50 text-cyan-700" : "border-slate-200 text-slate-600")} onClick={() => setScheduleData({ ...scheduleData, mode: 'in-person' })}>
+                <div className={cn("cursor-pointer border-2 rounded-xl p-4 flex flex-col items-center gap-2", scheduleData.mode === 'in-person' ? "border-primary bg-primary/5 text-primary" : "border-border text-textSecondary")} onClick={() => setScheduleData({ ...scheduleData, mode: 'in-person' })}>
                   <MapPin className="w-6 h-6" /><span className="font-medium text-sm">In-Person</span>
                 </div>
               </div>
@@ -543,7 +543,7 @@ export function FacultyMeetingsPage() {
               <div className="space-y-2">
                 <Label>Meeting Link</Label>
                 <div className="relative">
-                  <Link className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                  <Link className="absolute left-3 top-2.5 h-4 w-4 text-textSecondary" />
                   <Input placeholder="https://meet.google.com/..." value={scheduleData.meetUrl} onChange={(e) => setScheduleData({ ...scheduleData, meetUrl: e.target.value })} className="pl-9" />
                 </div>
               </div>
@@ -551,14 +551,14 @@ export function FacultyMeetingsPage() {
               <div className="space-y-2">
                 <Label>Location</Label>
                 <div className="relative">
-                  <MapPin className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                  <MapPin className="absolute left-3 top-2.5 h-4 w-4 text-textSecondary" />
                   <Input placeholder="e.g. Faculty Cabin, Lab 3..." value={scheduleData.location} onChange={(e) => setScheduleData({ ...scheduleData, location: e.target.value })} required className="pl-9" />
                 </div>
               </div>
             )}
             <DialogFooter className="pt-2">
               <Button type="button" variant="ghost" onClick={() => setShowScheduleModal(false)}>Cancel</Button>
-              <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 text-white min-w-[150px]" disabled={scheduleMeeting.isPending}>
+              <Button type="submit" variant="primary" className="min-w-[150px]" disabled={scheduleMeeting.isPending}>
                 {scheduleMeeting.isPending ? <><Clock className="w-4 h-4 mr-2 animate-spin" />Scheduling...</> : <><Plus className="w-4 h-4 mr-2" />Schedule Meeting</>}
               </Button>
             </DialogFooter>
@@ -595,7 +595,7 @@ export function FacultyMeetingsPage() {
           )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setEditMeeting(null)}>Cancel</Button>
-            <Button className="bg-cyan-600 hover:bg-cyan-700 text-white" onClick={submitEdit} disabled={loading}>Save Changes</Button>
+            <Button variant="primary" onClick={submitEdit} disabled={loading}>Save Changes</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -615,7 +615,7 @@ export function FacultyMeetingsPage() {
                 return (
                   <label key={id} className="flex items-center justify-between p-3 border rounded-lg cursor-pointer">
                     <span className="font-medium text-sm">{student?.name || 'Student'}</span>
-                    <input type="checkbox" checked={attendance[id] ?? true} onChange={(e) => setAttendance({ ...attendance, [id]: e.target.checked })} className="rounded border-gray-300 text-cyan-600" />
+                    <input type="checkbox" checked={attendance[id] ?? true} onChange={(e) => setAttendance({ ...attendance, [id]: e.target.checked })} className="rounded border-border text-primary" />
                   </label>
                 );
               })}
@@ -623,7 +623,7 @@ export function FacultyMeetingsPage() {
           )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setAttendanceMeeting(null)}>Cancel</Button>
-            <Button className="bg-cyan-600 hover:bg-cyan-700 text-white" onClick={submitAttendance} disabled={loading}>
+            <Button variant="primary" onClick={submitAttendance} disabled={loading}>
               {loading ? 'Saving...' : 'End Meeting'}
             </Button>
           </DialogFooter>
@@ -642,17 +642,17 @@ export function FacultyMeetingsPage() {
           {selectedLog && (
             <div className="max-h-[60vh] overflow-y-auto pr-4 space-y-6 pt-2">
               <div className="grid grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/50 space-y-1">
-                  <p className="text-xs font-semibold text-slate-500 uppercase">Meeting Date</p>
-                  <p className="font-medium text-slate-900">{formatMeetingTime(selectedLog.meetingDate)}</p>
+                <div className="p-4 rounded-xl bg-surfaceAlt space-y-1">
+                  <p className="text-xs font-semibold text-textSecondary uppercase">Meeting Date</p>
+                  <p className="font-medium text-text">{formatMeetingTime(selectedLog.meetingDate)}</p>
                 </div>
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/50 space-y-1">
-                  <p className="text-xs font-semibold text-slate-500 uppercase">Attendance</p>
-                  <p className="font-medium text-slate-900">{selectedLog.attendees?.filter((a) => a.present).length || 0} / {selectedLog.attendees?.length || 0} Present</p>
+                <div className="p-4 rounded-xl bg-surfaceAlt space-y-1">
+                  <p className="text-xs font-semibold text-textSecondary uppercase">Attendance</p>
+                  <p className="font-medium text-text">{selectedLog.attendees?.filter((a) => a.present).length || 0} / {selectedLog.attendees?.length || 0} Present</p>
                 </div>
               </div>
               <div>
-                <h4 className="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2"><FileText className="w-4 h-4 text-slate-500" />Draft MoM (unsigned)</h4>
+                <h4 className="text-sm font-semibold text-text mb-3 flex items-center gap-2"><FileText className="w-4 h-4 text-textSecondary" />Draft MoM (unsigned)</h4>
                 {selectedLog.hasMomPdf ? (
                   <Button
                     variant="outline"
@@ -661,14 +661,14 @@ export function FacultyMeetingsPage() {
                     <Eye className="w-4 h-4 mr-2" />Open Draft PDF
                   </Button>
                 ) : (
-                  <p className="text-sm text-slate-500 whitespace-pre-wrap">{selectedLog.minutesOfMeeting || 'No content.'}</p>
+                  <p className="text-sm text-textSecondary whitespace-pre-wrap">{selectedLog.minutesOfMeeting || 'No content.'}</p>
                 )}
               </div>
-              <div className="flex gap-3 pt-4 border-t border-slate-100">
-                <Button className="flex-1 bg-green-600 hover:bg-green-700 text-white" onClick={() => approveMomHandler(true)} disabled={loading}>
+              <div className="flex gap-3 pt-4 border-t border-border">
+                <Button variant="success" className="flex-1" onClick={() => approveMomHandler(true)} disabled={loading}>
                   <CheckCircle className="w-4 h-4 mr-2" /> {loading ? 'Signing...' : 'Approve & Sign'}
                 </Button>
-                <Button variant="outline" className="flex-1 border-red-200 text-red-600 hover:bg-red-50" onClick={() => setShowRejectModal(true)}>
+                <Button variant="outline" className="flex-1 border-error/30 text-error hover:bg-error/10" onClick={() => setShowRejectModal(true)}>
                   <XCircle className="w-4 h-4 mr-2" /> Send Back
                 </Button>
               </div>
@@ -681,7 +681,7 @@ export function FacultyMeetingsPage() {
       <Dialog open={showRejectModal} onOpenChange={setShowRejectModal}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle className="text-red-600">Send MoM Back</DialogTitle>
+            <DialogTitle className="text-error">Send MoM Back</DialogTitle>
             <DialogDescription>Feedback is required so the leader knows what to fix.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
@@ -736,18 +736,18 @@ function RequestInboxCard({ request, onRespond, onDecline }: {
 }) {
   const name = request.requesterId?.name ?? 'Student';
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+    <div className="rounded-lg border border-border bg-surface p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
           <Avatar name={name} />
           <div className="min-w-0">
-            <h3 className="truncate font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="truncate font-semibold text-text">
               {name}
-              {request.groupId && <span className="font-normal text-slate-500"> · group {request.groupId.groupName || request.groupId.groupCode}</span>}
+              {request.groupId && <span className="font-normal text-textSecondary"> · group {request.groupId.groupName || request.groupId.groupCode}</span>}
             </h3>
-            {request.projectId && <p className="text-xs text-slate-500">re: {request.projectId.title}</p>}
+            {request.projectId && <p className="text-xs text-textSecondary">re: {request.projectId.title}</p>}
             {request.purpose && (
-              <p className="mt-1 rounded-md bg-slate-50 px-2.5 py-1.5 text-xs italic text-slate-600 dark:bg-slate-800/50 dark:text-slate-400">“{request.purpose}”</p>
+              <p className="mt-1 rounded-md bg-surfaceAlt px-2.5 py-1.5 text-xs italic text-textSecondary">"{request.purpose}"</p>
             )}
             <div className="mt-2 flex flex-wrap gap-1.5">
               {request.proposedSlots.map((slot, i) => (
@@ -755,7 +755,7 @@ function RequestInboxCard({ request, onRespond, onDecline }: {
               ))}
             </div>
             {request.mode && (
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-textSecondary">
                 Preference: {request.mode === 'online' ? `Online${request.meetUrl ? ` — ${request.meetUrl}` : ''}` : `In-person${request.location ? ` — ${request.location}` : ''}`}
               </p>
             )}

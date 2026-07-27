@@ -30,9 +30,7 @@ import { LoginPage } from './pages/auth/LoginPage';
 import { AuthCallbackPage } from './pages/auth/AuthCallbackPage';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { AssessmentsPage } from './pages/assessments/AssessmentsPage';
-import { AssessmentDetailPage } from './pages/assessments/AssessmentDetailPage';
 import { SubmissionsPage } from './pages/submissions/SubmissionsPage';
-import { SubmissionDetailPage } from './pages/submissions/SubmissionDetailPage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 
 // Lazy loaded pages
@@ -157,9 +155,7 @@ function App() {
                                 <Routes>
                                   <Route path="/" element={<DashboardPage />} />
                                   <Route path="/assessments" element={<AssessmentsPage />} />
-                                  <Route path="/assessments/:id" element={<AssessmentDetailPage />} />
                                   <Route path="/submissions" element={<SubmissionsPage />} />
-                                  <Route path="/submissions/:id" element={<SubmissionDetailPage />} />
                                   <Route path="/notifications" element={<NotificationsPage />} />
                                   <Route path="/profile" element={<ProfilePage />} />
                                   <Route path="/settings" element={<SettingsPage />} />

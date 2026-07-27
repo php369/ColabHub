@@ -93,16 +93,16 @@ export const SoloGradingModal = ({
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-0 overflow-hidden bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+            <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-0 overflow-hidden bg-surface border-border">
 
                 {/* Header - Sticky */}
-                <div className="p-6 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 backdrop-blur-sm">
+                <div className="p-6 border-b border-border bg-surfaceAlt/50 backdrop-blur-sm">
                     <div className="flex items-start justify-between">
                         <div>
-                            <DialogTitle className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-3 pr-12">
+                            <DialogTitle className="text-xl font-bold text-text flex items-center gap-3 pr-12">
                                 {student?.student?.name}
                             </DialogTitle>
-                            <div className="text-sm text-slate-500 mt-1 flex items-center gap-2">
+                            <div className="text-sm text-textSecondary mt-1 flex items-center gap-2">
                                 <Calendar className="w-3.5 h-3.5" />
                                 {submission?.submittedAt
                                     ? `Submitted on ${new Date(submission.submittedAt).toLocaleDateString()}`
@@ -110,44 +110,44 @@ export const SoloGradingModal = ({
                             </div>
                         </div>
                         <div className="flex flex-col items-end pr-10">
-                            <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 border-amber-200 mb-1 capitalize">
+                            <Badge className="bg-warning/10 text-warning border-warning/20 mb-1 capitalize">
                                 {componentName} <span className="opacity-60 ml-1">({componentKind})</span>
                             </Badge>
-                            <span className="text-xs text-slate-400 font-medium tracking-tight">Max Score: {maxScore}</span>
+                            <span className="text-xs text-textSecondary font-medium tracking-tight">Max Score: {maxScore}</span>
                         </div>
                     </div>
                 </div>
 
                 <div className="flex-1 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
                     {/* Left: Project & Submission Info - Scrollable */}
-                    <div className="flex-1 p-6 md:overflow-y-auto border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/20">
+                    <div className="flex-1 p-6 md:overflow-y-auto border-b md:border-b-0 md:border-r border-border bg-surfaceAlt/30">
                         <div className="space-y-6">
                             <div>
-                                <h3 className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-[0.2em] mb-4">Project Details</h3>
-                                <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 shadow-sm transition-all hover:shadow-md">
-                                    <h4 className="font-bold text-base text-slate-800 dark:text-slate-200 mb-1.5 leading-snug">{submission?.projectTitle || "Project Title"}</h4>
+                                <h3 className="text-[10px] font-bold text-textSecondary uppercase tracking-[0.2em] mb-4">Project Details</h3>
+                                <div className="bg-surface p-5 rounded-2xl border border-border shadow-sm transition-all hover:shadow-md">
+                                    <h4 className="font-bold text-base text-text mb-1.5 leading-snug">{submission?.projectTitle || "Project Title"}</h4>
                                     <Separator className="my-4 opacity-50" />
                                     <div className="flex flex-wrap gap-2 mt-3">
                                         {submission?.githubLink && (
                                             <a href={submission.githubLink} target="_blank" rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-700/50 px-2.5 py-1.5 rounded-lg hover:text-amber-600 transition-colors">
+                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-warning transition-colors">
                                                 <Github className="w-3.5 h-3.5" /> Source Code <ExternalLink className="w-3 h-3 opacity-50" />
                                             </a>
                                         )}
                                         {submission?.reportUrl && (
                                             <a href={submission.reportUrl} target="_blank" rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-700/50 px-2.5 py-1.5 rounded-lg hover:text-amber-600 transition-colors">
+                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-warning transition-colors">
                                                 <FileText className="w-3.5 h-3.5" /> Project Report <ExternalLink className="w-3 h-3 opacity-50" />
                                             </a>
                                         )}
                                         {submission?.presentationUrl && (
                                             <a href={submission.presentationUrl} target="_blank" rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-700/50 px-2.5 py-1.5 rounded-lg hover:text-amber-600 transition-colors">
+                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-warning transition-colors">
                                                 <Presentation className="w-3.5 h-3.5" /> Presentation <ExternalLink className="w-3 h-3 opacity-50" />
                                             </a>
                                         )}
                                         {!submission?.githubLink && !submission?.reportUrl && !submission?.presentationUrl && (
-                                            <span className="text-xs text-slate-400 italic">No deliverables submitted yet</span>
+                                            <span className="text-xs text-textSecondary italic">No deliverables submitted yet</span>
                                         )}
                                     </div>
                                 </div>
@@ -155,8 +155,8 @@ export const SoloGradingModal = ({
 
                             {submission?.comments && (
                                 <div>
-                                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white uppercase tracking-wider mb-3">Student Remarks</h3>
-                                    <div className="p-4 bg-amber-50 dark:bg-amber-900/10 rounded-xl border border-amber-100 dark:border-amber-900/20 text-sm text-slate-700 dark:text-slate-300 italic">
+                                    <h3 className="text-sm font-semibold text-text uppercase tracking-wider mb-3">Student Remarks</h3>
+                                    <div className="p-4 bg-warning/10 rounded-xl border border-warning/20 text-sm text-text italic">
                                         "{submission.comments}"
                                     </div>
                                 </div>
@@ -168,16 +168,16 @@ export const SoloGradingModal = ({
                     </div>
 
                     {/* Right: Grading Form - fixed-width on desktop, full-width stacked below the details pane on mobile */}
-                    <div className="w-full md:w-[400px] flex flex-col bg-white dark:bg-slate-900 md:h-full">
+                    <div className="w-full md:w-[400px] flex flex-col bg-surface md:h-full">
                         <div className="flex-1 p-6 md:overflow-y-auto">
                             <div className="space-y-8">
                                 {draftRestored && (
-                                    <p className="text-xs text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-1.5">
+                                    <p className="text-xs text-info bg-info/10 border border-info/20 rounded-lg px-3 py-1.5">
                                         Draft grade restored from your last visit.
                                     </p>
                                 )}
                                 <div>
-                                    <h3 className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-[0.2em] mb-6">Evaluation</h3>
+                                    <h3 className="text-[10px] font-bold text-textSecondary uppercase tracking-[0.2em] mb-6">Evaluation</h3>
 
                                     <div className="flex items-center gap-2 mb-5">
                                         <Checkbox
@@ -185,29 +185,29 @@ export const SoloGradingModal = ({
                                             checked={absent}
                                             onCheckedChange={(v) => setAbsent(v === true)}
                                         />
-                                        <Label htmlFor="solo-absent" className="text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                                        <Label htmlFor="solo-absent" className="text-sm font-medium text-text cursor-pointer">
                                             Mark student absent for this component
                                         </Label>
                                     </div>
 
                                     {absent ? (
                                         <div className="mb-2">
-                                            <Label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
-                                                Absence Reason <span className="text-red-500 ml-0.5">*</span>
+                                            <Label className="block text-sm font-medium text-text mb-2">
+                                                Absence Reason <span className="text-error ml-0.5">*</span>
                                             </Label>
                                             <Textarea
                                                 value={absentReason}
                                                 onChange={(e) => setAbsentReason(e.target.value)}
                                                 maxLength={500}
                                                 placeholder="e.g., Medical leave, approved by HOD"
-                                                className="min-h-[90px] resize-none border-slate-200 focus:border-amber-500 p-3"
+                                                className="min-h-[90px] resize-none border-border focus:border-warning p-3"
                                             />
-                                            <p className="text-xs text-slate-400 mt-1 text-right">{absentReason.length}/500</p>
+                                            <p className="text-xs text-textSecondary mt-1 text-right">{absentReason.length}/500</p>
                                         </div>
                                     ) : (
                                         <>
-                                            <Label className="block text-sm font-semibold text-slate-900 dark:text-white mb-3">
-                                                Score (0-{maxScore}) <span className="text-red-500 ml-0.5">*</span>
+                                            <Label className="block text-sm font-semibold text-text mb-3">
+                                                Score (0-{maxScore}) <span className="text-error ml-0.5">*</span>
                                             </Label>
                                             <div className="flex items-center gap-3">
                                                 <div className="flex-1">
@@ -220,19 +220,19 @@ export const SoloGradingModal = ({
                                                             step={1}
                                                             className="w-full"
                                                         />
-                                                        <div className="absolute -top-6 right-1 text-[10px] text-slate-400 font-bold uppercase tracking-wider opacity-60 group-hover:opacity-100 transition-opacity">
+                                                        <div className="absolute -top-6 right-1 text-[10px] text-textSecondary font-bold uppercase tracking-wider opacity-60 group-hover:opacity-100 transition-opacity">
                                                             Max: {maxScore}
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <div className="h-10 w-24 flex items-center justify-center bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700">
-                                                    <span className="text-sm text-slate-500 font-bold">
+                                                <div className="h-10 w-24 flex items-center justify-center bg-surfaceAlt rounded-lg border border-border">
+                                                    <span className="text-sm text-textSecondary font-bold">
                                                         {isValidGrade && grade ? getConvertedScore(parseFloat(grade)) : '--'}
                                                     </span>
                                                 </div>
                                             </div>
                                             {!isValidGrade && grade !== '' && (
-                                                <p className="text-xs text-red-500 mt-2 flex items-center gap-1">
+                                                <p className="text-xs text-error mt-2 flex items-center gap-1">
                                                     <AlertCircle className="w-3 h-3" /> Grade must be between 0 and {maxScore}
                                                 </p>
                                             )}
@@ -241,27 +241,28 @@ export const SoloGradingModal = ({
                                 </div>
 
                                 <div>
-                                    <Label className="block text-sm font-medium text-slate-900 dark:text-white mb-2">
+                                    <Label className="block text-sm font-medium text-text mb-2">
                                         Feedback
                                     </Label>
                                     <Textarea
                                         value={comments}
                                         onChange={(e) => setComments(e.target.value)}
                                         placeholder="Provide constructive feedback..."
-                                        className="min-h-[150px] resize-none border-slate-200 focus:border-amber-500 p-4 leading-relaxed"
+                                        className="min-h-[150px] resize-none border-border focus:border-warning p-4 leading-relaxed"
                                     />
-                                    <p className="text-xs text-slate-400 mt-2 text-right">
+                                    <p className="text-xs text-textSecondary mt-2 text-right">
                                         {comments.length} characters
                                     </p>
                                 </div>
                             </div>
                         </div>
 
-                        <div className="p-6 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
+                        <div className="p-6 border-t border-border bg-surfaceAlt/50">
                             <Button
+                                variant="warning"
                                 onClick={handleSave}
                                 disabled={!canSave || isSubmitting}
-                                className="w-full h-11 bg-amber-600 hover:bg-amber-700 text-white font-medium shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:shadow-none"
+                                className="w-full h-11 font-medium shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:shadow-none"
                             >
                                 {isSubmitting ? (
                                     <span className="flex items-center gap-2">

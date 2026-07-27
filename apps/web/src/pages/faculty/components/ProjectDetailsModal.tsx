@@ -21,18 +21,18 @@ export function ProjectDetailsModal({ project, open, onOpenChange }: ProjectDeta
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[600px] border-none shadow-2xl bg-white dark:bg-slate-900 p-0 overflow-hidden">
+            <DialogContent className="sm:max-w-[600px] border-none shadow-2xl bg-surface p-0 overflow-hidden">
                 {/* Header Decoration */}
-                <div className="h-2 w-full bg-gradient-to-r from-orange-400 to-orange-600" />
+                <div className="h-2 w-full bg-gradient-to-r from-primary to-primary/60" />
 
                 <div className="p-6 space-y-6">
                     {/* Header Section */}
                     <div className="space-y-4">
                         <div className="flex items-center justify-between">
-                            <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-900/50 px-3 py-1 text-sm font-medium border">
+                            <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 px-3 py-1 text-sm font-medium border">
                                 {projectTypeLabel(project)}
                             </Badge>
-                            <span className="text-xs text-slate-400 font-mono">
+                            <span className="text-xs text-textSecondary font-mono">
                                 {new Date(project.createdAt).toLocaleDateString(undefined, {
                                     year: 'numeric',
                                     month: 'long',
@@ -41,32 +41,32 @@ export function ProjectDetailsModal({ project, open, onOpenChange }: ProjectDeta
                             </span>
                         </div>
 
-                        <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 leading-tight">
+                        <h2 className="text-2xl font-bold text-text leading-tight">
                             {project.title}
                         </h2>
 
-                        <div className="flex flex-wrap gap-4 text-sm text-slate-600 dark:text-slate-400">
-                            <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/50 px-3 py-1.5 rounded-full">
-                                <Building2 className="w-4 h-4 text-orange-500" />
+                        <div className="flex flex-wrap gap-4 text-sm text-textSecondary">
+                            <div className="flex items-center gap-2 bg-surfaceAlt px-3 py-1.5 rounded-full">
+                                <Building2 className="w-4 h-4 text-primary" />
                                 <span>{project.department}</span>
                             </div>
                             {project.prerequisites && (
-                                <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/50 px-3 py-1.5 rounded-full">
-                                    <Code className="w-4 h-4 text-blue-500" />
+                                <div className="flex items-center gap-2 bg-surfaceAlt px-3 py-1.5 rounded-full">
+                                    <Code className="w-4 h-4 text-info" />
                                     <span>{project.prerequisites}</span>
                                 </div>
                             )}
                         </div>
                     </div>
 
-                    <div className="w-full h-px bg-slate-100 dark:bg-slate-800" />
+                    <div className="w-full h-px bg-border" />
 
                     {/* Description */}
                     <div className="space-y-3">
-                        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-200 uppercase tracking-wider">
+                        <h3 className="text-sm font-semibold text-text uppercase tracking-wider">
                             Project Description
                         </h3>
-                        <div className="text-slate-600 dark:text-slate-400 leading-relaxed text-sm md:text-base max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
+                        <div className="text-textSecondary leading-relaxed text-sm md:text-base max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
                             {project.brief}
                         </div>
                     </div>
@@ -75,10 +75,7 @@ export function ProjectDetailsModal({ project, open, onOpenChange }: ProjectDeta
 
                     {/* Footer */}
                     <div className="pt-4 flex justify-end">
-                        <Button
-                            onClick={() => onOpenChange(false)}
-                            className="bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
-                        >
+                        <Button variant="outline" onClick={() => onOpenChange(false)}>
                             Close Details
                         </Button>
                     </div>

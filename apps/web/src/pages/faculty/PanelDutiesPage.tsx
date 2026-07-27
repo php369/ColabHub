@@ -32,8 +32,8 @@ export function PanelDutiesPage() {
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="flex-1 p-4 sm:p-6 max-w-6xl mx-auto w-full space-y-6">
       <div className="flex items-center gap-3">
-        <div className="p-2.5 bg-purple-50 dark:bg-purple-900/20 rounded-xl">
-          <ClipboardList className="w-6 h-6 text-purple-600 dark:text-purple-400" />
+        <div className="p-2.5 bg-chart-4/10 rounded-xl">
+          <ClipboardList className="w-6 h-6 text-chart-4" />
         </div>
         <div>
           <h1 className="text-2xl font-bold text-text">Panel Duties</h1>
@@ -71,14 +71,14 @@ export function PanelDutiesPage() {
                 <div className="flex items-center gap-3">
                   <h2 className="text-lg font-bold text-text">Panel {duty.panel.panelNumber}</h2>
                   {duty.panel.department && (
-                    <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400">
+                    <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-info/10 text-info">
                       {duty.panel.department}
                     </span>
                   )}
                   <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
                     duty.published
-                      ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-                      : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
+                      ? 'bg-success/10 text-success'
+                      : 'bg-warning/10 text-warning'
                   }`}>
                     {duty.published ? 'Published' : 'Draft'}
                   </span>
@@ -118,7 +118,7 @@ export function PanelDutiesPage() {
                             {formatDate(a.date)} · {a.slot} · #{a.order} · {a.studentIds.map(s => s.name).filter(Boolean).join(', ')}
                           </p>
                         </div>
-                        <span className="flex items-center gap-1 text-xs font-medium text-purple-600 dark:text-purple-400 flex-shrink-0">
+                        <span className="flex items-center gap-1 text-xs font-medium text-chart-4 flex-shrink-0">
                           Enter marks <ChevronRight className="w-4 h-4" />
                         </span>
                       </button>
@@ -254,7 +254,7 @@ function MarksSheet({ assignment, onClose }: { assignment: DutyAssignment; onClo
                           <span className="text-textSecondary font-normal"> · out of {component.conductedMarks}</span>
                         </p>
                         {avg && (
-                          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400">
+                          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-chart-4/10 text-chart-4">
                             Average: {avg.average} ({avg.marksEntered}/3 entered)
                           </span>
                         )}

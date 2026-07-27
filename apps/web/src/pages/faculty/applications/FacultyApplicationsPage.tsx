@@ -407,7 +407,7 @@ function CherryPickDialog({ student, myProjects, onClose }: {
               </SelectContent>
             </Select>
             {myProjects.length === 0 && (
-              <p className="mt-1 text-xs text-amber-600">You have no assigned projects yet — accept a group first.</p>
+              <p className="mt-1 text-xs text-warning">You have no assigned projects yet — accept a group first.</p>
             )}
           </div>
           <div>
