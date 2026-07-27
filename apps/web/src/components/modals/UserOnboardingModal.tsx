@@ -29,6 +29,7 @@ import {
     ShieldCheck,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { useForceLightMode } from '../../hooks/useForceLightMode';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
 import { FieldError, FloatingDateField, FloatingInput, FloatingSelect, GroupLabel, PillGroup } from './onboarding/fields';
 import { ClusterHero, ContextBand, DiplomaSigning, JourneyScene } from './onboarding/illustrations';
@@ -87,6 +88,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const isStudent = isStudentRole(user?.role);
     const isViewOnly = user?.role === 'view-only';
     const { instituteName, isLoading: instituteLoading } = useInstituteInfo();
+    // R21 groups onboarding with the public/unauthenticated surfaces — strict
+    // light-mode only while this full-screen modal is up, regardless of the
+    // user's saved dark-mode preference.
+    useForceLightMode(isOpen);
 
     const STEPS: StepId[] = useMemo(
         () => isViewOnly ? ['welcome', 'about', 'details', 'review'] : ['welcome', 'about', 'details', 'calendar', 'review'],
@@ -128,6 +133,15 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [isChecked, setIsChecked] = useState(false);
     const [direction, setDirection] = useState(1);
+    // Suppresses the body-zone scrollbar for the duration of the step-slide
+    // animation. Without this, the outgoing (taller) step's content is still
+    // in the DOM mid-exit while the incoming step mounts, and that transient
+    // combined height can momentarily exceed the viewport — a scrollbar
+    // flashes in, then out, once the animation settles. True scroll (for a
+    // genuinely tall step's resting state) is unaffected, since this only
+    // hides overflow for the brief transition window, not permanently.
+    const [isStepTransitioning, setIsStepTransitioning] = useState(false);
+    const stepTransitionTimer = useRef<ReturnType<typeof setTimeout>>();
     // 'form' → 'success' (diploma-signing sequence) → 'leaving' (fade out, then
     // commit the updated user, which unmounts the modal and reveals the dashboard).
     const [phase, setPhase] = useState<'form' | 'success' | 'leaving'>('form');
@@ -141,8 +155,16 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
 
     const goToStep = (id: StepId, dir: number) => {
         setDirection(dir);
+        setIsStepTransitioning(true);
+        clearTimeout(stepTransitionTimer.current);
+        // Covers the full exit (~opacity 0.16s / x-spring ~350ms, whichever
+        // is longer under mode="wait") + enter sequence with margin — see
+        // isStepTransitioning's own comment for why this exists at all.
+        stepTransitionTimer.current = setTimeout(() => setIsStepTransitioning(false), 700);
         set('stepIndex', STEPS.indexOf(id));
     };
+
+    useEffect(() => () => clearTimeout(stepTransitionTimer.current), []);
 
     // Prefill from the authenticated name only when no draft was restored —
     // never clobber input the user already typed.
@@ -468,7 +490,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                         a horizontal scrollbar (and, by eating height, a vertical one too)
                                         on every transition. scrollbar-gutter keeps layout stable when a
                                         real vertical scrollbar does appear. */}
-                                    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-2 sm:px-8 lg:px-0 [scrollbar-color:#D8D2C6_transparent] [scrollbar-gutter:stable] [scrollbar-width:thin]">
+                                    <div className={cn(
+                                        'min-h-0 flex-1 overscroll-contain px-5 py-2 sm:px-8 lg:px-0 [scrollbar-color:#D8D2C6_transparent] [scrollbar-gutter:stable] [scrollbar-width:thin]',
+                                        isStepTransitioning ? 'overflow-hidden' : 'overflow-x-hidden overflow-y-auto'
+                                    )}>
                                         <div className="flex min-h-full flex-col">
                                             <div className={cn('w-full', currentStep === 'welcome' && 'my-auto')}>
                                     <AnimatePresence mode="wait" custom={direction}>

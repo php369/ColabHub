@@ -54,10 +54,10 @@ export function VerifyDocumentPage() {
   }, [docId]);
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 p-6">
+    <div className="min-h-screen bg-background flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-surface rounded-lg shadow-[0_8px_24px_oklch(0%_0_0/0.08)] border border-border p-6">
         {status === 'loading' && (
-          <div className="flex flex-col items-center gap-3 py-8 text-slate-500">
+          <div className="flex flex-col items-center gap-3 py-8 text-textSecondary">
             <Loader2 className="w-6 h-6 animate-spin" />
             <p className="text-sm">Verifying document...</p>
           </div>
@@ -65,9 +65,9 @@ export function VerifyDocumentPage() {
 
         {status === 'not-found' && (
           <div className="flex flex-col items-center gap-3 py-8 text-center">
-            <ShieldAlert className="w-10 h-10 text-red-500" />
-            <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Document not found</h1>
-            <p className="text-sm text-slate-500">
+            <ShieldAlert className="w-10 h-10 text-destructive" />
+            <h1 className="text-lg font-semibold text-text">Document not found</h1>
+            <p className="text-sm text-textSecondary">
               No signed document matches this ID. If you scanned a QR code, the document may have
               been re-issued, or this link may be incorrect.
             </p>
@@ -77,35 +77,35 @@ export function VerifyDocumentPage() {
         {status === 'found' && info && (
           <div className="flex flex-col gap-4">
             <div className="flex flex-col items-center gap-3 text-center">
-              <ShieldCheck className="w-10 h-10 text-emerald-600" />
-              <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Signature verified</h1>
-              <p className="text-sm text-slate-500">
+              <ShieldCheck className="w-10 h-10 text-success" />
+              <h1 className="text-lg font-semibold text-text">Signature verified</h1>
+              <p className="text-sm text-textSecondary">
                 This document was cryptographically signed by {instituteName}'s project portal.
               </p>
             </div>
-            <dl className="text-sm divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800">
+            <dl className="text-sm divide-y divide-border border-t border-border">
               {info.approverName && (
                 <div className="flex justify-between py-2">
-                  <dt className="text-slate-500">Approved by</dt>
-                  <dd className="font-medium text-slate-900 dark:text-slate-100">{info.approverName}</dd>
+                  <dt className="text-textSecondary">Approved by</dt>
+                  <dd className="font-medium text-text">{info.approverName}</dd>
                 </div>
               )}
               {info.approvedAt && (
                 <div className="flex justify-between py-2">
-                  <dt className="text-slate-500">Approved on</dt>
-                  <dd className="font-medium text-slate-900 dark:text-slate-100">{new Date(info.approvedAt).toLocaleString()}</dd>
+                  <dt className="text-textSecondary">Approved on</dt>
+                  <dd className="font-medium text-text">{new Date(info.approvedAt).toLocaleString()}</dd>
                 </div>
               )}
               {info.certificate && (
                 <div className="flex justify-between py-2">
-                  <dt className="text-slate-500">Certificate</dt>
-                  <dd className="font-medium text-slate-900 dark:text-slate-100">v{info.certificate.version} ({info.certificate.status})</dd>
+                  <dt className="text-textSecondary">Certificate</dt>
+                  <dd className="font-medium text-text">v{info.certificate.version} ({info.certificate.status})</dd>
                 </div>
               )}
               {info.documentSha256 && (
                 <div className="py-2">
-                  <dt className="text-slate-500 mb-1">Document SHA-256</dt>
-                  <dd className="font-mono text-[11px] break-all text-slate-700 dark:text-slate-300">{info.documentSha256}</dd>
+                  <dt className="text-textSecondary mb-1">Document SHA-256</dt>
+                  <dd className="font-mono text-[11px] break-all text-textSecondary">{info.documentSha256}</dd>
                 </div>
               )}
             </dl>

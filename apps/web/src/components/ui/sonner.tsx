@@ -1,24 +1,34 @@
-
 import { Toaster as Sonner } from "sonner"
+import { useTheme } from "../../contexts/ThemeContext"
 
 type ToasterProps = React.ComponentProps<typeof Sonner>
 
 const Toaster = ({ ...props }: ToasterProps) => {
+    // Was hardcoded theme="light" with bg-white/text-slate-950 class overrides
+    // — toasts stayed a plain white box even in dark mode (and even on the
+    // R21 force-light-only public routes it never actually used the app's
+    // real color tokens, just Tailwind's raw slate scale). Now follows the
+    // real theme and renders on Signal tokens, matching every other surface.
+    const { mode } = useTheme();
+
     return (
         <Sonner
-            theme="light"
+            theme={mode}
             position="top-right"
             richColors
+            closeButton
             className="toaster group"
             toastOptions={{
                 classNames: {
                     toast:
-                        "group toast group-[.toaster]:bg-white group-[.toaster]:text-slate-950 group-[.toaster]:border-slate-200 group-[.toaster]:shadow-lg",
-                    description: "group-[.toast]:text-muted-foreground",
+                        "group toast group-[.toaster]:bg-surface group-[.toaster]:text-text group-[.toaster]:border-border group-[.toaster]:shadow-[0_8px_24px_oklch(0%_0_0/0.12)] group-[.toaster]:rounded-lg",
+                    description: "group-[.toast]:text-textSecondary",
                     actionButton:
                         "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground",
                     cancelButton:
-                        "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",
+                        "group-[.toast]:bg-surfaceAlt group-[.toast]:text-textSecondary",
+                    closeButton:
+                        "group-[.toast]:bg-surface group-[.toast]:border-border group-[.toast]:text-textSecondary",
                 },
             }}
             {...props}

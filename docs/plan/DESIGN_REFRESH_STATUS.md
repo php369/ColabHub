@@ -13,7 +13,7 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 |---|---|---|---|---|
 | D0 | Token foundation & framer-motion/investigation | DONE | 2026-07-25 | (uncommitted) |
 | D1 | Shell rebuild (sidebar/AppLayout) + flicker fix (R9) | DONE | 2026-07-26 | (uncommitted) |
-| D2 | Public/auth surfaces + legal | NOT STARTED | | |
+| D2 | Public/auth surfaces + legal | DONE | 2026-07-27 | (uncommitted) |
 | D3 | Student surfaces | NOT STARTED | | |
 | D4 | Faculty surfaces | NOT STARTED | | |
 | D5 | Coordinator surfaces (Control Panel) | NOT STARTED | | |
@@ -592,3 +592,112 @@ continuing to spend further effort on a browser-specific bug outside this codeba
 **Status: accepted as a known limitation, not a bug to keep pursuing.** If Chrome ships a fix or
 the user's Chrome install is repaired/reinstalled later, no code change is needed to benefit —
 the implementation already matches the canonical correct pattern.
+
+### D2 — Public/auth surfaces + legal (2026-07-27)
+
+- **R21 (strict light-mode-only) implemented centrally, not per-page.** Added `forceLight`
+  boolean + `setForceLight` to `ThemeContext.tsx`'s DOM-apply effect (`effectiveMode = forceLight
+  ? 'light' : mode`) — never touches `mode`/localStorage, so a user's real dark preference is
+  intact the instant they leave a forced-light surface. `PublicRouteThemeGuard.tsx` (new, mounted
+  once inside `<Router>` in `App.tsx`) uses `useLocation()` to call the new `useForceLightMode`
+  hook (`apps/web/src/hooks/useForceLightMode.ts`) whenever the pathname matches `/`, `/login`,
+  `/auth/callback`, `/privacy`, `/terms`, or `/verify/*`. The onboarding modal (not a route) calls
+  the same hook directly, keyed on `isOpen`, since R21 groups it with the public surfaces despite
+  being technically post-login. `index.html`'s FOUC pre-paint script got the identical
+  path-allowlist check so a hard refresh on any of these routes never flashes dark even with a
+  dark preference already in `localStorage['srm_portal_theme']` — verified live: set
+  `srm_portal_theme` to `{mode:"dark"}`, hard-reloaded `/`, `/login`, `/privacy`, `/terms` —
+  `document.documentElement.className` stayed `light` on all four; then navigated to `/dashboard`
+  (authenticated, not in the allowlist) and it correctly rendered dark — confirms the scoping is
+  precise, not a global override. `ThemeToggle` was already absent from these pages (they don't
+  render `Sidebar`), so no change needed there.
+- **Replaced two redundant, partially-broken light-forcing mechanisms with the one above.**
+  `LoginPage.tsx` had an ad hoc `classList.remove('dark')` on mount with no unmount cleanup (a
+  real bug — nothing restored the user's real theme after leaving `/login` without a `mode`
+  change elsewhere). `LoginLayout.tsx` (used only by `AuthCallbackPage`) called
+  `theme-reset.ts`'s `resetToLightTheme()`/`restoreThemeFromStorage()`, which set inline
+  `--bg`/`--surface`/etc custom properties D1 already established shouldn't exist (color lives in
+  CSS only) and read a stale `'theme-store'` localStorage key that was never the real key
+  (`srm_portal_theme`) — effectively already dead code, just not yet removed. Trimmed
+  `theme-reset.ts` to only the still-used `clearThemeStorage()` (called on logout).
+- **`login.css` quarantined to `_legacy-backup/`** (git mv, same convention as D0's dead-CSS
+  quarantine) — confirmed dead per D0/D2 investigation (built entirely on undefined
+  `--tussock`/`--sycamore`/`--satin-linen`/etc custom properties), only importer was
+  `LoginLayout.tsx`, now rewritten without it.
+- **LandingPage.tsx repalette:** `bg-srm-500`/`text-amber-*`/hex `#f5bb3e`/`rgba(245,187,62,...)`
+  → Signal `primary`/`secondary`/`textSecondary`/`border` tokens throughout (nav, badge, hero
+  gradient text, CTA button incl. conic-gradient hover ring, feature cards + icon tiles, footer).
+  Existing imagery kept as-is per R4 (`/7063.webp` background, `/background.webp` bottom section)
+  — only CSS colors/gradients changed, not the assets. Dropped now-dead `dark:` variants (this
+  page is force-light per R21, so they could never apply) rather than leaving inert classes.
+- **LoginPage.tsx restyle:** replaced the neumorphic soft-UI look (`bg-[#F2F3F5]`, dual-direction
+  `shadow-[5px_5px_10px_#b8b9be,-5px_-5px_10px_#ffffff]` throughout) with the Signal flat-card
+  pattern (`bg-surface`, `border-border`, `radius lg`, the spec's `0 8px 24px oklch(0% 0 0/0.08)`
+  shadow) per `SIGNAL_DESIGN_SYSTEM.md`'s explicit "no neumorphism on the form side" note. Mobile
+  previously had zero illustration (right `AuthVisual` column is `hidden lg:flex`); added a new
+  decorative header — three blurred Signal-hue spheres (purple/blue/gold, same palette as the
+  shell's `ShellBackdrop`) fading into the page background behind the logo — same visual spirit as
+  the desktop illustration without copying that asset, per R4's mobile-login instruction.
+  `AuthVisual.tsx` needed no changes (already `bg-surface`-based). Fixed two wrong token names
+  caught before commit (`text-muted`/`text-primaryFg` aren't real Tailwind classes here — this
+  codebase's convention is `textSecondary`/`primary-foreground`, confirmed via `Button.tsx` grep).
+- **AuthCallbackPage.tsx restyle:** all three states (authenticating/success/error) moved off
+  hardcoded `slate-*`/`green-*`/`indigo-*`/`amber-*` onto `text`/`textSecondary`/`success`/
+  `primary`/`warning` tokens, success-state soft backgrounds using the same `bg-success/10
+  text-success` pattern already established in `Badge.tsx`. `UnauthorizedCharacter3D.tsx` (the
+  mascot illustration) deliberately left untouched — a self-contained whimsical multi-hue
+  illustration, same category as the landing/login imagery R4 says to keep, not a token-driven UI
+  surface; verified live it doesn't clash with the new Signal-blue card around it.
+- **Legal pages (`LegalPageLayout`, `LegalPageSkeleton`, `PrivacyPolicyPage`,
+  `TermsOfServicePage`, `VerifyDocumentPage`) repaletted:** `amber-*`/`slate-*`/`indigo-*`/
+  `emerald-*` and two hardcoded `#154259` hex mid-stops → `primary`/`secondary`/`text`/
+  `textSecondary`/`border`/`surface`/`surfaceAlt`/`success`/`warning` tokens throughout (scroll
+  progress bar, TOC glass indicator, hero title card, section cards, badges). `dark:` variants
+  dropped (force-light per R21, matching the LandingPage treatment) rather than left inert.
+  `VerifyDocumentPage.tsx` (not wrapped in `LegalPageLayout`) got its own equivalent pass.
+- **Onboarding stepper (`UserOnboardingModal.tsx` + `onboarding/fields.tsx` +
+  `onboarding/illustrations.tsx`) fully repaletted off the ~30-value earth/teal hex palette
+  (`#B85C38` terracotta ×18, `#2E2A26` charcoal ×8, plus ~28 more) onto Signal tokens** — same
+  scope/method as the other D2 surfaces, applied to every step (welcome/about/details/calendar/
+  review), the review-card and success-screen sub-components, and the shared `FloatingInput`/
+  `FloatingSelect`/`FloatingDateField`/`PillGroup` primitives in `fields.tsx`. The dark aside panel
+  (desktop left column) and mobile `ContextBand` header are fixed-dark decorative chrome
+  independent of the app's theme system (same category as `AuthVisual`'s photo column) — recolored
+  from the teal-navy family to a Signal-primary-blue-family dark (`oklch(24% 0.05 262)` and a
+  matching 3-stop gradient for the mobile band) with `text-white`-opacity-tier text, rather than
+  using semantic tokens tuned for light backgrounds. `fields.tsx`'s exported `INK` constant (SVG
+  fill/stroke colors for `illustrations.tsx` — Tailwind JIT classes can't be computed at runtime
+  for SVG paint props) updated from earth-tone hex to hex anchors of the actual Signal OKLCH token
+  values (documented per-key in a comment; e.g. `terra: '#2563EB'` for `--primary`, matching
+  `index.html`'s existing `theme-color` meta comment for the same oklch value). Added
+  `useForceLightMode(isOpen)` to the modal directly (R21 groups onboarding with the public
+  surfaces even though it's technically post-login/inside `AppLayout`) since it's not a route the
+  `PublicRouteThemeGuard` can match. Stepper visual pattern (progress bar + step counter) kept as
+  the existing mobile-bar/JourneyScene-illustration design rather than switching to the design
+  system's generic "numbered circles" pattern — this page already has a bespoke, more elaborate
+  wayfinding treatment (the desktop `JourneyScene` SVG, mobile progress bar) that the numbered-
+  circle pattern would be a downgrade from, and R2 says restyle not rebuild.
+- **Verified live** (Chrome automation, dev server): landing page (light palette, feature cards,
+  hover states), login page desktop + the new mobile decorative header treatment (only visible via
+  code review — see R20 note below), legal pages `/privacy` and `/terms` (TOC, badges, gradient
+  heading), `/auth/callback` error state (mascot + Signal-blue CTA + warning tip box), and the R21
+  force-light mechanism itself (forced `srm_portal_theme` to `dark` in `localStorage`, hard-
+  reloaded all five public routes — stayed light on every one — then navigated to the authenticated
+  `/dashboard` via the D1 dev-login flow, which correctly rendered dark, confirming the force is
+  scoped to exactly the intended routes and not a global regression). Console clean (no errors) on
+  every page checked. Test student for dev-login was already past onboarding from D1's session, so
+  the onboarding modal itself could not be triggered live this round — verified by code review and
+  `build:check` only, consistent with how D1 handled surfaces it couldn't reach live.
+  `pnpm --filter web build:check` (tsc + vite build) clean, 4037 modules, no errors.
+- **R20 (mobile-viewport verification) still blocked, unchanged from D1/D0.**
+  `mcp__claude-in-chrome__resize_window` was retried this session (requesting 390×844) and still
+  does not resize the automated tab's actual rendering viewport — `window.innerWidth` stayed at
+  the desktop value after the resize call and after a fresh navigation, same as every prior
+  attempt since D1. This means the D2-specific mobile work (LoginPage's new decorative header,
+  the onboarding modal's `ContextBand` mobile header, all `lg:hidden`/`lg:block` branches touched
+  this phase) is verified by code review and `build:check` only, not an actual narrow-viewport
+  screenshot — carrying R20 forward unresolved into D3+. Per the plan's own note, this needs a
+  real device or the user's own browser devtools emulation; not addressable from this side without
+  a working resize tool.
+- **Not touched, correctly out of scope:** R12 (Marketplace sub-tab rename) — explicitly deferred
+  to D3. Student/faculty/coordinator/admin authenticated surfaces — D3–D6.

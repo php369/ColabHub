@@ -135,7 +135,14 @@
 
   html {
     font-family: 'Manrope', system-ui, sans-serif;
-    scroll-behavior: smooth;
+    /* Lenis (ScrollProvider.tsx) drives its own RAF-based smoothing on public
+       routes and explicitly requires native CSS smooth-scroll to be off —
+       `scroll-behavior: smooth` here fights any programmatic scrollTo (the
+       browser starts its own smooth animation while Lenis's loop keeps
+       resetting scrollTop to its own target), which is what caused the
+       landing page's initial-scroll friction and the legal-page TOC's
+       first-click-does-nothing bug. */
+    scroll-behavior: auto;
     /*
       Custom arrow cursor — SVG as data URL, hotspot at tip (4 2).
       Two paths: white stroke underneath for contrast on dark backgrounds,

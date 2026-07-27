@@ -1,6 +1,19 @@
-import { ReactNode, useEffect, useRef } from 'react';
+import { createContext, ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import Lenis from 'lenis';
+
+const LenisContext = createContext<Lenis | null>(null);
+
+/**
+ * The active Lenis instance, or null on routes where Lenis isn't running
+ * (dashboard routes, reduced-motion). Consumers MUST use this instance's own
+ * `scrollTo()` for any programmatic scroll instead of `window.scrollTo` —
+ * Lenis's RAF loop resets scrollTop to its own internal target every frame,
+ * so a native scrollTo gets silently fought/reverted while Lenis is active.
+ */
+export function useLenis(): Lenis | null {
+    return useContext(LenisContext);
+}
 
 interface ScrollProviderProps {
     children: ReactNode;
@@ -8,6 +21,7 @@ interface ScrollProviderProps {
 
 export function ScrollProvider({ children }: ScrollProviderProps) {
     const lenisRef = useRef<Lenis | null>(null);
+    const [lenisInstance, setLenisInstance] = useState<Lenis | null>(null);
     const location = useLocation();
 
     useEffect(() => {
@@ -15,12 +29,14 @@ export function ScrollProvider({ children }: ScrollProviderProps) {
         const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
         if (prefersReducedMotion) {
+            setLenisInstance(null);
             return; // DONT init Lenis if reduced motion is enabled
         }
 
         // Skip Lenis for dashboard routes - they use fixed layout with internal scrolling
         const isDashboardRoute = location.pathname.startsWith('/dashboard');
         if (isDashboardRoute) {
+            setLenisInstance(null);
             return; // Use native scroll for dashboard
         }
 
@@ -36,6 +52,7 @@ export function ScrollProvider({ children }: ScrollProviderProps) {
         });
 
         lenisRef.current = lenis;
+        setLenisInstance(lenis);
 
         // RAF loop
         function raf(time: number) {
@@ -49,12 +66,15 @@ export function ScrollProvider({ children }: ScrollProviderProps) {
             cancelAnimationFrame(rafId);
             lenis.destroy();
             lenisRef.current = null;
+            setLenisInstance(null);
         };
     }, [location.pathname]);
 
     return (
-        <div className="w-full min-h-screen">
-            {children}
-        </div>
+        <LenisContext.Provider value={lenisInstance}>
+            <div className="w-full min-h-screen">
+                {children}
+            </div>
+        </LenisContext.Provider>
     );
 }

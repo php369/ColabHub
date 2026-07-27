@@ -45,10 +45,10 @@ export function PrivacyPolicyPage() {
       badge="Privacy & Data Governance"
       tocItems={PRIVACY_TOC}
     >
-      <div className="rounded-3xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800/80 p-6 sm:p-8 shadow-sm backdrop-blur-md">
-        <p className="text-slate-700 dark:text-slate-300 leading-relaxed text-sm sm:text-[15px]">
+      <div className="rounded-lg bg-surface/80 border border-border/80 p-6 sm:p-8 shadow-sm backdrop-blur-md">
+        <p className="text-textSecondary leading-relaxed text-sm sm:text-[15px]">
           This portal is operated and maintained by Poojan Patel for participating educational
-          institutions, including <strong className="text-slate-900 dark:text-white font-semibold">{instituteName}</strong>. This Privacy Policy explains what information we
+          institutions, including <strong className="text-text font-semibold">{instituteName}</strong>. This Privacy Policy explains what information we
           collect, how we use it, where it is stored, and the choices available to users.
         </p>
       </div>
@@ -73,7 +73,7 @@ export function PrivacyPolicyPage() {
           coordinator, and admin accounts, since it is how the portal schedules and synchronizes
           meetings between project members and faculty. Calendar access is authorized through
           its own separate OAuth consent process. The portal requests the{' '}
-          <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-xs text-amber-700 dark:text-amber-400">
+          <code className="px-1.5 py-0.5 rounded bg-surfaceAlt font-mono text-xs text-chart-3">
             https://www.googleapis.com/auth/calendar.events
           </code>{' '}
           scope — nothing broader.
@@ -234,13 +234,13 @@ export function PrivacyPolicyPage() {
           Questions, privacy requests, and concerns may be sent to{' '}
           <a
             href={`mailto:${CONTACT_EMAIL}`}
-            className="underline hover:text-slate-900 dark:hover:text-white font-medium text-amber-700 dark:text-amber-400"
+            className="underline hover:text-text font-medium text-chart-3"
           >
             {CONTACT_EMAIL}
           </a>
           .
         </p>
-        <p className="text-xs text-slate-400">Response target: within a reasonable time.</p>
+        <p className="text-xs text-textSecondary">Response target: within a reasonable time.</p>
       </LegalSection>
     </LegalPageLayout>
   );

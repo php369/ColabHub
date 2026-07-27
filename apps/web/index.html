@@ -66,29 +66,47 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- display=optional (not swap): the browser gives Manrope a very short
+       window (~100ms) to arrive before first paint; if it's not ready in
+       time, the fallback is used for that paint and the page never swaps
+       fonts mid-render afterwards — swap guarantees a visible flash
+       (fallback rendered, then jarring reflow into Manrope moments later,
+       worse the bolder/wider the fallback metrics differ) on every load
+       where the font isn't already cached, which is what "title font is
+       different for a few seconds on hard refresh" was. optional trades a
+       (rare, sub-second) fallback-only first paint for never flashing. -->
   <link
-    href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=optional"
     rel="stylesheet">
 
   <!-- Theme initialization script to prevent FOUC. Colors themselves live in
        src/index.css's :root/.dark blocks (Signal design system) — this only
        picks the right class before first paint so there's no flash of the
        wrong theme. Must stay in sync with ThemeContext.tsx's own class-toggle
-       logic (same localStorage key, same class names). -->
+       logic (same localStorage key, same class names) AND with
+       PublicRouteThemeGuard.tsx's FORCED_LIGHT_PATHS (R21 — public/
+       unauthenticated routes are strict light-mode only, even on a hard
+       load/refresh, regardless of stored/system preference). -->
   <script>
     (function () {
       try {
         const STORAGE_KEY = 'srm_portal_theme';
-        const stored = localStorage.getItem(STORAGE_KEY);
+        const path = window.location.pathname;
+        const isForcedLightPath = path === '/' || path === '/login' || path === '/auth/callback'
+          || path === '/privacy' || path === '/terms' || path.indexOf('/verify/') === 0;
+
         let mode = 'light';
 
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed.mode === 'light' || parsed.mode === 'dark') {
-            mode = parsed.mode;
+        if (!isForcedLightPath) {
+          const stored = localStorage.getItem(STORAGE_KEY);
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            if (parsed.mode === 'light' || parsed.mode === 'dark') {
+              mode = parsed.mode;
+            }
+          } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            mode = 'dark';
           }
-        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-          mode = 'dark';
         }
 
         const root = document.documentElement;

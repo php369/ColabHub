@@ -26,9 +26,9 @@ const itemVariants: Variants = {
 
 export function LegalPageSkeleton() {
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 relative overflow-hidden">
+    <div className="min-h-screen bg-background text-text relative overflow-hidden">
       {/* Decorative gradient blur background */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-96 bg-gradient-to-b from-indigo-500/5 via-amber-500/5 to-transparent blur-3xl pointer-events-none" />
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-96 bg-gradient-to-b from-chart-3/5 via-chart-5/5 to-transparent blur-3xl pointer-events-none" />
 
       <motion.div
         variants={containerVariants}
@@ -51,7 +51,7 @@ export function LegalPageSkeleton() {
         {/* Hero Banner Header Skeleton */}
         <motion.div
           variants={itemVariants}
-          className="rounded-3xl bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800/80 p-6 sm:p-10 shadow-sm backdrop-blur-md space-y-4"
+          className="rounded-lg bg-surface/70 border border-border/80 p-6 sm:p-10 shadow-sm backdrop-blur-md space-y-4"
         >
           <div className="flex items-center gap-2">
             <Skeleton className="h-5 w-28 rounded-full" />
@@ -69,7 +69,7 @@ export function LegalPageSkeleton() {
           {/* Sticky Sidebar Navigation Skeleton (Desktop) */}
           <motion.div
             variants={itemVariants}
-            className="lg:col-span-4 hidden lg:block sticky top-8 space-y-4 rounded-3xl bg-white/60 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800/60 p-6 shadow-sm backdrop-blur-md"
+            className="lg:col-span-4 hidden lg:block sticky top-8 space-y-4 rounded-lg bg-surface/60 border border-border/60 p-6 shadow-sm backdrop-blur-md"
           >
             <div className="flex items-center gap-2 mb-2">
               <Skeleton className="h-4 w-4 rounded-full" />
@@ -91,7 +91,7 @@ export function LegalPageSkeleton() {
               <motion.div
                 key={secIdx}
                 variants={itemVariants}
-                className="rounded-3xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800/80 p-6 sm:p-8 shadow-sm space-y-4"
+                className="rounded-lg bg-surface/80 border border-border/80 p-6 sm:p-8 shadow-sm space-y-4"
               >
                 {/* Section Title Skeleton */}
                 <div className="flex items-center gap-3">

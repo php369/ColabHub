@@ -110,6 +110,17 @@ refactor, `D*` = this design refresh).
   responsive header (D1 follow-up rounds 3–4) were all fixed by code/logic review only, never
   seen on an actual narrow viewport. Before D2 is considered done, get a real mobile check —
   physical device, browser devtools device emulation done by the user, or a working resize tool.
+- **R21** — Public/unauthenticated surfaces (landing, login, onboarding stepper, legal pages —
+  the full D2 scope) are **strict light-mode only**, unconditionally: no dark variant, no
+  toggle, no reaction to system `prefers-color-scheme`, no reaction to a signed-in user's saved
+  theme preference. This holds regardless of auth state (a dark-mode user who logs out and lands
+  on the login page still sees light mode) and regardless of the app's own dark-mode
+  infrastructure (D1's `darkMode: 'class'` fix, the `.dark` class, `ThemeContext` persistence) —
+  those keep working for the authenticated app; these routes simply never apply the `.dark`
+  class or any `dark:` utility. D2 must implement this by forcing light mode specifically on
+  these routes (not by removing `dark:` classes from shared components those routes might still
+  use) — e.g. scope it at the route/layout level so a shared component like `Button` or
+  `GlassCard` doesn't need route-aware branching. `ThemeToggle` must not render on these pages.
 
 ## Full page inventory (per role — each may have sub-pages/sub-tabs to discover while reading code)
 
@@ -146,6 +157,8 @@ calling it done (see R14) — don't assume it's fine because the shell is.
   verification, not code-reading. Highest-leverage phase: fixes chrome for every page at once.
 - **D2 — Public/auth surfaces.** Landing (existing imagery, repaletted per R4), Login web + mobile
   (existing illustration web, new creative solution mobile), onboarding stepper, legal pages (R5).
+  Strict light-mode-only per R21 — no toggle, no dark variant, regardless of auth/system/saved
+  theme state.
 - **D3 — Student surfaces.** Home, Application (incl. R12's "Marketplace" sub-tab rename),
   Submission, Assessment, Meetings, and their sub-pages.
 - **D4 — Faculty surfaces.** Home, Projects, Applications, Assessment, Meetings, Panel Duties.

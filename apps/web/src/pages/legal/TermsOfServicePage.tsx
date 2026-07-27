@@ -42,14 +42,14 @@ export function TermsOfServicePage() {
       badge="Terms & Governance Agreement"
       tocItems={TOS_TOC}
     >
-      <div className="rounded-3xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800/80 p-6 sm:p-8 shadow-sm backdrop-blur-md">
-        <p className="text-slate-700 dark:text-slate-300 leading-relaxed text-sm sm:text-[15px]">
+      <div className="rounded-lg bg-surface/80 border border-border/80 p-6 sm:p-8 shadow-sm backdrop-blur-md">
+        <p className="text-textSecondary leading-relaxed text-sm sm:text-[15px]">
           These Terms govern your use of the project management and academic workflow portal operated
           and maintained by Poojan Patel for participating educational institutions, including{' '}
-          <strong className="text-slate-900 dark:text-white font-semibold">{instituteName}</strong>. By accessing or using the portal, you agree to these Terms and our{' '}
+          <strong className="text-text font-semibold">{instituteName}</strong>. By accessing or using the portal, you agree to these Terms and our{' '}
           <Link
             to="/privacy"
-            className="underline hover:text-slate-900 dark:hover:text-white font-medium text-amber-700 dark:text-amber-400"
+            className="underline hover:text-text font-medium text-chart-3"
           >
             Privacy Policy
           </Link>
@@ -185,13 +185,13 @@ export function TermsOfServicePage() {
           Questions about these Terms may be sent to{' '}
           <a
             href={`mailto:${CONTACT_EMAIL}`}
-            className="underline hover:text-slate-900 dark:hover:text-white font-medium text-amber-700 dark:text-amber-400"
+            className="underline hover:text-text font-medium text-chart-3"
           >
             {CONTACT_EMAIL}
           </a>
           .
         </p>
-        <p className="text-xs text-slate-400">Response target: within a reasonable time.</p>
+        <p className="text-xs text-textSecondary">Response target: within a reasonable time.</p>
       </LegalSection>
     </LegalPageLayout>
   );

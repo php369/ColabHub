@@ -207,6 +207,11 @@ export interface ThemeContextType {
   toggleTheme: () => void;
   setTheme: (mode: ThemeMode) => void;
   isLoading: boolean;
+  /** True while a public/unauthenticated surface (or the onboarding modal) is
+   * forcing light mode regardless of `mode` — see R21. Does not touch the
+   * user's actual stored preference. */
+  forceLight: boolean;
+  setForceLight: (forceLight: boolean) => void;
 }
 
 // Auth types

@@ -15,6 +15,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageLoader } from './components/common/PageLoader';
 import { SRMPageLoader } from './components/common/SRMPageLoader';
 import { ScrollProvider } from './components/ui/ScrollProvider';
+import { PublicRouteThemeGuard } from './components/routing/PublicRouteThemeGuard';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { SidebarProvider } from './contexts/SidebarContext';
@@ -103,6 +104,7 @@ function App() {
           <AuthProvider>
             <FormGuardProvider>
             <Router>
+              <PublicRouteThemeGuard />
               <ScrollProvider>
                 <div className="min-h-screen bg-background text-text">
 

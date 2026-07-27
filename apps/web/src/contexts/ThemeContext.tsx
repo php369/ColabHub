@@ -47,6 +47,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
 }) => {
   const [mode, setMode] = useState<ThemeMode>(defaultTheme);
   const [isLoading, setIsLoading] = useState(true);
+  const [forceLight, setForceLight] = useState(false);
 
   // Get current theme configuration
   const theme = mode === 'light' ? LIGHT_THEME : DARK_THEME;
@@ -81,16 +82,20 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     loadThemeFromStorage();
   }, [defaultTheme]);
 
-  // Apply theme to DOM when theme changes. Colors themselves live entirely in
-  // index.css's :root/.dark blocks — this only ever toggles the class/attr.
+  // Apply theme to DOM when theme (or the R21 force-light override) changes.
+  // Colors themselves live entirely in index.css's :root/.dark blocks — this
+  // only ever toggles the class/attr. `forceLight` never touches `mode` or
+  // its persistence, so the user's real preference is intact the instant
+  // they leave a forced-light surface.
   useEffect(() => {
     if (isLoading) return;
 
+    const effectiveMode: ThemeMode = forceLight ? 'light' : mode;
     const root = document.documentElement;
-    root.setAttribute('data-theme', mode);
-    root.classList.toggle('dark', mode === 'dark');
-    root.classList.toggle('light', mode === 'light');
-  }, [mode, isLoading]);
+    root.setAttribute('data-theme', effectiveMode);
+    root.classList.toggle('dark', effectiveMode === 'dark');
+    root.classList.toggle('light', effectiveMode === 'light');
+  }, [mode, isLoading, forceLight]);
 
   // Persist to localStorage when it changes
   useEffect(() => {
@@ -134,6 +139,8 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     toggleTheme,
     setTheme,
     isLoading,
+    forceLight,
+    setForceLight,
   };
 
   return (
