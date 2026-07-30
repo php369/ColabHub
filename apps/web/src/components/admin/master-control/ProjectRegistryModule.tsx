@@ -176,11 +176,11 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
 
     const getStatusColor = (status: string) => {
         switch (status) {
-            case 'published': return 'bg-emerald-100 text-emerald-700 border-emerald-200';
-            case 'pending': return 'bg-amber-100 text-amber-700 border-amber-200';
-            case 'draft': return 'bg-slate-100 text-slate-700 border-slate-200';
-            case 'rejected': return 'bg-rose-100 text-rose-700 border-rose-200';
-            default: return 'bg-slate-100 text-slate-600';
+            case 'published': return 'bg-success/10 text-success border-success/20';
+            case 'pending': return 'bg-warning/10 text-warning border-warning/20';
+            case 'draft': return 'bg-surfaceAlt text-textSecondary border-border';
+            case 'rejected': return 'bg-error/10 text-error border-error/20';
+            default: return 'bg-surfaceAlt text-textSecondary';
         }
     };
 
@@ -192,25 +192,25 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
             <div className="flex flex-col sm:flex-row justify-between gap-4">
                 {/* ... existing header ... */}
                 <div className="flex items-center gap-2">
-                    <h2 className="text-xl font-bold text-slate-800">Project Registry</h2>
-                    <Badge variant="secondary" className="bg-slate-100 text-slate-600">
+                    <h2 className="text-xl font-bold text-text">Project Registry</h2>
+                    <Badge variant="secondary" className="bg-surfaceAlt text-textSecondary">
                         {filteredProjects.length} Projects
                     </Badge>
                 </div>
 
                 <div className="flex items-center gap-3 flex-wrap">
                     <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
                         <Input
                             placeholder="Search projects..."
                             value={localSearch}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLocalSearch(e.target.value)}
-                            className="pl-9 w-64 h-10 bg-white"
+                            className="pl-9 w-64 h-10 bg-surface"
                         />
                     </div>
                     {/* ... Selects ... */}
                     <Select value={typeFilter} onValueChange={setTypeFilter}>
-                        <SelectTrigger className="w-[130px] h-10 bg-white">
+                        <SelectTrigger className="w-[130px] h-10 bg-surface">
                             <SelectValue placeholder="Type" />
                         </SelectTrigger>
                         <SelectContent>
@@ -221,7 +221,7 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
                         </SelectContent>
                     </Select>
                     <Select value={statusFilter} onValueChange={setStatusFilter}>
-                        <SelectTrigger className="w-[140px] h-10 bg-white">
+                        <SelectTrigger className="w-[140px] h-10 bg-surface">
                             <SelectValue placeholder="Status" />
                         </SelectTrigger>
                         <SelectContent>
@@ -235,10 +235,10 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
                 </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+            <div className="rounded-xl border border-border bg-surface overflow-hidden shadow-sm">
                 <Table>
                     {/* ... Header ... */}
-                    <TableHeader className="bg-slate-50/50">
+                    <TableHeader className="bg-surfaceAlt/50">
                         <TableRow>
                             <TableHead className="w-[30%] pl-6">Project Details</TableHead>
                             <TableHead className="w-[10%] text-center">Type</TableHead>
@@ -250,7 +250,7 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
                     <TableBody>
                         {loading ? (
                             <TableRow>
-                                <TableCell colSpan={5} className="h-48 text-center text-slate-400">Loading projects...</TableCell>
+                                <TableCell colSpan={5} className="h-48 text-center text-textSecondary">Loading projects...</TableCell>
                             </TableRow>
                         ) : projectsQuery.isError ? (
                             <TableRow>
@@ -269,26 +269,26 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
                             </TableRow>
                         ) : (
                             filteredProjects.map((project) => (
-                                <TableRow key={project._id} className="group hover:bg-slate-50/50">
+                                <TableRow key={project._id} className="group hover:bg-surfaceAlt/50">
                                     <TableCell className="pl-6">
                                         <div className="space-y-1">
-                                            <div className="font-bold text-slate-800 line-clamp-1 text-base">{project.title}</div>
-                                            <div className="text-xs text-slate-500 line-clamp-1">{project.department}</div>
+                                            <div className="font-bold text-text line-clamp-1 text-base">{project.title}</div>
+                                            <div className="text-xs text-textSecondary line-clamp-1">{project.department}</div>
                                         </div>
                                     </TableCell>
                                     <TableCell className="text-center">
                                         <div className="flex justify-center">
-                                            <Badge variant="outline" className="font-bold tracking-wider border-0 bg-indigo-50 text-indigo-600">
+                                            <Badge variant="outline" className="font-bold tracking-wider border-0 bg-chart-4/10 text-chart-4">
                                                 {typeLabel(project)}
                                             </Badge>
                                         </div>
                                     </TableCell>
                                     <TableCell className="text-center">
                                         <div className="flex items-center justify-center gap-2">
-                                            <div className="w-6 h-6 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-700 text-[10px] font-bold ring-1 ring-indigo-100">
+                                            <div className="w-6 h-6 rounded-full bg-chart-4/10 flex items-center justify-center text-chart-4 text-[10px] font-bold ring-1 ring-chart-4/20">
                                                 {project.faculty?.name?.charAt(0) || <User className="w-3 h-3" />}
                                             </div>
-                                            <span className="text-sm font-medium text-slate-700 capitalize">
+                                            <span className="text-sm font-medium text-text capitalize">
                                                 {project.faculty?.name?.toLowerCase() || 'Unknown'}
                                             </span>
                                         </div>
@@ -306,7 +306,7 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
                                     <TableCell className="text-center pr-6">
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" className="h-8 w-8 p-0 text-slate-400">
+                                                <Button variant="ghost" className="h-8 w-8 p-0 text-textSecondary">
                                                     <MoreHorizontal className="w-4 h-4" />
                                                 </Button>
                                             </DropdownMenuTrigger>
@@ -316,7 +316,7 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
                                                     <Eye className="mr-2 h-4 w-4" /> View Details
                                                 </DropdownMenuItem>
                                                 <DropdownMenuSeparator />
-                                                <DropdownMenuItem className="text-rose-600">
+                                                <DropdownMenuItem className="text-error">
                                                     <XCircle className="mr-2 h-4 w-4" /> Delete Project
                                                 </DropdownMenuItem>
                                             </DropdownMenuContent>
@@ -330,11 +330,11 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
             </div>
 
             <Dialog open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
-                <DialogContent className="max-w-3xl p-0 overflow-hidden bg-white rounded-3xl">
-                    <div className="h-24 bg-[#154259] relative">
-                        <div className="absolute -bottom-12 left-8 p-1.5 bg-white rounded-2xl shadow-sm">
-                            <div className="w-20 h-20 bg-slate-100 rounded-xl flex items-center justify-center">
-                                <Briefcase className="w-10 h-10 text-slate-400" />
+                <DialogContent className="max-w-3xl p-0 overflow-hidden bg-surface rounded-3xl">
+                    <div className="h-24 bg-primary relative">
+                        <div className="absolute -bottom-12 left-8 p-1.5 bg-surface rounded-2xl shadow-sm">
+                            <div className="w-20 h-20 bg-surfaceAlt rounded-xl flex items-center justify-center">
+                                <Briefcase className="w-10 h-10 text-textSecondary" />
                             </div>
                         </div>
                     </div>
@@ -343,16 +343,16 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
                         <DialogHeader className="mb-6">
                             <div className="flex justify-between items-start">
                                 <div>
-                                    <DialogTitle className="text-2xl font-black text-slate-900 leading-tight">
+                                    <DialogTitle className="text-2xl font-black text-text leading-tight">
                                         {selectedProject?.title}
                                     </DialogTitle>
-                                    <DialogDescription className="text-base font-medium text-slate-500 mt-1 flex items-center gap-2">
+                                    <DialogDescription className="text-base font-medium text-textSecondary mt-1 flex items-center gap-2">
                                         <span>{selectedProject?.department}</span>
-                                        <span className="w-1 h-1 bg-slate-300 rounded-full" />
-                                        <span className="text-slate-400">Ref: {selectedProject?._id}</span>
+                                        <span className="w-1 h-1 bg-textSecondary/40 rounded-full" />
+                                        <span className="text-textSecondary">Ref: {selectedProject?._id}</span>
                                     </DialogDescription>
                                 </div>
-                                <Badge className="text-sm px-3 py-1 bg-indigo-50 text-indigo-600 hover:bg-indigo-100">
+                                <Badge className="text-sm px-3 py-1 bg-chart-4/10 text-chart-4 hover:bg-chart-4/20">
                                     {selectedProject ? typeLabel(selectedProject) : ''}
                                 </Badge>
                             </div>
@@ -362,20 +362,20 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
                             <div className="grid grid-cols-3 gap-8">
                                 <div className="col-span-2 space-y-6">
                                     <div className="space-y-3">
-                                        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                                        <h4 className="text-xs font-bold text-textSecondary uppercase tracking-widest flex items-center gap-2">
                                             <FileText className="w-3 h-3" /> Description
                                         </h4>
-                                        <div className="text-sm text-slate-600 leading-relaxed space-y-4">
+                                        <div className="text-sm text-textSecondary leading-relaxed space-y-4">
                                             <p>{selectedProject.brief || selectedProject.description || "No description provided."}</p>
                                         </div>
                                     </div>
 
                                     {selectedProject.prerequisites && (
                                         <div className="space-y-3">
-                                            <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                                            <h4 className="text-xs font-bold text-textSecondary uppercase tracking-widest flex items-center gap-2">
                                                 <Filter className="w-3 h-3" /> Prerequisites
                                             </h4>
-                                            <div className="p-4 bg-slate-50 border border-slate-100 rounded-xl text-sm font-medium text-slate-700">
+                                            <div className="p-4 bg-surfaceAlt border border-border rounded-xl text-sm font-medium text-text">
                                                 {selectedProject.prerequisites}
                                             </div>
                                         </div>
@@ -383,25 +383,25 @@ const ProjectRegistryModule = ({ searchQuery }: ProjectRegistryProps) => {
                                 </div>
 
                                 <div className="space-y-6">
-                                    <div className="p-5 rounded-2xl border border-slate-100 bg-white shadow-sm space-y-4">
-                                        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Faculty Lead</h4>
+                                    <div className="p-5 rounded-2xl border border-border bg-surface shadow-sm space-y-4">
+                                        <h4 className="text-xs font-bold text-textSecondary uppercase tracking-widest">Faculty Lead</h4>
                                         <div className="flex items-center gap-3">
-                                            <div className="w-10 h-10 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-700 font-bold">
+                                            <div className="w-10 h-10 rounded-full bg-chart-4/10 flex items-center justify-center text-chart-4 font-bold">
                                                 {selectedProject.faculty?.name?.charAt(0)}
                                             </div>
                                             <div>
-                                                <div className="font-bold text-slate-900 text-sm">{selectedProject.faculty?.name}</div>
-                                                <div className="text-xs text-slate-500">{selectedProject.faculty?.email}</div>
+                                                <div className="font-bold text-text text-sm">{selectedProject.faculty?.name}</div>
+                                                <div className="text-xs text-textSecondary">{selectedProject.faculty?.email}</div>
                                             </div>
                                         </div>
                                     </div>
 
-                                    <div className="p-5 rounded-2xl border border-slate-100 bg-white shadow-sm space-y-4">
-                                        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Status</h4>
+                                    <div className="p-5 rounded-2xl border border-border bg-surface shadow-sm space-y-4">
+                                        <h4 className="text-xs font-bold text-textSecondary uppercase tracking-widest">Status</h4>
                                         <div className={`px-3 py-2 rounded-xl text-sm font-bold border ${getStatusColor(selectedProject.status)} capitalize flex items-center gap-2 justify-center`}>
                                             {selectedProject.status}
                                         </div>
-                                        <div className="pt-2 border-t border-slate-50 flex justify-between items-center text-xs text-slate-400">
+                                        <div className="pt-2 border-t border-border flex justify-between items-center text-xs text-textSecondary">
                                             <span>Created</span>
                                             <span>{new Date(selectedProject.createdAt).toLocaleDateString()}</span>
                                         </div>

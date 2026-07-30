@@ -81,17 +81,17 @@ export function TrackWizardPage({ forceReadOnly }: TrackWizardPageProps) {
     <div className="space-y-6">
       <header>
         <div className="flex items-center gap-3 flex-wrap">
-          <h1 className="text-2xl font-black text-slate-900">{projectTypeLabel(track)}</h1>
+          <h1 className="text-2xl font-black text-text">{projectTypeLabel(track)}</h1>
           <Badge variant={track.status === 'finalized' ? 'success' : track.status === 'archived' ? 'secondary' : 'default'}>
             {track.status}
           </Badge>
           {track.domLocked && (
-            <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+            <span className="inline-flex items-center gap-1 text-xs text-textSecondary">
               <Lock className="w-3 h-3" /> DOM locked
             </span>
           )}
         </div>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="text-sm text-textSecondary mt-1">
           {term.academicYear} — {term.name}
         </p>
       </header>

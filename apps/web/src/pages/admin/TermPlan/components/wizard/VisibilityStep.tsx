@@ -31,10 +31,10 @@ export function VisibilityStep({ visibility, readOnly, saving, onSave, onNext, o
       onNext={readOnly ? onNext : handleSave}
       saving={saving}
     >
-      <div className="flex items-center justify-between border border-slate-200 rounded-xl p-4">
+      <div className="flex items-center justify-between border border-border rounded-xl p-4">
         <div>
           <Label>Internal marks visible to students</Label>
-          <p className="text-xs text-slate-500">If off, students only see external/final marks, not the internal component breakdown.</p>
+          <p className="text-xs text-textSecondary">If off, students only see external/final marks, not the internal component breakdown.</p>
         </div>
         <Switch
           checked={form.internalMarksVisibleToStudents}

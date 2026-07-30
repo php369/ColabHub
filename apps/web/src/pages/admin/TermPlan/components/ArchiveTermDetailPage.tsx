@@ -32,10 +32,10 @@ export function ArchiveTermDetailPage() {
     <div className="space-y-6">
       <header>
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-black text-slate-900">{term.academicYear} — {term.name}</h1>
+          <h1 className="text-2xl font-black text-text">{term.academicYear} — {term.name}</h1>
           <Badge variant="secondary">archived — read only</Badge>
         </div>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="text-sm text-textSecondary mt-1">
           {new Date(term.startDate).toLocaleDateString()} – {new Date(term.endDate).toLocaleDateString()} · Sequence {term.sequence}
         </p>
       </header>
@@ -52,14 +52,14 @@ export function ArchiveTermDetailPage() {
               >
                 <div>
                   <div className="flex items-center gap-3">
-                    <h2 className="text-lg font-bold text-slate-900">{projectTypeLabel(track)}</h2>
+                    <h2 className="text-lg font-bold text-text">{projectTypeLabel(track)}</h2>
                     <Badge variant="secondary">{track.status}</Badge>
                   </div>
-                  <p className="text-sm text-slate-500 mt-1">
+                  <p className="text-sm text-textSecondary mt-1">
                     {track.dom.components.length} DOM component{track.dom.components.length === 1 ? '' : 's'} · {track.dom.gradingMode}
                   </p>
                 </div>
-                <ChevronRight className="w-5 h-5 text-slate-400" />
+                <ChevronRight className="w-5 h-5 text-textSecondary" />
               </GlassCard>
             </motion.div>
           ))}

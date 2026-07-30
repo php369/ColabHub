@@ -61,16 +61,16 @@ export function PanelConfigStep({ panelConfig, readOnly, saving, onSave, onNext,
             <Label className="text-xs">Eligible departments</Label>
             <div className="flex flex-wrap gap-2">
               {departments.map((d) => (
-                <span key={d} className="inline-flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-full px-3 py-1 text-sm">
+                <span key={d} className="inline-flex items-center gap-1 bg-surfaceAlt border border-border rounded-full px-3 py-1 text-sm">
                   {d}
                   {!readOnly && (
                     <button type="button" onClick={() => setDepartments((prev) => prev.filter((x) => x !== d))}>
-                      <Trash2 className="w-3 h-3 text-red-500" />
+                      <Trash2 className="w-3 h-3 text-error" />
                     </button>
                   )}
                 </span>
               ))}
-              {departments.length === 0 && <p className="text-sm text-slate-500">No departments added yet.</p>}
+              {departments.length === 0 && <p className="text-sm text-textSecondary">No departments added yet.</p>}
             </div>
             {!readOnly && (
               <div className="flex gap-2">

@@ -21,12 +21,12 @@ export function WizardNav({ steps, current, onSelect }: WizardNavProps) {
           onClick={() => onSelect(step.id)}
           className={cn(
             'flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap text-left transition-colors',
-            current === step.id ? 'bg-primary/10 text-primary' : 'text-slate-600 hover:bg-slate-100'
+            current === step.id ? 'bg-primary/10 text-primary' : 'text-textSecondary hover:bg-surfaceAlt'
           )}
         >
           <span className={cn(
             'flex items-center justify-center w-5 h-5 rounded-full text-xs shrink-0',
-            current === step.id ? 'bg-primary text-primary-foreground' : 'bg-slate-200 text-slate-600'
+            current === step.id ? 'bg-primary text-primary-foreground' : 'bg-surfaceAlt text-textSecondary'
           )}>
             {idx + 1}
           </span>

@@ -176,14 +176,14 @@ export function FeedbackPage() {
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-2">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-[#8B5CF6] rounded-2xl shadow-lg shadow-[#8B5CF6]/20">
-              <MessageSquare className="w-8 h-8 text-white" />
+            <div className="p-3 bg-primary rounded-2xl shadow-lg shadow-primary/20">
+              <MessageSquare className="w-8 h-8 text-primary-foreground" />
             </div>
             <div>
-              <h1 className="text-4xl font-black text-slate-900 tracking-tight font-heading">
+              <h1 className="text-4xl font-black text-text tracking-tight font-heading">
                 Feedback Dashboard
               </h1>
-              <p className="text-slate-500 font-medium">Review, track, and respond to user feedback submissions</p>
+              <p className="text-textSecondary font-medium">Review, track, and respond to user feedback submissions</p>
             </div>
           </div>
         </div>
@@ -192,7 +192,7 @@ export function FeedbackPage() {
           onClick={() => feedbackQuery.refetch()}
           disabled={refreshing}
           variant="outline"
-          className="flex items-center gap-2 rounded-xl border-slate-300 hover:bg-slate-50"
+          className="flex items-center gap-2 rounded-xl border-border hover:bg-surfaceAlt"
         >
           <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
           {refreshing ? 'Refreshing...' : 'Refresh List'}
@@ -204,25 +204,25 @@ export function FeedbackPage() {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
           {/* Search bar */}
           <div className="md:col-span-4 space-y-2">
-            <Label className="text-xs font-bold text-slate-500 uppercase">Search feedback</Label>
+            <Label className="text-xs font-bold text-textSecondary uppercase">Search feedback</Label>
             <div className="relative group w-full">
               <div className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none">
-                <Search className="h-4 w-4 text-slate-400 group-focus-within:text-[#8B5CF6] transition-colors" />
+                <Search className="h-4 w-4 text-textSecondary group-focus-within:text-primary transition-colors" />
               </div>
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search by ID, title, email, description..."
-                className="pl-10 h-10 border-slate-300 focus:border-[#8B5CF6] rounded-xl text-sm"
+                className="pl-10 h-10 border-border focus:border-primary rounded-xl text-sm"
               />
             </div>
           </div>
 
           {/* Type Filter */}
           <div className="md:col-span-2 space-y-2">
-            <Label className="text-xs font-bold text-slate-500 uppercase">Type</Label>
+            <Label className="text-xs font-bold text-textSecondary uppercase">Type</Label>
             <Select value={filterType} onValueChange={setFilterType}>
-              <SelectTrigger className="h-10 border-slate-300 rounded-xl bg-white text-slate-700">
+              <SelectTrigger className="h-10 border-border rounded-xl bg-surface text-text">
                 <SelectValue placeholder="All Types" />
               </SelectTrigger>
               <SelectContent className="z-[200]">
@@ -238,9 +238,9 @@ export function FeedbackPage() {
 
           {/* Status Filter */}
           <div className="md:col-span-2 space-y-2">
-            <Label className="text-xs font-bold text-slate-500 uppercase">Status</Label>
+            <Label className="text-xs font-bold text-textSecondary uppercase">Status</Label>
             <Select value={filterStatus} onValueChange={setFilterStatus}>
-              <SelectTrigger className="h-10 border-slate-300 rounded-xl bg-white text-slate-700">
+              <SelectTrigger className="h-10 border-border rounded-xl bg-surface text-text">
                 <SelectValue placeholder="All Statuses" />
               </SelectTrigger>
               <SelectContent className="z-[200]">
@@ -257,9 +257,9 @@ export function FeedbackPage() {
 
           {/* App Version Filter */}
           <div className="md:col-span-2 space-y-2">
-            <Label className="text-xs font-bold text-slate-500 uppercase">App Version</Label>
+            <Label className="text-xs font-bold text-textSecondary uppercase">App Version</Label>
             <Select value={filterAppVersion} onValueChange={setFilterAppVersion}>
-              <SelectTrigger className="h-10 border-slate-300 rounded-xl bg-white text-slate-700">
+              <SelectTrigger className="h-10 border-border rounded-xl bg-surface text-text">
                 <SelectValue placeholder="All Versions" />
               </SelectTrigger>
               <SelectContent className="z-[200]">
@@ -273,9 +273,9 @@ export function FeedbackPage() {
 
           {/* Sort Control */}
           <div className="md:col-span-2 space-y-2">
-            <Label className="text-xs font-bold text-slate-500 uppercase">Sort By</Label>
+            <Label className="text-xs font-bold text-textSecondary uppercase">Sort By</Label>
             <Select value={sortBy} onValueChange={(val: any) => setSortBy(val)}>
-              <SelectTrigger className="h-10 border-slate-300 rounded-xl bg-white text-slate-700">
+              <SelectTrigger className="h-10 border-border rounded-xl bg-surface text-text">
                 <SelectValue placeholder="Newest first" />
               </SelectTrigger>
               <SelectContent className="z-[200]">
@@ -289,7 +289,7 @@ export function FeedbackPage() {
       </GlassCard>
 
       {/* Feedback Table / List View */}
-      <GlassCard hoverEffect={false} className="p-0 overflow-hidden border border-slate-200">
+      <GlassCard hoverEffect={false} className="p-0 overflow-hidden border border-border">
         {feedbackQuery.isError ? (
           <EmptyState
             variant="error"
@@ -300,14 +300,14 @@ export function FeedbackPage() {
         ) : filteredFeedbacks.length > 0 ? (
           <div className="overflow-x-auto">
             <Table>
-              <TableHeader className="bg-slate-50/75 border-b border-slate-200">
+              <TableHeader className="bg-surfaceAlt/75 border-b border-border">
                 <TableRow>
-                  <TableHead className="font-bold text-slate-700 py-4 px-6 w-36">Feedback ID</TableHead>
-                  <TableHead className="font-bold text-slate-700 py-4 px-6 w-36">Type</TableHead>
-                  <TableHead className="font-bold text-slate-700 py-4 px-6">Title</TableHead>
-                  <TableHead className="font-bold text-slate-700 py-4 px-6 w-56">User</TableHead>
-                  <TableHead className="font-bold text-slate-700 py-4 px-6 w-40">Date</TableHead>
-                  <TableHead className="font-bold text-slate-700 py-4 px-6 w-32">Status</TableHead>
+                  <TableHead className="font-bold text-textSecondary py-4 px-6 w-36">Feedback ID</TableHead>
+                  <TableHead className="font-bold text-textSecondary py-4 px-6 w-36">Type</TableHead>
+                  <TableHead className="font-bold text-textSecondary py-4 px-6">Title</TableHead>
+                  <TableHead className="font-bold text-textSecondary py-4 px-6 w-56">User</TableHead>
+                  <TableHead className="font-bold text-textSecondary py-4 px-6 w-40">Date</TableHead>
+                  <TableHead className="font-bold text-textSecondary py-4 px-6 w-32">Status</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -315,37 +315,37 @@ export function FeedbackPage() {
                   <TableRow
                     key={item._id}
                     onClick={() => handleRowClick(item)}
-                    className="hover:bg-slate-50/50 cursor-pointer transition-colors border-b border-slate-100"
+                    className="hover:bg-surfaceAlt/50 cursor-pointer transition-colors border-b border-border"
                   >
-                    <TableCell className="py-4 px-6 font-mono font-bold text-slate-900 text-xs">
+                    <TableCell className="py-4 px-6 font-mono font-bold text-text text-xs">
                       {item.feedbackId || 'Unknown'}
                     </TableCell>
                     <TableCell className="py-4 px-6">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold
-                        ${item.type === 'Bug Report' ? 'bg-red-50 text-red-700 border border-red-100' :
-                          item.type === 'Feature Request' ? 'bg-purple-50 text-purple-700 border border-purple-100' :
-                          item.type === 'UI/UX Feedback' ? 'bg-blue-50 text-blue-700 border border-blue-100' :
-                          item.type === 'Performance Issue' ? 'bg-amber-50 text-amber-700 border border-amber-100' :
-                          'bg-slate-50 text-slate-700 border border-slate-100'
+                        ${item.type === 'Bug Report' ? 'bg-error/10 text-error border border-error/20' :
+                          item.type === 'Feature Request' ? 'bg-chart-4/10 text-chart-4 border border-chart-4/20' :
+                          item.type === 'UI/UX Feedback' ? 'bg-info/10 text-info border border-info/20' :
+                          item.type === 'Performance Issue' ? 'bg-warning/10 text-warning border border-warning/20' :
+                          'bg-surfaceAlt text-textSecondary border border-border'
                         }`}
                       >
                         {item.type}
                       </span>
                     </TableCell>
-                    <TableCell className="py-4 px-6 font-semibold text-slate-800 line-clamp-1 max-w-sm">
+                    <TableCell className="py-4 px-6 font-semibold text-text line-clamp-1 max-w-sm">
                       {item.title}
                     </TableCell>
                     <TableCell className="py-4 px-6">
                       <div className="flex flex-col">
-                        <span className="font-semibold text-slate-700 text-xs truncate max-w-[200px]">
+                        <span className="font-semibold text-text text-xs truncate max-w-[200px]">
                           {item.user?.name || 'Anonymous Student'}
                         </span>
-                        <span className="text-slate-400 text-[10px] truncate max-w-[200px]">
+                        <span className="text-textSecondary text-[10px] truncate max-w-[200px]">
                           {item.context?.userEmail || item.user?.email || 'N/A'}
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell className="py-4 px-6 text-slate-500 text-xs">
+                    <TableCell className="py-4 px-6 text-textSecondary text-xs">
                       {new Date(item.createdAt).toLocaleDateString(undefined, {
                         year: 'numeric',
                         month: 'short',
@@ -375,21 +375,21 @@ export function FeedbackPage() {
 
       {/* Slide-out Detail View Panel */}
       <Sheet open={isPanelOpen} onOpenChange={setIsPanelOpen}>
-        <SheetContent className="sm:max-w-xl w-full p-0 flex flex-col h-full bg-white z-[200]">
+        <SheetContent className="sm:max-w-xl w-full p-0 flex flex-col h-full bg-surface z-[200]">
           {selectedFeedback && (
             <>
               {/* Header */}
-              <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+              <div className="p-6 border-b border-border flex items-center justify-between">
                 <div>
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="font-mono text-xs font-black px-2 py-0.5 bg-slate-100 rounded text-slate-700">
+                    <span className="font-mono text-xs font-black px-2 py-0.5 bg-surfaceAlt rounded text-text">
                       {selectedFeedback.feedbackId}
                     </span>
-                    <span className="text-xs text-slate-400 font-medium">
+                    <span className="text-xs text-textSecondary font-medium">
                       Submitted on {new Date(selectedFeedback.createdAt).toLocaleDateString()}
                     </span>
                   </div>
-                  <SheetTitle className="text-xl font-bold text-slate-800 line-clamp-1">
+                  <SheetTitle className="text-xl font-bold text-text line-clamp-1">
                     {selectedFeedback.title}
                   </SheetTitle>
                 </div>
@@ -398,22 +398,22 @@ export function FeedbackPage() {
               {/* Scrollable details content */}
               <div className="flex-1 overflow-y-auto p-6 space-y-6">
                 {/* User details */}
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 flex items-center justify-between">
+                <div className="bg-surfaceAlt p-4 rounded-xl border border-border flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-[#8B5CF6]/10 rounded-full flex items-center justify-center">
-                      <User className="w-5 h-5 text-[#8B5CF6]" />
+                    <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
+                      <User className="w-5 h-5 text-primary" />
                     </div>
                     <div>
-                      <h4 className="font-bold text-slate-800 text-sm">
+                      <h4 className="font-bold text-text text-sm">
                         {selectedFeedback.user?.name || 'Anonymous Student'}
                       </h4>
-                      <p className="text-slate-400 text-xs">
+                      <p className="text-textSecondary text-xs">
                         {selectedFeedback.context?.userEmail || selectedFeedback.user?.email || 'N/A'}
                       </p>
                     </div>
                   </div>
                   {selectedFeedback.user?.role && (
-                    <span className="text-xs px-2 py-0.5 bg-[#8B5CF6]/10 text-[#8B5CF6] font-bold rounded-full capitalize">
+                    <span className="text-xs px-2 py-0.5 bg-primary/10 text-primary font-bold rounded-full capitalize">
                       {selectedFeedback.user.role}
                     </span>
                   )}
@@ -421,9 +421,9 @@ export function FeedbackPage() {
 
                 {/* Description - PRESERVES FORMATTING */}
                 <div className="space-y-2">
-                  <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Feedback Details</h4>
-                  <div className="border border-slate-200 rounded-xl p-4 bg-slate-50 max-h-60 overflow-y-auto">
-                    <pre className="whitespace-pre-wrap font-sans text-sm text-slate-700 break-words leading-relaxed select-text">
+                  <h4 className="text-xs font-bold text-textSecondary uppercase tracking-wider">Feedback Details</h4>
+                  <div className="border border-border rounded-xl p-4 bg-surfaceAlt max-h-60 overflow-y-auto">
+                    <pre className="whitespace-pre-wrap font-sans text-sm text-text break-words leading-relaxed select-text">
                       {selectedFeedback.description}
                     </pre>
                   </div>
@@ -431,59 +431,59 @@ export function FeedbackPage() {
 
                 {/* Application Context Details */}
                 <div className="space-y-3">
-                  <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">System & Environment Context</h4>
+                  <h4 className="text-xs font-bold text-textSecondary uppercase tracking-wider">System & Environment Context</h4>
                   <div className="grid grid-cols-2 gap-3">
                     {/* Viewport */}
-                    <div className="p-3 border border-slate-100 bg-slate-50/50 rounded-xl flex items-center gap-2">
-                      <Monitor className="w-4 h-4 text-slate-400" />
+                    <div className="p-3 border border-border bg-surfaceAlt/50 rounded-xl flex items-center gap-2">
+                      <Monitor className="w-4 h-4 text-textSecondary" />
                       <div>
-                        <p className="text-[10px] text-slate-400 font-medium">Viewport</p>
-                        <p className="text-xs font-bold text-slate-700">{selectedFeedback.context?.viewport || 'Unknown'}</p>
+                        <p className="text-[10px] text-textSecondary font-medium">Viewport</p>
+                        <p className="text-xs font-bold text-text">{selectedFeedback.context?.viewport || 'Unknown'}</p>
                       </div>
                     </div>
                     {/* OS */}
-                    <div className="p-3 border border-slate-100 bg-slate-50/50 rounded-xl flex items-center gap-2">
-                      <Laptop className="w-4 h-4 text-slate-400" />
+                    <div className="p-3 border border-border bg-surfaceAlt/50 rounded-xl flex items-center gap-2">
+                      <Laptop className="w-4 h-4 text-textSecondary" />
                       <div>
-                        <p className="text-[10px] text-slate-400 font-medium">Operating System</p>
-                        <p className="text-xs font-bold text-slate-700">{selectedFeedback.context?.os || 'Unknown'}</p>
+                        <p className="text-[10px] text-textSecondary font-medium">Operating System</p>
+                        <p className="text-xs font-bold text-text">{selectedFeedback.context?.os || 'Unknown'}</p>
                       </div>
                     </div>
                     {/* Browser */}
-                    <div className="p-3 border border-slate-100 bg-slate-50/50 rounded-xl flex items-center gap-2">
-                      <Globe className="w-4 h-4 text-slate-400" />
+                    <div className="p-3 border border-border bg-surfaceAlt/50 rounded-xl flex items-center gap-2">
+                      <Globe className="w-4 h-4 text-textSecondary" />
                       <div>
-                        <p className="text-[10px] text-slate-400 font-medium">Browser</p>
-                        <p className="text-xs font-bold text-slate-700 truncate max-w-[150px]">{selectedFeedback.context?.browser || 'Unknown'}</p>
+                        <p className="text-[10px] text-textSecondary font-medium">Browser</p>
+                        <p className="text-xs font-bold text-text truncate max-w-[150px]">{selectedFeedback.context?.browser || 'Unknown'}</p>
                       </div>
                     </div>
                     {/* App Version */}
-                    <div className="p-3 border border-slate-100 bg-slate-50/50 rounded-xl flex items-center gap-2">
-                      <Info className="w-4 h-4 text-slate-400" />
+                    <div className="p-3 border border-border bg-surfaceAlt/50 rounded-xl flex items-center gap-2">
+                      <Info className="w-4 h-4 text-textSecondary" />
                       <div>
-                        <p className="text-[10px] text-slate-400 font-medium">App Version</p>
-                        <p className="text-xs font-bold text-slate-700">{selectedFeedback.context?.appVersion || 'Unknown'}</p>
+                        <p className="text-[10px] text-textSecondary font-medium">App Version</p>
+                        <p className="text-xs font-bold text-text">{selectedFeedback.context?.appVersion || 'Unknown'}</p>
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-3 border border-slate-100 bg-slate-50/50 rounded-xl space-y-1">
-                    <p className="text-[10px] text-slate-400 font-medium">Source URL</p>
-                    <p className="text-xs font-mono font-bold text-slate-600 break-all select-all">{selectedFeedback.context?.url || 'N/A'}</p>
+                  <div className="p-3 border border-border bg-surfaceAlt/50 rounded-xl space-y-1">
+                    <p className="text-[10px] text-textSecondary font-medium">Source URL</p>
+                    <p className="text-xs font-mono font-bold text-textSecondary break-all select-all">{selectedFeedback.context?.url || 'N/A'}</p>
                   </div>
                 </div>
 
-                <div className="border-t border-slate-100 my-6" />
+                <div className="border-t border-border my-6" />
 
                 {/* Actions / Admin Section */}
                 <div className="space-y-4">
-                  <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Admin Status & Notes</h4>
-                  
+                  <h4 className="text-xs font-bold text-textSecondary uppercase tracking-wider">Admin Status & Notes</h4>
+
                   {/* Status Picker */}
                   <div className="space-y-2">
-                    <Label className="text-xs font-bold text-slate-600">Status</Label>
+                    <Label className="text-xs font-bold text-textSecondary">Status</Label>
                     <Select value={statusInput} onValueChange={(val: any) => setStatusInput(val)}>
-                      <SelectTrigger className="h-10 border-slate-300 rounded-xl bg-white text-slate-700">
+                      <SelectTrigger className="h-10 border-border rounded-xl bg-surface text-text">
                         <SelectValue placeholder="Select Status" />
                       </SelectTrigger>
                       <SelectContent className="z-[250]">
@@ -500,33 +500,33 @@ export function FeedbackPage() {
                   {/* Notes Textarea - PRESERVES FORMATTING */}
                   <div className="space-y-2">
                     <div className="flex justify-between items-center">
-                      <Label className="text-xs font-bold text-slate-600">Internal Admin Notes</Label>
-                      <span className="text-[10px] text-slate-400 italic">Not visible to regular users</span>
+                      <Label className="text-xs font-bold text-textSecondary">Internal Admin Notes</Label>
+                      <span className="text-[10px] text-textSecondary italic">Not visible to regular users</span>
                     </div>
                     <Textarea
                       value={adminNotesInput}
                       onChange={(e) => setAdminNotesInput(e.target.value)}
                       placeholder="Add system triage details, task links, duplicate tickets reference, etc. Spacing and line breaks will be preserved."
                       rows={5}
-                      className="border-slate-300 focus:border-[#8B5CF6] rounded-xl text-sm"
+                      className="border-border focus:border-primary rounded-xl text-sm"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Action Footer */}
-              <div className="p-6 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-3">
+              <div className="p-6 border-t border-border bg-surfaceAlt flex items-center justify-end gap-3">
                 <Button
                   onClick={() => setIsPanelOpen(false)}
                   variant="outline"
-                  className="rounded-xl border-slate-300 text-slate-700 bg-white"
+                  className="rounded-xl border-border text-text bg-surface"
                 >
                   Cancel
                 </Button>
                 <Button
                   onClick={handleSaveChanges}
                   disabled={updating}
-                  className="bg-[#8B5CF6] hover:bg-[#7C3AED] text-white font-bold rounded-xl px-5 flex items-center gap-2"
+                  className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl px-5 flex items-center gap-2"
                 >
                   {updating ? (
                     <>

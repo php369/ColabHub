@@ -31,10 +31,10 @@ export function StepShell({
   return (
     <GlassCard className="p-6 space-y-5" hoverEffect={false}>
       <div>
-        <h3 className="text-lg font-bold text-slate-900">{title}</h3>
-        {description && <p className="text-sm text-slate-500 mt-1">{description}</p>}
+        <h3 className="text-lg font-bold text-text">{title}</h3>
+        {description && <p className="text-sm text-textSecondary mt-1">{description}</p>}
         {readOnly && (
-          <div className="mt-3 inline-flex items-center gap-2 text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 rounded-full px-3 py-1">
+          <div className="mt-3 inline-flex items-center gap-2 text-xs font-medium text-textSecondary bg-surfaceAlt border border-border rounded-full px-3 py-1">
             <Lock className="w-3.5 h-3.5" />
             {readOnlyNote || 'Read-only'}
           </div>
@@ -44,7 +44,7 @@ export function StepShell({
       <div>{children}</div>
 
       {!hideFooter && (
-        <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+        <div className="flex items-center justify-between pt-4 border-t border-border">
           <div>
             {onBack && (
               <Button variant="ghost" onClick={onBack} type="button">

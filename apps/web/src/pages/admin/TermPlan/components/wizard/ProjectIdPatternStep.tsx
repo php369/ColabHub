@@ -41,11 +41,11 @@ export function ProjectIdPatternStep({ pattern, readOnly, saving, onSave, onNext
           onChange={(e) => setValue(e.target.value)}
           placeholder="{TYPE}_{BATCHYEAR}_{FACULTYID}_{SEQ}"
         />
-        <div className="text-xs text-slate-500 space-y-1">
+        <div className="text-xs text-textSecondary space-y-1">
           <p>Valid tokens (server-validated — an unknown token is rejected with a clear error on save):</p>
           <ul className="list-disc list-inside space-y-0.5">
             {PROJECT_ID_TOKENS.map((t) => (
-              <li key={t.token}><code className="bg-slate-100 rounded px-1">{t.token}</code> — {t.description}</li>
+              <li key={t.token}><code className="bg-surfaceAlt rounded px-1">{t.token}</code> — {t.description}</li>
             ))}
           </ul>
         </div>

@@ -40,7 +40,7 @@ export function FieldLimitsStep({ fieldLimits, readOnly, saving, onSave, onNext,
     >
       <div className="space-y-3">
         {rows.map((r, idx) => (
-          <div key={idx} className="grid sm:grid-cols-12 gap-3 items-end border border-slate-200 rounded-xl p-3">
+          <div key={idx} className="grid sm:grid-cols-12 gap-3 items-end border border-border rounded-xl p-3">
             <div className="sm:col-span-6 space-y-1">
               <Label className="text-xs">Field identifier</Label>
               <Input value={r.field} maxLength={100} placeholder='e.g. "proposal.description"' disabled={readOnly}
@@ -58,12 +58,12 @@ export function FieldLimitsStep({ fieldLimits, readOnly, saving, onSave, onNext,
             </div>
             <div className="sm:col-span-2 flex justify-end">
               <Button type="button" variant="ghost" size="icon" disabled={readOnly} onClick={() => setRows((prev) => prev.filter((_, i) => i !== idx))}>
-                <Trash2 className="w-4 h-4 text-red-500" />
+                <Trash2 className="w-4 h-4 text-error" />
               </Button>
             </div>
           </div>
         ))}
-        {rows.length === 0 && <p className="text-sm text-slate-500">No field limits configured yet.</p>}
+        {rows.length === 0 && <p className="text-sm text-textSecondary">No field limits configured yet.</p>}
         {!readOnly && (
           <Button type="button" variant="outline" onClick={() => setRows((prev) => [...prev, { field: '' }])}>
             <Plus className="w-4 h-4 mr-2" /> Add field limit

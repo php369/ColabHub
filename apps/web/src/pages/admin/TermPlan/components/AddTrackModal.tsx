@@ -86,9 +86,9 @@ export function AddTrackModal({ isOpen, onClose, existingProjectTypeIds, onAdd }
             <div className="space-y-2">
               <Label>Project type</Label>
               {loading ? (
-                <p className="text-sm text-slate-500">Loading project types…</p>
+                <p className="text-sm text-textSecondary">Loading project types…</p>
               ) : available.length === 0 ? (
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-textSecondary">
                   No available project types (all are already tracked in this term, or none exist yet).
                 </p>
               ) : (
@@ -152,13 +152,13 @@ export function AddTrackModal({ isOpen, onClose, existingProjectTypeIds, onAdd }
                 value={newOrder}
                 onChange={(e) => setNewOrder(e.target.value)}
               />
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-textSecondary">
                 Used by carry-forward (P7) to check a continuation moves to a later-stage project type.
                 Leave blank to skip that check for this type.
               </p>
             </div>
             <div className="flex justify-between pt-2">
-              <button type="button" className="text-sm text-slate-500 underline underline-offset-2" onClick={() => setCreatingNew(false)}>
+              <button type="button" className="text-sm text-textSecondary underline underline-offset-2" onClick={() => setCreatingNew(false)}>
                 Back to selection
               </button>
               <Button variant="primary" onClick={handleCreateProjectType} disabled={submitting}>

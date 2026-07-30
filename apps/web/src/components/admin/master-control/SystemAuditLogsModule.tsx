@@ -47,10 +47,10 @@ interface AuditLogsProps {
 const PAGE_SIZE = 25;
 
 const getActionIcon = (action: string) => {
-    if (action.startsWith('unaudited.')) return <ShieldAlert className="w-4 h-4 text-amber-500" />;
-    if (action.startsWith('user.') || action.includes('role')) return <UserCog className="w-4 h-4 text-blue-500" />;
-    if (action.includes('system') || action.includes('config')) return <ShieldAlert className="w-4 h-4 text-rose-500" />;
-    return <Database className="w-4 h-4 text-emerald-500" />;
+    if (action.startsWith('unaudited.')) return <ShieldAlert className="w-4 h-4 text-warning" />;
+    if (action.startsWith('user.') || action.includes('role')) return <UserCog className="w-4 h-4 text-info" />;
+    if (action.includes('system') || action.includes('config')) return <ShieldAlert className="w-4 h-4 text-error" />;
+    return <Database className="w-4 h-4 text-success" />;
 };
 
 const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
@@ -134,8 +134,8 @@ const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
         <div className="space-y-6">
             <div className="flex flex-col sm:flex-row justify-between gap-4">
                 <div className="flex items-center gap-2">
-                    <h2 className="text-xl font-bold text-slate-800">System Audit Logs</h2>
-                    <Badge variant="secondary" className="bg-slate-100 text-slate-600">
+                    <h2 className="text-xl font-bold text-text">System Audit Logs</h2>
+                    <Badge variant="secondary" className="bg-surfaceAlt text-textSecondary">
                         {total} Events
                     </Badge>
                 </div>
@@ -147,19 +147,19 @@ const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
 
             <div className="flex flex-wrap items-center gap-3">
                 <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
                     <Input
                         placeholder="Action contains..."
                         value={actionFilter}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateFilter(setActionFilter)(e.target.value)}
-                        className="pl-9 w-56 h-10 bg-white"
+                        className="pl-9 w-56 h-10 bg-surface"
                     />
                 </div>
                 <Select
                     value={entityFilter}
                     onValueChange={(val) => updateFilter(setEntityFilter)(val === 'all' ? '' : val)}
                 >
-                    <SelectTrigger className="w-44 h-10 bg-white">
+                    <SelectTrigger className="w-44 h-10 bg-surface">
                         <SelectValue placeholder="All entities" />
                     </SelectTrigger>
                     <SelectContent>
@@ -171,20 +171,20 @@ const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
                     type="date"
                     value={dateFrom}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateFilter(setDateFrom)(e.target.value)}
-                    className="w-40 h-10 bg-white"
+                    className="w-40 h-10 bg-surface"
                 />
-                <span className="text-slate-400 text-sm">to</span>
+                <span className="text-textSecondary text-sm">to</span>
                 <Input
                     type="date"
                     value={dateTo}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateFilter(setDateTo)(e.target.value)}
-                    className="w-40 h-10 bg-white"
+                    className="w-40 h-10 bg-surface"
                 />
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+            <div className="rounded-xl border border-border bg-surface overflow-hidden shadow-sm">
                 <Table>
-                    <TableHeader className="bg-slate-50/50">
+                    <TableHeader className="bg-surfaceAlt/50">
                         <TableRow>
                             <TableHead className="w-8" />
                             <TableHead>Action</TableHead>
@@ -196,7 +196,7 @@ const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
                     <TableBody>
                         {loading ? (
                             <TableRow>
-                                <TableCell colSpan={5} className="h-48 text-center text-slate-400">
+                                <TableCell colSpan={5} className="h-48 text-center text-textSecondary">
                                     <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
                                     Loading logs...
                                 </TableCell>
@@ -224,48 +224,48 @@ const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
                                 return (
                                     <React.Fragment key={log._id}>
                                         <TableRow
-                                            className={`group hover:bg-slate-50/50 ${hasDiff ? 'cursor-pointer' : ''}`}
+                                            className={`group hover:bg-surfaceAlt/50 ${hasDiff ? 'cursor-pointer' : ''}`}
                                             onClick={() => hasDiff && setExpandedId(expanded ? null : log._id)}
                                         >
                                             <TableCell>
-                                                {hasDiff && (expanded ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />)}
+                                                {hasDiff && (expanded ? <ChevronDown className="w-4 h-4 text-textSecondary" /> : <ChevronRight className="w-4 h-4 text-textSecondary" />)}
                                             </TableCell>
                                             <TableCell>
                                                 <div className="flex items-center gap-3">
-                                                    <div className="p-2 bg-slate-100 rounded-lg group-hover:bg-white transition-colors">
+                                                    <div className="p-2 bg-surfaceAlt rounded-lg group-hover:bg-surface transition-colors">
                                                         {getActionIcon(log.action)}
                                                     </div>
-                                                    <span className="font-mono text-xs font-bold text-slate-600">{log.action}</span>
+                                                    <span className="font-mono text-xs font-bold text-textSecondary">{log.action}</span>
                                                 </div>
                                             </TableCell>
                                             <TableCell>
-                                                <div className="font-medium text-slate-900">
+                                                <div className="font-medium text-text">
                                                     {log.actor?.kind === 'system' ? 'System' : (log.actor?.email || 'Unknown')}
                                                 </div>
-                                                {log.actor?.role && <div className="text-xs text-slate-400 capitalize">{log.actor.role}</div>}
+                                                {log.actor?.role && <div className="text-xs text-textSecondary capitalize">{log.actor.role}</div>}
                                             </TableCell>
                                             <TableCell>
-                                                <Badge variant="outline" className="bg-slate-50 text-slate-600 border-slate-200">
+                                                <Badge variant="outline" className="bg-surfaceAlt text-textSecondary border-border">
                                                     {log.entity}{log.entityId ? ` · ${log.entityId.slice(-6)}` : ''}
                                                 </Badge>
                                             </TableCell>
-                                            <TableCell className="text-right text-sm text-slate-500">
+                                            <TableCell className="text-right text-sm text-textSecondary">
                                                 {new Date(log.createdAt).toLocaleString()}
                                             </TableCell>
                                         </TableRow>
                                         {expanded && (
                                             <TableRow>
-                                                <TableCell colSpan={5} className="bg-slate-50/70">
+                                                <TableCell colSpan={5} className="bg-surfaceAlt/70">
                                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-2">
                                                         <div>
-                                                            <div className="text-xs font-bold text-slate-400 uppercase mb-1">Before</div>
-                                                            <pre className="text-xs bg-white border border-slate-200 rounded-lg p-3 overflow-auto max-h-64">
+                                                            <div className="text-xs font-bold text-textSecondary uppercase mb-1">Before</div>
+                                                            <pre className="text-xs bg-surface border border-border rounded-lg p-3 overflow-auto max-h-64">
                                                                 {log.before !== undefined ? JSON.stringify(log.before, null, 2) : '—'}
                                                             </pre>
                                                         </div>
                                                         <div>
-                                                            <div className="text-xs font-bold text-slate-400 uppercase mb-1">After</div>
-                                                            <pre className="text-xs bg-white border border-slate-200 rounded-lg p-3 overflow-auto max-h-64">
+                                                            <div className="text-xs font-bold text-textSecondary uppercase mb-1">After</div>
+                                                            <pre className="text-xs bg-surface border border-border rounded-lg p-3 overflow-auto max-h-64">
                                                                 {log.after !== undefined ? JSON.stringify(log.after, null, 2) : '—'}
                                                             </pre>
                                                         </div>
@@ -281,8 +281,8 @@ const SystemAuditLogsModule = ({ searchQuery }: AuditLogsProps) => {
                 </Table>
 
                 {!loading && total > PAGE_SIZE && (
-                    <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100">
-                        <span className="text-xs text-slate-400">Page {page} of {pageCount}</span>
+                    <div className="flex items-center justify-between px-4 py-3 border-t border-border">
+                        <span className="text-xs text-textSecondary">Page {page} of {pageCount}</span>
                         <div className="flex gap-2">
                             <Button variant="outline" size="sm" disabled={skip === 0} onClick={() => setSkip(Math.max(0, skip - PAGE_SIZE))}>
                                 <ChevronLeft className="w-4 h-4" />

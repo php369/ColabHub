@@ -51,12 +51,12 @@ export function TermDetailPage() {
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-black text-slate-900">{term.academicYear} — {term.name}</h1>
+            <h1 className="text-2xl font-black text-text">{term.academicYear} — {term.name}</h1>
             <Badge variant={term.status === 'active' ? 'success' : term.status === 'archived' ? 'secondary' : 'default'}>
               {term.status}
             </Badge>
           </div>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-textSecondary mt-1">
             {new Date(term.startDate).toLocaleDateString()} – {new Date(term.endDate).toLocaleDateString()} · Sequence {term.sequence}
           </p>
         </div>
@@ -110,21 +110,21 @@ export function TermDetailPage() {
               >
                 <div>
                   <div className="flex items-center gap-3">
-                    <h2 className="text-lg font-bold text-slate-900">{projectTypeLabel(track)}</h2>
+                    <h2 className="text-lg font-bold text-text">{projectTypeLabel(track)}</h2>
                     <Badge variant={trackStatusVariant[track.status]}>{track.status}</Badge>
                     {track.domLocked && (
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                      <span className="inline-flex items-center gap-1 text-xs text-textSecondary">
                         <Lock className="w-3 h-3" /> DOM locked
                       </span>
                     )}
                   </div>
-                  <p className="text-sm text-slate-500 mt-1">
+                  <p className="text-sm text-textSecondary mt-1">
                     {track.dom.components.length} DOM component{track.dom.components.length === 1 ? '' : 's'} · {track.dom.gradingMode}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <FileEdit className="w-4 h-4 text-slate-400" />
-                  <ChevronRight className="w-5 h-5 text-slate-400" />
+                  <FileEdit className="w-4 h-4 text-textSecondary" />
+                  <ChevronRight className="w-5 h-5 text-textSecondary" />
                 </div>
               </GlassCard>
             </motion.div>

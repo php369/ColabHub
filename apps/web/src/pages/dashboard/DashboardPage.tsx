@@ -20,19 +20,19 @@ function getGreetingInfo(activeTermAcademicYear?: string) {
   
   let greeting = "Good Evening";
   let GreetingIcon = Moon;
-  let colorClass = "text-indigo-500 dark:text-indigo-400";
-  let bgClass = "bg-indigo-50/80 dark:bg-indigo-950/30";
-  
+  let colorClass = "text-chart-4";
+  let bgClass = "bg-chart-4/10";
+
   if (hour >= 5 && hour < 12) {
     greeting = "Good Morning";
     GreetingIcon = Sunrise;
-    colorClass = "text-amber-500 dark:text-amber-400";
-    bgClass = "bg-amber-50/80 dark:bg-amber-950/30";
+    colorClass = "text-chart-3";
+    bgClass = "bg-chart-3/10";
   } else if (hour >= 12 && hour < 17) {
     greeting = "Good Afternoon";
     GreetingIcon = Sun;
-    colorClass = "text-orange-500 dark:text-orange-400 animate-spin-slow";
-    bgClass = "bg-orange-50/80 dark:bg-orange-950/30";
+    colorClass = "text-chart-5 animate-spin-slow";
+    bgClass = "bg-chart-5/10";
   }
   
   const weekday = now.toLocaleDateString('en-US', { weekday: 'short' });

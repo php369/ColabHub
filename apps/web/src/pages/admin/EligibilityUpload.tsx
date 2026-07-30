@@ -353,50 +353,47 @@ export function EligibilityUpload() {
             case 1:
                 return (
                     <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-4">
-                        <h2 className="text-xl font-heading font-black text-slate-800 mb-6 text-center tracking-tight">Who are you uploading for?</h2>
+                        <h2 className="text-xl font-heading font-black text-text mb-6 text-center tracking-tight">Who are you uploading for?</h2>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-4 pb-2">
                             <motion.button
-                                whileHover={{ backgroundColor: 'rgba(248, 250, 252, 1)' }}
                                 whileTap={{ scale: 0.98 }}
                                 onClick={() => { setUserType('student'); handleNext(); }}
-                                className={`group p-8 rounded-[28px] border-2 transition-all duration-500 relative flex flex-col items-center gap-5 ${userType === 'student' ? 'border-primary bg-primary/5 ring-4 ring-primary/5' : 'border-slate-100 bg-white hover:border-primary/20'}`}
+                                className={`group p-8 rounded-[28px] border-2 transition-all duration-500 relative flex flex-col items-center gap-5 ${userType === 'student' ? 'border-primary bg-primary/5 ring-4 ring-primary/5' : 'border-border bg-surface hover:border-primary/20'}`}
                             >
-                                <div className={`p-5 rounded-[20px] transition-all duration-500 ${userType === 'student' ? 'bg-primary text-white shadow-xl shadow-primary/20' : 'bg-slate-50 text-slate-400 group-hover:bg-primary group-hover:text-white group-hover:shadow-lg'}`}>
+                                <div className={`p-5 rounded-[20px] transition-all duration-500 ${userType === 'student' ? 'bg-primary text-primary-foreground shadow-xl shadow-primary/20' : 'bg-surfaceAlt text-textSecondary group-hover:bg-primary group-hover:text-primary-foreground group-hover:shadow-lg'}`}>
                                     <GraduationCap className="w-10 h-10" />
                                 </div>
                                 <div className="text-center">
-                                    <h3 className="text-xl font-bold text-[#154259] mb-1">Students</h3>
-                                    <p className="text-sm text-slate-500 leading-relaxed font-medium">Enroll students into a<br />term track</p>
+                                    <h3 className="text-xl font-bold text-primary mb-1">Students</h3>
+                                    <p className="text-sm text-textSecondary leading-relaxed font-medium">Enroll students into a<br />term track</p>
                                 </div>
                             </motion.button>
 
                             <motion.button
-                                whileHover={{ backgroundColor: 'rgba(248, 250, 252, 1)' }}
                                 whileTap={{ scale: 0.98 }}
                                 onClick={() => { setUserType('faculty'); setCurrentStep(3); }}
-                                className={`group p-8 rounded-[28px] border-2 transition-all duration-500 relative flex flex-col items-center gap-5 ${userType === 'faculty' ? 'border-primary bg-primary/5 ring-4 ring-primary/5' : 'border-slate-100 bg-white hover:border-primary/20'}`}
+                                className={`group p-8 rounded-[28px] border-2 transition-all duration-500 relative flex flex-col items-center gap-5 ${userType === 'faculty' ? 'border-primary bg-primary/5 ring-4 ring-primary/5' : 'border-border bg-surface hover:border-primary/20'}`}
                             >
-                                <div className={`p-5 rounded-[20px] transition-all duration-500 ${userType === 'faculty' ? 'bg-primary text-white shadow-xl shadow-primary/20' : 'bg-slate-50 text-slate-400 group-hover:bg-primary group-hover:text-white group-hover:shadow-lg'}`}>
+                                <div className={`p-5 rounded-[20px] transition-all duration-500 ${userType === 'faculty' ? 'bg-primary text-primary-foreground shadow-xl shadow-primary/20' : 'bg-surfaceAlt text-textSecondary group-hover:bg-primary group-hover:text-primary-foreground group-hover:shadow-lg'}`}>
                                     <Users className="w-10 h-10" />
                                 </div>
                                 <div className="text-center">
-                                    <h3 className="text-xl font-bold text-[#154259] mb-1">Faculty</h3>
-                                    <p className="text-sm text-slate-500 leading-relaxed font-medium">Upload faculty roster for<br />project supervision</p>
+                                    <h3 className="text-xl font-bold text-primary mb-1">Faculty</h3>
+                                    <p className="text-sm text-textSecondary leading-relaxed font-medium">Upload faculty roster for<br />project supervision</p>
                                 </div>
                             </motion.button>
 
                             <motion.button
-                                whileHover={{ backgroundColor: 'rgba(248, 250, 252, 1)' }}
                                 whileTap={{ scale: 0.98 }}
                                 onClick={() => { setUserType('view-only'); setCurrentStep(3); }}
-                                className={`group p-8 rounded-[28px] border-2 transition-all duration-500 relative flex flex-col items-center gap-5 ${userType === 'view-only' ? 'border-primary bg-primary/5 ring-4 ring-primary/5' : 'border-slate-100 bg-white hover:border-primary/20'}`}
+                                className={`group p-8 rounded-[28px] border-2 transition-all duration-500 relative flex flex-col items-center gap-5 ${userType === 'view-only' ? 'border-primary bg-primary/5 ring-4 ring-primary/5' : 'border-border bg-surface hover:border-primary/20'}`}
                             >
-                                <div className={`p-5 rounded-[20px] transition-all duration-500 ${userType === 'view-only' ? 'bg-primary text-white shadow-xl shadow-primary/20' : 'bg-slate-50 text-slate-400 group-hover:bg-primary group-hover:text-white group-hover:shadow-lg'}`}>
+                                <div className={`p-5 rounded-[20px] transition-all duration-500 ${userType === 'view-only' ? 'bg-primary text-primary-foreground shadow-xl shadow-primary/20' : 'bg-surfaceAlt text-textSecondary group-hover:bg-primary group-hover:text-primary-foreground group-hover:shadow-lg'}`}>
                                     <Eye className="w-10 h-10" />
                                 </div>
                                 <div className="text-center">
-                                    <h3 className="text-xl font-bold text-[#154259] mb-1">View-only</h3>
-                                    <p className="text-sm text-slate-500 leading-relaxed font-medium">Institute-wide read-only<br />access for Deans/HODs</p>
+                                    <h3 className="text-xl font-bold text-primary mb-1">View-only</h3>
+                                    <p className="text-sm text-textSecondary leading-relaxed font-medium">Institute-wide read-only<br />access for Deans/HODs</p>
                                 </div>
                             </motion.button>
                         </div>
@@ -442,7 +439,7 @@ export function EligibilityUpload() {
 
                 return (
                     <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-8">
-                        <h2 className="text-xl font-heading font-black text-slate-800 text-center tracking-tight">Select Term Track</h2>
+                        <h2 className="text-xl font-heading font-black text-text text-center tracking-tight">Select Term Track</h2>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 px-6 pb-6">
                             {finalizedTracks.map((track) => {
                                 const { code, label } = trackDisplay(track);
@@ -451,17 +448,17 @@ export function EligibilityUpload() {
                                         key={track._id}
                                         whileTap={{ scale: 0.97 }}
                                         onClick={() => { setSelectedTrackId(track._id); handleNext(); }}
-                                        className={`relative p-6 rounded-[28px] border-2 transition-all duration-500 flex flex-col items-center text-center gap-4 h-full min-h-[180px] justify-center ${selectedTrackId === track._id ? 'border-primary bg-primary/5 shadow-inner' : 'border-slate-50 bg-slate-50/50 hover:bg-white hover:border-primary/20'}`}
+                                        className={`relative p-6 rounded-[28px] border-2 transition-all duration-500 flex flex-col items-center text-center gap-4 h-full min-h-[180px] justify-center ${selectedTrackId === track._id ? 'border-primary bg-primary/5 shadow-inner' : 'border-border bg-surfaceAlt/50 hover:bg-surface hover:border-primary/20'}`}
                                     >
-                                        <div className={`font-black text-2xl uppercase tracking-wider transition-all duration-500 mb-2 ${selectedTrackId === track._id ? 'text-[#154259]' : 'text-slate-400'}`}>
+                                        <div className={`font-black text-2xl uppercase tracking-wider transition-all duration-500 mb-2 ${selectedTrackId === track._id ? 'text-primary' : 'text-textSecondary'}`}>
                                             {code}
                                         </div>
                                         <div className="flex flex-col justify-center min-h-[48px]">
-                                            <p className={`font-bold text-base leading-tight px-1 ${selectedTrackId === track._id ? 'text-[#154259]' : 'text-slate-500'}`}>{label}</p>
-                                            <p className="text-xs font-bold text-slate-400 uppercase tracking-wide mt-1">{activeTerm.academicYear} · {activeTerm.name}</p>
+                                            <p className={`font-bold text-base leading-tight px-1 ${selectedTrackId === track._id ? 'text-primary' : 'text-textSecondary'}`}>{label}</p>
+                                            <p className="text-xs font-bold text-textSecondary uppercase tracking-wide mt-1">{activeTerm.academicYear} · {activeTerm.name}</p>
                                         </div>
                                         {selectedTrackId === track._id && (
-                                            <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="absolute top-4 right-4 bg-primary text-white p-1 rounded-full">
+                                            <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="absolute top-4 right-4 bg-primary text-primary-foreground p-1 rounded-full">
                                                 <Check className="w-3 h-3" />
                                             </motion.div>
                                         )}
@@ -477,29 +474,29 @@ export function EligibilityUpload() {
                 return (
                     <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-6 pb-2">
                         <div className="text-center space-y-1.5">
-                            <h2 className="text-2xl font-black text-[#154259] tracking-tight">Upload CSV File</h2>
+                            <h2 className="text-2xl font-black text-primary tracking-tight">Upload CSV File</h2>
                             {userType === 'student' && selectedTrack && activeTerm && (
-                                <span className="inline-flex items-center gap-2 px-4 py-1.5 bg-primary/5 border border-primary/10 rounded-full text-xs font-bold uppercase tracking-wider text-[#154259]">
+                                <span className="inline-flex items-center gap-2 px-4 py-1.5 bg-primary/5 border border-primary/10 rounded-full text-xs font-bold uppercase tracking-wider text-primary">
                                     {trackDisplay(selectedTrack).code} · {activeTerm.academicYear} {activeTerm.name}
                                 </span>
                             )}
                         </div>
 
-                        <div className={`mx-6 relative border-2 border-dashed rounded-[32px] p-10 transition-all duration-700 group ${dragActive ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-slate-100 bg-slate-50/30 hover:border-primary/30 hover:bg-white'}`}
+                        <div className={`mx-6 relative border-2 border-dashed rounded-[32px] p-10 transition-all duration-700 group ${dragActive ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-border bg-surfaceAlt/30 hover:border-primary/30 hover:bg-surface'}`}
                             onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}>
                             <input ref={fileInputRef} type="file" accept=".csv" onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} className="hidden" />
                             <div className="flex flex-col items-center gap-5">
-                                <motion.div animate={dragActive ? { rotate: [0, -10, 10, 0], scale: 1.05 } : {}} className={`p-6 rounded-[24px] transition-all duration-500 ${dragActive ? 'bg-primary text-white' : 'bg-white text-slate-300 shadow-sm group-hover:text-primary'}`}>
+                                <motion.div animate={dragActive ? { rotate: [0, -10, 10, 0], scale: 1.05 } : {}} className={`p-6 rounded-[24px] transition-all duration-500 ${dragActive ? 'bg-primary text-primary-foreground' : 'bg-surface text-textSecondary shadow-sm group-hover:text-primary'}`}>
                                     <UploadCloud className="w-12 h-12" />
                                 </motion.div>
                                 <div className="text-center">
-                                    <p className="text-lg font-bold text-slate-700">Drop file here or click to browse</p>
-                                    <p className="text-sm text-slate-500 mt-1 font-medium italic">Standard CSV format required</p>
+                                    <p className="text-lg font-bold text-text">Drop file here or click to browse</p>
+                                    <p className="text-sm text-textSecondary mt-1 font-medium italic">Standard CSV format required</p>
                                 </div>
                                 <div className="flex flex-col sm:flex-row gap-4 w-full justify-center px-8">
                                     <Button
                                         onClick={() => fileInputRef.current?.click()}
-                                        className="flex-1 rounded-2xl h-12 text-base font-bold shadow-lg bg-[#154259] hover:bg-[#1c4d66] text-white transition-all transform hover:scale-[1.02] active:scale-[0.98]"
+                                        className="flex-1 rounded-2xl h-12 text-base font-bold shadow-lg bg-primary hover:bg-primary/90 text-primary-foreground transition-all transform hover:scale-[1.02] active:scale-[0.98]"
                                     >
                                         <FileUp className="w-5 h-5 mr-2" />
                                         Select CSV File
@@ -514,16 +511,16 @@ export function EligibilityUpload() {
                                             const url = URL.createObjectURL(blob);
                                             const a = document.createElement('a'); a.href = url; a.download = 'template.csv'; a.click();
                                         }}
-                                        className="flex-1 rounded-2xl h-12 text-base font-bold border-2 border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-[#154259] hover:text-[#154259] transition-all"
+                                        className="flex-1 rounded-2xl h-12 text-base font-bold border-2 border-border text-textSecondary hover:bg-surfaceAlt hover:border-primary hover:text-primary transition-all"
                                     >
                                         <Download className="w-5 h-5 mr-2" />
                                         Get Template
                                     </Button>
                                 </div>
 
-                                <div className="mt-4 px-6 py-4 bg-amber-50/40 rounded-[20px] border border-amber-100/50 flex items-center gap-3 max-w-[420px]">
-                                    <AlertCircle className="w-5 h-5 text-amber-500/80 shrink-0" />
-                                    <p className="text-sm text-amber-800/80 font-semibold leading-relaxed">
+                                <div className="mt-4 px-6 py-4 bg-warning/10 rounded-[20px] border border-warning/20 flex items-center gap-3 max-w-[420px]">
+                                    <AlertCircle className="w-5 h-5 text-warning shrink-0" />
+                                    <p className="text-sm text-warning font-semibold leading-relaxed">
                                         {allowedEmailDomains && allowedEmailDomains.length > 0 ? `Emails must end with @${allowedEmailDomains.join(', @')}` : 'Please ensure all emails are valid institution addresses.'}
                                     </p>
                                 </div>
@@ -537,51 +534,51 @@ export function EligibilityUpload() {
                     <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-5 pb-2">
                         {!result ? (
                             <div className="space-y-6 px-6">
-                                <div className="flex items-center justify-center pb-2 border-b border-slate-50 relative">
-                                    <h3 className="text-lg font-black text-slate-800 tracking-tight">Review & Validate</h3>
-                                    <Button variant="ghost" size="sm" onClick={() => { setCsvFile(null); setValidationResult(null); setCurrentStep(3); }} className="absolute right-0 text-slate-400 hover:text-rose-500 hover:bg-rose-50 font-bold rounded-[10px] h-9 px-4 transition-all flex items-center gap-1.5 ">
+                                <div className="flex items-center justify-center pb-2 border-b border-border relative">
+                                    <h3 className="text-lg font-black text-text tracking-tight">Review & Validate</h3>
+                                    <Button variant="ghost" size="sm" onClick={() => { setCsvFile(null); setValidationResult(null); setCurrentStep(3); }} className="absolute right-0 text-textSecondary hover:text-error hover:bg-error/10 font-bold rounded-[10px] h-9 px-4 transition-all flex items-center gap-1.5 ">
                                         <X className="w-3.5 h-3.5" /> Change File
                                     </Button>
                                 </div>
 
                                 <div className="grid grid-cols-4 gap-4">
-                                    {[{ l: 'Total', v: validationResult?.totalRows, c: 'slate-600', bg: 'slate-50' }, { l: 'New', v: validationResult?.validRows, c: 'emerald-600', bg: 'emerald-50/60' }, { l: 'Registered', v: validationResult?.duplicateRows, c: 'amber-600', bg: 'amber-50/60' }, { l: 'Invalid', v: validationResult?.invalidRows, c: 'rose-600', bg: 'rose-50/60' }].map(s => (
-                                        <div key={s.l} className={`p-5 rounded-[24px] ${s.bg} border-2 border-white text-center shadow-sm`}>
-                                            <div className={`text-3xl font-black text-${s.c}`}>{s.v}</div>
-                                            <div className="text-xs uppercase font-bold tracking-wider text-slate-500 mt-1">{s.l}</div>
+                                    {[{ l: 'Total', v: validationResult?.totalRows, text: 'text-text', bg: 'bg-surfaceAlt' }, { l: 'New', v: validationResult?.validRows, text: 'text-success', bg: 'bg-success/10' }, { l: 'Registered', v: validationResult?.duplicateRows, text: 'text-warning', bg: 'bg-warning/10' }, { l: 'Invalid', v: validationResult?.invalidRows, text: 'text-error', bg: 'bg-error/10' }].map(s => (
+                                        <div key={s.l} className={`p-5 rounded-[24px] ${s.bg} border-2 border-background text-center shadow-sm`}>
+                                            <div className={`text-3xl font-black ${s.text}`}>{s.v}</div>
+                                            <div className="text-xs uppercase font-bold tracking-wider text-textSecondary mt-1">{s.l}</div>
                                         </div>
                                     ))}
                                 </div>
 
-                                <div className="rounded-[32px] border border-slate-100 overflow-hidden bg-white shadow-sm">
-                                    <div className="p-4 border-b border-slate-50 bg-slate-50/30 flex justify-between items-center">
-                                        <h4 className="text-sm font-bold text-slate-700 uppercase tracking-wider">Data Preview</h4>
+                                <div className="rounded-[32px] border border-border overflow-hidden bg-surface shadow-sm">
+                                    <div className="p-4 border-b border-border bg-surfaceAlt/30 flex justify-between items-center">
+                                        <h4 className="text-sm font-bold text-text uppercase tracking-wider">Data Preview</h4>
                                     </div>
                                     <div className="h-[280px] overflow-y-auto relative overscroll-contain">
                                         <table className="w-full caption-bottom text-sm">
-                                            <thead className="[&_tr]:border-b bg-slate-50 sticky top-0">
-                                                <tr className="border-b">
-                                                    <th className="h-10 px-6 text-center w-16 font-bold uppercase text-xs text-slate-500">#</th>
-                                                    <th className="h-10 px-4 text-left font-bold uppercase text-xs text-slate-500">Email Address</th>
-                                                    <th className="h-10 px-4 text-center w-32 font-bold uppercase text-xs text-slate-500">Status</th>
-                                                    <th className="h-10 px-4 text-center font-bold uppercase text-xs text-slate-500">Errors</th>
+                                            <thead className="[&_tr]:border-b bg-surfaceAlt sticky top-0">
+                                                <tr className="border-b border-border">
+                                                    <th className="h-10 px-6 text-center w-16 font-bold uppercase text-xs text-textSecondary">#</th>
+                                                    <th className="h-10 px-4 text-left font-bold uppercase text-xs text-textSecondary">Email Address</th>
+                                                    <th className="h-10 px-4 text-center w-32 font-bold uppercase text-xs text-textSecondary">Status</th>
+                                                    <th className="h-10 px-4 text-center font-bold uppercase text-xs text-textSecondary">Errors</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="[&_tr:last-child]:border-0">
                                                 {validationResult?.rows.map((row) => (
-                                                    <tr key={row.rowNumber} className={`border-b transition-colors ${!row.valid && !row.isDuplicate ? 'bg-rose-50/30' : row.isDuplicate ? 'bg-amber-50/30' : ''}`}>
-                                                        <td className="p-4 px-6 text-slate-400 font-bold text-center">{row.rowNumber}</td>
-                                                        <td className="p-4 font-medium text-slate-700 text-left">{row.data.email}</td>
+                                                    <tr key={row.rowNumber} className={`border-b border-border transition-colors ${!row.valid && !row.isDuplicate ? 'bg-error/10' : row.isDuplicate ? 'bg-warning/10' : ''}`}>
+                                                        <td className="p-4 px-6 text-textSecondary font-bold text-center">{row.rowNumber}</td>
+                                                        <td className="p-4 font-medium text-text text-left">{row.data.email}</td>
                                                         <td className="p-4 text-center">
                                                             {row.isDuplicate ? (
-                                                                <span className="inline-block px-3 py-1.5 bg-amber-100 text-amber-700 text-xs font-bold uppercase rounded-md">Registered</span>
+                                                                <span className="inline-block px-3 py-1.5 bg-warning/15 text-warning text-xs font-bold uppercase rounded-md">Registered</span>
                                                             ) : row.valid ? (
-                                                                <span className="inline-block px-3 py-1.5 bg-emerald-100 text-emerald-700 text-xs font-bold uppercase rounded-md">Approved</span>
+                                                                <span className="inline-block px-3 py-1.5 bg-success/15 text-success text-xs font-bold uppercase rounded-md">Approved</span>
                                                             ) : (
-                                                                <span className="inline-block px-3 py-1.5 bg-rose-100 text-rose-700 text-xs font-bold uppercase rounded-md">Rejected</span>
+                                                                <span className="inline-block px-3 py-1.5 bg-error/15 text-error text-xs font-bold uppercase rounded-md">Rejected</span>
                                                             )}
                                                         </td>
-                                                        <td className={`p-4 ${row.isDuplicate ? 'text-amber-600' : 'text-rose-600'} text-xs font-medium text-center`}>{row.errors.join(' • ')}</td>
+                                                        <td className={`p-4 ${row.isDuplicate ? 'text-warning' : 'text-error'} text-xs font-medium text-center`}>{row.errors.join(' • ')}</td>
                                                     </tr>
                                                 ))}
                                             </tbody>
@@ -589,11 +586,11 @@ export function EligibilityUpload() {
                                     </div>
                                 </div>
 
-                                <Button size="lg" style={{ color: 'white' }} className="w-full rounded-[24px] h-16 font-black text-lg shadow-xl shadow-[#154259]/20 bg-[#154259] hover:bg-[#1c4d66] transition-all transform hover:scale-[1.01] !text-white" onClick={handleUpload} disabled={(validationResult && (validationResult.invalidRows > 0 || validationResult.validRows === 0)) || uploading}>
+                                <Button size="lg" className="w-full rounded-[24px] h-16 font-black text-lg shadow-xl shadow-primary/20 bg-primary hover:bg-primary/90 transition-all transform hover:scale-[1.01] !text-primary-foreground" onClick={handleUpload} disabled={(validationResult && (validationResult.invalidRows > 0 || validationResult.validRows === 0)) || uploading}>
                                     {uploading ? <Loader2 className="w-6 h-6 animate-spin mr-3" /> : <UploadCloud className="w-6 h-6 mr-3" />}
                                     {uploading ? 'Processing Data...' : 'Confirm & Finalize Upload'}
                                 </Button>
-                                {error && <div className="p-5 bg-rose-50 border border-rose-100 rounded-[20px] flex items-center gap-4 text-rose-600 text-sm font-bold shadow-sm"><AlertCircle className="w-5 h-5 shrink-0" />{error}</div>}
+                                {error && <div className="p-5 bg-error/10 border border-error/20 rounded-[20px] flex items-center gap-4 text-error text-sm font-bold shadow-sm"><AlertCircle className="w-5 h-5 shrink-0" />{error}</div>}
                             </div>
                         ) : (
                             <div className="text-center py-12 space-y-8 px-6">
@@ -608,10 +605,10 @@ export function EligibilityUpload() {
                                         initial={{ scale: 0.8, opacity: 0 }}
                                         animate={{ scale: 1.15, opacity: 0 }}
                                         transition={{ repeat: Infinity, duration: 2, ease: 'easeOut' }}
-                                        className="absolute inset-0 rounded-[36px] bg-emerald-400/30"
+                                        className="absolute inset-0 rounded-[36px] bg-success/30"
                                     />
                                     {/* Icon container */}
-                                    <div className="w-28 h-28 rounded-[36px] bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shadow-2xl shadow-emerald-300/40">
+                                    <div className="w-28 h-28 rounded-[36px] bg-success flex items-center justify-center shadow-2xl shadow-success/40">
                                         <motion.div
                                             initial={{ pathLength: 0, opacity: 0 }}
                                             animate={{ pathLength: 1, opacity: 1 }}
@@ -635,12 +632,12 @@ export function EligibilityUpload() {
                                     transition={{ delay: 0.5, duration: 0.4 }}
                                     className="space-y-2"
                                 >
-                                    <h2 className="text-4xl font-black text-slate-900 tracking-tight">Upload Complete</h2>
-                                    <p className="text-slate-400 font-medium">Successfully added <span className="text-slate-800 font-black">{result.success}</span> users to the system</p>
+                                    <h2 className="text-4xl font-black text-text tracking-tight">Upload Complete</h2>
+                                    <p className="text-textSecondary font-medium">Successfully added <span className="text-text font-black">{result.success}</span> users to the system</p>
                                 </motion.div>
 
                                 <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7, duration: 0.4 }}>
-                                    <Button onClick={resetFlow} style={{ color: 'white' }} className="rounded-[20px] h-14 px-10 font-black text-base bg-[#154259] hover:bg-[#1c4d66] shadow-lg shadow-[#154259]/20 transition-all !text-white">Upload Another List</Button>
+                                    <Button onClick={resetFlow} className="rounded-[20px] h-14 px-10 font-black text-base bg-primary hover:bg-primary/90 shadow-lg shadow-primary/20 transition-all !text-primary-foreground">Upload Another List</Button>
                                 </motion.div>
                             </div>
                         )}
@@ -653,33 +650,33 @@ export function EligibilityUpload() {
     return (
         <div className="max-w-4xl mx-auto space-y-10 pb-8 pt-4">
             <div className="text-center space-y-2">
-                <div className="inline-block px-3 py-1 bg-slate-50 rounded-full border border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Admin Dashboard</div>
-                <h1 className="text-4xl font-heading font-black text-[#154259] tracking-tight">Eligibility Portal</h1>
-                <p className="text-slate-500 text-base font-medium">Configure academic eligibility with precision</p>
+                <div className="inline-block px-3 py-1 bg-surfaceAlt rounded-full border border-border text-xs font-bold uppercase tracking-wider text-textSecondary mb-1">Admin Dashboard</div>
+                <h1 className="text-4xl font-heading font-black text-primary tracking-tight">Eligibility Portal</h1>
+                <p className="text-textSecondary text-base font-medium">Configure academic eligibility with precision</p>
             </div>
 
             <div className="max-w-xl mx-auto relative px-6">
-                <div className="absolute top-[18px] left-6 right-6 h-0.5 bg-slate-100 rounded-full -z-10" />
+                <div className="absolute top-[18px] left-6 right-6 h-0.5 bg-border rounded-full -z-10" />
                 <motion.div initial={{ width: 0 }} animate={{ width: `${((currentStep - 1) / 3) * 100}%` }} className="absolute top-[18px] left-6 h-0.5 bg-primary rounded-full -z-10 transition-all duration-1000 ease-in-out" />
 
                 <div className="flex justify-between items-center">
                     {STEPS.map((s) => (
                         <div key={s.id} className="flex flex-col items-center gap-3">
-                            <div className={`w-12 h-12 rounded-[14px] flex items-center justify-center border-2 transition-all duration-700 ${s.id === currentStep || s.id < currentStep ? 'bg-[#154259] border-white text-white shadow-lg shadow-[#154259]/20 scale-110' : 'bg-white border-slate-100 text-slate-300'}`}>
-                                {s.id < currentStep ? <Check className="w-6 h-6" /> : <s.icon className={`w-6 h-6 ${s.id === currentStep ? 'text-white' : 'text-slate-300'}`} />}
+                            <div className={`w-12 h-12 rounded-[14px] flex items-center justify-center border-2 transition-all duration-700 ${s.id === currentStep || s.id < currentStep ? 'bg-primary border-background text-primary-foreground shadow-lg shadow-primary/20 scale-110' : 'bg-surface border-border text-textSecondary'}`}>
+                                {s.id < currentStep ? <Check className="w-6 h-6" /> : <s.icon className={`w-6 h-6 ${s.id === currentStep ? 'text-primary-foreground' : 'text-textSecondary'}`} />}
                             </div>
-                            <span className={`text-xs font-bold uppercase tracking-wider ${s.id === currentStep ? 'text-[#154259]' : 'text-slate-400'}`}>{s.title}</span>
+                            <span className={`text-xs font-bold uppercase tracking-wider ${s.id === currentStep ? 'text-primary' : 'text-textSecondary'}`}>{s.title}</span>
                         </div>
                     ))}
                 </div>
             </div>
 
             <AnimatePresence mode="wait">
-                <GlassCard key="main-container" className="border-none shadow-[0_24px_80px_-16px_rgba(0,0,0,0.06)] rounded-[48px] relative bg-white" hoverEffect={false}>
+                <GlassCard key="main-container" className="border-none shadow-[0_24px_80px_-16px_oklch(0%_0_0/0.08)] rounded-[48px] relative bg-surface" hoverEffect={false}>
                     <div className="relative min-h-[400px]">
                         {currentStep > 1 && (
                             <motion.button initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
-                                onClick={handleBack} className="absolute left-6 top-6 p-2 rounded-xl bg-slate-50 text-slate-400 hover:text-primary hover:bg-primary/5 transition-all z-20">
+                                onClick={handleBack} className="absolute left-6 top-6 p-2 rounded-xl bg-surfaceAlt text-textSecondary hover:text-primary hover:bg-primary/5 transition-all z-20">
                                 <ArrowLeft className="w-5 h-5" />
                             </motion.button>
                         )}

@@ -17,7 +17,7 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | D3 | Student surfaces | DONE | 2026-07-27 | (uncommitted) |
 | D4 | Faculty surfaces | DONE | 2026-07-27 | (uncommitted) |
 | D5 | Coordinator surfaces (Control Panel) | DONE | 2026-07-27 | (uncommitted) |
-| D6 | Admin surfaces + View-only | NOT STARTED | | |
+| D6 | Admin surfaces + View-only | DONE | 2026-07-28 | (uncommitted) |
 | D7 | Cross-cutting QA & performance pass | NOT STARTED | | |
 
 ## Setup already done (this session, before D0)
@@ -1065,3 +1065,114 @@ they live outside `pages/coordinator/**` (`components/ui/*`, shared app-wide; an
   verification.
 - `pnpm --filter web build:check` (tsc + vite build) and `tsc -p apps/api/tsconfig.build.json` both
   clean after all four fixes.
+
+### D6 — Admin surfaces + View-only (2026-07-28)
+
+Scope: Home (`AdminDashboard`/`ViewOnlyDashboard`), Eligibility Upload (flagged as a priority per the
+plan's page inventory — "completely inconsistent with everything else"), Term Plan (17 files:
+list/detail/archive pages + the 7-step track wizard + shared `StepShell`/`WizardNav`), Feedback,
+Notifications, Master Control (`MasterControlPage` + `UserManagementModule`/`ProjectRegistryModule`/
+`SystemAuditLogsModule`/`AddUserDrawer`). Scope resolved via a research pass first (Explore agent):
+confirmed admin's nav does have a "Control Panel" entry, but it routes to the exact same
+already-tokenized `pages/coordinator/ControlPanel` component D5 restyled — no admin-specific work
+needed there, so it was correctly left out of this phase's file list.
+
+- **Found and fixed raw-color occurrences across all 6 real admin pages + View-only Home** (counts
+  from the pre-phase grep pass): Home shell greeting logic (12, shared `DashboardPage.tsx`), View-only
+  `StatCard` (8), Eligibility Upload (76 classes + 21 hex — the single heaviest per-line file, and the
+  one explicitly flagged in the plan), Term Plan's 17 files (68 combined), Feedback (100 classes + 11
+  hex, including a repeated literal `#8B5CF6` page-brand violet), Notifications (13), Master Control's
+  5 files (268 combined + 37 hex, including a literal `#154259` repeated across `MasterControlPage`/
+  `UserManagementModule`/`AddUserDrawer` and `ProjectRegistryModule`, plus a dynamically-templated
+  `bg-${color}-50 text-${color}-600` stat-tile class in `MasterControlPage` that Tailwind's JIT purge
+  can't see — same category of bug D5's evidence flagged in passing, fixed here by replacing the
+  template with a static `iconClass` string per stat object rather than a computed class name).
+  Scope-wide grep after every file confirms 0 remaining raw Tailwind hues or literal hex in
+  `pages/admin/**`, `pages/dashboard/{DashboardPage,ViewOnlyDashboard}.tsx`, and
+  `components/admin/master-control/**` (three lingering `grep` hits for `slate-` in
+  `UserManagementModule`/`ProjectRegistryModule`/`SystemAuditLogsModule` were confirmed false
+  positives — `translate-y-1/2` contains `slate-` as a substring, not an actual color class).
+- **Categorization-color mapping decisions, consistent with D3–D5's established precedent**
+  (page's own single brand accent → `primary`; multi-value categorization systems → the `chart-1..5`
+  family; genuine status semantics → `success`/`warning`/`error`/`info`):
+  - `#154259` (Term Plan's `#0EA5E9`, Feedback's `#8B5CF6`, Master Control's `#154259`) → `primary`
+    in every case — each page had exactly one ad hoc "brand" hue used for its header icon chip,
+    primary buttons, and focus rings, the same pattern D3/D4 established for Projects'
+    orange/Meetings' cyan.
+  - Home's time-of-day greeting badge (evening/morning/afternoon, previously hardcoded
+    indigo/amber/orange) → `chart-4`/`chart-3`/`chart-5` — pure decorative categorization, not
+    status, same reasoning as D5's wizard-phase-color remap.
+  - View-only's 5 overview stat tiles (Users/Projects/Groups/Windows/Evaluations) → `chart-1`
+    through `chart-5` respectively, one per tile — mirrors D5's `CoordinatorDashboard`
+    "Program Distribution" categorization-only treatment, not a status system.
+  - Master Control's 4 top stat tiles → `primary`/`info`/`warning`/`success` in that order,
+    deliberately mirroring D4's `HeroMetrics` mapping (`Total Projects→primary`,
+    `Active Groups→info`, `Pending Reviews→warning`, `Completion Rate→success`) since these are the
+    same four-tile shape.
+  - `UserManagementModule`'s 5-role badge system (coordinator/admin/faculty/student/view-only,
+    previously indigo/rose/emerald/blue/amber) → `chart-4`/`chart-5`/`chart-2`/`chart-1`/`chart-3`
+    respectively — a direct hue-family-preserving remap (purple→chart-4, red→chart-5, etc.) since
+    role identity is categorization, not status; default/unknown role → neutral
+    `surfaceAlt`/`textSecondary`/`border`.
+  - `ProjectRegistryModule`'s project "Type" badge and Faculty-Lead avatar chip (previously indigo)
+    → `chart-4` throughout (badge, avatar circle, and the details-dialog's duplicate copies of both)
+    — a single consistent categorization hue rather than the page's status-color function
+    (`getStatusColor`, left as `success`/`warning`/`surfaceAlt`/`error` for
+    published/pending/draft/rejected, already a clean 1:1 semantic mapping).
+  - `SystemAuditLogsModule`'s `getActionIcon` (previously amber/blue/rose/emerald per action-name
+    prefix) → `warning`/`info`/`error`/`success` — this one *is* a genuine status/severity signal
+    (unaudited action, user/role change, system/config change, routine DB write), not
+    categorization, so semantic tokens are the correct fit here, unlike the other modules' pure
+    identity/category badges above.
+- **A real anti-pattern caught and fixed before it could ship, not just retokenized in place:**
+  `ViewOnlyDashboard.tsx`'s original `StatCard` took no color prop at all (hardcoded
+  `slate`-everything); the natural fix would have been a `accent: string` prop interpolated into
+  `bg-${accent}/10 text-${accent}` — but that's the exact dynamically-templated-class bug already
+  flagged above in `MasterControlPage.tsx`'s stat tiles (Tailwind's JIT scanner can't discover a
+  class name built by string interpolation at runtime, so `bg-chart-1/10` would silently never be
+  generated in the production CSS bundle). Used a static `iconClass="bg-chart-1/10 text-chart-1"`
+  prop per call site instead, in both places — same fix shape, applied consistently rather than
+  introducing the bug fresh in new code while fixing it in old code.
+- **R18 (grep every touched page for arbitrary Tailwind palette colors, not just previously-reported
+  spots) applied throughout**, per the standing D3+ instruction — every file in this phase's scope
+  was grepped for the full `slate/emerald/amber/rose/indigo/cyan/violet/sky/blue-N/red-N/purple-N`
+  hue list plus literal hex before being called done, not just the specific colors the initial
+  research pass had already flagged.
+- **R14 (active dark-mode check) applied to every page**, not assumed clean from D1's infrastructure
+  fix — every page in scope was toggled to dark mode live (via forcing
+  `localStorage['srm_portal_theme']`, the same automation-environment workaround established since
+  D5 — clicking the real toggle still hangs this Chrome automation tab per D1 rounds 5–9) and visually
+  confirmed, not just code-reviewed.
+- **Verified live** (Chrome automation, dev server, both themes) via dev-login as `admin`
+  (`patelpoojan308@gmail.com`) and `view-only` (`prit_patel@srmap.edu.in`):
+  - Eligibility Upload: User Type step (Students/Faculty/View-only cards) and Track step, both themes.
+  - Term Plan: list page, term detail page, the 7-step track wizard's DOM step and Review & Finalize
+    step (real UROP track data, DOM-locked/finalized badges, all 7 step-nav items), dark mode.
+  - Feedback: full page with search/filter controls and empty state (no feedback rows existed in
+    this seed data, so the type-category badges and detail Sheet panel were verified by code review
+    only, consistent with the fallback precedent D1–D5 used repeatedly for states their own test
+    data couldn't reach).
+  - Notifications: full per-event channel matrix table + the warning-toned email-quota tile, dark
+    mode.
+  - Master Control: all four top stat tiles, User Management tab (real 9-user list with all 5 role
+    badges — coordinator/faculty/student — rendering their new `chart-N` colors), Project Registry
+    tab (12 real projects, `chart-4` type badges + status pills), the "Applications" placeholder tab
+    (confirmed still reads as an intentional coming-soon state, not broken), Audit Logs tab (440 real
+    events, `getActionIcon`'s four color states all observed in the actual data, before/after diff
+    panel expanded and readable), and the full 3-step Add User drawer (email validation success
+    banner, category/role selection, and the review step's primary/success-toned summary) — completed
+    end-to-end without submitting, to avoid creating real test data as a side effect of verification.
+  - Admin Home and View-only Home: both stat-tile sets, greeting card in all it's re-tokenized colors,
+    confirmed in both light and dark.
+  - Zero console errors introduced by this phase's changes. One **pre-existing, out-of-scope** console
+    warning newly observed while checking View-only (not caused by any D6 edit — confirmed by
+    checking the trace, which points entirely at D1's `ShellBackdrop.tsx`): a React
+    duplicate-key warning, because View-only's nav has exactly one item, so `ShellBackdrop`'s
+    3-slot sliding color window (`colors[(activeIndex+i) % n]` for `i=0,1,2`, built for multi-item
+    navs) repeats the same single color/key three times when `n=1`. Purely a console warning, not a
+    visual defect — the backdrop still rendered correctly in both live checks. Flagged here for D7's
+    cross-cutting QA pass rather than fixed now, since it's shell code (D1's scope), not a D6 page.
+  - `pnpm --filter web build:check` (tsc + vite build) clean throughout, final full-scope run clean.
+- **Not touched, correctly out of scope:** `pages/coordinator/ControlPanel/**` (admin's route into
+  it, `/dashboard/admin/control`, reuses the exact same component D5 already fully tokenized —
+  confirmed via the breadcrumb's `isAdmin` check, which only swaps a label string, not styling).

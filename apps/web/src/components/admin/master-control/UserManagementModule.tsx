@@ -160,16 +160,16 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
     const getRoleColor = (user: UserData) => {
         // Coordinator logic: role='faculty' + isCoordinator=true
         if (user.role === 'faculty' && user.isCoordinator) {
-            return 'bg-indigo-100 text-indigo-700 border-indigo-200';
+            return 'bg-chart-4/10 text-chart-4 border-chart-4/20';
         }
 
         switch (user.role) {
-            case 'admin': return 'bg-rose-100 text-rose-700 border-rose-200';
-            case 'faculty': return 'bg-emerald-100 text-emerald-700 border-emerald-200';
+            case 'admin': return 'bg-chart-5/10 text-chart-5 border-chart-5/20';
+            case 'faculty': return 'bg-chart-2/10 text-chart-2 border-chart-2/20';
             // Student role (single role since P1; tracks come from enrollments)
-            case 'student': return 'bg-blue-100 text-blue-700 border-blue-200';
-            case 'view-only': return 'bg-amber-50 text-amber-700 border-amber-200';
-            default: return 'bg-slate-100 text-slate-700 border-slate-200';
+            case 'student': return 'bg-chart-1/10 text-chart-1 border-chart-1/20';
+            case 'view-only': return 'bg-chart-3/10 text-chart-3 border-chart-3/20';
+            default: return 'bg-surfaceAlt text-textSecondary border-border';
         }
     };
 
@@ -190,14 +190,14 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
             <div className="flex flex-col sm:flex-row justify-between gap-4">
                 <div className="flex items-center gap-3">
                     <div className="flex items-center gap-2">
-                        <h2 className="text-xl font-bold text-slate-800">System Users</h2>
-                        <Badge variant="secondary" className="bg-slate-100 text-slate-600">
+                        <h2 className="text-xl font-bold text-text">System Users</h2>
+                        <Badge variant="secondary" className="bg-surfaceAlt text-textSecondary">
                             {filteredUsers.length} Total
                         </Badge>
                     </div>
-                    <Button 
+                    <Button
                         onClick={() => setIsAddDrawerOpen(true)}
-                        className="bg-[#154259] hover:bg-[#1c4d66] text-white font-bold h-9 px-4 rounded-xl flex items-center gap-1.5 shadow-sm text-xs"
+                        className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold h-9 px-4 rounded-xl flex items-center gap-1.5 shadow-sm text-xs"
                     >
                         <UserPlus className="w-3.5 h-3.5" />
                         Add User
@@ -206,18 +206,18 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
 
                 <div className="flex items-center gap-3">
                     <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
                         <Input
                             placeholder="Filter list..."
                             value={localSearch}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLocalSearch(e.target.value)}
-                            className="pl-9 w-64 h-10 bg-white"
+                            className="pl-9 w-64 h-10 bg-surface"
                         />
                     </div>
                     <Select value={selectedRole} onValueChange={setSelectedRole}>
-                        <SelectTrigger className="w-[160px] h-10 bg-white">
+                        <SelectTrigger className="w-[160px] h-10 bg-surface">
                             <div className="flex items-center gap-2">
-                                <Filter className="w-4 h-4 text-slate-400" />
+                                <Filter className="w-4 h-4 text-textSecondary" />
                                 <SelectValue placeholder="Role" />
                             </div>
                         </SelectTrigger>
@@ -233,9 +233,9 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                 </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+            <div className="rounded-xl border border-border bg-surface overflow-hidden shadow-sm">
                 <Table>
-                    <TableHeader className="bg-slate-50/50">
+                    <TableHeader className="bg-surfaceAlt/50">
                         <TableRow>
                             <TableHead className="w-[30%]">User Profile</TableHead>
                             <TableHead className="w-[20%] text-center">Role</TableHead>
@@ -248,8 +248,8 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                         {loading ? (
                             <TableRow>
                                 <TableCell colSpan={5} className="h-48 text-center">
-                                    <div className="flex flex-col items-center gap-2 text-slate-400">
-                                        <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
+                                    <div className="flex flex-col items-center gap-2 text-textSecondary">
+                                        <Loader2 className="w-8 h-8 animate-spin text-primary" />
                                         <p>Loading users...</p>
                                     </div>
                                 </TableCell>
@@ -271,15 +271,15 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                             </TableRow>
                         ) : (
                             filteredUsers.map((user) => (
-                                <TableRow key={user._id} className="group hover:bg-slate-50/50 transition-colors">
+                                <TableRow key={user._id} className="group hover:bg-surfaceAlt/50 transition-colors">
                                     <TableCell>
                                         <div className="flex items-center gap-3">
-                                            <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 font-bold text-sm">
+                                            <div className="w-10 h-10 rounded-full bg-surfaceAlt flex items-center justify-center text-textSecondary font-bold text-sm">
                                                 {user.name?.charAt(0) || <User className="w-5 h-5" />}
                                             </div>
                                             <div>
-                                                <div className="font-bold text-slate-800">{user.name || 'Unknown User'}</div>
-                                                <div className="text-xs text-slate-500 flex items-center gap-1.5">
+                                                <div className="font-bold text-text">{user.name || 'Unknown User'}</div>
+                                                <div className="text-xs text-textSecondary flex items-center gap-1.5">
                                                     <Mail className="w-3 h-3" /> {user.email}
                                                 </div>
                                             </div>
@@ -294,22 +294,22 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                                     </TableCell>
                                     <TableCell className="text-center">
                                         <div className="flex justify-center">
-                                            <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-1 rounded-md w-fit border border-emerald-100">
+                                            <div className="flex items-center gap-1.5 text-xs font-medium text-success bg-success/10 px-2 py-1 rounded-md w-fit border border-success/20">
                                                 <Check className="w-3.5 h-3.5" /> Verified
                                             </div>
                                         </div>
                                     </TableCell>
-                                    <TableCell className="text-slate-500 text-sm font-medium text-center">
+                                    <TableCell className="text-textSecondary text-sm font-medium text-center">
                                         {user.name ? (
                                             user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'
                                         ) : (
-                                            <span className="text-amber-500 italic text-xs">Yet to finish onboarding</span>
+                                            <span className="text-warning italic text-xs">Yet to finish onboarding</span>
                                         )}
                                     </TableCell>
                                     <TableCell className="text-right">
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" className="h-8 w-8 p-0 text-slate-400 hover:text-slate-700">
+                                                <Button variant="ghost" className="h-8 w-8 p-0 text-textSecondary hover:text-text">
                                                     <MoreHorizontal className="w-4 h-4" />
                                                 </Button>
                                             </DropdownMenuTrigger>
@@ -322,7 +322,7 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                                                     <Mail className="mr-2 h-4 w-4" /> Copy Email
                                                 </DropdownMenuItem>
                                                 <DropdownMenuSeparator />
-                                                <DropdownMenuItem className="text-rose-600 focus:bg-rose-50" onClick={() => handleDeleteUserClick(user._id)}>
+                                                <DropdownMenuItem className="text-error focus:bg-error/10" onClick={() => handleDeleteUserClick(user._id)}>
                                                     <Trash2 className="mr-2 h-4 w-4" /> Delete User
                                                 </DropdownMenuItem>
                                             </DropdownMenuContent>
@@ -352,12 +352,12 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                     <DialogHeader>
                         <DialogTitle>Edit User Role</DialogTitle>
                         <DialogDescription>
-                            Change access permissions for <span className="font-bold text-slate-800">{currentUser?.name}</span>.
+                            Change access permissions for <span className="font-bold text-text">{currentUser?.name}</span>.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4 py-4">
                         <div className="space-y-2">
-                            <label className="text-sm font-medium text-slate-700">Role</label>
+                            <label className="text-sm font-medium text-text">Role</label>
                             <Select value={newRole} onValueChange={setNewRole}>
                                 <SelectTrigger>
                                     <SelectValue />
@@ -370,14 +370,14 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                                     <SelectItem value="view-only">View-only</SelectItem>
                                 </SelectContent>
                             </Select>
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-textSecondary">
                                 Warning: Changing to 'student' will revoke all administrative privileges.
                             </p>
                         </div>
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>Cancel</Button>
-                        <Button onClick={handleUpdateRole} className="bg-indigo-600 hover:bg-indigo-700 text-white">
+                        <Button onClick={handleUpdateRole} className="bg-primary hover:bg-primary/90 text-primary-foreground">
                             Update Role
                         </Button>
                     </DialogFooter>

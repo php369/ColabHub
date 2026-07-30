@@ -133,7 +133,7 @@ export function DomStep({ dom, readOnly, saving, onSave, onNext, onBack }: DomSt
           )}
         </div>
         {gradingMode === 'internal-external' && internalSplit + externalSplit !== 100 && (
-          <div className="flex items-center gap-2 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+          <div className="flex items-center gap-2 text-sm text-warning bg-warning/10 border border-warning/20 rounded-lg px-3 py-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             Internal + external split currently sums to {internalSplit + externalSplit}, must equal 100.
           </div>
@@ -141,10 +141,10 @@ export function DomStep({ dom, readOnly, saving, onSave, onNext, onBack }: DomSt
 
         <div className="space-y-3">
           {components.length === 0 && (
-            <p className="text-sm text-slate-500">No components yet. Add at least one before finalizing.</p>
+            <p className="text-sm text-textSecondary">No components yet. Add at least one before finalizing.</p>
           )}
           {components.map((c, idx) => (
-            <div key={idx} className="border border-slate-200 rounded-xl p-4 space-y-3 bg-white">
+            <div key={idx} className="border border-border rounded-xl p-4 space-y-3 bg-surface">
               <div className="grid sm:grid-cols-12 gap-3 items-end">
                 <div className="sm:col-span-4 space-y-1">
                   <Label className="text-xs">Name</Label>
@@ -186,7 +186,7 @@ export function DomStep({ dom, readOnly, saving, onSave, onNext, onBack }: DomSt
                     <ArrowDown className="w-4 h-4" />
                   </Button>
                   <Button type="button" variant="ghost" size="icon" disabled={readOnly} onClick={() => removeComponent(idx)}>
-                    <Trash2 className="w-4 h-4 text-red-500" />
+                    <Trash2 className="w-4 h-4 text-error" />
                   </Button>
                 </div>
               </div>

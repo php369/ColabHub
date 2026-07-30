@@ -15,12 +15,12 @@ export function ArchiveBrowserPage() {
   return (
     <div className="space-y-6">
       <header className="flex items-center gap-3">
-        <div className="p-3 bg-slate-500 rounded-2xl shadow-lg shadow-slate-500/20">
-          <Archive className="w-7 h-7 text-white" />
+        <div className="p-3 bg-surfaceAlt border border-border rounded-2xl">
+          <Archive className="w-7 h-7 text-textSecondary" />
         </div>
         <div>
-          <h1 className="text-2xl font-black text-slate-900">Past terms</h1>
-          <p className="text-slate-500 text-sm">Read-only archive of legacy terms and their track configuration.</p>
+          <h1 className="text-2xl font-black text-text">Past terms</h1>
+          <p className="text-textSecondary text-sm">Read-only archive of legacy terms and their track configuration.</p>
         </div>
       </header>
 
@@ -41,14 +41,14 @@ export function ArchiveBrowserPage() {
               >
                 <div>
                   <div className="flex items-center gap-3">
-                    <h2 className="text-lg font-bold text-slate-900">{term.academicYear} — {term.name}</h2>
+                    <h2 className="text-lg font-bold text-text">{term.academicYear} — {term.name}</h2>
                     <Badge variant="secondary">archived</Badge>
                   </div>
-                  <p className="text-sm text-slate-500 mt-1">
+                  <p className="text-sm text-textSecondary mt-1">
                     {new Date(term.startDate).toLocaleDateString()} – {new Date(term.endDate).toLocaleDateString()}
                   </p>
                 </div>
-                <ChevronRight className="w-5 h-5 text-slate-400" />
+                <ChevronRight className="w-5 h-5 text-textSecondary" />
               </GlassCard>
             </motion.div>
           ))}

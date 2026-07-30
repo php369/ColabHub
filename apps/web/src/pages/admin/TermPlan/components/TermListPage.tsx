@@ -41,12 +41,12 @@ export function TermListPage() {
     <div className="space-y-6">
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-3 bg-[#0EA5E9] rounded-2xl shadow-lg shadow-[#0EA5E9]/20">
-            <CalendarRange className="w-7 h-7 text-white" />
+          <div className="p-3 bg-primary rounded-2xl shadow-lg shadow-primary/20">
+            <CalendarRange className="w-7 h-7 text-primary-foreground" />
           </div>
           <div>
-            <h1 className="text-3xl font-black text-slate-900 tracking-tight font-heading">Term Plan</h1>
-            <p className="text-slate-500 font-medium">Create terms, configure tracks, and manage the assessment DOM</p>
+            <h1 className="text-3xl font-black text-text tracking-tight font-heading">Term Plan</h1>
+            <p className="text-textSecondary font-medium">Create terms, configure tracks, and manage the assessment DOM</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -78,10 +78,10 @@ export function TermListPage() {
                 <GlassCard className="p-5 flex items-center justify-between gap-4" onClick={() => navigate(`/dashboard/admin/terms/${term._id}`)}>
                   <div>
                     <div className="flex items-center gap-3">
-                      <h2 className="text-lg font-bold text-slate-900">{term.academicYear} — {term.name}</h2>
+                      <h2 className="text-lg font-bold text-text">{term.academicYear} — {term.name}</h2>
                       <Badge variant={statusVariant[term.status]}>{term.status}</Badge>
                     </div>
-                    <p className="text-sm text-slate-500 mt-1">
+                    <p className="text-sm text-textSecondary mt-1">
                       Sequence {term.sequence} · {new Date(term.startDate).toLocaleDateString()} – {new Date(term.endDate).toLocaleDateString()}
                     </p>
                   </div>
@@ -109,7 +109,7 @@ export function TermListPage() {
                         Archive
                       </Button>
                     )}
-                    <ChevronRight className="w-5 h-5 text-slate-400" />
+                    <ChevronRight className="w-5 h-5 text-textSecondary" />
                   </div>
                 </GlassCard>
               </motion.div>

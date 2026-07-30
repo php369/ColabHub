@@ -79,10 +79,10 @@ export function NotificationChannelsPage() {
     <div className="max-w-3xl mx-auto p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-text flex items-center gap-2">
             <Bell className="w-6 h-6" /> Notification Channels
           </h1>
-          <p className="text-slate-500 text-sm mt-1">
+          <p className="text-textSecondary text-sm mt-1">
             Per-event in-app / email delivery (D19). Unchecking a box always suppresses that
             channel for the event, even if the feature that fires it normally sends both.
           </p>
@@ -93,19 +93,19 @@ export function NotificationChannelsPage() {
       </div>
 
       {volume && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4 flex items-center gap-4">
-          <div className="p-2.5 rounded-lg bg-amber-50">
-            <Mail className="w-5 h-5 text-amber-600" />
+        <div className="rounded-xl border border-border bg-surface p-4 flex items-center gap-4">
+          <div className="p-2.5 rounded-lg bg-warning/10">
+            <Mail className="w-5 h-5 text-warning" />
           </div>
           <div>
-            <div className="text-xl font-black text-slate-800">{volume.currentMonth.toLocaleString()}</div>
-            <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Emails sent this month (Resend quota watch)</div>
+            <div className="text-xl font-black text-text">{volume.currentMonth.toLocaleString()}</div>
+            <div className="text-xs font-bold text-textSecondary uppercase tracking-wider">Emails sent this month (Resend quota watch)</div>
           </div>
         </div>
       )}
 
       {loading ? (
-        <div className="py-12 text-center text-slate-400">Loading...</div>
+        <div className="py-12 text-center text-textSecondary">Loading...</div>
       ) : channelsQuery.isError ? (
         <EmptyState
           variant="error"
@@ -114,10 +114,10 @@ export function NotificationChannelsPage() {
           action={<Button onClick={() => channelsQuery.refetch()}>Retry</Button>}
         />
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div className="rounded-xl border border-border bg-surface overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50">
-              <tr className="text-left text-slate-400 text-xs uppercase">
+            <thead className="bg-surfaceAlt">
+              <tr className="text-left text-textSecondary text-xs uppercase">
                 <th className="py-2 px-4">Event</th>
                 <th className="py-2 px-4 text-center w-20">In-App</th>
                 <th className="py-2 px-4 text-center w-20">Email</th>
@@ -126,8 +126,8 @@ export function NotificationChannelsPage() {
             </thead>
             <tbody>
               {keys.map((key) => (
-                <tr key={key} className="border-t border-slate-100">
-                  <td className="py-2 px-4 font-mono text-xs text-slate-700">{key}</td>
+                <tr key={key} className="border-t border-border">
+                  <td className="py-2 px-4 font-mono text-xs text-text">{key}</td>
                   <td className="py-2 px-4 text-center">
                     <div className="flex justify-center">
                       <Checkbox checked={channels[key].inApp} onCheckedChange={() => toggle(key, 'inApp')} />
@@ -145,7 +145,7 @@ export function NotificationChannelsPage() {
                         onValueChange={(val) => setEmailMode(key, val as 'immediate' | 'digest')}
                         disabled={!channels[key].email}
                       >
-                        <SelectTrigger className="w-[125px] h-8 text-xs bg-white">
+                        <SelectTrigger className="w-[125px] h-8 text-xs bg-surface">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
