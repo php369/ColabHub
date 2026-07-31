@@ -18,7 +18,12 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | D4 | Faculty surfaces | DONE | 2026-07-27 | (uncommitted) |
 | D5 | Coordinator surfaces (Control Panel) | DONE | 2026-07-27 | (uncommitted) |
 | D6 | Admin surfaces + View-only | DONE | 2026-07-28 | (uncommitted) |
-| D7 | Cross-cutting QA & performance pass | NOT STARTED | | |
+| D7.0 | Foundational fixes & shared primitives | DONE | 2026-07-30 | (uncommitted) |
+| D7.1 | Student pages streamlining | NOT STARTED | | |
+| D7.2 | Faculty pages streamlining | NOT STARTED | | |
+| D7.3 | Coordinator pages streamlining | NOT STARTED | | |
+| D7.4 | Admin + View-only pages streamlining | NOT STARTED | | |
+| D8 | Cross-cutting QA & performance pass | NOT STARTED | | |
 
 ## Setup already done (this session, before D0)
 
@@ -1176,3 +1181,203 @@ needed there, so it was correctly left out of this phase's file list.
 - **Not touched, correctly out of scope:** `pages/coordinator/ControlPanel/**` (admin's route into
   it, `/dashboard/admin/control`, reuses the exact same component D5 already fully tokenized —
   confirmed via the breadcrumb's `isAdmin` check, which only swaps a label string, not styling).
+
+### D7.0 — Foundational fixes & shared primitives (2026-07-30)
+
+User live-tested D0–D6 and reported 9 items (numbered below) plus the general per-page layout
+inconsistency already tracked as R15. All root causes were found live (dev-login, both API/web dev
+servers running locally) before fixing, not guessed from static reading — see the plan doc's
+D7 write-up for the fix-by-fix breakdown; this entry records what was verified.
+
+- **Item 2 (landing font):** confirmed via static analysis (not live-reproducible in this
+  environment — font-cache-state-dependent) that Manrope was Google-Fonts-hosted with
+  `display=optional`, a two-hop chain (this doc's CSS → discover gstatic URL → fetch) that
+  routinely missed the ~100ms optional budget on cold cache/hard refresh, explaining "thick
+  fallback font on hard refresh, real Manrope on soft reloads." Self-hosted: downloaded the actual
+  variable-font file Google was already serving for all 4 needed weights (confirmed via direct
+  `curl` against the real `fonts.googleapis.com` response — one variable file covers 500-800,
+  browsers instance per declared weight) to `apps/web/public/fonts/manrope-variable.woff2`, added
+  a `<link rel=preload>` in `index.html` ahead of everything else in `<head>`, added the
+  `@font-face` (weight range `500 800`) in `index.css`, dropped Manrope from the Google Fonts
+  request (Geist/Inter/JetBrains Mono unaffected).
+- **Item 3 (notification popover):** `NotificationBell.tsx` — added a caret (desktop, anchored
+  under the bell), header simplified from `bg-surfaceAlt` block to plain `bg-surface` +
+  `border-b`, elevation strengthened to a new documented "popover" shadow pattern
+  (`SIGNAL_DESIGN_SYSTEM.md`), footer simplified from a bordered button-in-a-box to a plain
+  centered text link. The "raw ISO timestamp" complaint was **not** a `NotificationBell` bug —
+  traced to `apps/api/src/services/notifications/templates.ts`, where 9 templates
+  (`meeting.scheduled`, `meeting-request.confirmed`, `reminder.deadline`, etc.) interpolated
+  `.toISOString()` values directly into notification body text. Added a `formatDateTime()` helper
+  in that file and routed all 9 through it. Verified live in dark mode (popover chrome, header,
+  footer, empty state all correct).
+- **Item 4 (Notification Rules):** `NotificationChannelsPage.tsx` renamed (heading + sidebar nav
+  label in `constants.ts`) from "Notifications"/"Notification Channels" to "Notification Rules".
+  Root cause of the save-then-revert glitch: the save mutation had no `invalidates` option (unlike
+  the sibling `FeedbackPage.tsx` save, which does), so the query cache kept the pre-save value and
+  local state — reseeded from the query whenever not dirty — snapped back to it on next
+  remount/refetch. Fixed by adding `invalidates: [queryKeys.admin.notificationChannels()]`,
+  matching the established pattern.
+- **Item 5 (duplicate breadcrumb/content) — the deepest investigation of this phase, live-debugged
+  via dev-login + real navigation, not fixed from a guess:**
+  - Reproduced live in the browser: clicking Control Panel → Manage Windows produced 3 simultaneous
+    DOM copies of the "Manage Windows" heading/breadcrumb, confirmed via direct DOM query (not just
+    a screenshot), persisting for 3+ seconds without resolving (matches "I fix by refreshing it and
+    it goes").
+  - Root cause was **not** the originally-suspected missing `layout` prop on `AppLayout.tsx`'s
+    `AnimatePresence` `motion.div` — read Framer Motion's actual v12 source
+    (`PopChild.mjs`/`PresenceChild.mjs`) and confirmed `mode="popLayout"` detaches exiting elements
+    via an injected `position:absolute` style rule unconditionally, with no dependency on a
+    `layout` prop; that theory would not have fixed anything.
+  - Actual cause: `ControlPanel/index.tsx` and `admin/TermPlan/index.tsx` both call the real
+    `useLocation()` internally to drive their own nested `<Routes>` and breadcrumb. AnimatePresence
+    keeps an "exiting" page mounted (and re-rendering) during its exit animation, but that
+    component's `useLocation()` call reads *live* router context regardless of which page it's
+    exiting from — so the old, still-visible-mid-exit `ControlPanel` re-matched the *new* route and
+    rendered the same incoming content a second time, rather than continuing to show its own old
+    content while fading out.
+  - Fix: new `apps/web/src/contexts/RouteTransitionContext.tsx` — `AppLayout` wraps each keyed
+    AnimatePresence child in a `RouteTransitionProvider` carrying the `location` value from
+    *that* render pass (frozen for the exiting instance, since JSX elements are immutable once
+    created). `ControlPanel`/`AdminTermPlan` switched from `useLocation()` to
+    `useRouteTransitionLocation()`, and pass the resolved value to their own `<Routes location=>`.
+  - **Real edge case found and fixed during verification, not just theorized:** a frozen location
+    can — under rapid back-to-back navigation — be captured from *before* the page's own base path
+    was reached (e.g. still `/dashboard` on the way into `/dashboard/control`). Passing that to a
+    nested `<Routes location>` throws ("pathname must begin with the portion... matched by all
+    parent routes") instead of just rendering wrong. Reproduced this crash live (double-click on
+    the sidebar), then fixed by adding an `isValidBase` guard to `useRouteTransitionLocation` that
+    falls back to the live location when the frozen one doesn't belong to the current page's own
+    base path. Re-verified live after the guard: no more crash across repeated clicks.
+  - Final live state: single-click navigation into `ControlPanel`/`ManageWindowsPage` settles to
+    exactly one correct DOM instance within a couple of seconds (down from a persistent,
+    non-resolving triple duplicate). One separate, minor, lower-severity issue found but **not**
+    chased further (diminishing returns, not what the user reported): a fully-exited
+    `AnimatePresence` child can be left in the DOM at ~0.0000037 opacity (Web-Animations-API
+    finish/cleanup not always firing) — invisible in practice, but not actually removed. Flagged
+    here for a future pass, not fixed in D7.0.
+- **Item 6 (dark-mode skeletons):** `components/ui/skeletons.tsx` — `SkeletonStatCard`,
+  `SkeletonTable`, `SkeletonListCard`, `SkeletonFormBlock` were hardcoded
+  `border-slate-200/60 bg-white` (the base `Skeleton` atom was already dark-aware; these 4 composed
+  shapes' own containers were not). Retokenized to `border-border`/`bg-surface`/`bg-surfaceAlt`.
+  Grepped for other ad hoc `animate-pulse` light-only patterns app-wide — none found outside this
+  file.
+- **Item 7 (Feedback empty-state box):** `FeedbackPage.tsx` — root cause was the empty/error/
+  filtered-out branches nesting `EmptyState` (its own bordered `max-w-lg` card) inside a
+  full-width, `p-0`/bordered `GlassCard` wrapper meant for the data-table branch, producing a
+  double-border box sized to content instead of centered in the page. Restructured so the
+  `GlassCard` wrapper only wraps the real table; the three `EmptyState`-only branches render inside
+  a plain `min-h-[420px] flex items-center justify-center` region instead. Verified live in both
+  themes: single clean centered card.
+- **Item 8 (sphere backdrop position):** `ShellBackdrop.tsx`'s `SLOTS` was a hardcoded 3-entry
+  fixed-coordinate array with no relationship to actual nav layout — confirmed via the source (no
+  `getBoundingClientRect`/`offsetTop` anywhere in the file), unlike `Sidebar.tsx`'s own active-pill
+  highlight, which already measured real nav item positions. Since `ShellBackdrop` (desktop
+  instance, rendered from `AppLayout.tsx`) is a *sibling* of `Sidebar`, not a descendant, added
+  `apps/web/src/contexts/NavItemPositionsContext.tsx` so `Sidebar` can publish every nav item's
+  real `getBoundingClientRect()` position (keyed by that item's own accent color) for
+  `ShellBackdrop` to consume — both containers are viewport-anchored at (0,0), so the coordinates
+  transfer directly. `ShellBackdrop` now anchors each sphere's `top` to its real nav row (falling
+  back to the old `SLOTS[i].top` only when a color's position isn't yet measured); horizontal
+  offset/size stay from `SLOTS` (the clustered "peeking from behind nav" look is a deliberate
+  visual spec, not tied to item width). Mobile drawer's separate `<ShellBackdrop>` instance
+  measures its own mobile nav item refs directly (same component, no context needed). **Verified
+  live via direct DOM measurement, not visual inspection alone:** clicked "Master Control" (near
+  the bottom of the admin nav) and confirmed the dominant sphere's rendered `centerY` (483px)
+  exactly matched the nav item's own `getBoundingClientRect()` `centerY` (483px) — previously this
+  sphere would have rendered at the hardcoded slot-0 position regardless of which item was active.
+- **Item 9 (theme-toggle animation removal):** `ThemeToggle.tsx` rewritten — removed the entire
+  View Transitions API implementation (the `document.startViewTransition`/`flushSync`/clip-path
+  logic that D1 rounds 1-9 never fully resolved, ultimately accepted as an unfixable
+  Chrome-specific cutoff) and the now-dead View-Transition CSS block in `index.css`. Replaced with
+  the existing `ConfirmDialog.tsx` (already used elsewhere, no new UI pattern): click opens
+  "Apply new appearance? Switch to {mode}? This will refresh the page." (Cancel/Apply); the icon
+  does not flip until confirmed; Apply calls `toggleTheme()` then `window.location.reload()`.
+  Verified live end-to-end (dialog → Apply → reload → dark mode applied cleanly, admin Master
+  Control page rendered correctly dark with no flicker/regression) and the Cancel path (dialog
+  closes, no state change).
+- **New shared primitive:** `apps/web/src/components/layout/PageHeader.tsx` — sticky
+  (`sticky top-0 z-10`, `-mx-8 px-8` to stay full-bleed inside `AppLayout`'s `p-8` content wrapper)
+  title/breadcrumb/actions block, `text-3xl font-bold` page-title level per the R26 type scale
+  (also documented in `SIGNAL_DESIGN_SYSTEM.md`'s "Component patterns" section, alongside the new
+  "Popover / floating panel" elevation pattern used for item 3). **Not yet wired into any page** —
+  that rollout, plus dropping each page's own redundant `min-h-screen p-* max-w-* mx-auto` wrapper
+  (the actual source of R15's per-page padding/width inconsistency — `AppLayout` already owns
+  that), is D7.1–D7.4's job, not D7.0's.
+- **Verification:** `pnpm --filter web build:check` and `tsc -p apps/api/tsconfig.build.json
+  --noEmit` both clean after every fix. Live-verified via dev-login (coordinator + admin roles)
+  against local API (`pnpm --filter @srm-portal/api dev`, port 3001) and local web
+  (`pnpm exec vite`, port 5173 — note: some Windows environments have 5173 inside a Hyper-V/WSL
+  dynamic port-exclusion range, `netsh interface ipv4 show excludedportrange protocol=tcp` shows
+  the reserved ranges if `EACCES` shows up on a "nothing else is listening" port), in both light
+  and dark mode.
+- **Deferred, not this phase's scope:** the pre-existing `ShellBackdrop` duplicate-React-key
+  console warning for single-nav-item roles (View-only, `n=1` in the color-window math), already
+  flagged in D6's evidence for "D7's cross-cutting QA pass" — that pass is now D8 (this phase's own
+  renumbering), so it stays deferred there, not fixed here. Same for the item-5 near-invisible
+  orphaned-exit DOM node noted above.
+
+### D7.0 follow-up — user re-tested and found item 5's real trigger, plus 4 more items (2026-07-31)
+
+User re-tested D7.0 and reported the duplicate-content bug was **still** happening (Eligibility
+Upload specifically — appears after switching between pages, clears only on hard refresh), plus 4
+more items: a border around the sidebar's active-page glass pill, no smooth load on theme-toggle
+apply, the sphere backdrop's rotation motion lost after item 8's position fix, and unexplained extra
+scroll space below some pages' content (suspected related to the duplicate-content bug).
+
+- **Item 5, actual remaining root cause:** the previous fix (`RouteTransitionContext`) was only
+  wired into `ControlPanel/index.tsx` and `admin/TermPlan/index.tsx` — their own *inner* nested
+  `<Routes>`. It was never applied to the **outer** nested `<Routes>` in `App.tsx` (the one
+  rendered as `AppLayout`'s `children`, covering every single dashboard page — Eligibility Upload,
+  Feedback, Term Plan, Master Control, all of it). That outer `<Routes>` still called the real
+  `useLocation()`, so it had the exact same bug as the two pages fixed earlier, just one level up
+  and affecting every page instead of two — which is why the fix looked like it worked (those two
+  pages seemed fine) while the bug kept resurfacing everywhere else. Fix: extracted the inline
+  `<Routes>` block in `App.tsx` into a `DashboardRoutes` component that calls
+  `useRouteTransitionLocation()` and passes the result to `<Routes location=>`, same pattern as the
+  other two.
+- **Item 5 / extra whitespace — hardened independently of the above, since the two share a
+  mechanism:** live DOM inspection (`container.children`, computed `position`/height) showed the
+  exiting page was `position: static` in normal flow, so if Framer Motion's `popLayout` exit
+  handling (which injects `position: absolute` after mount, best-effort) is ever late or doesn't
+  land — confirmed reproducible by backgrounding the tab (`document.visibilityState`), which
+  throttles the rAF/WAAPI completion callback AnimatePresence needs to unmount the exiting node —
+  the stale node's full height stacks below the live page for as long as it lingers. Changed
+  `AppLayout.tsx`'s content wrapper from `flex flex-col` to `grid` and the transitioning
+  `motion.div` to `[grid-area:1/1]`, so every AnimatePresence child (live or lingering) occupies the
+  exact same grid cell. Verified live by forcing 3 simultaneous stuck exit nodes (via the
+  backgrounded-tab trick) and confirming `scrollHeight` tracked only the tallest single child, never
+  their sum — structurally caps the whitespace bug even if exit cleanup is ever delayed for any
+  reason, independent of the location fix above.
+- **Item 1 (sidebar active-pill border):** `Sidebar.tsx`'s `GlassSurface` had
+  `border border-border shadow-sm` on the active-page indicator. Removed both — the tinted
+  background + blur is enough definition without an outline.
+- **Item 3 (theme-toggle flash):** the previous version called `toggleTheme()` (flips React state →
+  DOM class → CSS vars immediately) *before* `window.location.reload()`, so the background visibly
+  snapped to the new theme underneath the still-old-themed confirm dialog for a frame ahead of the
+  actual reload — the "modal is light, background goes dark, then modal disappears" the user
+  described. Fixed by writing the new mode straight to `localStorage` (same key
+  `index.html`'s inline FOUC script already reads synchronously pre-paint) without touching
+  React/DOM state at all, then reloading — the only visible theme change is now the one the fresh
+  page load itself renders, with no intermediate frame. Verified live end-to-end: dialog stayed
+  correctly light right up to the reload, page came back up already in dark mode with no flash.
+- **Item 4 (sphere rotation lost):** item 8's earlier fix anchored *every* color's sphere
+  independently to its own real nav-row position, which was correct for "sphere sits behind the
+  actual active page" but meant each sphere had a fixed y it never left — killing the springy
+  rotation between slots that existed when positions were still hardcoded. Fix: anchor only the
+  *band's center* (the dominant/top slot) to the active item's real measured row, and keep the
+  other two slots at their original fixed offsets *relative to that center* (same spacing the old
+  hardcoded `SLOTS` used). All three spheres now share one spring target that moves with the real
+  active row, so the whole arc glides together — verified live via DOM measurement: dominant
+  sphere's rendered center still matches the active item's real center exactly (both 483px, active
+  item = "Master Control"), while the other two sit at the original relative offsets (+280px,
+  +540px) from it.
+- **Verification:** `pnpm --filter web build:check` and `tsc -p apps/api/tsconfig.build.json
+  --noEmit` both clean. Live-verified via dev-login (admin role) against local API/web dev servers.
+  Note: this Chrome automation session's tab ran backgrounded (`document.visibilityState: hidden`)
+  throughout, which throttles the animation-completion callback AnimatePresence depends on to
+  actually remove exited pages — useful for stress-testing the grid-stacking fix above (forced
+  multiple stuck nodes on purpose), but means exit-animation *timing* itself (does a normal,
+  focused-tab exit clean up within its ~150ms as intended) could not be fully confirmed in this
+  session. Content-correctness (no wrong/duplicate page content) and layout-safety (no stacked
+  height) were both verified directly via DOM/computed-style inspection, which doesn't depend on
+  tab focus. Recommend a quick live spot-check in a normally-focused browser tab.

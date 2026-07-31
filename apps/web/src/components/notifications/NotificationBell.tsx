@@ -96,10 +96,19 @@ export function NotificationBell() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.97 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed left-3 right-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2.5 w-auto sm:w-[420px] md:w-[450px] max-h-[85vh] sm:max-h-[34rem] overflow-hidden rounded-lg border border-border bg-surface shadow-2xl z-50 flex flex-col text-text"
+            className="fixed left-3 right-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-3 w-auto sm:w-[420px] md:w-[450px] max-h-[85vh] sm:max-h-[34rem] z-50 flex flex-col text-text"
           >
-            {/* Header - Solid fully opaque background */}
-            <div className="flex items-center justify-between px-4 py-3.5 border-b border-border bg-surfaceAlt">
+            {/* Caret anchoring the panel back to the bell trigger above it —
+                desktop only: the mobile layout is a full-width sheet with no
+                single anchor point to connect to. */}
+            <div className="hidden sm:block absolute -top-[5px] right-5 w-3 h-3 bg-surface border-l border-t border-border rotate-45" />
+
+            <div
+              className="relative flex-1 min-h-0 overflow-hidden rounded-lg border border-border bg-surface flex flex-col"
+              style={{ boxShadow: '0 20px 40px -8px oklch(0% 0 0 / 0.18), 0 8px 16px -4px oklch(0% 0 0 / 0.12)' }}
+            >
+            {/* Header - single surface background, bottom border separates it from the list */}
+            <div className="flex items-center justify-between px-4 py-3.5 border-b border-border bg-surface">
               <div className="flex items-center gap-2">
                 <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
                   <Bell className="w-4 h-4" />
@@ -201,18 +210,19 @@ export function NotificationBell() {
               )}
             </div>
 
-            {/* Footer - Solid fully opaque background */}
-            <div className="p-2.5 border-t border-border bg-surfaceAlt">
+            {/* Footer - plain text link, not a nested button-in-a-box */}
+            <div className="py-2.5 border-t border-border bg-surface">
               <button
                 onClick={() => {
                   setOpen(false);
                   navigate('/dashboard/notifications');
                 }}
-                className="w-full py-2 px-3 text-center text-xs font-bold text-textSecondary hover:text-primary hover:bg-surface rounded-lg border border-border shadow-xs transition-all flex items-center justify-center gap-1.5"
+                className="w-full text-center text-xs font-bold text-textSecondary hover:text-primary transition-colors flex items-center justify-center gap-1.5"
               >
                 <span>View all notifications</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
+            </div>
             </div>
           </motion.div>
         )}

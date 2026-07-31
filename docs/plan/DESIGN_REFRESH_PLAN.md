@@ -110,6 +110,25 @@ refactor, `D*` = this design refresh).
   responsive header (D1 follow-up rounds 3–4) were all fixed by code/logic review only, never
   seen on an actual narrow viewport. Before D2 is considered done, get a real mobile check —
   physical device, browser devtools device emulation done by the user, or a working resize tool.
+- **R22** — Empty-state cards must center in the page's remaining empty vertical space (not sit
+  flush under whatever's above them), app-wide, via a shared convention — not a per-page fix.
+- **R23** — Per-page chrome (title font/size/weight/color, breadcrumb, container padding, border
+  width) must come from one shared layout primitive, never page-local values. Title color in
+  particular must always be a token (`text-text`), never a per-page accent override.
+- **R24** — The theme-toggle's custom View Transitions animation (D1 rounds 1–9, ultimately
+  accepted as a Chrome-specific limitation) is removed outright and replaced with a confirm-then-
+  reload pattern: predictable, motion-safe by construction, no browser-specific edge cases.
+- **R25** — Notification popover is a lightweight redesign (caret/anchor, elevation, header/footer
+  simplification, timestamp/truncation polish), not a rebuild — same `NotificationBell.tsx` file,
+  same underlying data.
+- **R26** — There is no defined type-scale hierarchy across pages today: page titles, section/card
+  sub-headings, and body text each use whatever size the page's author picked ad hoc, to the point
+  that some pages render a content sub-heading (e.g. a card/section title) **larger** than the page
+  title itself — the opposite of correct hierarchy. `PageHeader` (D7.0) fixes the page-title level,
+  but that alone doesn't fix the levels beneath it. D7.0 must define an explicit type scale (page
+  title > section/card heading > sub-heading > body, each a fixed Tailwind size/weight pair) as
+  part of `SIGNAL_DESIGN_SYSTEM.md`, and D7.1–D7.4 must apply it consistently to every card/section/
+  sub-tab heading, not just the page-level `<h1>`.
 - **R21** — Public/unauthenticated surfaces (landing, login, onboarding stepper, legal pages —
   the full D2 scope) are **strict light-mode only**, unconditionally: no dark variant, no
   toggle, no reaction to system `prefers-color-scheme`, no reaction to a signed-in user's saved
@@ -167,7 +186,44 @@ calling it done (see R14) — don't assume it's fine because the shell is.
 - **D6 — Admin surfaces.** Home, Eligibility Upload (priority per inventory note), Term Plan
   wizard, Feedback, Notifications, Master Control. Plus **View-only** (Home) — give it a real,
   non-plain UI, not a stripped-down afterthought.
-- **D7 — Cross-cutting QA & performance pass.** Full responsive sweep (all roles × 360/768/1024/
+- **D7 — Consistency & bug-fix pass.** Inserted ahead of the QA sweep after the user's live
+  testing of D0–D6 surfaced a second layer of problems D3–D6 didn't touch: page-by-page layout
+  inconsistency (R15, deferred until now) plus nine concrete bugs/UX gaps found through actual use.
+  Root causes for all nine were investigated and confirmed live before this phase was written up —
+  see `DESIGN_REFRESH_STATUS.md`'s D7.0 evidence for citations once executed.
+  - **D7.0 — Foundational fixes & shared primitives (do first).** Bug fixes, each independently
+    scoped: (1) landing-page font-preload fix so first-load/hard-refresh doesn't render a fallback
+    font instead of Manrope; (2) notification popover redesign — caret/anchor, header/footer
+    simplification, elevation, timestamp/truncation polish (R25); (3) admin "Notifications" →
+    "Notification Rules" rename + fix the save-then-revert glitch (missing query-cache
+    invalidation); (4) fix the shell-level route-transition bug causing breadcrumb/content to
+    render stacked twice (`AppLayout.tsx`'s `AnimatePresence mode="popLayout"` missing a `layout`
+    prop) — re-verify live carefully, this file has a history of regressions; (5) dark-mode fix for
+    the four composed skeleton-loader shapes still hardcoded light-only; (6) admin Feedback page's
+    empty-state double-border/off-center box; (7) sidebar sphere backdrop — replace its hardcoded
+    fixed-slot positions with real measured nav-item DOM positions so a sphere always tracks its
+    own page's actual row, not a canned sequence; (8) remove the theme-toggle's custom View
+    Transitions animation entirely (closes out the D1 rounds 1–9 saga, R24) and replace with a
+    confirm-dialog-then-reload pattern via the existing `ConfirmDialog.tsx`. Also builds the new
+    shared primitives every later sub-phase depends on: a sticky `PageHeader` component (title +
+    breadcrumb pinned while content scrolls beneath, inside `AppLayout`'s existing scroll
+    container), the R26 type-scale definition in `SIGNAL_DESIGN_SYSTEM.md`, the convention that
+    pages stop wrapping their own redundant `min-h-screen p-* max-w-* mx-auto` container (since
+    `AppLayout` already owns padding/width/scroll — this redundant per-page wrapping, with
+    different one-off values per author, is the actual source of R15's inconsistency), and the R22
+    empty-state centering convention.
+  - **D7.1 — Student pages streamlining.** Adopt `PageHeader` + type scale, drop redundant
+    per-page container wrappers, fix one-off title colors, verify empty-state placement, re-check
+    dark mode after the layout change.
+  - **D7.2 — Faculty pages streamlining.** Same treatment as D7.1.
+  - **D7.3 — Coordinator pages streamlining.** Faculty's set (verify only) + Control Panel and all
+    its sub-pages, same treatment, plus specific live re-verification of the D7.0 duplicate-
+    stacking fix on `ControlPanel/index.tsx` and `admin/TermPlan/index.tsx` (the two pages with
+    their own nested `<Breadcrumb>` + `<Routes>`, where the bug was clearest).
+  - **D7.4 — Admin + View-only pages streamlining.** Home, Eligibility Upload (priority per
+    inventory note), Term Plan wizard, Feedback (apply the D7.0 empty-state fix here first),
+    Notification Rules, Master Control, View-only Home — same treatment.
+- **D8 — Cross-cutting QA & performance pass.** Full responsive sweep (all roles × 360/768/1024/
   1440), dark mode verification, contrast check on glass/blur elements (accessibility — text over
   translucent backdrops), bundle-size check against the 3k–10k user performance constraint (R10),
   full flicker re-verification (R9) with live navigation, final build green.

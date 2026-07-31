@@ -1,5 +1,6 @@
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 import { Breadcrumb } from '../../../components/ui/Breadcrumb';
+import { useRouteTransitionLocation } from '../../../contexts/RouteTransitionContext';
 import { TermListPage } from './components/TermListPage';
 import { TermDetailPage } from './components/TermDetailPage';
 import { TrackWizardPage } from './components/TrackWizardPage';
@@ -9,7 +10,7 @@ import { ArchiveTermDetailPage } from './components/ArchiveTermDetailPage';
 const BASE_PATH = '/dashboard/admin/terms';
 
 export function AdminTermPlan() {
-  const location = useLocation();
+  const location = useRouteTransitionLocation((pathname) => pathname.includes(BASE_PATH));
 
   const getBreadcrumbs = () => {
     const crumbs: { label: string; path?: string }[] = [
@@ -48,7 +49,7 @@ export function AdminTermPlan() {
         <Breadcrumb items={getBreadcrumbs()} className="mb-4" />
       </div>
 
-      <Routes>
+      <Routes location={location}>
         <Route index element={<TermListPage />} />
         <Route path="archive" element={<ArchiveBrowserPage />} />
         <Route path="archive/:termId" element={<ArchiveTermDetailPage />} />

@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 /** One dashboard stat card: label line + big number + caption. */
 export function SkeletonStatCard({ className }: { className?: string }) {
   return (
-    <div className={cn('rounded-2xl border border-slate-200/60 bg-white p-5 space-y-3', className)}>
+    <div className={cn('rounded-2xl border border-border bg-surface p-5 space-y-3', className)}>
       <Skeleton className="h-3 w-24" />
       <Skeleton className="h-8 w-16" />
       <Skeleton className="h-3 w-32" />
@@ -41,14 +41,14 @@ export function SkeletonTable({
   className?: string;
 }) {
   return (
-    <div className={cn('rounded-2xl border border-slate-200/60 bg-white overflow-hidden', className)}>
-      <div className="flex gap-4 px-5 py-3.5 border-b border-slate-100 bg-slate-50/60">
+    <div className={cn('rounded-2xl border border-border bg-surface overflow-hidden', className)}>
+      <div className="flex gap-4 px-5 py-3.5 border-b border-border bg-surfaceAlt">
         {Array.from({ length: cols }).map((_, i) => (
           <Skeleton key={i} className="h-3 flex-1" />
         ))}
       </div>
       {Array.from({ length: rows }).map((_, r) => (
-        <div key={r} className="flex gap-4 px-5 py-4 border-b border-slate-50 last:border-b-0">
+        <div key={r} className="flex gap-4 px-5 py-4 border-b border-border last:border-b-0">
           {Array.from({ length: cols }).map((_, c) => (
             <Skeleton key={c} className={cn('h-4 flex-1', c === 0 && 'max-w-[40%]')} />
           ))}
@@ -61,7 +61,7 @@ export function SkeletonTable({
 /** One list card: title + two meta lines (matches notification/application rows). */
 export function SkeletonListCard({ className }: { className?: string }) {
   return (
-    <div className={cn('rounded-xl border border-slate-200/60 bg-white p-4 space-y-2', className)}>
+    <div className={cn('rounded-xl border border-border bg-surface p-4 space-y-2', className)}>
       <Skeleton className="h-4 w-2/3" />
       <Skeleton className="h-3 w-full" />
       <Skeleton className="h-3 w-24" />
@@ -89,7 +89,7 @@ export function SkeletonFormBlock({
   className?: string;
 }) {
   return (
-    <div className={cn('rounded-2xl border border-slate-200/60 bg-white p-6 space-y-5', className)}>
+    <div className={cn('rounded-2xl border border-border bg-surface p-6 space-y-5', className)}>
       {Array.from({ length: fields }).map((_, i) => (
         <div key={i} className="space-y-2">
           <Skeleton className="h-3 w-28" />

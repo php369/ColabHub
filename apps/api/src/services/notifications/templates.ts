@@ -48,6 +48,22 @@ export function escapeHtml(value: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
+/**
+ * Meeting/reschedule templates receive raw ISO timestamps (callers pass
+ * `.toISOString()` so the value round-trips cleanly through TemplateData's
+ * string type) — this renders them human-readable wherever they're
+ * interpolated into notification text, instead of leaking the ISO literal
+ * (e.g. "2026-07-23T05:29:00.000Z") into what the user reads.
+ */
+function formatDateTime(value: TemplateData[string]): string {
+  if (typeof value !== 'string') return String(value ?? '');
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Built-in templates
 // ---------------------------------------------------------------------------
@@ -146,7 +162,7 @@ registerSimple('meeting-request.received',
 
 registerSimple('meeting-request.confirmed',
   d => `Meeting confirmed`,
-  d => `${d.facultyName} confirmed your meeting for ${d.slot}.${d.note ? ` Note: ${d.note}` : ''}`);
+  d => `${d.facultyName} confirmed your meeting for ${formatDateTime(d.slot)}.${d.note ? ` Note: ${d.note}` : ''}`);
 
 registerSimple('meeting-request.declined',
   d => `Meeting request declined`,
@@ -154,11 +170,11 @@ registerSimple('meeting-request.declined',
 
 registerSimple('meeting-request.counter-proposed',
   () => `Faculty proposed a new time`,
-  d => `Your faculty proposed a different time: ${d.slot}. Review and accept or decline from your dashboard.${d.note ? ` Note: ${d.note}` : ''}`);
+  d => `Your faculty proposed a different time: ${formatDateTime(d.slot)}. Review and accept or decline from your dashboard.${d.note ? ` Note: ${d.note}` : ''}`);
 
 registerSimple('meeting-request.counter-accepted',
   () => `Proposed time accepted`,
-  d => `The student accepted your proposed meeting time${d.slot ? `: ${d.slot}` : ''}.`);
+  d => `The student accepted your proposed meeting time${d.slot ? `: ${formatDateTime(d.slot)}` : ''}.`);
 
 registerSimple('meeting-request.counter-declined',
   () => `Proposed time declined`,
@@ -170,11 +186,11 @@ registerSimple('meeting-request.counter-declined',
 
 registerSimple('meeting.scheduled',
   () => `Meeting scheduled`,
-  d => `${d.facultyName} scheduled a meeting for ${d.meetingDate}.`);
+  d => `${d.facultyName} scheduled a meeting for ${formatDateTime(d.meetingDate)}.`);
 
 registerSimple('meeting.edited',
   () => `Meeting updated`,
-  d => `Your meeting was rescheduled to ${d.meetingDate} by the faculty.`);
+  d => `Your meeting was rescheduled to ${formatDateTime(d.meetingDate)} by the faculty.`);
 
 registerSimple('meeting.cancelled',
   () => `Meeting cancelled`,
@@ -182,11 +198,11 @@ registerSimple('meeting.cancelled',
 
 registerSimple('meeting.scheduled-internal',
   () => `Internal group meeting scheduled`,
-  d => `${d.schedulerName} scheduled an internal group meeting for ${d.meetingDate}.`);
+  d => `${d.schedulerName} scheduled an internal group meeting for ${formatDateTime(d.meetingDate)}.`);
 
 registerSimple('meeting.edited-internal',
   () => `Internal group meeting updated`,
-  d => `Your internal group meeting was rescheduled to ${d.meetingDate}.`);
+  d => `Your internal group meeting was rescheduled to ${formatDateTime(d.meetingDate)}.`);
 
 registerSimple('meeting.ended-internal',
   () => `Internal group meeting ended`,
@@ -194,11 +210,11 @@ registerSimple('meeting.ended-internal',
 
 registerSimple('meeting.reschedule-requested',
   () => `Reschedule request`,
-  d => `${d.requesterName} requested to reschedule to ${d.proposedSlot}. Reason: ${d.reason}`);
+  d => `${d.requesterName} requested to reschedule to ${formatDateTime(d.proposedSlot)}. Reason: ${d.reason}`);
 
 registerSimple('meeting.reschedule-approved',
   () => `Reschedule approved`,
-  d => `Your reschedule request was approved. New time: ${d.meetingDate}.${d.note ? ` Note: ${d.note}` : ''}`);
+  d => `Your reschedule request was approved. New time: ${formatDateTime(d.meetingDate)}.${d.note ? ` Note: ${d.note}` : ''}`);
 
 registerSimple('meeting.reschedule-declined',
   () => `Reschedule declined`,
@@ -290,4 +306,4 @@ registerTemplate('digest.daily', (data) => {
 
 registerSimple('reminder.deadline',
   d => `Deadline reminder: ${d.componentName}`,
-  d => `You haven't submitted "${d.componentName}" yet. The window closes ${d.deadline}. Submit from your dashboard before it closes.`);
+  d => `You haven't submitted "${d.componentName}" yet. The window closes ${formatDateTime(d.deadline)}. Submit from your dashboard before it closes.`);

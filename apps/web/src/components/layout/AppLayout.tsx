@@ -16,12 +16,22 @@ import { NotificationBell } from '../notifications/NotificationBell';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { TOUCH_TARGET_CLASS } from '../ui/responsive';
 import { getRoleNavColors, getActiveNavColorIndex } from '../../utils/constants';
+import { RouteTransitionProvider } from '../../contexts/RouteTransitionContext';
+import { NavItemPositionsProvider, useNavItemPositions } from '../../contexts/NavItemPositionsContext';
 
 interface AppLayoutProps {
   children: ReactNode;
 }
 
-export function AppLayout({ children }: AppLayoutProps) {
+export function AppLayout(props: AppLayoutProps) {
+  return (
+    <NavItemPositionsProvider>
+      <AppLayoutInner {...props} />
+    </NavItemPositionsProvider>
+  );
+}
+
+function AppLayoutInner({ children }: AppLayoutProps) {
   const [isMobile, setIsMobile] = useState(false);
   const { instituteName } = useInstituteInfo();
   const { user } = useAuth();
@@ -43,6 +53,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const activeColorIndex = getActiveNavColorIndex(user?.role, location.pathname);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
+  const { positions: navItemPositions } = useNavItemPositions();
 
   // Refresh user data every 5 minutes to catch role changes
   useUserRefresh(5 * 60 * 1000);
@@ -109,7 +120,7 @@ export function AppLayout({ children }: AppLayoutProps) {
     <div
       className="relative flex h-screen overflow-hidden"
     >
-      <ShellBackdrop colors={navColors} activeIndex={activeColorIndex} />
+      <ShellBackdrop colors={navColors} activeIndex={activeColorIndex} itemPositions={navItemPositions} />
       {/* User Onboarding Modal - user name check */}
       <UserOnboardingModal isOpen={needsOnboarding && !isCalendarCallbackRoute} />
 
@@ -170,7 +181,7 @@ export function AppLayout({ children }: AppLayoutProps) {
               ref={scrollContainerRef}
               className="flex-1 overflow-y-auto"
             >
-              <div className={`relative max-w-7xl mx-auto min-h-full flex flex-col ${isMobile ? 'px-4 py-6 pb-24' : 'p-8'}`}>
+              <div className={`relative max-w-7xl mx-auto min-h-full grid ${isMobile ? 'px-4 py-6 pb-24' : 'p-8'}`}>
                 <Suspense fallback={<PageLoader />}>
                   {/* popLayout (not "wait"): the exiting page pops out of flow and
                       fades out while the new page fades in immediately — "wait"
@@ -182,7 +193,23 @@ export function AppLayout({ children }: AppLayoutProps) {
                       page sliding up while the entering page slid down, both
                       overlapping in the same spot for ~200ms — that opposite-
                       direction motion read as an in-place vibration rather than a
-                      clean crossfade. */}
+                      clean crossfade.
+
+                      [grid-area:1/1] on the motion.div (and `grid` on this
+                      wrapper, replacing the old flex column): popLayout's exit
+                      handling normally takes the exiting node out of flow itself
+                      (injects position:absolute), but that's a best-effort applied
+                      after mount via a ref callback — if it's ever delayed or
+                      doesn't apply in time (slow render, a background/inactive tab
+                      throttling rAF, StrictMode double-invoke, etc.), the exiting
+                      node stays position:static and its full height stacks below
+                      the entering page for as long as it lingers, which is exactly
+                      the reported "extra scrollable white space below page
+                      content" bug. Placing both the entering and exiting instance
+                      in the same single grid cell makes this structurally
+                      impossible regardless of whether the position:absolute
+                      injection lands in time — the container's height always
+                      tracks the live page only, never sums with a leftover one. */}
                   <AnimatePresence mode="popLayout" initial={false}>
                     <motion.div
                       key={location.pathname}
@@ -190,9 +217,16 @@ export function AppLayout({ children }: AppLayoutProps) {
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
                       transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-                      className="flex-1"
+                      className="[grid-area:1/1] min-w-0"
                     >
-                      {children}
+                      {/* Pins `location` to whatever route this specific keyed
+                          instance was created for (see RouteTransitionContext) —
+                          without this, a page still mounted mid exit-animation
+                          re-renders against the *new* live location and ends up
+                          showing the incoming page's own content a second time. */}
+                      <RouteTransitionProvider location={location}>
+                        {children}
+                      </RouteTransitionProvider>
                     </motion.div>
                   </AnimatePresence>
                 </Suspense>

@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useAuthStore } from '../../stores/authStore';
 import { ROLE_NAVIGATION, ROUTES, getRoleNavColors, getActiveNavColorIndex } from '../../utils/constants';
 import { ShellBackdrop } from './ShellBackdrop';
+import { useNavItemPositions, type NavItemPosition } from '../../contexts/NavItemPositionsContext';
 import { cn } from '../../utils/cn';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
 import { TOUCH_TARGET_CLASS } from '../ui/responsive';
@@ -68,7 +69,7 @@ const GlassSurface = ({
 }) => {
   return (
     <motion.div
-      className="absolute z-0 rounded-lg border border-border shadow-sm pointer-events-none"
+      className="absolute z-0 rounded-lg pointer-events-none"
       initial={false}
       animate={{
         top,
@@ -104,6 +105,13 @@ export function Sidebar() {
   // Ref for nav items to measure position
   const navItemRefs = useRef<{ [key: string]: HTMLAnchorElement | null }>({});
   const [glassState, setGlassState] = useState({ top: 0, height: 0, width: 0, left: 0, opacity: 0, color: 'oklch(51% 0.19 262)' });
+  const { setPositions: setNavItemPositions } = useNavItemPositions();
+
+  // Mobile drawer's own ShellBackdrop is a sibling of the desktop one (not
+  // sharing navItemRefs — a separately-rendered nav list), so it measures
+  // its own items directly rather than going through the shared context.
+  const mobileNavItemRefs = useRef<{ [key: string]: HTMLAnchorElement | null }>({});
+  const [mobileNavItemPositions, setMobileNavItemPositions] = useState<Record<string, NavItemPosition>>({});
 
   // Update position when location changes
   useEffect(() => {
@@ -134,6 +142,57 @@ export function Sidebar() {
       setGlassState(prev => ({ ...prev, opacity: 0 }));
     }
   }, [location.pathname, navigationItems]);
+
+  // Publish every desktop nav item's real viewport position, keyed by its
+  // own accent color, so <ShellBackdrop> (AppLayout's sibling of Sidebar,
+  // not a descendant — can't read navItemRefs directly) can anchor each
+  // sphere to its actual row instead of a hardcoded slot (D7.0 item 8).
+  // getBoundingClientRect (viewport-relative), not offsetTop, since
+  // ShellBackdrop's positioning ancestor is AppLayout's own root, a
+  // different element than this <aside> — see NavItemPositionsContext.
+  useEffect(() => {
+    const measure = () => {
+      const next: Record<string, NavItemPosition> = {};
+      for (const item of navigationItems) {
+        const el = navItemRefs.current[item.path];
+        const color = (item as any).color;
+        if (el && color) {
+          const rect = el.getBoundingClientRect();
+          next[color] = { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+        }
+      }
+      setNavItemPositions(next);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [location.pathname, navigationItems, setNavItemPositions]);
+
+  // Same measurement, for the mobile drawer's own nav items — only mounted
+  // while the drawer is open, so re-measure on open too (its <ShellBackdrop>
+  // needs positions the first time it renders, not just on later updates).
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const measure = () => {
+      const next: Record<string, NavItemPosition> = {};
+      for (const item of navigationItems) {
+        const el = mobileNavItemRefs.current[item.path];
+        const color = (item as any).color;
+        if (el && color) {
+          const rect = el.getBoundingClientRect();
+          next[color] = { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+        }
+      }
+      setMobileNavItemPositions(next);
+    };
+    // Wait a frame so the drawer's slide-in transform has applied before measuring.
+    const raf = requestAnimationFrame(measure);
+    window.addEventListener('resize', measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', measure);
+    };
+  }, [isMobileOpen, location.pathname, navigationItems]);
 
   // Handle click outside for profile menu
   useEffect(() => {
@@ -443,7 +502,7 @@ export function Sidebar() {
                 <div className="relative h-full border-r border-border shadow-2xl flex flex-col overflow-hidden">
                   {/* Nav sits directly on the shared backdrop here too, matching the
                       desktop sidebar — no separate opaque panel background. */}
-                  <ShellBackdrop colors={navColors} activeIndex={activeColorIndex} />
+                  <ShellBackdrop colors={navColors} activeIndex={activeColorIndex} itemPositions={mobileNavItemPositions} />
                   {/* Header: current section label + close button */}
                   <div className="flex items-center justify-between px-4 h-16 border-b border-border/10 flex-shrink-0">
                     {isLoading ? (
@@ -484,6 +543,7 @@ export function Sidebar() {
                       <NavLink
                         key={item.path}
                         to={item.path}
+                        ref={(el) => (mobileNavItemRefs.current[item.path] = el)}
                         className={() => {
                           const currentPath = location.pathname;
                           const isCurrentPage = currentPath === item.path ||

@@ -1,8 +1,9 @@
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // Components
 import { Breadcrumb } from '../../../components/ui/Breadcrumb';
+import { useRouteTransitionLocation } from '../../../contexts/RouteTransitionContext';
 
 // Pages
 import { ControlPanelHome } from './ControlPanelHome';
@@ -15,7 +16,7 @@ import { ExportsPage } from './ExportsPage';
 import { AnalyticsPage } from './AnalyticsPage';
 
 export function ControlPanel() {
-  const location = useLocation();
+  const location = useRouteTransitionLocation((pathname) => pathname.includes('/control'));
 
   // Smart Breadcrumb Logic
   const getBreadcrumbs = () => {
@@ -68,7 +69,7 @@ export function ControlPanel() {
           <Breadcrumb items={getBreadcrumbs()} className="mb-4" />
         </div>
 
-        <Routes>
+        <Routes location={location}>
           <Route index element={<ControlPanelHome />} />
           <Route path="windows" element={<ManageWindowsPage />} />
           <Route path="wizard" element={<SemesterPlanWizardPage />} />

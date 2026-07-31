@@ -64,6 +64,25 @@
        hint, since they're above-the-fold on that route. -->
 
 
+  <!-- Manrope is self-hosted (D7.0 item: landing/title font race fix). It
+       used to load from Google Fonts alongside the other families below,
+       with display=optional — that meant a two-hop chain (fetch this doc's
+       Google Fonts CSS, parse it, THEN discover and fetch the actual
+       gstatic woff2) had to land inside the ~100ms optional budget before
+       first paint, or the fallback (system-ui) rendered permanently for
+       that load. On a cold cache / hard refresh this chain routinely missed
+       the budget, producing the reported "title renders in a different,
+       heavier font on first load / hard refresh, then the real thinner
+       Manrope on subsequent soft reloads (once cached)". Self-hosting +
+       preloading collapses this to a single same-origin request that starts
+       at the very top of <head>, well before the render-blocking Google
+       Fonts stylesheet below is even requested. One variable-font file
+       covers weights 500/600/700/800 (confirmed via the actual Google
+       Fonts response: all four weights already resolved to the same
+       variable woff2, sliced per-weight by the browser at render time —
+       self-hosting just serves that identical file from our own origin). -->
+  <link rel="preload" as="font" type="font/woff2" href="/fonts/manrope-variable.woff2" crossorigin>
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- display=optional (not swap): the browser gives Manrope a very short
@@ -76,7 +95,7 @@
        different for a few seconds on hard refresh" was. optional trades a
        (rare, sub-second) fallback-only first paint for never flashing. -->
   <link
-    href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=optional"
+    href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=optional"
     rel="stylesheet">
 
   <!-- Theme initialization script to prevent FOUC. Colors themselves live in

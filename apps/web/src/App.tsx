@@ -21,6 +21,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { SidebarProvider } from './contexts/SidebarContext';
 import { FormGuardProvider } from './contexts/FormGuardContext';
+import { useRouteTransitionLocation } from './contexts/RouteTransitionContext';
 
 import { LegalPageSkeleton } from './pages/legal/LegalPageSkeleton';
 
@@ -99,6 +100,124 @@ function NotFoundRedirect() {
   return <Navigate to={isAuthenticated ? ROUTES.DASHBOARD : ROUTES.LOGIN} replace />;
 }
 
+// The actual page-routing table for everything under /dashboard/*. Pulled out
+// of App() so it can read `useRouteTransitionLocation` instead of a plain
+// `useLocation()` — this <Routes> is rendered as AppLayout's `children`, i.e.
+// inside its per-transition RouteTransitionProvider. A page still mounted
+// mid exit-animation (AnimatePresence popLayout) keeps re-rendering on every
+// app-wide location change since it stays subscribed to Router context
+// regardless of its frozen props; a plain useLocation() here re-matched the
+// *new* route inside the *exiting* instance too, so both the exiting and the
+// entering motion.div briefly rendered the same new page — read as "content
+// renders twice" (D7.0 item 5) and, because this <Routes> covers every
+// dashboard page, was the actual root cause behind ControlPanel/TermPlan
+// only ever being a partial fix (those two also nest their own <Routes> one
+// level deeper and needed the same treatment, but this outer one was missed).
+function DashboardRoutes() {
+  const location = useRouteTransitionLocation((pathname) => pathname.startsWith('/dashboard'));
+  return (
+    <Routes location={location}>
+      <Route path="/" element={<DashboardPage />} />
+      <Route path="/assessments" element={<AssessmentsPage />} />
+      <Route path="/submissions" element={<SubmissionsPage />} />
+      <Route path="/notifications" element={<NotificationsPage />} />
+      <Route path="/profile" element={<ProfilePage />} />
+      <Route path="/settings" element={<SettingsPage />} />
+      <Route path="/meetings/settings/calendar/callback" element={<CalendarCallbackPage />} />
+      <Route path="/application" element={
+        <AuthGuard requiredRole="student">
+          <ApplicationPage />
+        </AuthGuard>
+      } />
+      <Route path="/submission" element={
+        <AuthGuard requiredRole="student">
+          <SubmissionPage />
+        </AuthGuard>
+      } />
+      <Route path="/assessment" element={
+        <AuthGuard requiredRole="student">
+          <AssessmentPage />
+        </AuthGuard>
+      } />
+      <Route path="/meetings" element={
+        <AuthGuard requiredRole="student">
+          <MeetingsPage />
+        </AuthGuard>
+      } />
+
+      {/* Faculty routes */}
+      <Route path="/projects" element={
+        <AuthGuard requiredRole={['faculty', 'coordinator']}>
+          <FacultyProjectsPage />
+        </AuthGuard>
+      } />
+      <Route path="/faculty/applications" element={
+        <AuthGuard requiredRole={['faculty', 'coordinator']}>
+          <FacultyApplicationsPage />
+        </AuthGuard>
+      } />
+      <Route path="/faculty/assessment" element={
+        <AuthGuard requiredRole={['faculty', 'coordinator']}>
+          <FacultyAssessmentPage />
+        </AuthGuard>
+      } />
+      <Route path="/faculty/meetings" element={
+        <AuthGuard requiredRole={['faculty', 'coordinator']}>
+          <FacultyMeetingsPage />
+        </AuthGuard>
+      } />
+      <Route path="/faculty/panels" element={
+        <AuthGuard requiredRole={['faculty', 'coordinator']}>
+          <PanelDutiesPage />
+        </AuthGuard>
+      } />
+
+      {/* Coordinator routes */}
+
+      <Route path="/control/*" element={
+        <AuthGuard requiredRole="coordinator">
+          <ControlPanel />
+        </AuthGuard>
+      } />
+
+      {/* Admin routes */}
+      <Route path="/admin/eligibility" element={
+        <AuthGuard requiredRole="admin">
+          <EligibilityUpload />
+        </AuthGuard>
+      } />
+      <Route path="/admin/feedback" element={
+        <AuthGuard requiredRole={['admin', 'coordinator']}>
+          <FeedbackPage />
+        </AuthGuard>
+      } />
+      <Route path="/admin/system" element={
+        <AuthGuard requiredRole="admin">
+          <MasterControlPage />
+        </AuthGuard>
+      } />
+      <Route path="/admin/terms/*" element={
+        <AuthGuard requiredRole="admin">
+          <AdminTermPlan />
+        </AuthGuard>
+      } />
+      <Route path="/admin/control/*" element={
+        <AuthGuard requiredRole="admin">
+          <ControlPanel />
+        </AuthGuard>
+      } />
+      <Route path="/admin/notification-channels" element={
+        <AuthGuard requiredRole="admin">
+          <NotificationChannelsPage />
+        </AuthGuard>
+      } />
+
+      {/* Catch all route */}
+      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+    </Routes>
+  );
+}
+
 function App() {
   const { checkAuth, isCheckingAuth } = useAuthStore();
 
@@ -152,106 +271,7 @@ function App() {
                           <AuthGuard>
                             <SidebarProvider>
                               <AppLayout>
-                                <Routes>
-                                  <Route path="/" element={<DashboardPage />} />
-                                  <Route path="/assessments" element={<AssessmentsPage />} />
-                                  <Route path="/submissions" element={<SubmissionsPage />} />
-                                  <Route path="/notifications" element={<NotificationsPage />} />
-                                  <Route path="/profile" element={<ProfilePage />} />
-                                  <Route path="/settings" element={<SettingsPage />} />
-                                  <Route path="/meetings/settings/calendar/callback" element={<CalendarCallbackPage />} />
-                                  <Route path="/application" element={
-                                    <AuthGuard requiredRole="student">
-                                      <ApplicationPage />
-                                    </AuthGuard>
-                                  } />
-                                  <Route path="/submission" element={
-                                    <AuthGuard requiredRole="student">
-                                      <SubmissionPage />
-                                    </AuthGuard>
-                                  } />
-                                  <Route path="/assessment" element={
-                                    <AuthGuard requiredRole="student">
-                                      <AssessmentPage />
-                                    </AuthGuard>
-                                  } />
-                                  <Route path="/meetings" element={
-                                    <AuthGuard requiredRole="student">
-                                      <MeetingsPage />
-                                    </AuthGuard>
-                                  } />
-
-                                  {/* Faculty routes */}
-                                  <Route path="/projects" element={
-                                    <AuthGuard requiredRole={['faculty', 'coordinator']}>
-                                      <FacultyProjectsPage />
-                                    </AuthGuard>
-                                  } />
-                                  <Route path="/faculty/applications" element={
-                                    <AuthGuard requiredRole={['faculty', 'coordinator']}>
-                                      <FacultyApplicationsPage />
-                                    </AuthGuard>
-                                  } />
-                                  <Route path="/faculty/assessment" element={
-                                    <AuthGuard requiredRole={['faculty', 'coordinator']}>
-                                      <FacultyAssessmentPage />
-                                    </AuthGuard>
-                                  } />
-                                  <Route path="/faculty/meetings" element={
-                                    <AuthGuard requiredRole={['faculty', 'coordinator']}>
-                                      <FacultyMeetingsPage />
-                                    </AuthGuard>
-                                  } />
-                                  <Route path="/faculty/panels" element={
-                                    <AuthGuard requiredRole={['faculty', 'coordinator']}>
-                                      <PanelDutiesPage />
-                                    </AuthGuard>
-                                  } />
-
-                                  {/* Coordinator routes */}
-
-                                  <Route path="/control/*" element={
-                                    <AuthGuard requiredRole="coordinator">
-                                      <ControlPanel />
-                                    </AuthGuard>
-                                  } />
-
-                                  {/* Admin routes */}
-                                  <Route path="/admin/eligibility" element={
-                                    <AuthGuard requiredRole="admin">
-                                      <EligibilityUpload />
-                                    </AuthGuard>
-                                  } />
-                                  <Route path="/admin/feedback" element={
-                                    <AuthGuard requiredRole={['admin', 'coordinator']}>
-                                      <FeedbackPage />
-                                    </AuthGuard>
-                                  } />
-                                  <Route path="/admin/system" element={
-                                    <AuthGuard requiredRole="admin">
-                                      <MasterControlPage />
-                                    </AuthGuard>
-                                  } />
-                                  <Route path="/admin/terms/*" element={
-                                    <AuthGuard requiredRole="admin">
-                                      <AdminTermPlan />
-                                    </AuthGuard>
-                                  } />
-                                  <Route path="/admin/control/*" element={
-                                    <AuthGuard requiredRole="admin">
-                                      <ControlPanel />
-                                    </AuthGuard>
-                                  } />
-                                  <Route path="/admin/notification-channels" element={
-                                    <AuthGuard requiredRole="admin">
-                                      <NotificationChannelsPage />
-                                    </AuthGuard>
-                                  } />
-
-
-                                  {/* Catch all route */}
-                                  <Route path="*" element={<Navigate to="/dashboard" replace />} />
-                                </Routes>
+                                <DashboardRoutes />
                               </AppLayout>
                             </SidebarProvider>
                           </AuthGuard>

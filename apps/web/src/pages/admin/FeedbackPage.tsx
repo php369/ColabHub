@@ -289,15 +289,17 @@ export function FeedbackPage() {
       </GlassCard>
 
       {/* Feedback Table / List View */}
-      <GlassCard hoverEffect={false} className="p-0 overflow-hidden border border-border">
-        {feedbackQuery.isError ? (
+      {feedbackQuery.isError ? (
+        <div className="min-h-[420px] flex items-center justify-center">
           <EmptyState
             variant="error"
             title="Couldn't load feedback"
             description="Something went wrong while fetching feedback submissions."
             action={<Button onClick={() => feedbackQuery.refetch()}>Retry</Button>}
           />
-        ) : filteredFeedbacks.length > 0 ? (
+        </div>
+      ) : filteredFeedbacks.length > 0 ? (
+        <GlassCard hoverEffect={false} className="p-0 overflow-hidden border border-border">
           <div className="overflow-x-auto">
             <Table>
               <TableHeader className="bg-surfaceAlt/75 border-b border-border">
@@ -362,16 +364,20 @@ export function FeedbackPage() {
               </TableBody>
             </Table>
           </div>
-        ) : feedbacks.length === 0 ? (
+        </GlassCard>
+      ) : feedbacks.length === 0 ? (
+        <div className="min-h-[420px] flex items-center justify-center">
           <EmptyState variant="empty" title="No feedback yet" description="No feedback has been submitted yet." />
-        ) : (
+        </div>
+      ) : (
+        <div className="min-h-[420px] flex items-center justify-center">
           <EmptyState
             variant="filtered-out"
             title="No feedback found"
             description="No submissions match your query. Try clearing your filters or search query."
           />
-        )}
-      </GlassCard>
+        </div>
+      )}
 
       {/* Slide-out Detail View Panel */}
       <Sheet open={isPanelOpen} onOpenChange={setIsPanelOpen}>

@@ -119,7 +119,7 @@ export const ROLE_NAVIGATION = {
     { label: 'Term Plan', path: '/dashboard/admin/terms', icon: 'CalendarRange', color: 'oklch(58% 0.14 195)' },
     { label: 'Feedback', path: '/dashboard/admin/feedback', icon: 'MessageSquare', color: 'oklch(58% 0.16 300)' },
     { label: 'Control Panel', path: '/dashboard/admin/control', icon: 'Settings', color: 'oklch(50% 0.15 250)' },
-    { label: 'Notifications', path: '/dashboard/admin/notification-channels', icon: 'Bell', color: 'oklch(60% 0.18 330)' },
+    { label: 'Notification Rules', path: '/dashboard/admin/notification-channels', icon: 'Bell', color: 'oklch(60% 0.18 330)' },
     // Deliberately lower lightness/chroma than the rest of the set — Master
     // Control is the highest-stakes admin surface, so its accent reads as a
     // muted, serious navy rather than another bright category color.

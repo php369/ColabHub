@@ -2,30 +2,20 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Theme-toggle circular reveal (ThemeToggle.tsx) — the View Transitions API's
-   default is a cross-fade between old/new root snapshots; this disables that
-   default animation so the manual clip-path "expanding circle from the
-   button" animation (driven from JS) is the only motion, not fighting a
-   simultaneous fade. */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-::view-transition-old(root) {
-  z-index: 1;
-}
-::view-transition-new(root) {
-  /* Hints the compositor to put this on its own GPU layer ahead of time,
-     rather than deciding mid-animation — a `clip-path` animation on a
-     full-viewport pseudo-element is expensive to re-rasterize every frame,
-     and on some Chrome builds/GPU configurations that cost is enough to
-     stall or truncate the animation (this exact class of jank is a known
-     Chrome compositor quirk that other Chromium-based browsers don't always
-     share, e.g. Edge). Does not change the visuals, only how early the
-     browser commits to compositing it efficiently. */
-  will-change: clip-path;
-  z-index: 2;
+/* Self-hosted Manrope (D7.0 item 1 — see index.html's preload link for the
+   full rationale: this replaces the Google-Fonts-hosted Manrope request to
+   collapse a two-hop network chain that regularly missed the display:
+   optional first-paint budget on cold-cache/hard-refresh loads). One
+   variable-font file serves all four weights — each @font-face below
+   targets the same file with a distinct weight; modern browsers instance
+   the variable font's wght axis per declared weight, exactly like Google's
+   own multi-weight response for this family already did. */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: optional;
+  src: url('/fonts/manrope-variable.woff2') format('woff2');
 }
 
 @layer base {

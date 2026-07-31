@@ -137,6 +137,21 @@ palette/treatment to match Signal.
 - **Tables:** header row on `surfaceAlt`, mono uppercase small-label column headers, zebra optional
   via `surfaceAlt` on alternating rows.
 - **Modal:** `surfaceAlt` backdrop wrapper, `surface` panel, `radius lg`, shadow.
+- **Popover / floating panel** (dropdowns, notification popover — D7.0): needs to read as clearly
+  "floating above" the page, more than a static card sitting in the layout — a stronger elevation
+  than the base card shadow: `box-shadow: 0 20px 40px -8px oklch(0% 0 0 / 0.18), 0 8px 16px -4px
+  oklch(0% 0 0 / 0.12)`. Header is a single `surface` background (not `surfaceAlt` — that reads as
+  an extra nested layer) with a `border-b border-border` separator, not a filled block. Footer
+  actions are plain centered/right-aligned text links, not a bordered button-in-a-box (avoids the
+  "card inside a card" look). Anchor with a small caret pointing back at the trigger element when
+  the panel doesn't sit flush against it.
+- **Type scale (R26)** — one hierarchy, used everywhere, page-content headings must never exceed
+  the level above them:
+  - Page title (`PageHeader`'s `<h1>`): `text-3xl font-bold`, `text-text`.
+  - Section/card heading: `text-lg font-semibold`, `text-text`.
+  - Sub-heading (inside a card/section): `text-base font-medium`, `text-text`.
+  - Body/meta text: `text-sm`, `text-textSecondary` for secondary/meta, `text-text` for primary
+    body copy.
 - **Empty state:** icon in a tinted circle (`primaryTint` bg, `primary` icon), heading, muted
   subtext, one CTA button.
 - **Stepper (multi-step forms/wizards):** numbered circles (filled `primary` = done, outlined =

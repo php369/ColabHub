@@ -64,6 +64,7 @@ export function NotificationChannelsPage() {
     (payload) => api.put('/admin/notification-channels', { channels: payload }),
     {
       successMessage: 'Notification channel matrix saved',
+      invalidates: [queryKeys.admin.notificationChannels()],
       onSuccess: (data) => {
         setChannels(data?.channels ?? channels);
         setDirty(false);
@@ -80,7 +81,7 @@ export function NotificationChannelsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text flex items-center gap-2">
-            <Bell className="w-6 h-6" /> Notification Channels
+            <Bell className="w-6 h-6" /> Notification Rules
           </h1>
           <p className="text-textSecondary text-sm mt-1">
             Per-event in-app / email delivery (D19). Unchecking a box always suppresses that
