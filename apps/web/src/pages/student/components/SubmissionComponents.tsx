@@ -171,10 +171,10 @@ export const SubmissionProgress = ({ currentStep }: ProgressIndicatorProps) => {
                             initial={false}
                             animate={{
                                 backgroundColor: idx <= currentStep
-                                    ? (idx === 2 ? '#10b981' : '#2563eb')
-                                    : (idx === 2 ? 'transparent' : 'transparent'),
-                                color: idx <= currentStep ? '#ffffff' : (idx === 2 ? '#cbd5e1' : '#94a3b8'), // Lightest grey for locked submit
-                                borderColor: idx <= currentStep ? 'transparent' : (idx === 2 ? '#e2e8f0' : '#e2e8f0'),
+                                    ? (idx === 2 ? 'var(--color-success)' : 'var(--primary)')
+                                    : 'transparent',
+                                color: idx <= currentStep ? 'var(--primary-foreground)' : 'var(--muted-foreground)',
+                                borderColor: idx <= currentStep ? 'transparent' : 'var(--border)',
                                 scale: idx === 2 && currentStep === 2 ? 1.05 : 1
                             }}
                             className={cn(

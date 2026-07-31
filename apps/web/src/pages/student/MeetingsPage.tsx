@@ -14,6 +14,7 @@ import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/Textarea';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { PageHeader } from '../../components/layout/PageHeader';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
 import { MeetingTypeFilter, MeetingTypeFilterValue } from '../../components/meetings/MeetingTypeFilter';
 import { MomPdfViewer } from '../../components/meetings/MomPdfViewer';
@@ -153,17 +154,11 @@ export function MeetingsPage() {
   if (initializing) return <DashboardPageSkeleton />;
 
   return (
-    <div className="min-h-screen p-6 max-w-6xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="pb-0.5 text-3xl font-bold leading-[1.3] text-text">
-            Meetings
-          </h1>
-          <p className="text-textSecondary mt-1">
-            Schedule and manage your faculty mentor syncs and internal group meetings.
-          </p>
-        </div>
-        {meetingsUnlocked && (
+    <>
+      <PageHeader
+        title="Meetings"
+        description="Schedule and manage your faculty mentor syncs and internal group meetings."
+        actions={meetingsUnlocked ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button className="bg-primary text-primary-foreground shadow-sm hover:bg-primary/90">
@@ -179,9 +174,11 @@ export function MeetingsPage() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        )}
-      </div>
+        ) : undefined}
+      />
 
+      <div className="lg:px-6 lg:pb-6">
+      <div className="max-w-6xl mx-auto space-y-6">
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'upcoming' | 'past')} className="w-full">
         <TabsList className="grid w-full grid-cols-2 lg:w-[320px] mb-6 p-1 bg-surfaceAlt rounded-xl">
           <TabsTrigger value="upcoming" className="data-[state=active]:bg-surface data-[state=active]:shadow-sm rounded-lg">Active Meetings</TabsTrigger>
@@ -274,6 +271,8 @@ export function MeetingsPage() {
           />
         </TabsContent>
       </Tabs>
+      </div>
+      </div>
 
       {/* REQUEST MEETING (SUPERVISOR) MODAL */}
       {faculty && trackId && (
@@ -375,7 +374,7 @@ export function MeetingsPage() {
           onClose={() => setMomViewer(null)}
         />
       )}
-    </div>
+    </>
   );
 }
 

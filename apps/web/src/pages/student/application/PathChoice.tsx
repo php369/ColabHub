@@ -36,7 +36,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
     return (
       <GlassCard className="p-8 text-center">
         <History className="mx-auto mb-3 h-8 w-8 text-primary" />
-        <h2 className="text-xl font-semibold">Continuation request pending</h2>
+        <h2 className="text-lg font-semibold text-text">Continuation request pending</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           You asked to continue {sourceProject ? `"${sourceProject.title}"` : 'a past project'} into this track.
           The faculty hasn't decided yet — you'll be notified either way.
@@ -59,7 +59,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
   return (
     <GlassCard className="p-8">
       <div className="mb-6 text-center">
-        <h2 className="text-xl font-semibold">How do you want to apply?</h2>
+        <h2 className="text-lg font-semibold text-text">How do you want to apply?</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           <Lock className="mr-1 inline h-3.5 w-3.5" />
           This choice is locked once made. Changing it later means restarting your application from scratch.
@@ -77,7 +77,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
           )}
         >
           <User className="mb-3 h-8 w-8 text-primary" />
-          <h3 className="font-semibold">Apply solo</h3>
+          <h3 className="text-sm font-semibold">Apply solo</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             Work on a project alone. You can still team up later through a team-up request.
           </p>
@@ -96,7 +96,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
           )}
         >
           <Users className="mb-3 h-8 w-8 text-primary" />
-          <h3 className="font-semibold">Form or join a group</h3>
+          <h3 className="text-sm font-semibold">Form or join a group</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {groupRules
               ? `Groups of ${groupRules.minSize}–${groupRules.maxSize} members. Create a group or join one with its code.`
@@ -115,7 +115,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
             )}
           >
             <History className="mb-3 h-8 w-8 text-primary" />
-            <h3 className="font-semibold">Continue a past project</h3>
+            <h3 className="text-sm font-semibold">Continue a past project</h3>
             <p className="mt-1 text-sm text-muted-foreground">
               Carry forward a completed project from an earlier term. The receiving faculty must approve.
             </p>

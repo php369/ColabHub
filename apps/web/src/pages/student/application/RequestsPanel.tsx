@@ -44,7 +44,7 @@ export function JoinRequestsPanel({ trackId, windowOpen }: { trackId: string; wi
       <GlassCard className="p-6">
         <div className="mb-3 flex items-center gap-2">
           <Inbox className="h-5 w-5 text-primary" />
-          <h3 className="font-semibold">Requests for you</h3>
+          <h3 className="text-sm font-semibold">Requests for you</h3>
         </div>
         {!incoming?.length && <p className="text-sm text-muted-foreground">Nothing waiting on you.</p>}
         <ul className="space-y-3">
@@ -83,7 +83,7 @@ export function JoinRequestsPanel({ trackId, windowOpen }: { trackId: string; wi
       <GlassCard className="p-6">
         <div className="mb-3 flex items-center gap-2">
           <Send className="h-5 w-5 text-primary" />
-          <h3 className="font-semibold">Your requests</h3>
+          <h3 className="text-sm font-semibold">Your requests</h3>
         </div>
         {!outgoing?.length && <p className="text-sm text-muted-foreground">You haven't sent any requests.</p>}
         <ul className="space-y-3">

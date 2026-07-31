@@ -40,7 +40,7 @@ export function GroupFormation({ trackId, state, windowOpen }: {
         <GlassCard className="p-6">
           <div className="mb-4 flex items-center gap-2">
             <Users className="h-5 w-5 text-primary" />
-            <h3 className="font-semibold">Create a group</h3>
+            <h3 className="text-sm font-semibold">Create a group</h3>
           </div>
           <p className="mb-3 text-sm text-muted-foreground">
             You become the leader and get a 6-character code your teammates use to join.
@@ -66,7 +66,7 @@ export function GroupFormation({ trackId, state, windowOpen }: {
         <GlassCard className="p-6">
           <div className="mb-4 flex items-center gap-2">
             <UserPlus className="h-5 w-5 text-primary" />
-            <h3 className="font-semibold">Join with a code</h3>
+            <h3 className="text-sm font-semibold">Join with a code</h3>
           </div>
           <p className="mb-3 text-sm text-muted-foreground">
             Got a code from a group leader? Enter it here to join their group directly.
@@ -93,7 +93,7 @@ export function GroupFormation({ trackId, state, windowOpen }: {
       <GlassCard className="p-6">
         <div className="mb-4 flex items-center gap-2">
           <Search className="h-5 w-5 text-primary" />
-          <h3 className="font-semibold">Find teammates</h3>
+          <h3 className="text-sm font-semibold">Find teammates</h3>
         </div>
         <p className="mb-3 text-sm text-muted-foreground">
           Search enrolled students by name, email or registration number and send them a team-up request.

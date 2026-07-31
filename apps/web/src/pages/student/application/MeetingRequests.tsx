@@ -45,7 +45,7 @@ export function MeetingRequests({ trackId }: { trackId: string }) {
     <GlassCard className="p-6">
       <div className="mb-4 flex items-center gap-2">
         <CalendarClock className="h-5 w-5 text-primary" />
-        <h3 className="font-semibold">Meeting requests</h3>
+        <h3 className="text-sm font-semibold">Meeting requests</h3>
       </div>
 
       {!requests?.length && (

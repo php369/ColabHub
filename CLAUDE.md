@@ -2,6 +2,8 @@
 
 Single-tenant, per-university project management portal. SRM University-AP is the first deployment.
 
+## Visual verification happens on port 5173 only becuase the backend is connected to this port, in terms of google auth and render. If there is already port being used, turn that off and start our server on 5173.
+
 ## Active refactor — READ THIS FIRST
 
 A 10-phase production refactor is in progress:

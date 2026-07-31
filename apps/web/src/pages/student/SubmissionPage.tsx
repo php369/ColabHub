@@ -14,6 +14,7 @@ import { DomComponent } from '../../types/track';
 import { useStudentTrackData } from './hooks/useStudentTrackData';
 import { SubmissionRecord, EvaluationComponent, formatDate } from './shared';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { PageHeader } from '../../components/layout/PageHeader';
 import { ContextInfoRow, Confetti, RepoChip, SubmissionProgress } from './components/SubmissionComponents';
 import { useApiMutation } from '../../hooks/api/useApiQuery';
 import { Button } from '../../components/ui/Button';
@@ -188,7 +189,7 @@ export function SubmissionPage() {
 
   if (initializing || loadingWindows) {
     return (
-      <div className="flex-1 flex flex-col p-6 md:p-8 space-y-8 animate-in fade-in duration-500 max-w-7xl mx-auto w-full">
+      <div className="space-y-8 animate-in fade-in duration-500">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-4">
             <Skeleton className="h-4 w-24 bg-primary/20" />
@@ -206,7 +207,7 @@ export function SubmissionPage() {
 
   if (!activeEnrollment) {
     return (
-      <div className="flex-1 flex items-center justify-center min-h-[calc(100vh-10rem)] p-6">
+      <div className="min-h-[70vh] flex items-center justify-center">
         <EmptyState
           variant="not-yet-open"
           theme="indigo"
@@ -223,7 +224,7 @@ export function SubmissionPage() {
 
   if (!activeEnrollment.projectId) {
     return (
-      <div className="flex-1 flex items-center justify-center min-h-[calc(100vh-10rem)] p-6">
+      <div className="min-h-[70vh] flex items-center justify-center">
         <EmptyState
           variant="not-yet-open"
           theme="indigo"
@@ -240,7 +241,7 @@ export function SubmissionPage() {
 
   if (components.length === 0) {
     return (
-      <div className="flex-1 flex items-center justify-center min-h-[calc(100vh-10rem)] p-6">
+      <div className="min-h-[70vh] flex items-center justify-center">
         <EmptyState
           variant="not-yet-open"
           theme="indigo"
@@ -256,41 +257,41 @@ export function SubmissionPage() {
   }
 
   return (
-    <div className="w-full px-6 md:px-8 pt-10 pb-10 mx-auto max-w-7xl space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+    <>
       <Confetti isActive={justSubmitted} />
 
-      {enrollments.length > 1 && (
-        <div className="flex items-center justify-center gap-2 flex-wrap">
-          {enrollments.map((e, idx) => (
-            <button
-              key={e._id}
-              onClick={() => setSelectedEnrollmentId(e._id)}
-              className={cn(
-                'px-3 py-1.5 rounded-full text-xs font-bold border transition-colors',
-                e._id === activeEnrollment._id
-                  ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-surface border-border text-textSecondary'
-              )}
-            >
-              Track {idx + 1}
-            </button>
-          ))}
+      <PageHeader
+        title="Submissions"
+        icon={<Shield className="w-6 h-6" />}
+        actions={enrollments.length > 1 ? (
+          <div className="flex items-center gap-2 flex-wrap">
+            {enrollments.map((e, idx) => (
+              <button
+                key={e._id}
+                onClick={() => setSelectedEnrollmentId(e._id)}
+                className={cn(
+                  'px-3 py-1.5 rounded-full text-xs font-bold border transition-colors',
+                  e._id === activeEnrollment._id
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-surface border-border text-textSecondary'
+                )}
+              >
+                Track {idx + 1}
+              </button>
+            ))}
+          </div>
+        ) : undefined}
+      />
+
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+        <div className="text-center -mt-4">
+          <ContextInfoRow group={group} isLeader={isLeader} />
         </div>
-      )}
 
-      <div className="text-center space-y-3">
-        <div className="inline-flex items-center gap-2 text-primary font-bold uppercase text-xs tracking-widest">
-          <Shield className="w-4 h-4" /> Submission Portal
-        </div>
-        <h1 className="text-4xl md:text-5xl font-black text-text tracking-tight">
-          Project <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-secondary">Submissions</span>
-        </h1>
-        <ContextInfoRow group={group} isLeader={isLeader} />
-      </div>
+        <RubricsViewer components={components} defaultOpenKey={selectedComponentKey || undefined} className="max-w-3xl mx-auto" />
 
-      <RubricsViewer components={components} defaultOpenKey={selectedComponentKey || undefined} className="max-w-3xl mx-auto" />
-
-      <div className="grid grid-cols-1 lg:grid-cols-[18rem_1fr] gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[18rem_1fr] gap-8 items-start">
         {/* Component rail */}
         <div className="space-y-2 lg:sticky lg:top-6">
           {components.map(c => {
@@ -330,7 +331,7 @@ export function SubmissionPage() {
           ) : !canSubmitForm ? (
             <GlassCard className="p-10 text-center space-y-3 border-border">
               <Users className="w-10 h-10 mx-auto text-muted-foreground" />
-              <h3 className="text-lg font-bold text-text">Group Leader Submission</h3>
+              <h3 className="text-lg font-semibold text-text">Group Leader Submission</h3>
               <p className="text-sm text-textSecondary max-w-sm mx-auto">
                 Only your group leader can submit {selectedComponent.name}. Coordinate with them before the window closes.
               </p>
@@ -338,7 +339,7 @@ export function SubmissionPage() {
           ) : !selectedWindowOpen ? (
             <GlassCard className="p-10 text-center space-y-3 border-border">
               <Lock className="w-10 h-10 mx-auto text-muted-foreground" />
-              <h3 className="text-lg font-bold text-text">
+              <h3 className="text-lg font-semibold text-text">
                 {selectedWindow ? 'Submission Window Closed' : 'Submission Not Yet Open'}
               </h3>
               <p className="text-sm text-textSecondary max-w-sm mx-auto">
@@ -360,8 +361,10 @@ export function SubmissionPage() {
             />
           )}
         </div>
+        </div>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -401,7 +404,7 @@ function RawUploadForm({
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
       <div className="text-center space-y-1">
-        <h2 className="text-2xl font-black text-text">{component.name}</h2>
+        <h2 className="text-lg font-semibold text-text">{component.name}</h2>
         <p className="text-sm text-textSecondary">Upload your deliverables below.</p>
       </div>
 
@@ -592,7 +595,7 @@ function SubmissionDossier({
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black text-text">{component.name}</h2>
+          <h2 className="text-lg font-semibold text-text">{component.name}</h2>
           <p className="text-sm text-textSecondary">Submitted {formatDate(submittedAt)}</p>
         </div>
         <div className="p-3 bg-success/10 border border-success/20 rounded-xl flex items-center gap-3">

@@ -46,7 +46,7 @@ export function GroupCard({ trackId, state, windowOpen }: {
     <GlassCard className="p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-semibold">{group.groupName || 'Your group'}</h3>
+          <h3 className="text-sm font-semibold">{group.groupName || 'Your group'}</h3>
           <div className="mt-1 flex items-center gap-2">
             <span className="font-mono text-lg tracking-widest">{group.groupCode}</span>
             <Button size="sm" variant="outline" onClick={copyCode}>

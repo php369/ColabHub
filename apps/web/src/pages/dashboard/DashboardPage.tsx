@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { Rocket, Sunrise, Sun, Moon, RotateCw } from 'lucide-react';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
+import { PageHeader } from '../../components/layout/PageHeader';
 import { getAcademicYear } from '../../utils/academicYear';
 import { useApiQuery } from '../../hooks/api/useApiQuery';
 import { useDashboardData, useInvalidateDashboard } from '../../hooks/api/useDashboardData';
@@ -124,7 +125,7 @@ export function DashboardPage() {
   if ((isStudent && dashboardQuery.isError) || (isFaculty && facultyQuery.isError)) {
     const retry = isStudent ? dashboardQuery.refetch : facultyQuery.refetch;
     return (
-      <div className="p-6">
+      <div className="min-h-[70vh] flex items-center justify-center">
         <EmptyState
           variant="error"
           title="Couldn't load your dashboard"
@@ -139,58 +140,51 @@ export function DashboardPage() {
     );
   }
 
+  const { greeting, GreetingIcon, colorClass, bgClass, dateStr } = getGreetingInfo(activeAcademicYear);
+
   return (
-    <div className="space-y-8 p-4 sm:p-6">
-      {/* Header with greeting */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 py-4 border-b border-border">
-        <div>
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-text tracking-tight flex flex-wrap items-center gap-2 sm:gap-3">
-            Welcome back, {user?.name?.split(' ').slice(0, 4).join(' ')}!
-            <motion.div
-              animate={{ y: [0, -4, 0] }}
-              transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-            >
-              <Rocket className="w-6 h-6 sm:w-8 sm:h-8 text-primary" />
-            </motion.div>
-          </h1>
+    <>
+      <PageHeader
+        title={`Welcome back, ${user?.name?.split(' ').slice(0, 4).join(' ')}!`}
+        icon={<Rocket className="w-6 h-6" />}
+        actions={
+          <motion.div
+            className="flex items-center gap-3 bg-surface/70 border border-border shadow-sm rounded-xl p-3 backdrop-blur-md hover:border-text/20 transition-colors duration-200"
+          >
+            <div className={`p-2.5 rounded-lg ${bgClass} flex items-center justify-center`}>
+              <GreetingIcon className={`w-5 h-5 ${colorClass}`} />
+            </div>
+            <div className="flex flex-col text-left">
+              <span className="text-sm font-semibold text-text tracking-tight leading-none mb-1">
+                {greeting}
+              </span>
+              <span className="text-xs text-textSecondary font-medium tracking-wide">
+                {dateStr}
+              </span>
+            </div>
+          </motion.div>
+        }
+      />
+
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-8">
+          {/* Role Specific Content */}
+          <div className="min-h-[500px]">
+            {isStudent && (
+              <StudentDashboard
+                user={user}
+                dashboardData={dashboardData}
+                refreshData={invalidateDashboard}
+              />
+            )}
+
+            {isFaculty && <FacultyDashboard data={facultyQuery.data ?? null} />}
+            {user?.role === 'coordinator' && <CoordinatorDashboard />}
+            {user?.role === 'admin' && <AdminDashboard />}
+            {user?.role === 'view-only' && <ViewOnlyDashboard />}
+          </div>
         </div>
-        {(() => {
-          const { greeting, GreetingIcon, colorClass, bgClass, dateStr } = getGreetingInfo(activeAcademicYear);
-          return (
-            <motion.div
-              className="flex items-center gap-3 bg-surface/70 border border-border shadow-sm rounded-xl p-3 backdrop-blur-md hover:border-text/20 transition-colors duration-200 self-start md:self-auto flex-shrink-0"
-            >
-              <div className={`p-2.5 rounded-lg ${bgClass} flex items-center justify-center`}>
-                <GreetingIcon className={`w-5 h-5 ${colorClass}`} />
-              </div>
-              <div className="flex flex-col text-left">
-                <span className="text-sm font-semibold text-text tracking-tight leading-none mb-1">
-                  {greeting}
-                </span>
-                <span className="text-xs text-textSecondary font-medium tracking-wide">
-                  {dateStr}
-                </span>
-              </div>
-            </motion.div>
-          );
-        })()}
       </div>
-
-      {/* Role Specific Content */}
-      <div className="min-h-[500px]">
-        {isStudent && (
-          <StudentDashboard
-            user={user}
-            dashboardData={dashboardData}
-            refreshData={invalidateDashboard}
-          />
-        )}
-
-        {isFaculty && <FacultyDashboard data={facultyQuery.data ?? null} />}
-        {user?.role === 'coordinator' && <CoordinatorDashboard />}
-        {user?.role === 'admin' && <AdminDashboard />}
-        {user?.role === 'view-only' && <ViewOnlyDashboard />}
-      </div>
-    </div>
+    </>
   );
 }

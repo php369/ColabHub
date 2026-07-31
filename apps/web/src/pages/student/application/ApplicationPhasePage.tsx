@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { RotateCcw, GraduationCap } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { PageHeader } from '../../../components/layout/PageHeader';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '../../../components/ui/select';
@@ -43,13 +44,15 @@ export function ApplicationPhasePage() {
 
   if (!enrollments?.length || !activeEnrollment || !trackId) {
     return (
-      <GlassCard className="p-8 text-center">
-        <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-warning" />
-        <h2 className="text-lg font-semibold">No active enrollment</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          You are not enrolled in any track for the current term. Contact your coordinator if you believe this is an error.
-        </p>
-      </GlassCard>
+      <div className="min-h-[70vh] flex items-center justify-center">
+        <EmptyState
+          variant="empty"
+          icon={GraduationCap}
+          title="No active enrollment"
+          description="You are not enrolled in any track for the current term."
+          subDescription="Contact your coordinator if you believe this is an error."
+        />
+      </div>
     );
   }
 
@@ -59,52 +62,54 @@ export function ApplicationPhasePage() {
   const windowOpen = windowStatus?.isOpen ?? false;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-text">Application Phase</h1>
-          <p className="text-sm text-muted-foreground">
-            {trackLabel} · {termLabelOf(activeEnrollment)}
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {enrollments.length > 1 && (
-            <Select value={trackId} onValueChange={setSelectedTrackId}>
-              <SelectTrigger className="w-[200px] shrink-0"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {enrollments.map(e => (
-                  <SelectItem key={trackIdOf(e)} value={trackIdOf(e)}>{labelOf(e)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+    <>
+      <PageHeader
+        title="Application Phase"
+        description={`${trackLabel} · ${termLabelOf(activeEnrollment)}`}
+        actions={
+          <>
+            {enrollments.length > 1 && (
+              <Select value={trackId} onValueChange={setSelectedTrackId}>
+                <SelectTrigger className="w-[200px] shrink-0"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {enrollments.map(e => (
+                    <SelectItem key={trackIdOf(e)} value={trackIdOf(e)}>{labelOf(e)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <span className={cn('h-1.5 w-1.5 rounded-full', windowOpen ? 'bg-success' : 'bg-warning')} />
+              {windowOpen ? 'Application window open' : 'Application window closed'}
+            </span>
+            {state?.enrollment.applicationPath && !isAccepted && (
+              <Button variant="outline" size="sm" onClick={() => setShowRestart(true)}>
+                <RotateCcw className="mr-1 h-4 w-4" /> Restart application
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-6">
+          {!state?.enrollment.applicationPath && (
+            <PathChoice
+              trackId={trackId}
+              groupRules={state?.track.groupRules}
+              windowOpen={windowOpen}
+            />
           )}
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <span className={cn('h-1.5 w-1.5 rounded-full', windowOpen ? 'bg-success' : 'bg-warning')} />
-            {windowOpen ? 'Application window open' : 'Application window closed'}
-          </span>
-          {state?.enrollment.applicationPath && !isAccepted && (
-            <Button variant="outline" size="sm" onClick={() => setShowRestart(true)}>
-              <RotateCcw className="mr-1 h-4 w-4" /> Restart application
-            </Button>
+
+          {state?.enrollment.applicationPath === 'group' && !state.group && !isAccepted && (
+            <GroupFormation trackId={trackId} state={state} windowOpen={windowOpen} />
+          )}
+
+          {state?.enrollment.applicationPath && (state.enrollment.applicationPath === 'solo' || state.group || isAccepted) && (
+            <ApplicationWorkspace trackId={trackId} state={state} windowOpen={windowOpen} />
           )}
         </div>
       </div>
-
-      {!state?.enrollment.applicationPath && (
-        <PathChoice
-          trackId={trackId}
-          groupRules={state?.track.groupRules}
-          windowOpen={windowOpen}
-        />
-      )}
-
-      {state?.enrollment.applicationPath === 'group' && !state.group && !isAccepted && (
-        <GroupFormation trackId={trackId} state={state} windowOpen={windowOpen} />
-      )}
-
-      {state?.enrollment.applicationPath && (state.enrollment.applicationPath === 'solo' || state.group || isAccepted) && (
-        <ApplicationWorkspace trackId={trackId} state={state} windowOpen={windowOpen} />
-      )}
 
       <ConfirmDialog
         open={showRestart}
@@ -121,7 +126,7 @@ export function ApplicationPhasePage() {
         confirmText="Delete everything and restart"
         destructive
       />
-    </div>
+    </>
   );
 }
 

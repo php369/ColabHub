@@ -10,6 +10,7 @@ import { openPDFModal, downloadFile } from '../../utils/pdfUtils';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { PageHeader } from '../../components/layout/PageHeader';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { RubricsViewer } from '../../components/RubricsViewer';
 import { DomComponent } from '../../types/track';
@@ -39,7 +40,7 @@ export function AssessmentPage() {
 
   if (!activeEnrollment) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center p-6">
+      <div className="min-h-[70vh] flex items-center justify-center">
         <EmptyState
           variant="empty"
           theme="amber"
@@ -54,7 +55,7 @@ export function AssessmentPage() {
 
   if (components.length === 0) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center p-6">
+      <div className="min-h-[70vh] flex items-center justify-center">
         <EmptyState
           variant="not-yet-open"
           theme="amber"
@@ -81,10 +82,12 @@ export function AssessmentPage() {
   const hasAnyHistory = components.some(c => !!submissionByComponent[c.key]);
 
   return (
-    <div className="p-6 pb-8 pt-4">
-      <div className="max-w-6xl mx-auto space-y-8">
-        {enrollments.length > 1 && (
-          <div className="flex items-center justify-center gap-2 flex-wrap">
+    <>
+      <PageHeader
+        title="Assessments"
+        description="Your grading rubrics, released grades, and submission history."
+        actions={enrollments.length > 1 ? (
+          <div className="flex items-center gap-2 flex-wrap">
             {enrollments.map((e, idx) => (
               <button
                 key={e._id}
@@ -100,117 +103,114 @@ export function AssessmentPage() {
               </button>
             ))}
           </div>
-        )}
+        ) : undefined}
+      />
 
-        <div className="text-center space-y-2">
-          <h1 className="text-3xl md:text-4xl font-black text-text tracking-tight">
-            My <span className="text-transparent bg-clip-text bg-gradient-to-r from-warning to-secondary">Assessments</span>
-          </h1>
-          <p className="text-textSecondary">Your grading rubrics, released grades, and submission history.</p>
-        </div>
+      <div className="lg:px-6 lg:pb-6">
+      <div className="max-w-6xl mx-auto space-y-8">
+      <RubricsViewer components={components} className="max-w-3xl mx-auto" />
 
-        <RubricsViewer components={components} className="max-w-3xl mx-auto" />
-
-        {!showHistory && (
-          <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="flex justify-center">
-            <div className="w-full max-w-4xl px-4">
-              <TimelineStatus steps={timelineSteps} />
-            </div>
-          </motion.div>
-        )}
-
-        {!showHistory && (
-          <div className="space-y-6">
-            {primaryEvaluation && (
-              <GlassCard className="p-6 md:p-8 text-center space-y-2 border-warning/20">
-                <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground">Overall Result</h3>
-                {primaryEvaluation.total !== undefined ? (
-                  <div className="text-5xl font-black text-text">
-                    {primaryEvaluation.total}
-                    <span className="text-lg text-muted-foreground font-bold">/100</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-center gap-2 text-muted-foreground text-sm font-bold py-4">
-                    <EyeOff className="w-4 h-4" /> Hidden by faculty until internal marks are released
-                  </div>
-                )}
-                {primaryEvaluation.publishedAt && (
-                  <p className="text-xs text-muted-foreground">Published {formatDate(primaryEvaluation.publishedAt)}</p>
-                )}
-                <FinalGradeCard totalScore={primaryEvaluation.total ?? 0} isReleased={primaryEvaluation.total !== undefined} className="mt-4" />
-              </GlassCard>
-            )}
-
-            <div className="grid gap-4 md:grid-cols-2">
-              {components.map(c => (
-                <ComponentGradeCard
-                  key={c.key}
-                  component={c}
-                  evalComponent={evaluationComponentByKey[c.key]}
-                  submitted={!!submissionByComponent[c.key]}
-                />
-              ))}
-            </div>
-
-            {hasAnyHistory && (
-              <div className="flex justify-center pt-2">
-                <button
-                  onClick={() => setShowHistory(true)}
-                  className="flex items-center gap-2 px-8 py-3 bg-surface border border-border rounded-xl text-textSecondary font-bold hover:bg-surfaceAlt transition-colors shadow-sm"
-                >
-                  <ArrowRight className="w-4 h-4 text-warning" /> View Submission History & Feedback
-                </button>
-              </div>
-            )}
+      {!showHistory && (
+        <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="flex justify-center">
+          <div className="w-full max-w-4xl px-4">
+            <TimelineStatus steps={timelineSteps} />
           </div>
-        )}
+        </motion.div>
+      )}
 
-        {showHistory && (
-          <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="space-y-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-2">
+      {!showHistory && (
+        <div className="space-y-6">
+          {primaryEvaluation && (
+            <GlassCard className="p-6 md:p-8 text-center space-y-2 border-warning/20">
+              <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground">Overall Result</h3>
+              {primaryEvaluation.total !== undefined ? (
+                <div className="text-5xl font-black text-text">
+                  {primaryEvaluation.total}
+                  <span className="text-lg text-muted-foreground font-bold">/100</span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-center gap-2 text-muted-foreground text-sm font-bold py-4">
+                  <EyeOff className="w-4 h-4" /> Hidden by faculty until internal marks are released
+                </div>
+              )}
+              {primaryEvaluation.publishedAt && (
+                <p className="text-xs text-muted-foreground">Published {formatDate(primaryEvaluation.publishedAt)}</p>
+              )}
+              <FinalGradeCard totalScore={primaryEvaluation.total ?? 0} isReleased={primaryEvaluation.total !== undefined} className="mt-4" />
+            </GlassCard>
+          )}
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {components.map(c => (
+              <ComponentGradeCard
+                key={c.key}
+                component={c}
+                evalComponent={evaluationComponentByKey[c.key]}
+                submitted={!!submissionByComponent[c.key]}
+              />
+            ))}
+          </div>
+
+          {hasAnyHistory && (
+            <div className="flex justify-center pt-2">
               <button
-                onClick={() => setShowHistory(false)}
-                className="flex items-center gap-2 px-4 py-2 bg-surfaceAlt text-textSecondary rounded-xl hover:bg-border transition-colors font-bold text-sm w-fit"
+                onClick={() => setShowHistory(true)}
+                className="flex items-center gap-2 px-8 py-3 bg-surface border border-border rounded-xl text-textSecondary font-bold hover:bg-surfaceAlt transition-colors shadow-sm"
               >
-                <ArrowRight className="w-4 h-4 rotate-180" /> Back to Overview
+                <ArrowRight className="w-4 h-4 text-warning" /> View Submission History & Feedback
               </button>
-              <div className="flex items-center gap-3 flex-1">
-                <h2 className="text-xl font-bold text-text flex items-center gap-2 whitespace-nowrap">
-                  <FileText className="w-5 h-5 text-warning" /> Submission History
-                </h2>
-                <div className="h-px w-full bg-surfaceAlt" />
-              </div>
             </div>
+          )}
+        </div>
+      )}
 
-            {!hasAnyHistory ? (
-              <div className="py-12 text-center">
-                <EmptyState
-                  variant="empty"
-                  theme="amber"
-                  icon={FileText}
-                  subtitle="EMPTY"
-                  title="No History Found"
-                  description="No previous submission records are available for your account."
-                />
-              </div>
-            ) : (
-              <div className="grid gap-6">
-                {components
-                  .filter(c => !!submissionByComponent[c.key])
-                  .map(c => (
-                    <SubmissionHistoryCard
-                      key={c.key}
-                      component={c}
-                      entry={submissionByComponent[c.key]}
-                      evalComponent={evaluationComponentByKey[c.key]}
-                    />
-                  ))}
-              </div>
-            )}
-          </motion.div>
-        )}
+      {showHistory && (
+        <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} className="space-y-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-2">
+            <button
+              onClick={() => setShowHistory(false)}
+              className="flex items-center gap-2 px-4 py-2 bg-surfaceAlt text-textSecondary rounded-xl hover:bg-border transition-colors font-bold text-sm w-fit"
+            >
+              <ArrowRight className="w-4 h-4 rotate-180" /> Back to Overview
+            </button>
+            <div className="flex items-center gap-3 flex-1">
+              <h2 className="text-lg font-semibold text-text flex items-center gap-2 whitespace-nowrap">
+                <FileText className="w-5 h-5 text-warning" /> Submission History
+              </h2>
+              <div className="h-px w-full bg-surfaceAlt" />
+            </div>
+          </div>
+
+          {!hasAnyHistory ? (
+            <div className="min-h-[280px] flex items-center justify-center">
+              <EmptyState
+                variant="empty"
+                theme="amber"
+                icon={FileText}
+                subtitle="EMPTY"
+                title="No History Found"
+                description="No previous submission records are available for your account."
+              />
+            </div>
+          ) : (
+            <div className="grid gap-6">
+              {components
+                .filter(c => !!submissionByComponent[c.key])
+                .map(c => (
+                  <SubmissionHistoryCard
+                    key={c.key}
+                    component={c}
+                    entry={submissionByComponent[c.key]}
+                    evalComponent={evaluationComponentByKey[c.key]}
+                  />
+                ))}
+            </div>
+          )}
+        </motion.div>
+      )}
       </div>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -295,7 +295,7 @@ function SubmissionHistoryCard({
       <div className="bg-warning/5 p-6 border-b border-warning/15">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
-            <h3 className="text-xl font-bold mb-2 flex items-center gap-2 text-text">
+            <h3 className="text-lg font-semibold mb-2 flex items-center gap-2 text-text">
               {entry.type === 'group' ? <Award className="w-6 h-6 text-warning" /> : <FileText className="w-6 h-6 text-warning" />}
               {component.name}
             </h3>

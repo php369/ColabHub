@@ -230,7 +230,7 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
     return (
         <div className="space-y-4">
             <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-text">{trackName}</h2>
+                <h2 className="text-lg font-semibold text-text">{trackName}</h2>
                 {track.project && (
                     <Badge variant="success" size="sm">Project assigned</Badge>
                 )}

@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState, Suspense, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Sidebar } from './Sidebar';
 import { ShellBackdrop } from './ShellBackdrop';
 import { UserOnboardingModal } from '../modals/UserOnboardingModal';
@@ -181,54 +181,56 @@ function AppLayoutInner({ children }: AppLayoutProps) {
               ref={scrollContainerRef}
               className="flex-1 overflow-y-auto"
             >
-              <div className={`relative max-w-7xl mx-auto min-h-full grid ${isMobile ? 'px-4 py-6 pb-24' : 'p-8'}`}>
+              <div className={`relative max-w-7xl mx-auto min-h-full ${isMobile ? 'px-4 py-6 pb-24' : 'p-8'}`}>
                 <Suspense fallback={<PageLoader />}>
-                  {/* popLayout (not "wait"): the exiting page pops out of flow and
-                      fades out while the new page fades in immediately — "wait"
-                      left a ~300ms blank gap between every navigation (page content
-                      fully gone before the next one started), which read as a
-                      flicker on every single route change regardless of data
-                      speed (verified live via dev-login, R9). Pure opacity only
-                      (no y-transform): the previous +8/-8 offset had the exiting
-                      page sliding up while the entering page slid down, both
-                      overlapping in the same spot for ~200ms — that opposite-
-                      direction motion read as an in-place vibration rather than a
-                      clean crossfade.
-
-                      [grid-area:1/1] on the motion.div (and `grid` on this
-                      wrapper, replacing the old flex column): popLayout's exit
-                      handling normally takes the exiting node out of flow itself
-                      (injects position:absolute), but that's a best-effort applied
-                      after mount via a ref callback — if it's ever delayed or
-                      doesn't apply in time (slow render, a background/inactive tab
-                      throttling rAF, StrictMode double-invoke, etc.), the exiting
-                      node stays position:static and its full height stacks below
-                      the entering page for as long as it lingers, which is exactly
-                      the reported "extra scrollable white space below page
-                      content" bug. Placing both the entering and exiting instance
-                      in the same single grid cell makes this structurally
-                      impossible regardless of whether the position:absolute
-                      injection lands in time — the container's height always
-                      tracks the live page only, never sums with a leftover one. */}
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    <motion.div
-                      key={location.pathname}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-                      className="[grid-area:1/1] min-w-0"
-                    >
-                      {/* Pins `location` to whatever route this specific keyed
-                          instance was created for (see RouteTransitionContext) —
-                          without this, a page still mounted mid exit-animation
-                          re-renders against the *new* live location and ends up
-                          showing the incoming page's own content a second time. */}
-                      <RouteTransitionProvider location={location}>
-                        {children}
-                      </RouteTransitionProvider>
-                    </motion.div>
-                  </AnimatePresence>
+                  {/* No exit animation, deliberately — this replaces an
+                      AnimatePresence(mode="popLayout") crossfade that went
+                      through nine-plus rounds of bugs across D1/D7.0/D7.1, all
+                      sharing one root cause: an *animated* exit means the old
+                      page instance stays mounted, still rendering, for as long
+                      as its exit takes to finish — and "finish" depends on an
+                      animation-completion callback that has repeatedly proven
+                      unreliable here (a backgrounded/throttled tab freezes it
+                      outright; StrictMode double-invoke and slow renders delay
+                      it; Framer Motion's popLayout position:absolute injection
+                      is applied after mount via a ref callback, not
+                      synchronously). Every symptom this produced — the D7.0
+                      duplicate breadcrumb/content bug, its extra-scroll-height
+                      follow-up, an orphaned near-zero-opacity node that never
+                      actually got removed, and D7.1's sticky-header-still-
+                      pinned-while-exiting overlap — was a different visible
+                      shape of the same thing: two page instances both still in
+                      the DOM at once, for longer than intended, because
+                      "intended" was gated behind a callback.
+                      Removing the `exit` prop removes the premise: a
+                      `motion.div` without `exit` is not held back by
+                      AnimatePresence at all (there's no AnimatePresence here
+                      any more either — it exists specifically to delay
+                      unmounting for exit animations, so it has nothing to do
+                      once there isn't one), so React unmounts the previous
+                      key's subtree the instant a navigation changes
+                      `location.pathname`, in the same commit that mounts the
+                      new one — a normal, synchronous unmount, not an
+                      animation-gated one. There is structurally never a
+                      moment where two page instances are both mounted, so
+                      none of the above bug shapes can recur regardless of
+                      tab focus, timing, or how reliably any animation
+                      library's completion callback fires. The incoming page
+                      still gets a plain fade-in (`initial`/`animate` on mount
+                      needs no AnimatePresence), so navigation doesn't feel
+                      like a hard cut — it just isn't crossfaded against
+                      content that's supposed to already be gone. */}
+                  <motion.div
+                    key={location.pathname}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+                    className="min-w-0"
+                  >
+                    <RouteTransitionProvider location={location}>
+                      {children}
+                    </RouteTransitionProvider>
+                  </motion.div>
                 </Suspense>
               </div>
             </div>

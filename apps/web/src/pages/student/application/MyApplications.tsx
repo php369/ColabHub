@@ -57,7 +57,7 @@ export function MyApplications({ state, windowOpen }: {
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-semibold">{app.projectId.title}</h3>
+                <h3 className="text-sm font-semibold">{app.projectId.title}</h3>
                 <Badge variant={STATUS_VARIANT[app.status]} size="sm">{app.status}</Badge>
               </div>
               <p className="mt-1 text-sm text-muted-foreground">{app.projectId.brief}</p>
@@ -139,7 +139,7 @@ function AcceptedProjectView({ project, state }: {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Badge variant="success">Accepted</Badge>
-          <h2 className="mt-2 text-xl font-semibold">{project.title}</h2>
+          <h2 className="mt-2 text-lg font-semibold text-text">{project.title}</h2>
           <p className="mt-1 font-mono text-sm text-primary">{project.projectId}</p>
         </div>
       </div>

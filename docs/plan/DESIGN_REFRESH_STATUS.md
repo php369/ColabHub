@@ -19,7 +19,7 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | D5 | Coordinator surfaces (Control Panel) | DONE | 2026-07-27 | (uncommitted) |
 | D6 | Admin surfaces + View-only | DONE | 2026-07-28 | (uncommitted) |
 | D7.0 | Foundational fixes & shared primitives | DONE | 2026-07-30 | (uncommitted) |
-| D7.1 | Student pages streamlining | NOT STARTED | | |
+| D7.1 | Student pages streamlining | DONE | 2026-07-31 | (uncommitted) |
 | D7.2 | Faculty pages streamlining | NOT STARTED | | |
 | D7.3 | Coordinator pages streamlining | NOT STARTED | | |
 | D7.4 | Admin + View-only pages streamlining | NOT STARTED | | |
@@ -1381,3 +1381,229 @@ scroll space below some pages' content (suspected related to the duplicate-conte
   session. Content-correctness (no wrong/duplicate page content) and layout-safety (no stacked
   height) were both verified directly via DOM/computed-style inspection, which doesn't depend on
   tab focus. Recommend a quick live spot-check in a normally-focused browser tab.
+
+### D7.1 — Student pages streamlining (2026-07-31)
+
+Adopted `PageHeader` + the R26 type scale across all 5 student pages (Home, Application, Submission,
+Assessment, Meetings), dropped every page's own redundant `min-h-screen p-* max-w-* mx-auto` wrapper,
+fixed one-off title/heading sizes, applied the R22 empty-state centering convention, re-checked dark
+mode. `DashboardPage.tsx` (Home) is a role-shared file — the PageHeader/wrapper change there applies
+to every role, not just student; D7.2–D7.4 should verify-only for Home, not redo it.
+
+- **Per-page work:** `DashboardPage.tsx` (Home) — greeting row moved into `PageHeader`'s `icon`/
+  `actions` slots, error-state `EmptyState` re-centered. `ApplicationPhasePage.tsx` — title/track-
+  selector/window-status/restart-button moved into `PageHeader`; hand-rolled "No active enrollment"
+  card replaced with the shared `EmptyState`. `SubmissionPage.tsx` and `AssessmentPage.tsx` — both
+  had their own oversized gradient/black-weight hero titles (`text-4xl/5xl font-black`,
+  `text-3xl/4xl font-black`) replaced with `PageHeader`'s fixed `text-3xl font-bold` level; their
+  three-way full-page `EmptyState` early returns kept `EmptyState`'s own `size="lg"` treatment.
+  `MeetingsPage.tsx` — already closest to the target shape (own `text-3xl font-bold` h1 matching
+  `PageHeader`'s level almost exactly) — converted to `PageHeader` for consistency/type-scale
+  enforcement, same wrapper-drop treatment.
+- **Type-scale (R26) fixes beyond the page title itself**, since content sub-headings must never
+  exceed the level above them: `StudentDashboard.tsx`'s per-track `<h2>` (`text-base font-bold` →
+  `text-lg font-semibold`, matching the sibling "Recent Applications" card heading), `PathChoice.tsx`
+  (two `text-xl font-semibold` card headlines → `text-lg`), `MyApplications.tsx`'s accepted-project
+  reveal `<h2>` (`text-xl` → `text-lg`), `SubmissionPage.tsx`/`AssessmentPage.tsx`'s several
+  `text-2xl font-black`/`text-xl font-bold` component-name and section headings → `text-lg
+  font-semibold` throughout.
+- **R18 (one-off hardcoded colors) found and fixed:** `SubmissionComponents.tsx`'s `SubmissionProgress`
+  stepper used literal hex colors (`#10b981`, `#2563eb`, `#ffffff`, `#cbd5e1`, `#94a3b8`, `#e2e8f0`)
+  in a framer-motion `animate` prop — invisible to the earlier `bg-*`/`text-*` grep sweeps since
+  they're inline JS values, not Tailwind classes, and light-only (no dark-mode reactivity at all).
+  Replaced with `var(--color-success)`/`var(--primary)`/`var(--primary-foreground)`/
+  `var(--muted-foreground)`/`var(--border)` — the same custom-property names Tailwind's own config
+  resolves those utility classes to, confirmed via `tailwind.config.js`.
+- **R17 (`GlassCard variant="subtle"` inconsistency) re-checked:** grepped app-wide — only
+  `RubricsViewer.tsx` and `QuickActionCard.tsx` (unrelated component) remain. `RubricsViewer`'s usage
+  is a uniform collapsed-accordion list (every row the same subtle grey), not a subtle card sitting
+  next to a default-variant one — not the R17 pattern, no fix needed. `SubmissionDetail.tsx`/
+  `AssessmentDetail.tsx` named in the original R17 note no longer exist as separate files (merged
+  during D3); nothing to check there.
+- **R12 (Marketplace rename) confirmed already resolved:** `ApplicationWorkspace.tsx`'s tab is
+  already labeled "Browse Projects", not "Marketplace" — done in an earlier phase, no action needed.
+- **R19 (legacy `srm`/`terracotta` tokens) confirmed clean:** grepped `apps/web/src/pages/student` —
+  zero matches.
+
+**User live-testing round (same day) — 8 issues reported, all investigated and fixed:**
+
+1. **Wrong dev port (5174 instead of 5173).** A duplicate `pnpm --filter web dev` was started while
+   an already-running dev server (from an earlier session, never torn down) still held port 5173 —
+   Vite silently picked 5174 for the new one. Killed the duplicate; reused the pre-existing 5173
+   server for all further verification (still fully current — Vite HMR reflects file edits without
+   a restart).
+2. **Per-page content margins narrower than the user's explicit standing instruction** (Meetings'
+   original proportions — `max-w-6xl` — as the locked reference width for every page, not
+   AppLayout's own wider `max-w-7xl` shell bound). D7.1's first pass had dropped each page's own
+   `max-w-6xl` wrapper entirely in favor of AppLayout's bare `max-w-7xl`, which is wider — the
+   opposite of what R15/this instruction intended (one consistent width, not "no width management").
+   Fixed at the `PageHeader` level (`max-w-6xl mx-auto` wraps its own title/breadcrumb/actions row)
+   plus a matching `max-w-6xl mx-auto` content wrapper re-added below `PageHeader` on all 5 pages —
+   one shared convention instead of five one-off values, matching the original intent of R15 the
+   user had already communicated.
+3. **Sticky title "jump" on scroll.** `PageHeader` only canceled AppLayout's *horizontal* content
+   padding (`-mx-8`/`px-8`) to bleed its background full-width, not the *vertical* top padding — so
+   that padding sat above it as ordinary scrollable content, and the instant it scrolled past and
+   stickiness engaged, the visible gap above the title collapsed from ~32px down to the header's own
+   4px `pt-1`, a visible snap. Fixed the same way as the horizontal case: `-mt-6 lg:-mt-8 pt-6
+   lg:pt-8` cancels-and-reapplies AppLayout's own top padding as the sticky element's *own* padding,
+   so the gap is part of the sticky box itself and never collapses.
+4. **Bottom page margin missing.** Root cause was mundane: dropping each page's own wrapper (item 2
+   above) removed their bottom padding too, and nothing replaced it. Added `pb-8` to each page's new
+   `max-w-6xl` content wrapper — verified live via `getBoundingClientRect()` at max scroll (64px
+   total gap below the last card: the new `pb-8` plus AppLayout's own existing bottom padding).
+5. **Cross-page content overlap during navigation, reported as a new regression from D7.0 — the
+   most serious item, root-caused live, not guessed:** reproduced via dev-login + real clicks,
+   confirmed via direct DOM/computed-style inspection (not just screenshots) that both the
+   exiting and entering page's `PageHeader` were simultaneously `position: sticky; top: 0` in the
+   same scroll container. **Real, mechanically-provable cause:** CSS sticky positioning resolves
+   against the nearest *scrolling* ancestor regardless of an intermediate ancestor's `position` —
+   so Framer Motion's popLayout marking the exiting page's wrapper `position: absolute` does **not**
+   stop a `position: sticky` descendant inside it from continuing to stick at the scroll container's
+   `top: 0`, fighting the incoming page's own sticky header for the exact same spot. This is a *new*
+   D7.1 issue specifically (not a D7.0 regression in the sense of something D7.0 broke) — no page had
+   any sticky element before `PageHeader` existed, so this exact conflict was structurally impossible
+   until this phase wired it into real pages; it read as "D7.0 introduced this" only because D7.0 is
+   what built the primitive, one phase before it actually got used. First fix attempt used a custom
+   `useIsCurrentRoute()` hook (comparing `RouteTransitionContext`'s frozen location against live
+   `useLocation()`) — live DOM testing showed **both** instances still resolving `isCurrent: true`,
+   i.e. the custom hook didn't actually distinguish exiting-vs-entering (root cause of *that* not
+   pinned down further, since a correct, simpler, purpose-built alternative existed). Replaced with
+   Framer Motion's own `useIsPresent()` — the library's actual supported API for exactly this
+   question — which `PageHeader` now uses to render `position: static` for any non-current instance.
+   **Verified live via DOM inspection post-fix:** exiting instance measured `position: relative`
+   (correctly no longer sticky), entering instance `position: sticky` — confirmed the fix takes
+   effect synchronously at render time, independent of whether the opacity fade animation itself
+   ever completes. Residual, out-of-scope-for-D7.1 note: this session's Chrome automation tab ran
+   backgrounded (`document.visibilityState: hidden`) throughout, the same pre-existing tooling
+   limitation noted in D1 rounds 5–9 and D7.0's own evidence — exit-animation *opacity* completion
+   could not be fully verified live here (screenshots during a navigation still show a faint
+   overlapping-content blend from the frozen mid-transition state, not proof of a remaining bug);
+   the sticky-position conflict specifically is fixed at the render level regardless of animation
+   timing, but a full real-browser (non-automated, focused-tab) click-through is recommended to
+   confirm no residual overlap remains from the animation-timing side.
+6. **Home page rocket "dangling in a blue box" animation.** Removed the continuous bounce
+   (`animate={{ y: [0, -4, 0] }}`) — the Rocket icon now renders as a plain static icon in
+   `PageHeader`'s standard icon-badge treatment, matching every other page that passes an icon.
+7. **Application-phase sub-pages' fonts inconsistent with Marketplace, reading almost as large as
+   the page title.** `RequestsPanel.tsx`, `GroupFormation.tsx`, `MeetingRequests.tsx`,
+   `GroupCard.tsx`, `MyApplications.tsx`, `PathChoice.tsx` all had bare `font-semibold` (default
+   `text-base`, 16px) card/section headings — one size up from Marketplace's own project-card title
+   (`text-sm font-semibold`, 14px), the actual established reference. Normalized all of them to
+   `text-sm font-semibold`. Verified live: "My applications" project titles and "My group"'s team
+   name now read visually consistent with Browse Projects' own card titles.
+8. **Submission page's empty-state card not centered in the content card.** Root cause: the
+   `min-h-[420px]` convention (correct for D7.0's FeedbackPage case, where the empty state sits
+   *below* other already-rendered content) was wrongly reused for full-page empty-state early
+   returns here and on `AssessmentPage.tsx`/`ApplicationPhasePage.tsx`/`DashboardPage.tsx`'s error
+   state, where the empty state *is* the entire page content — 420px is far shorter than the actual
+   available card height, so the box sat near the top rather than centered in the full visible area.
+   Fixed by using `min-h-[70vh]` for every full-page (sole-content) empty-state return instead,
+   keeping `min-h-[420px]`/similar only for empty states that sit below other real content on an
+   otherwise-populated page (e.g. Assessment's "Submission History" tab empty state, which kept a
+   smaller `min-h-[280px]`). Verified live: Submission's "Application Required" card now centers
+   correctly in both axes within the full card area.
+
+**Verification:** `pnpm --filter web build:check` (tsc + vite build) clean after every round.
+Live-verified via dev-login (student role) against local API (`pnpm --filter @srm-portal/api dev`,
+port 3001) and local web (pre-existing dev server, port 5173), light and dark mode, across Home,
+Application (all 3 sub-tabs), Submission (empty state + populated), Meetings. Mobile-viewport
+verification still blocked by the same `resize_window` tool limitation noted since D1 (R20) — not
+re-attempted this phase, carried forward.
+
+### D7.1 follow-up — the navigation-overlap glitch was still there; removed the animated exit entirely (2026-07-31, same day)
+
+User re-tested item 5's fix (the `useIsPresent` sticky-toggle patch) and the overlap was still
+happening — correctly called this unacceptable and asked for a real structural fix, not another
+patch. Investigation found the patch itself had a bug (a first attempt at this, a custom
+`useIsCurrentRoute()` hook, empirically resolved `true` for *both* the exiting and entering instance
+when tested live via DOM inspection — swapped for Framer Motion's own `useIsPresent()`, which did
+correctly distinguish them) — but even with that corrected, sticky positioning was never the whole
+story. **The sticky-header fight was only ever visible while scrolled** — at the default
+scroll-position-zero a page lands on right after navigating, `position: sticky` and normal in-flow
+position render identically, so toggling it did nothing for the overwhelmingly common case (click a
+nav item, look at what's on screen — no scrolling involved).
+
+Stepped back from patching individual symptoms (this is the *fourth* distinct bug shape from the
+same root cause, after D7.0's duplicate breadcrumb/content, its extra-scroll-height follow-up, and
+the documented-but-never-fixed orphaned near-zero-opacity node) and removed the root cause itself:
+**`AppLayout.tsx` no longer animates the exiting page at all.** Previously,
+`AnimatePresence(mode="popLayout")` + a `motion.div` with an `exit` prop kept the outgoing page
+mounted and rendering for as long as its exit animation took to *finish* — and "finish" depended on
+an animation-completion callback that this codebase has now proven unreliable in at least four
+independent ways (backgrounded/throttled tab freezing it outright — confirmed live this session via
+`document.visibilityState`; StrictMode double-invoke and slow renders delaying it; the
+position:absolute detach injection landing after mount via a ref callback, not synchronously; and
+whatever caused the `useIsCurrentRoute` mis-resolution above). Every one of those bug shapes required
+two page instances to coexist in the DOM for some non-zero, uncontrolled length of time. Removing the
+`exit` prop (and `AnimatePresence` itself, which exists specifically to delay unmounting for exit
+animations and has nothing left to do without one) means React unmounts the previous route's subtree
+in the *same commit* that mounts the new one — a normal synchronous unmount, not gated behind any
+animation library's callback. There is now no point in time where two page instances are both
+mounted, for any reason, so this entire class of bug is structurally impossible rather than
+patched-per-symptom. The incoming page keeps a plain fade-in (`initial`/`animate` on mount, which
+needs no `AnimatePresence`), so navigation still doesn't feel like a hard cut.
+
+`PageHeader`'s `useIsPresent()` conditional from the same-day earlier fix was reverted to a plain
+unconditional `sticky` — it's now correct by construction (a page is only ever in the DOM while it's
+the live route) rather than needing a runtime check, and keeping the conditional would have been
+dead code that misdescribes the actual fix to a future reader.
+
+**Verified live, this is the part that matters:** with `document.visibilityState: hidden` still true
+in this automation tab (the pre-existing, unrelated rAF/WAAPI-throttling limitation noted since D1
+rounds 5–9 — confirmed *not* a regression, since the exact same opacity-freeze-on-entry was
+reproduced identically before this fix too), queried `document.querySelector('div.relative.max-w-7xl').children.length`
+immediately after each of several navigations (Home→Application, Application→Submission→Meetings
+fired back-to-back with only 50–100ms between clicks, deliberately faster than any intended
+transition duration to stress-test worst-case timing): **exactly one child, every single time, with
+zero exceptions** — down from the prior fix's still-observed two simultaneous children. This is
+proof by DOM inspection, not by animation timing (which this tooling still cannot verify — see the
+above-noted limitation), that overlap is now structurally impossible regardless of how fast
+navigation happens or whether any animation ever completes. Screenshots after each navigation (both
+student pages and a coordinator Control Panel breadcrumb/nested-`<Routes>` check, since AppLayout is
+shared shell code affecting every role) showed clean, correctly-rendered single-page content with no
+double text, though the automation tab's frozen entrance-animation sometimes left the freshly-loaded
+page rendering at `opacity: 0` (invisible but *not overlapping* — confirmed via `textContent`
+inspection that the correct content was present in the DOM even when not yet visually painted) —
+this is the known tooling artifact, not new breakage, and does not affect a real, focused browser
+tab where the animation runs normally.
+
+`pnpm --filter web build:check` clean. A real, non-automated browser click-through is still the
+definitive check for the animation *feel* (does the fade-in look smooth) — but the actual reported
+bug, content overlapping during navigation, is now fixed by removing its structural precondition, not
+by a timing-dependent patch.
+
+### D7.1 follow-up — uniform 56px content margin, matching coordinator's Meetings page (2026-07-31, same day)
+
+User flagged the content margin as too tight given the notification bell (`fixed top-6 right-6`) and
+feedback button (`fixed bottom-6 right-6`) floating at the corners — wanted breathing room so content
+doesn't feel like it's fighting those icons, uniform on all four sides, using coordinator's
+(untouched, pre-D7.0) Meetings page top margin as the reference for "looks right."
+
+**Root cause of the mismatch:** every untouched page (coordinator/faculty Meetings included) wraps
+its own content in `min-h-screen p-6 max-w-7xl mx-auto` *on top of* AppLayout's own `p-8` — 24px +
+32px = 56px total margin, uniformly, since both are plain `p-*` (all sides). D7.1's `PageHeader`
+rollout had deliberately dropped that per-page wrapper (R15's whole point), but only reproduced
+AppLayout's bare 32px, not the historical 56px total — and asymmetrically at that (bottom had picked
+up an extra `pb-8` making it 64px, top/sides stayed at 32px).
+
+**Fix:** `PageHeader.tsx`'s reapplied padding (after its existing bleed-cancel trick) changed from
+`px-8`/`pt-8` (32px, matching what was cancelled) to `px-14`/`pt-14` (56px, deliberately *larger*
+than what was cancelled) — since bleeding negates 100% of the parent's contribution, the reapplied
+value alone becomes the net result. Every student page's own content wrapper (below `PageHeader`,
+not bleeding) got a new outer `lg:px-6 lg:pb-6` div (24px extra on top of AppLayout's inherited 32px
+= 56px, the non-bleeding equivalent) wrapping the existing `max-w-6xl mx-auto` inner div — has to be
+a *separate* outer div, not added directly onto the `max-w-6xl` div itself, since padding on the
+max-w-6xl div would just shrink its own inner content without moving the block itself (verified this
+distinction by reasoning through the box model before implementing, not by trial and error). Mobile
+untouched throughout (unprefixed values unchanged) — the corner-icon crowding this fixes is
+desktop-only; the mobile header carries the bell inline, not floating.
+
+**Verified live via `getBoundingClientRect()`** (Application Phase page, 1456px viewport): title-left-
+to-card-left gap 57px, title-top-to-card-top gap 57px, scrolled-to-bottom content-to-card-bottom gap
+56px — all matching the 56px target (1px variance is font-metric/rounding noise), and
+`PageHeader`'s title and the content wrapper below it confirmed pixel-aligned on the left edge
+(`Math.abs(h1Left - contentLeft) < 2`). Screenshots (Home, Application) show the notification bell
+now sitting with clear space above the card content instead of crowding it.
+
+`pnpm --filter web build:check` clean.
