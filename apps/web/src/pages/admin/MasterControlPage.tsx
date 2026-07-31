@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { GlassCard } from '@/components/ui/GlassCard';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { DashboardPageSkeleton } from '@/components/common/DashboardSkeletons';
 import { EmptyState } from '@/components/ui/EmptyState';
 import UserManagementModule from '@/components/admin/master-control/UserManagementModule';
@@ -115,24 +116,12 @@ export function MasterControlPage() {
         );
     }
     return (
-        <div className="min-h-screen p-6 space-y-8 max-w-[1600px] mx-auto pb-20">
-            {/* Header Section */}
-            <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                <div className="space-y-2">
-                    <div className="flex items-center gap-3">
-                        <div className="p-3 bg-primary rounded-2xl shadow-lg shadow-primary/20">
-                            <Shield className="w-8 h-8 text-primary-foreground" />
-                        </div>
-                        <div>
-                            <h1 className="text-4xl font-black text-text tracking-tight font-heading">
-                                Master Control
-                            </h1>
-                            <p className="text-textSecondary font-medium">System-wide Administration & Database Control</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-4 w-full md:w-auto">
+        <>
+            <PageHeader
+                title="Master Control"
+                description="System-wide Administration & Database Control"
+                icon={<Shield className="w-6 h-6" />}
+                actions={
                     <div className="relative group w-full md:w-96">
                         <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
                             <Search className="h-5 w-5 text-textSecondary group-focus-within:text-primary transition-colors" />
@@ -149,9 +138,11 @@ export function MasterControlPage() {
                             </kbd>
                         </div>
                     </div>
-                </div>
-            </header>
+                }
+            />
 
+            <div className="lg:px-6 lg:pb-6">
+            <div className="max-w-6xl mx-auto space-y-8">
             {/* Quick Stats Grid */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 {[
@@ -333,6 +324,8 @@ export function MasterControlPage() {
                     </GlassCard>
                 </Tabs>
             </div>
-        </div>
+            </div>
+            </div>
+        </>
     );
 }

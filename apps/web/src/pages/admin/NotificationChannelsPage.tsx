@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { PageHeader } from '../../components/layout/PageHeader';
 
 /**
  * D19 per-event-type notification channel matrix (P8). One row per
@@ -77,22 +78,20 @@ export function NotificationChannelsPage() {
   const keys = Object.keys(channels).sort();
 
   return (
-    <div className="max-w-3xl mx-auto p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-text flex items-center gap-2">
-            <Bell className="w-6 h-6" /> Notification Rules
-          </h1>
-          <p className="text-textSecondary text-sm mt-1">
-            Per-event in-app / email delivery (D19). Unchecking a box always suppresses that
-            channel for the event, even if the feature that fires it normally sends both.
-          </p>
-        </div>
-        <Button onClick={save} disabled={!dirty || saving} className="gap-2">
-          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
-        </Button>
-      </div>
+    <>
+      <PageHeader
+        title="Notification Rules"
+        description="Per-event in-app / email delivery (D19). Unchecking a box always suppresses that channel for the event, even if the feature that fires it normally sends both."
+        icon={<Bell className="w-6 h-6" />}
+        actions={
+          <Button onClick={save} disabled={!dirty || saving} className="gap-2">
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
+          </Button>
+        }
+      />
 
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-6">
       {volume && (
         <div className="rounded-xl border border-border bg-surface p-4 flex items-center gap-4">
           <div className="p-2.5 rounded-lg bg-warning/10">
@@ -162,6 +161,8 @@ export function NotificationChannelsPage() {
           </table>
         </div>
       )}
-    </div>
+        </div>
+      </div>
+    </>
   );
 }

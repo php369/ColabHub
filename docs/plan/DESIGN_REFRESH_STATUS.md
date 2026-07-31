@@ -22,7 +22,7 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | D7.1 | Student pages streamlining | DONE | 2026-07-31 | (uncommitted) |
 | D7.2 | Faculty pages streamlining | DONE | 2026-07-31 | (uncommitted) |
 | D7.3 | Coordinator pages streamlining | DONE | 2026-08-01 | (uncommitted) |
-| D7.4 | Admin + View-only pages streamlining | NOT STARTED | | |
+| D7.4 | Admin + View-only pages streamlining | DONE | 2026-08-01 | (uncommitted) |
 | D8 | Cross-cutting QA & performance pass | NOT STARTED | | |
 
 ## Setup already done (this session, before D0)
@@ -1789,3 +1789,106 @@ tooling artifact from D1 rounds 5–9 and D7.1/D7.2, confirmed each time via DOM
 computed-style inspection that the correct content was actually present and correctly styled, not
 missing. Mobile-viewport verification still blocked by the same `resize_window` limitation (R20) —
 not re-attempted this phase, carried forward.
+
+### D7.4 — Admin + View-only pages streamlining (2026-08-01)
+
+Adopted `PageHeader` + the R26 type scale across every admin-scoped page: Home (verify-only, shared
+`DashboardPage.tsx`), Eligibility Upload, Term Plan (index + all 5 sub-pages), Feedback, Notification
+Rules, Master Control, and View-only Home.
+
+- **`EligibilityUpload.tsx` (priority per the inventory note):** its own hand-rolled centered hero
+  header (`"Admin Dashboard"` eyebrow badge + `text-4xl font-black` title) replaced with `PageHeader`
+  (`UploadCloud` icon, title "Eligibility Upload" — matching the sidebar nav label exactly, not the
+  old "Eligibility Portal"). This page's step-wizard body is a bounded, centered flow (step-indicator
+  + card), the same shape as Control Panel's D7.3 wizard exception — kept its own inner `max-w-4xl
+  mx-auto` column nested inside the standard `max-w-6xl` wrapper (D7.3's `ExportsPage`/`AnalyticsPage`
+  precedent for "narrower reading column nested inside the standard wrapper"), rather than stretching
+  the step cards to the full standard width. The `existingUsersQuery.isError` early-return branch
+  moved off its own ad hoc `max-w-4xl mx-auto pt-4` onto the R22 full-page `min-h-[70vh]` centering
+  convention, under its own `PageHeader`.
+- **`FeedbackPage.tsx` / `NotificationChannelsPage.tsx` (renamed "Notification Rules" in D7.0, this
+  is its first restyle pass) / `MasterControlPage.tsx`:** each had its own bespoke icon-badge +
+  `text-4xl`/`text-2xl font-black` header block (`Feedback Dashboard`, `Notification Rules`,
+  `Master Control`) — all three replaced with `PageHeader`, refresh/save buttons and Master Control's
+  global-search input moved into `actions`. All three adopted the standard `lg:px-6 lg:pb-6` >
+  `max-w-6xl mx-auto` content wrapper, dropping their previous one-off `max-w-[1600px]`/`max-w-3xl`
+  values (R15's whole point — one shared width, not five different ones). Confirmed live that none of
+  these tables actually need the extra width they'd been given: `UserManagementModule`'s columns are
+  percentage-based (`w-[30%]` etc.), Feedback's 6-column table and the Notification Rules event table
+  both read comfortably inside `max-w-6xl`. D7.0's Feedback empty-state double-border fix (GlassCard
+  only wraps the real table, `EmptyState` branches render in a plain centered region) was preserved
+  as-is — only the header/wrapper around it changed.
+- **`admin/TermPlan/index.tsx` restructured the same way D7.3 restructured `ControlPanel/index.tsx`**
+  — it had the identical "shell owns one `<Breadcrumb>` computed from a `getBreadcrumbs()` switch,
+  rendered above a nested `<Routes>` inside its own `min-h-screen p-6 max-w-[1400px] mx-auto pb-20`"
+  anti-pattern named in D7.0/D7.1/D7.3 as one of the two clearest instances of it (the other,
+  `ControlPanel/index.tsx`, was already fixed in D7.3). Moved the breadcrumb logic down into each of
+  the 5 sub-pages via a new `apps/web/src/pages/admin/TermPlan/termPlanPaths.ts` (exports
+  `TERM_PLAN_BASE_PATH`, a plain constant — Term Plan is only ever mounted at one path, unlike Control
+  Panel's admin/coordinator dual-mount, so no `useControlPanelBase`-style hook with branching logic
+  was needed, just the shared path string both `index.tsx` and every sub-page import). `index.tsx` is
+  now a bare route switcher with zero chrome of its own, matching `ControlPanel/index.tsx` and every
+  other route in the app.
+  - `TermListPage.tsx` (index route) — title "Term Plan", no breadcrumb (matches
+    `ControlPanelHome`'s convention: top-level nav pages don't show a redundant "Dashboard > X" for
+    their own top level), "Past terms"/"New term" buttons moved into `actions`.
+  - `TermDetailPage.tsx` — breadcrumb Dashboard > Term Plan > `{term label}`; status badge and
+    activate/archive/add-track buttons moved into `actions`.
+  - `TrackWizardPage.tsx` — breadcrumb Dashboard > Term Plan > `{term label}` > `{track label}` when
+    reached from the live term detail page, or Dashboard > Term Plan > Past terms > `{track label}`
+    when reached via the `archive/:termId/tracks/:trackId` route (`forceReadOnly` mount) — detected
+    via `useLocation().pathname.includes('/archive/')` rather than trusting the `forceReadOnly` prop
+    alone, since that prop only happens to correlate with the archive mount today and checking the
+    actual path is the more direct signal. Status badge/DOM-locked pill moved into `actions`.
+  - `ArchiveBrowserPage.tsx` — breadcrumb Dashboard > Term Plan > Past terms.
+  - `ArchiveTermDetailPage.tsx` — breadcrumb Dashboard > Term Plan > Past terms > `{term label}`;
+    "archived — read only" badge moved into `actions`.
+  - R26 fix found while touching all 5 files: every term/track list-item card title
+    (`TermListPage`/`TermDetailPage`/`ArchiveBrowserPage`/`ArchiveTermDetailPage`'s `<h2>`) was
+    `text-lg font-bold`, one weight over the documented section/card-heading level
+    (`text-lg font-semibold`) — fixed in all four.
+- **View-only Home — real bug found and fixed, not just a restyle.** `ViewOnlyDashboard.tsx` embeds
+  `<AnalyticsPage />` directly as a page section (not a route) below its own overview-stat grid.
+  D7.3 had given `AnalyticsPage` its own `PageHeader` (title "Analytics", breadcrumb Dashboard >
+  Control Panel > Analytics) for its real Control Panel route mount — but never accounted for this
+  second, non-route embedding, so live-checking View-only Home (this phase's actual scope) surfaced a
+  second sticky `PageHeader` stacking directly beneath Home's own "Welcome back" header, showing a
+  breadcrumb to "Control Panel" that the view-only role doesn't even have nav access to, and visibly
+  overlapping the page's own "`{term}` — Performance & Marks" heading. Fixed by adding an `embedded?:
+  boolean` prop to `AnalyticsPage` (`apps/web/src/pages/coordinator/ControlPanel/AnalyticsPage.tsx`):
+  when true, skips its own `PageHeader` and the `lg:px-6 lg:pb-6`/`max-w-6xl` wrapper entirely,
+  rendering just the inner content (track selector + the 4 analytics sections) so the embedding page
+  supplies all chrome. `ViewOnlyDashboard.tsx` now renders `<AnalyticsPage embedded />`. Confirmed via
+  D7.0's own before/after DOM-content-present check (not just a screenshot) plus re-verifying the
+  *non-embedded* Control Panel route mount (`/dashboard/admin/control/analytics`) still renders its
+  own `PageHeader`/breadcrumb correctly, so the fix didn't regress the original call site. Also fixed
+  the same R26 issue on `ViewOnlyDashboard.tsx`'s own `"{term} — Performance & Marks"` heading
+  (`text-lg font-bold` → `text-lg font-semibold`).
+- **R17/R18/R19 grep sweep** (`GlassCard variant="subtle"`, one-off hex/Tailwind-palette colors,
+  legacy `srm`/`terracotta` tokens, hardcoded `bg-white`/`bg-slate-*`/`text-slate-*`/`bg-gray-*`)
+  across `apps/web/src/pages/admin/**` and `apps/web/src/components/admin/**` (the Master Control
+  modules) — all clean, zero matches.
+- **Home (`DashboardPage.tsx`) verified, not redone**, per D7.1's note that it's a role-shared file —
+  confirmed live for both admin and view-only: correct sidebar nav set for each role
+  (admin: Home/Eligibility Upload/Term Plan/Feedback/Control Panel/Notification Rules/Master Control;
+  view-only: Home only), `PageHeader`'s "Welcome back" greeting renders identically to the other 4
+  roles already verified in D7.1–D7.3. `AdminDashboard.tsx` (the `StatsCards` reuse from Control
+  Panel) needed no changes — no header of its own to duplicate, no R17/18/19 hits.
+
+**Verification:** `pnpm --filter web build:check` (tsc + vite build) clean after every round, twice
+after the `AnalyticsPage embedded` fix (once before discovering the bug, once after). Live-verified
+via dev-login (admin role for all admin-scoped pages; view-only role for Home) against local API
+(port 3001) and local web (port 5173): Home, Eligibility Upload (full 4-step indicator), Term Plan
+index + term detail + track wizard (DOM step) + Past terms (empty state) all checked in light mode
+with real seeded data (the same UROP term/track used in D7.3's verification); Master Control,
+Eligibility Upload, Term Plan index, Feedback, and Notification Rules re-checked in dark mode via
+D7.0's confirm-then-reload toggle — all correct, no hardcoded-light leftovers. This automation tab's
+`document.visibilityState: hidden` reproduced the same pre-existing tooling artifact documented since
+D1 rounds 5–9 and every phase since (`EligibilityUpload`'s step-1 entrance `motion.div` and
+`TermListPage`/`ArchiveBrowserPage`'s per-card entrance animations froze at partial opacity on first
+paint) and, separately, delayed one React Query fetch on Notification Rules until the tab was
+foregrounded (a `document.visibilityState`-gated fetch-scheduling delay, not a broken request — no
+console errors, resolved immediately once focused) — neither is new breakage, both confirmed via
+DOM/computed-style inspection that correct content was present underneath. Mobile-viewport
+verification still blocked by the same `resize_window` limitation (R20) — not re-attempted this
+phase, carried forward to D8.

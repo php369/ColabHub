@@ -83,10 +83,10 @@ export function ViewOnlyDashboard() {
 
       {overview?.activeTerm ? (
         <div>
-          <h2 className="text-lg font-bold text-text mb-3">
+          <h2 className="text-lg font-semibold text-text mb-3">
             {overview.activeTerm.academicYear} {overview.activeTerm.name} — Performance & Marks
           </h2>
-          <AnalyticsPage />
+          <AnalyticsPage embedded />
         </div>
       ) : overviewQuery.isSuccess ? (
         <EmptyState

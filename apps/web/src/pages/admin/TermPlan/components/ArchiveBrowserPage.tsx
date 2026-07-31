@@ -5,6 +5,8 @@ import { GlassCard } from '../../../../components/ui/GlassCard';
 import { Badge } from '../../../../components/ui/Badge';
 import { Skeleton } from '../../../../components/ui/skeleton';
 import { EmptyState } from '../../../../components/ui/EmptyState';
+import { PageHeader } from '../../../../components/layout/PageHeader';
+import { TERM_PLAN_BASE_PATH } from '../termPlanPaths';
 import { useTerms } from '../hooks/useTerms';
 
 export function ArchiveBrowserPage() {
@@ -13,17 +15,20 @@ export function ArchiveBrowserPage() {
   const archived = terms.filter((t) => t.status === 'archived');
 
   return (
-    <div className="space-y-6">
-      <header className="flex items-center gap-3">
-        <div className="p-3 bg-surfaceAlt border border-border rounded-2xl">
-          <Archive className="w-7 h-7 text-textSecondary" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-black text-text">Past terms</h1>
-          <p className="text-textSecondary text-sm">Read-only archive of legacy terms and their track configuration.</p>
-        </div>
-      </header>
+    <>
+      <PageHeader
+        title="Past terms"
+        description="Read-only archive of legacy terms and their track configuration."
+        icon={<Archive className="w-6 h-6" />}
+        breadcrumbItems={[
+          { label: 'Dashboard', path: '/dashboard' },
+          { label: 'Term Plan', path: TERM_PLAN_BASE_PATH },
+          { label: 'Past terms' },
+        ]}
+      />
 
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-6">
       {loading ? (
         <div className="space-y-4">
           <Skeleton className="h-20 w-full" />
@@ -41,7 +46,7 @@ export function ArchiveBrowserPage() {
               >
                 <div>
                   <div className="flex items-center gap-3">
-                    <h2 className="text-lg font-bold text-text">{term.academicYear} — {term.name}</h2>
+                    <h2 className="text-lg font-semibold text-text">{term.academicYear} — {term.name}</h2>
                     <Badge variant="secondary">archived</Badge>
                   </div>
                   <p className="text-sm text-textSecondary mt-1">
@@ -54,6 +59,8 @@ export function ArchiveBrowserPage() {
           ))}
         </div>
       )}
-    </div>
+        </div>
+      </div>
+    </>
   );
 }

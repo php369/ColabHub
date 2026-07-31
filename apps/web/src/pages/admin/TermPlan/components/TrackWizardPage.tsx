@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { Skeleton } from '../../../../components/ui/skeleton';
 import { Badge } from '../../../../components/ui/Badge';
+import { PageHeader } from '../../../../components/layout/PageHeader';
+import { TERM_PLAN_BASE_PATH } from '../termPlanPaths';
 import { useTermDetail } from '../hooks/useTermDetail';
 import { WizardNav, WizardStepDef } from './wizard/WizardNav';
 import { DomStep } from './wizard/DomStep';
@@ -38,18 +40,36 @@ interface TrackWizardPageProps {
 export function TrackWizardPage({ forceReadOnly }: TrackWizardPageProps) {
   const { termId, trackId } = useParams<{ termId: string; trackId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isArchiveMount = location.pathname.includes('/archive/');
   const { term, loading, updateTrack, finalizeTrack, archiveTrack } = useTermDetail(termId);
   const [currentStep, setCurrentStep] = useState('dom');
   const [saving, setSaving] = useState(false);
 
   const track = useMemo(() => term?.tracks.find((t) => t._id === trackId), [term, trackId]);
 
+  const parentCrumbs = isArchiveMount
+    ? [
+        { label: 'Dashboard', path: '/dashboard' },
+        { label: 'Term Plan', path: TERM_PLAN_BASE_PATH },
+        { label: 'Past terms', path: `${TERM_PLAN_BASE_PATH}/archive` },
+      ]
+    : [
+        { label: 'Dashboard', path: '/dashboard' },
+        { label: 'Term Plan', path: TERM_PLAN_BASE_PATH },
+      ];
+
   if (loading || !term || !track) {
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-96 w-full" />
-      </div>
+      <>
+        <PageHeader title="Track" breadcrumbItems={[...parentCrumbs, { label: 'Track' }]} />
+        <div className="lg:px-6 lg:pb-6">
+          <div className="max-w-6xl mx-auto space-y-4">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-96 w-full" />
+          </div>
+        </div>
+      </>
     );
   }
 
@@ -78,25 +98,27 @@ export function TrackWizardPage({ forceReadOnly }: TrackWizardPageProps) {
   };
 
   return (
-    <div className="space-y-6">
-      <header>
-        <div className="flex items-center gap-3 flex-wrap">
-          <h1 className="text-2xl font-black text-text">{projectTypeLabel(track)}</h1>
-          <Badge variant={track.status === 'finalized' ? 'success' : track.status === 'archived' ? 'secondary' : 'default'}>
-            {track.status}
-          </Badge>
-          {track.domLocked && (
-            <span className="inline-flex items-center gap-1 text-xs text-textSecondary">
-              <Lock className="w-3 h-3" /> DOM locked
-            </span>
-          )}
-        </div>
-        <p className="text-sm text-textSecondary mt-1">
-          {term.academicYear} — {term.name}
-        </p>
-      </header>
+    <>
+      <PageHeader
+        title={projectTypeLabel(track)}
+        description={`${term.academicYear} — ${term.name}`}
+        breadcrumbItems={[...parentCrumbs, { label: projectTypeLabel(track) }]}
+        actions={
+          <>
+            <Badge variant={track.status === 'finalized' ? 'success' : track.status === 'archived' ? 'secondary' : 'default'}>
+              {track.status}
+            </Badge>
+            {track.domLocked && (
+              <span className="inline-flex items-center gap-1 text-xs text-textSecondary">
+                <Lock className="w-3 h-3" /> DOM locked
+              </span>
+            )}
+          </>
+        }
+      />
 
-      <div className="grid md:grid-cols-[220px_1fr] gap-6">
+      <div className="lg:px-6 lg:pb-6">
+      <div className="max-w-6xl mx-auto grid md:grid-cols-[220px_1fr] gap-6">
         <WizardNav steps={STEPS} current={currentStep} onSelect={goToStep} />
 
         {/* Keyed by track._id (P9A.7): the step components below seed their
@@ -178,6 +200,7 @@ export function TrackWizardPage({ forceReadOnly }: TrackWizardPageProps) {
           )}
         </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 }

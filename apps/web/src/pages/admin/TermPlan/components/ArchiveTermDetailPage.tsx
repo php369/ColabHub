@@ -5,6 +5,8 @@ import { GlassCard } from '../../../../components/ui/GlassCard';
 import { Badge } from '../../../../components/ui/Badge';
 import { Skeleton } from '../../../../components/ui/skeleton';
 import { EmptyState } from '../../../../components/ui/EmptyState';
+import { PageHeader } from '../../../../components/layout/PageHeader';
+import { TERM_PLAN_BASE_PATH } from '../termPlanPaths';
 import { useTermDetail } from '../hooks/useTermDetail';
 import { TermTrackDTO } from '../types';
 
@@ -19,27 +21,37 @@ export function ArchiveTermDetailPage() {
   const navigate = useNavigate();
   const { term, loading } = useTermDetail(termId);
 
+  const parentCrumbs = [
+    { label: 'Dashboard', path: '/dashboard' },
+    { label: 'Term Plan', path: TERM_PLAN_BASE_PATH },
+    { label: 'Past terms', path: `${TERM_PLAN_BASE_PATH}/archive` },
+  ];
+
   if (loading || !term) {
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-20 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
+      <>
+        <PageHeader title="Term Detail" breadcrumbItems={[...parentCrumbs, { label: 'Term Detail' }]} />
+        <div className="lg:px-6 lg:pb-6">
+          <div className="max-w-6xl mx-auto space-y-4">
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-32 w-full" />
+          </div>
+        </div>
+      </>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <header>
-        <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-black text-text">{term.academicYear} — {term.name}</h1>
-          <Badge variant="secondary">archived — read only</Badge>
-        </div>
-        <p className="text-sm text-textSecondary mt-1">
-          {new Date(term.startDate).toLocaleDateString()} – {new Date(term.endDate).toLocaleDateString()} · Sequence {term.sequence}
-        </p>
-      </header>
+    <>
+      <PageHeader
+        title={`${term.academicYear} — ${term.name}`}
+        description={`${new Date(term.startDate).toLocaleDateString()} – ${new Date(term.endDate).toLocaleDateString()} · Sequence ${term.sequence}`}
+        breadcrumbItems={[...parentCrumbs, { label: `${term.academicYear} — ${term.name}` }]}
+        actions={<Badge variant="secondary">archived — read only</Badge>}
+      />
 
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-6">
       {term.tracks.length === 0 ? (
         <EmptyState variant="empty" title="No tracks" description="This term had no tracks." />
       ) : (
@@ -52,7 +64,7 @@ export function ArchiveTermDetailPage() {
               >
                 <div>
                   <div className="flex items-center gap-3">
-                    <h2 className="text-lg font-bold text-text">{projectTypeLabel(track)}</h2>
+                    <h2 className="text-lg font-semibold text-text">{projectTypeLabel(track)}</h2>
                     <Badge variant="secondary">{track.status}</Badge>
                   </div>
                   <p className="text-sm text-textSecondary mt-1">
@@ -65,6 +77,8 @@ export function ArchiveTermDetailPage() {
           ))}
         </div>
       )}
-    </div>
+        </div>
+      </div>
+    </>
   );
 }

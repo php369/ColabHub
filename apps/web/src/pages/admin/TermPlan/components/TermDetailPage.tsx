@@ -9,10 +9,12 @@ import { Badge } from '../../../../components/ui/Badge';
 import { Skeleton } from '../../../../components/ui/skeleton';
 import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../../../components/ui/EmptyState';
+import { PageHeader } from '../../../../components/layout/PageHeader';
 import { useTermDetail } from '../hooks/useTermDetail';
 import { useTerms } from '../hooks/useTerms';
 import { TermTrackDTO, ProjectTypeDTO } from '../types';
 import { AddTrackModal } from './AddTrackModal';
+import { TERM_PLAN_BASE_PATH } from '../termPlanPaths';
 
 const trackStatusVariant: Record<TermTrackDTO['status'], 'default' | 'success' | 'secondary'> = {
   draft: 'default',
@@ -36,10 +38,19 @@ export function TermDetailPage() {
 
   if (loading || !term) {
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-20 w-full" />
-        <Skeleton className="h-32 w-full" />
-      </div>
+      <>
+        <PageHeader title="Term Detail" breadcrumbItems={[
+          { label: 'Dashboard', path: '/dashboard' },
+          { label: 'Term Plan', path: TERM_PLAN_BASE_PATH },
+          { label: 'Term Detail' },
+        ]} />
+        <div className="lg:px-6 lg:pb-6">
+          <div className="max-w-6xl mx-auto space-y-4">
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-32 w-full" />
+          </div>
+        </div>
+      </>
     );
   }
 
@@ -47,52 +58,55 @@ export function TermDetailPage() {
     .map((t) => (typeof t.projectTypeId === 'string' ? t.projectTypeId : t.projectTypeId._id));
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-black text-text">{term.academicYear} — {term.name}</h1>
+    <>
+      <PageHeader
+        title={`${term.academicYear} — ${term.name}`}
+        description={`${new Date(term.startDate).toLocaleDateString()} – ${new Date(term.endDate).toLocaleDateString()} · Sequence ${term.sequence}`}
+        breadcrumbItems={[
+          { label: 'Dashboard', path: '/dashboard' },
+          { label: 'Term Plan', path: TERM_PLAN_BASE_PATH },
+          { label: `${term.academicYear} — ${term.name}` },
+        ]}
+        actions={
+          <>
             <Badge variant={term.status === 'active' ? 'success' : term.status === 'archived' ? 'secondary' : 'default'}>
               {term.status}
             </Badge>
-          </div>
-          <p className="text-sm text-textSecondary mt-1">
-            {new Date(term.startDate).toLocaleDateString()} – {new Date(term.endDate).toLocaleDateString()} · Sequence {term.sequence}
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {term.status === 'draft' && (
-            <Button
-              variant="success"
-              onClick={async () => {
-                try {
-                  await activateTerm(term._id);
-                  toast.success('Term activated');
-                  await refresh();
-                } catch (err: any) {
-                  toast.error(err.message || 'Failed to activate term');
-                }
-              }}
-            >
-              <PlayCircle className="w-4 h-4 mr-2" />
-              Activate term
-            </Button>
-          )}
-          {term.status === 'active' && (
-            <Button variant="error" onClick={() => setConfirmArchiveTerm(true)}>
-              <ArchiveIcon className="w-4 h-4 mr-2" />
-              Archive term
-            </Button>
-          )}
-          {term.status !== 'archived' && (
-            <Button variant="primary" onClick={() => setAddTrackOpen(true)}>
-              <Plus className="w-4 h-4 mr-2" />
-              Add track
-            </Button>
-          )}
-        </div>
-      </header>
+            {term.status === 'draft' && (
+              <Button
+                variant="success"
+                onClick={async () => {
+                  try {
+                    await activateTerm(term._id);
+                    toast.success('Term activated');
+                    await refresh();
+                  } catch (err: any) {
+                    toast.error(err.message || 'Failed to activate term');
+                  }
+                }}
+              >
+                <PlayCircle className="w-4 h-4 mr-2" />
+                Activate term
+              </Button>
+            )}
+            {term.status === 'active' && (
+              <Button variant="error" onClick={() => setConfirmArchiveTerm(true)}>
+                <ArchiveIcon className="w-4 h-4 mr-2" />
+                Archive term
+              </Button>
+            )}
+            {term.status !== 'archived' && (
+              <Button variant="primary" onClick={() => setAddTrackOpen(true)}>
+                <Plus className="w-4 h-4 mr-2" />
+                Add track
+              </Button>
+            )}
+          </>
+        }
+      />
 
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-6">
       {term.tracks.length === 0 ? (
         <EmptyState
           variant="empty"
@@ -110,7 +124,7 @@ export function TermDetailPage() {
               >
                 <div>
                   <div className="flex items-center gap-3">
-                    <h2 className="text-lg font-bold text-text">{projectTypeLabel(track)}</h2>
+                    <h2 className="text-lg font-semibold text-text">{projectTypeLabel(track)}</h2>
                     <Badge variant={trackStatusVariant[track.status]}>{track.status}</Badge>
                     {track.domLocked && (
                       <span className="inline-flex items-center gap-1 text-xs text-textSecondary">
@@ -131,6 +145,8 @@ export function TermDetailPage() {
           ))}
         </div>
       )}
+        </div>
+      </div>
 
       <AddTrackModal
         isOpen={addTrackOpen}
@@ -156,6 +172,6 @@ export function TermDetailPage() {
         confirmText="Archive term"
         description={`This permanently moves "${term.academicYear} — ${term.name}" to legacy. All ${term.tracks.length} of its tracks will be archived and become read-only forever — this cannot be undone.`}
       />
-    </div>
+    </>
   );
 }

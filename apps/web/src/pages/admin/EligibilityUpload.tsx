@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Users, GraduationCap, Eye, UploadCloud, AlertCircle, Check, Loader2, Download, ArrowLeft, Layout, ClipboardCheck, FileUp, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { GlassCard } from '../../components/ui';
+import { PageHeader } from '../../components/layout/PageHeader';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
@@ -290,14 +291,17 @@ export function EligibilityUpload() {
 
     if (existingUsersQuery.isError) {
         return (
-            <div className="max-w-4xl mx-auto pt-4">
-                <EmptyState
-                    variant="error"
-                    title="Couldn't load the eligibility portal"
-                    description="Something went wrong while preparing the duplicate-check list."
-                    action={<Button onClick={() => existingUsersQuery.refetch()}>Retry</Button>}
-                />
-            </div>
+            <>
+                <PageHeader title="Eligibility Upload" icon={<UploadCloud className="w-6 h-6" />} />
+                <div className="min-h-[70vh] flex items-center justify-center">
+                    <EmptyState
+                        variant="error"
+                        title="Couldn't load the eligibility portal"
+                        description="Something went wrong while preparing the duplicate-check list."
+                        action={<Button onClick={() => existingUsersQuery.refetch()}>Retry</Button>}
+                    />
+                </div>
+            </>
         );
     }
 
@@ -648,42 +652,48 @@ export function EligibilityUpload() {
     };
 
     return (
-        <div className="max-w-4xl mx-auto space-y-10 pb-8 pt-4">
-            <div className="text-center space-y-2">
-                <div className="inline-block px-3 py-1 bg-surfaceAlt rounded-full border border-border text-xs font-bold uppercase tracking-wider text-textSecondary mb-1">Admin Dashboard</div>
-                <h1 className="text-4xl font-heading font-black text-primary tracking-tight">Eligibility Portal</h1>
-                <p className="text-textSecondary text-base font-medium">Configure academic eligibility with precision</p>
-            </div>
+        <>
+            <PageHeader
+                title="Eligibility Upload"
+                description="Configure academic eligibility with precision"
+                icon={<UploadCloud className="w-6 h-6" />}
+            />
 
-            <div className="max-w-xl mx-auto relative px-6">
-                <div className="absolute top-[18px] left-6 right-6 h-0.5 bg-border rounded-full -z-10" />
-                <motion.div initial={{ width: 0 }} animate={{ width: `${((currentStep - 1) / 3) * 100}%` }} className="absolute top-[18px] left-6 h-0.5 bg-primary rounded-full -z-10 transition-all duration-1000 ease-in-out" />
+            <div className="lg:px-6 lg:pb-6">
+                <div className="max-w-6xl mx-auto">
+                    <div className="max-w-4xl mx-auto space-y-10">
+                        <div className="max-w-xl mx-auto relative px-6">
+                            <div className="absolute top-[18px] left-6 right-6 h-0.5 bg-border rounded-full -z-10" />
+                            <motion.div initial={{ width: 0 }} animate={{ width: `${((currentStep - 1) / 3) * 100}%` }} className="absolute top-[18px] left-6 h-0.5 bg-primary rounded-full -z-10 transition-all duration-1000 ease-in-out" />
 
-                <div className="flex justify-between items-center">
-                    {STEPS.map((s) => (
-                        <div key={s.id} className="flex flex-col items-center gap-3">
-                            <div className={`w-12 h-12 rounded-[14px] flex items-center justify-center border-2 transition-all duration-700 ${s.id === currentStep || s.id < currentStep ? 'bg-primary border-background text-primary-foreground shadow-lg shadow-primary/20 scale-110' : 'bg-surface border-border text-textSecondary'}`}>
-                                {s.id < currentStep ? <Check className="w-6 h-6" /> : <s.icon className={`w-6 h-6 ${s.id === currentStep ? 'text-primary-foreground' : 'text-textSecondary'}`} />}
+                            <div className="flex justify-between items-center">
+                                {STEPS.map((s) => (
+                                    <div key={s.id} className="flex flex-col items-center gap-3">
+                                        <div className={`w-12 h-12 rounded-[14px] flex items-center justify-center border-2 transition-all duration-700 ${s.id === currentStep || s.id < currentStep ? 'bg-primary border-background text-primary-foreground shadow-lg shadow-primary/20 scale-110' : 'bg-surface border-border text-textSecondary'}`}>
+                                            {s.id < currentStep ? <Check className="w-6 h-6" /> : <s.icon className={`w-6 h-6 ${s.id === currentStep ? 'text-primary-foreground' : 'text-textSecondary'}`} />}
+                                        </div>
+                                        <span className={`text-xs font-bold uppercase tracking-wider ${s.id === currentStep ? 'text-primary' : 'text-textSecondary'}`}>{s.title}</span>
+                                    </div>
+                                ))}
                             </div>
-                            <span className={`text-xs font-bold uppercase tracking-wider ${s.id === currentStep ? 'text-primary' : 'text-textSecondary'}`}>{s.title}</span>
                         </div>
-                    ))}
+
+                        <AnimatePresence mode="wait">
+                            <GlassCard key="main-container" className="border-none shadow-[0_24px_80px_-16px_oklch(0%_0_0/0.08)] rounded-[48px] relative bg-surface" hoverEffect={false}>
+                                <div className="relative min-h-[400px]">
+                                    {currentStep > 1 && (
+                                        <motion.button initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
+                                            onClick={handleBack} className="absolute left-6 top-6 p-2 rounded-xl bg-surfaceAlt text-textSecondary hover:text-primary hover:bg-primary/5 transition-all z-20">
+                                            <ArrowLeft className="w-5 h-5" />
+                                        </motion.button>
+                                    )}
+                                    <div className="p-8 pb-10">{renderStepContent()}</div>
+                                </div>
+                            </GlassCard>
+                        </AnimatePresence>
+                    </div>
                 </div>
             </div>
-
-            <AnimatePresence mode="wait">
-                <GlassCard key="main-container" className="border-none shadow-[0_24px_80px_-16px_oklch(0%_0_0/0.08)] rounded-[48px] relative bg-surface" hoverEffect={false}>
-                    <div className="relative min-h-[400px]">
-                        {currentStep > 1 && (
-                            <motion.button initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
-                                onClick={handleBack} className="absolute left-6 top-6 p-2 rounded-xl bg-surfaceAlt text-textSecondary hover:text-primary hover:bg-primary/5 transition-all z-20">
-                                <ArrowLeft className="w-5 h-5" />
-                            </motion.button>
-                        )}
-                        <div className="p-8 pb-10">{renderStepContent()}</div>
-                    </div>
-                </GlassCard>
-            </AnimatePresence>
-        </div>
+        </>
     );
 }

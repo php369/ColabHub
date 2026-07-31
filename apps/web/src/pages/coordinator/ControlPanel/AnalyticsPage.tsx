@@ -143,7 +143,19 @@ function TermComparisonChart({ rows }: { rows: TermComparisonRow[] }) {
   );
 }
 
-export function AnalyticsPage() {
+interface AnalyticsPageProps {
+  /**
+   * `ViewOnlyDashboard` renders this component directly as a section inside
+   * its own page (not a route) — a second sticky `PageHeader` with a
+   * "Control Panel" breadcrumb the view-only role doesn't even have access
+   * to would stack on top of Home's own header. Suppresses the header and
+   * the page-level width/padding wrapper (the embedding page owns those);
+   * the content itself is unaffected.
+   */
+  embedded?: boolean;
+}
+
+export function AnalyticsPage({ embedded }: AnalyticsPageProps = {}) {
   const { basePath, rootLabel } = useControlPanelBase();
   // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
   const { trackOptions } = useTermTracks();
@@ -194,20 +206,7 @@ export function AnalyticsPage() {
   const distribution = distributionQuery.data ?? null;
   const termComparison = termComparisonQuery.data ?? [];
 
-  return (
-    <>
-      <PageHeader
-        title="Analytics"
-        description="Performance, mark distributions, and term-over-term comparisons."
-        breadcrumbItems={[
-          { label: 'Dashboard', path: '/dashboard' },
-          { label: rootLabel, path: basePath },
-          { label: 'Analytics' },
-        ]}
-      />
-
-      <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-6xl mx-auto">
+  const content = (
       <div className="space-y-8 max-w-5xl">
       <div className="space-y-2 max-w-md">
         <label className="text-sm font-semibold text-textSecondary">Track</label>
@@ -344,6 +343,25 @@ export function AnalyticsPage() {
         </section>
       )}
       </div>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <>
+      <PageHeader
+        title="Analytics"
+        description="Performance, mark distributions, and term-over-term comparisons."
+        breadcrumbItems={[
+          { label: 'Dashboard', path: '/dashboard' },
+          { label: rootLabel, path: basePath },
+          { label: 'Analytics' },
+        ]}
+      />
+
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto">
+          {content}
         </div>
       </div>
     </>

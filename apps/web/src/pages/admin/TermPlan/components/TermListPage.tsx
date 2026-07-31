@@ -9,6 +9,7 @@ import { Badge } from '../../../../components/ui/Badge';
 import { Skeleton } from '../../../../components/ui/skeleton';
 import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../../../components/ui/EmptyState';
+import { PageHeader } from '../../../../components/layout/PageHeader';
 import { useTerms } from '../hooks/useTerms';
 import { TermDTO } from '../types';
 import { CreateTermModal } from './CreateTermModal';
@@ -29,38 +30,41 @@ export function TermListPage() {
 
   if (loading) {
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-24 w-full" />
-      </div>
+      <>
+        <PageHeader title="Term Plan" icon={<CalendarRange className="w-6 h-6" />} />
+        <div className="lg:px-6 lg:pb-6">
+          <div className="max-w-6xl mx-auto space-y-4">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        </div>
+      </>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="p-3 bg-primary rounded-2xl shadow-lg shadow-primary/20">
-            <CalendarRange className="w-7 h-7 text-primary-foreground" />
-          </div>
-          <div>
-            <h1 className="text-3xl font-black text-text tracking-tight font-heading">Term Plan</h1>
-            <p className="text-textSecondary font-medium">Create terms, configure tracks, and manage the assessment DOM</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <Button variant="outline" onClick={() => navigate('/dashboard/admin/terms/archive')}>
-            <Archive className="w-4 h-4 mr-2" />
-            Past terms
-          </Button>
-          <Button variant="primary" onClick={() => setCreateOpen(true)}>
-            <Plus className="w-4 h-4 mr-2" />
-            New term
-          </Button>
-        </div>
-      </header>
+    <>
+      <PageHeader
+        title="Term Plan"
+        description="Create terms, configure tracks, and manage the assessment DOM"
+        icon={<CalendarRange className="w-6 h-6" />}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => navigate('/dashboard/admin/terms/archive')}>
+              <Archive className="w-4 h-4 mr-2" />
+              Past terms
+            </Button>
+            <Button variant="primary" onClick={() => setCreateOpen(true)}>
+              <Plus className="w-4 h-4 mr-2" />
+              New term
+            </Button>
+          </>
+        }
+      />
 
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-6">
       {visibleTerms.length === 0 ? (
         <EmptyState
           variant="empty"
@@ -78,7 +82,7 @@ export function TermListPage() {
                 <GlassCard className="p-5 flex items-center justify-between gap-4" onClick={() => navigate(`/dashboard/admin/terms/${term._id}`)}>
                   <div>
                     <div className="flex items-center gap-3">
-                      <h2 className="text-lg font-bold text-text">{term.academicYear} — {term.name}</h2>
+                      <h2 className="text-lg font-semibold text-text">{term.academicYear} — {term.name}</h2>
                       <Badge variant={statusVariant[term.status]}>{term.status}</Badge>
                     </div>
                     <p className="text-sm text-textSecondary mt-1">
@@ -137,6 +141,8 @@ export function TermListPage() {
         confirmText="Archive term"
         description={`This permanently moves "${archiveTarget?.academicYear} — ${archiveTarget?.name}" to legacy. All of its tracks will be archived and become read-only forever — this cannot be undone.`}
       />
-    </div>
+        </div>
+      </div>
+    </>
   );
 }

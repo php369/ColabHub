@@ -22,6 +22,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '.
 import { Sheet, SheetContent, SheetTitle } from '../../components/ui/Sheet';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { Label } from '../../components/ui/label';
+import { PageHeader } from '../../components/layout/PageHeader';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
 
@@ -171,34 +172,26 @@ export function FeedbackPage() {
   }
 
   return (
-    <div className="min-h-screen p-6 space-y-8 max-w-[1600px] mx-auto pb-20">
-      {/* Header Section */}
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="space-y-2">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-primary rounded-2xl shadow-lg shadow-primary/20">
-              <MessageSquare className="w-8 h-8 text-primary-foreground" />
-            </div>
-            <div>
-              <h1 className="text-4xl font-black text-text tracking-tight font-heading">
-                Feedback Dashboard
-              </h1>
-              <p className="text-textSecondary font-medium">Review, track, and respond to user feedback submissions</p>
-            </div>
-          </div>
-        </div>
+    <>
+      <PageHeader
+        title="Feedback"
+        description="Review, track, and respond to user feedback submissions"
+        icon={<MessageSquare className="w-6 h-6" />}
+        actions={
+          <Button
+            onClick={() => feedbackQuery.refetch()}
+            disabled={refreshing}
+            variant="outline"
+            className="flex items-center gap-2 rounded-xl border-border hover:bg-surfaceAlt"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Refreshing...' : 'Refresh List'}
+          </Button>
+        }
+      />
 
-        <Button
-          onClick={() => feedbackQuery.refetch()}
-          disabled={refreshing}
-          variant="outline"
-          className="flex items-center gap-2 rounded-xl border-border hover:bg-surfaceAlt"
-        >
-          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          {refreshing ? 'Refreshing...' : 'Refresh List'}
-        </Button>
-      </header>
-
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-8">
       {/* Search & Filters Controls */}
       <GlassCard hoverEffect={false} className="p-6">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
@@ -378,6 +371,8 @@ export function FeedbackPage() {
           />
         </div>
       )}
+        </div>
+      </div>
 
       {/* Slide-out Detail View Panel */}
       <Sheet open={isPanelOpen} onOpenChange={setIsPanelOpen}>
@@ -548,6 +543,6 @@ export function FeedbackPage() {
           )}
         </SheetContent>
       </Sheet>
-    </div>
+    </>
   );
 }
