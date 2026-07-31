@@ -3,15 +3,18 @@ import { useNavigate } from 'react-router-dom';
 import { useWindowManagement } from './hooks/useWindowManagement';
 import { useGradeRelease } from './hooks/useGradeRelease';
 import { useTermTracks } from './hooks/useTermTracks';
+import { useControlPanelBase } from './useControlPanelBase';
 import { ControlPanelLanding } from './components/Dashboard/ControlPanelLanding';
 import { GradeReleaseSection } from './components/Dashboard/GradeReleaseSection';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { PageHeader } from '../../../components/layout/PageHeader';
 import { SkeletonStatRow, SkeletonList } from '../../../components/ui/skeletons';
 import { TrackOption } from './types';
 import { toast } from 'sonner';
 
 export function ControlPanelHome() {
     const navigate = useNavigate();
+    const { rootLabel } = useControlPanelBase();
     // P9A.1: both hooks are cache-backed queries that fetch themselves —
     // no fetch-on-mount effects, so tab returns render instantly from cache.
     const { windows, windowsLoading } = useWindowManagement();
@@ -48,34 +51,45 @@ export function ControlPanelHome() {
     // rendering the landing with zero-counts that pop in a beat later (O4).
     if (windowsLoading || tracksLoading) {
         return (
-            <div className="space-y-6">
-                <SkeletonStatRow count={3} className="lg:grid-cols-3" />
-                <SkeletonList count={3} />
-            </div>
+            <>
+                <PageHeader title={rootLabel} description="Manage semester windows, evaluation panels, extensions, exports, and analytics." />
+                <div className="lg:px-6 lg:pb-6">
+                    <div className="max-w-6xl mx-auto space-y-6">
+                        <SkeletonStatRow count={3} className="lg:grid-cols-3" />
+                        <SkeletonList count={3} />
+                    </div>
+                </div>
+            </>
         );
     }
 
     return (
-        <div className="space-y-6">
-            {/* Grade Release Section - Only when active */}
-            {isGradeReleaseWindowActive(windows) && (
-                <div className="mb-6">
-                    <GradeReleaseSection
-                        trackOptions={trackOptions}
-                        releasedGrades={releasedGrades}
-                        onReleaseGrades={handleReleaseFinalGrades}
+        <>
+            <PageHeader title={rootLabel} description="Manage semester windows, evaluation panels, extensions, exports, and analytics." />
+
+            <div className="lg:px-6 lg:pb-6">
+                <div className="max-w-6xl mx-auto space-y-6">
+                    {/* Grade Release Section - Only when active */}
+                    {isGradeReleaseWindowActive(windows) && (
+                        <div className="mb-6">
+                            <GradeReleaseSection
+                                trackOptions={trackOptions}
+                                releasedGrades={releasedGrades}
+                                onReleaseGrades={handleReleaseFinalGrades}
+                            />
+                        </div>
+                    )}
+
+                    <ControlPanelLanding
+                        windows={windows}
+                        onManageWindows={() => navigate('windows')}
+                        onManagePanels={() => navigate('panels')}
+                        onManageExtensions={() => navigate('extensions')}
+                        onManageExports={() => navigate('exports')}
+                        onManageAnalytics={() => navigate('analytics')}
                     />
                 </div>
-            )}
-
-            <ControlPanelLanding
-                windows={windows}
-                onManageWindows={() => navigate('windows')}
-                onManagePanels={() => navigate('panels')}
-                onManageExtensions={() => navigate('extensions')}
-                onManageExports={() => navigate('exports')}
-                onManageAnalytics={() => navigate('analytics')}
-            />
+            </div>
 
             {/* Grade Release Confirmation Dialog */}
             <ConfirmDialog
@@ -98,6 +112,6 @@ export function ControlPanelHome() {
                 cancelText="Cancel"
                 destructive
             />
-        </div>
+        </>
     );
 }

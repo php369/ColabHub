@@ -21,7 +21,7 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | D7.0 | Foundational fixes & shared primitives | DONE | 2026-07-30 | (uncommitted) |
 | D7.1 | Student pages streamlining | DONE | 2026-07-31 | (uncommitted) |
 | D7.2 | Faculty pages streamlining | DONE | 2026-07-31 | (uncommitted) |
-| D7.3 | Coordinator pages streamlining | NOT STARTED | | |
+| D7.3 | Coordinator pages streamlining | DONE | 2026-08-01 | (uncommitted) |
 | D7.4 | Admin + View-only pages streamlining | NOT STARTED | | |
 | D8 | Cross-cutting QA & performance pass | NOT STARTED | | |
 
@@ -1681,3 +1681,111 @@ confirm-then-reload pattern) exercised on Panel Duties and Applications, no hard
 colors found on any converted page. Mobile-viewport verification still blocked by the same
 `resize_window` tool limitation noted since D1 (R20) — not re-attempted this phase, carried
 forward.
+
+### D7.3 — Coordinator pages streamlining (2026-08-01)
+
+Faculty's page set, inherited by coordinator per R6 (`faculty` + `isCoordinator`, not a separate
+design) — verified only via live coordinator dev-login (faculty `MeetingsPage.tsx` spot-checked,
+sidebar confirmed exactly Home/Projects/Applications/Assessment/Meetings/Panel Duties/Control
+Panel, i.e. faculty's set plus Control Panel, nothing else), not redone. The actual D7.3 work is
+Control Panel and all 8 of its sub-pages, which is shared code mounted at two different routes
+(coordinator's own `/dashboard/control` and admin's `/dashboard/admin/control` — same components,
+different base path) — this phase's changes apply to both mounts at once.
+
+- **Structural change, not just a per-page restyle:** `ControlPanel/index.tsx` previously owned one
+  shared `<Breadcrumb>` computed from a `getBreadcrumbs()` switch statement, rendered above a
+  nested `<Routes>` inside its own `max-w-7xl mx-auto` wrapper — the same "shell with its own
+  nested `<Breadcrumb>` + `<Routes>`" shape named in D7.0/D7.1 as one of the two places (with
+  `admin/TermPlan/index.tsx`) where the duplicate-stacking bug was clearest. Per R15/R23 (one
+  shared page-header primitive, not page-local chrome), moved the breadcrumb logic *down* into each
+  sub-page's own `PageHeader` instead of keeping it centralized above the router: added
+  `useControlPanelBase()` (new `ControlPanel/useControlPanelBase.ts`) — a small hook reading
+  `useLocation()` to derive `isAdmin`/`basePath`/`rootLabel` (`'Control Panel'` vs `'Coordinator
+  Control'`) — which every sub-page calls to build its own `breadcrumbItems` array. `index.tsx` is
+  now a bare route switcher with zero chrome of its own (`<Routes location={location}>...</Routes>`
+  only), matching every other route in the app; `useRouteTransitionLocation` is kept as-is since
+  it's still legitimately needed for the nested `<Routes location>` prop itself, independent of the
+  breadcrumb question.
+- **All 8 Control Panel pages adopted `PageHeader` + the D7.1 wrapper convention**
+  (`lg:px-6 lg:pb-6` > `max-w-6xl mx-auto`, dropping each page's own ad hoc wrapper):
+  - `ControlPanelHome.tsx` (index route) — title is `rootLabel` itself (`'Control Panel'` /
+    `'Coordinator Control'`), no breadcrumb (matches every other top-level nav page, which don't
+    show a redundant "Dashboard > X" for their own top level). `ControlPanelLanding.tsx`'s own
+    `max-w-5xl mx-auto` centering on its 5-card grid was dropped (R23: content should align left
+    with `PageHeader`'s title, not center independently inside the new wrapper).
+  - `ManageWindowsPage.tsx` — dropped the `bg-surface shadow-xl p-4 md:p-6 rounded-xl border`
+    wrapper that wrapped its *entire* page content in a second bordered card sitting inside
+    `AppLayout`'s own floating content card (the exact "card inside a card" R15 anti-pattern) — the
+    split "Create Window ▾" button and bulk-selection chip moved into `PageHeader`'s `actions` slot.
+  - `SemesterPlanWizardPage.tsx` / `IndividualWindowWizardPage.tsx` — these are full custom
+    fixed-viewport-height split-scroll wizards (`md:h-[calc(100vh-Npx)]`, sidebar stepper +
+    scrollable step panel), not standard reading-column pages; deliberately kept their own
+    `max-w-7xl mx-auto p-4 sm:p-6 md:p-8` layout rather than also nesting the standard `max-w-6xl`
+    wrapper on top (R15's exception clause: layout inconvenient to change without net benefit, not
+    a case where a per-page bespoke wrapper was hiding real inconsistency). Removed the sidebar's
+    own duplicate `<h1>Semester Plan</h1>` / `<h1>Create Window</h1>` + description (now shown once,
+    correctly, in `PageHeader`) — kept `ISTClock`. The height calc's magic-number offset had to
+    increase from `140px` to `260px` to make room for the new `PageHeader` above it (the old 140px
+    only accounted for `AppLayout`'s own chrome plus the old, much shorter breadcrumb-only header) —
+    **verified live via `getBoundingClientRect()`**, not guessed-and-shipped: both wizards measured
+    with a comfortable ~64px gap between the wizard card's bottom and the viewport edge (matching
+    the ~56–64px bottom-margin convention established in D7.1), footer buttons fully visible, no
+    clipping, on both the 5-step semester-plan wizard and the 4-step individual-window wizard.
+  - `PanelsPage.tsx` — icon+title+description+track-select header replaced with `PageHeader`
+    (select moved to `actions`); its now-unused top-level `framer-motion` `motion.div` entrance
+    wrapper and the now-dead `motion` import were removed (same reasoning as D7.2's `PanelDutiesPage`
+    fix — `AppLayout` already provides page entrance fade since D7.1, a second page-level entrance
+    animation is redundant).
+  - `ExtensionApprovalsPage.tsx` — icon+title+description+status-filter header replaced with
+    `PageHeader` (filter moved to `actions`).
+  - `ExportsPage.tsx` / `AnalyticsPage.tsx` — title/description header replaced with `PageHeader`;
+    kept their own existing inner `max-w-3xl`/`max-w-5xl` narrower reading column as a nested div
+    inside the new `max-w-6xl` wrapper (left-aligned, not centered, so it still lines up with
+    `PageHeader`'s own left edge).
+- **R26 type-scale fixes found while touching every one of these files:** `ControlPanelLanding.tsx`'s
+  5 feature-card titles (`text-xl font-bold` → `text-lg font-semibold`, the documented
+  section/card-heading level); the two wizards' track-selection card titles and the individual
+  wizard's "Summary" heading (`font-bold text-lg` → `font-semibold text-lg`, same level, weight-only
+  fix); `PanelsPage.tsx`'s "Panel {N}" grid-card title (bare `font-bold`, a dense 3-column grid like
+  the Marketplace/`ProjectCard` pattern → `text-sm font-semibold`) and its "Evaluation schedule"
+  section heading (bare `font-semibold` → `text-lg font-semibold`); `ExportsPage.tsx`'s "Roster"/
+  "Marks" card headers and `AnalyticsPage.tsx`'s 4 section headers (Faculty Performance/Student
+  Performance/Mark Distribution/Term-over-Term — all bare `text-text font-bold` → `text-lg
+  font-semibold text-text`).
+- **R17/R18/R19 grep sweep** (GlassCard `variant="subtle"`, one-off hex/Tailwind-palette colors,
+  legacy `srm`/`terracotta` tokens) across `apps/web/src/pages/coordinator/**` — all three clean,
+  zero matches. Also checked `WindowsList.tsx`/`WindowForm.tsx`/`AnimatedCheckbox.tsx`/
+  `ConflictWarningModal.tsx` for stray `bg-white`/`bg-slate-*` — the few `bg-white` hits found are
+  legitimate (a literal white toggle-switch knob and a white checkmark stroke on a colored fill,
+  correct in both themes by design, not a "surface" background that skipped dark-mode treatment).
+- **D7.0 duplicate-stacking fix re-verified live, specifically on `ControlPanel/index.tsx` and
+  `admin/TermPlan/index.tsx`** (the two pages named in D7.0/D7.1 as having their own nested
+  `<Breadcrumb>` + `<Routes>`, where the bug was clearest) — per the plan's explicit D7.3
+  instruction. Used D7.1's own proof method (DOM child-count inspection, not screenshot timing):
+  scripted rapid `pushState`/`popstate` navigation back and forth across all 8 Control Panel
+  sub-routes *and* across to `admin/TermPlan` and back (faster than any real click, deliberately) —
+  `document.querySelector('div.relative.max-w-7xl').children.length` was exactly `1` after every
+  single transition, zero exceptions, confirming the D7.1 structural fix (no exit-animation-gated
+  unmount, so two page instances can never coexist) still holds for both nested-router pages, not
+  just the simple pages checked in D7.1.
+- **Coordinator inherits faculty's page set** confirmed live per R6 — coordinator sidebar showed
+  exactly Home/Projects/Applications/Assessment/Meetings/Panel Duties/Control Panel (faculty's set
+  plus Control Panel, nothing else), and faculty `MeetingsPage.tsx` (D7.2's work) rendered correctly
+  under the coordinator session with no coordinator-specific breakage — verify-only, not redone, as
+  planned.
+
+**Verification:** `pnpm --filter web build:check` (tsc + vite build) clean after every round (one
+JSX-balance mistake in `ExportsPage.tsx`'s wrapper-nesting edit caught immediately by `tsc`, fixed
+before proceeding). Live-verified via dev-login (coordinator role for all 8 Control Panel pages;
+admin role for the `/dashboard/admin/control` mount and `admin/TermPlan`) against local API (port
+3001) and local web (port 5173): all 8 Control Panel pages checked in light mode with real seeded
+data (a UROP track with 2 scheduled windows, live faculty/student performance tables, an actual
+mark-distribution chart), Control Panel Home and Analytics also checked in dark mode (D7.0's
+confirm-then-reload toggle), both wizards measured precisely for the height-calc fix. This
+automation tab's `document.visibilityState: hidden` continued to freeze `framer-motion` entrance
+opacity at 0 on first paint for pages using it (`ControlPanelLanding`'s card-grid animation,
+`PanelsPage`'s prior top-level wrapper before its removal) — the same pre-existing, well-documented
+tooling artifact from D1 rounds 5–9 and D7.1/D7.2, confirmed each time via DOM `textContent`/
+computed-style inspection that the correct content was actually present and correctly styled, not
+missing. Mobile-viewport verification still blocked by the same `resize_window` limitation (R20) —
+not re-attempted this phase, carried forward.

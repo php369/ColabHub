@@ -4,6 +4,8 @@ import { toast } from 'sonner';
 import { api } from '../../../utils/api';
 import { useApiQuery, useApiMutation } from '../../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../../lib/queryKeys';
+import { useControlPanelBase } from './useControlPanelBase';
+import { PageHeader } from '../../../components/layout/PageHeader';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -35,6 +37,7 @@ interface ExtensionRequest {
  * server-side); every join/merge check then follows the new cap.
  */
 export function ExtensionApprovalsPage() {
+  const { basePath, rootLabel } = useControlPanelBase();
   const [statusFilter, setStatusFilter] = useState('pending');
   const [deciding, setDeciding] = useState<{ request: ExtensionRequest; action: 'approve' | 'reject' } | null>(null);
   const [note, setNote] = useState('');
@@ -65,25 +68,33 @@ export function ExtensionApprovalsPage() {
   );
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Maximize2 className="h-5 w-5 text-primary" />
-          <h1 className="text-xl font-semibold">Group-size extension requests</h1>
-        </div>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-[140px] h-9 bg-background">
-            <SelectValue placeholder="Status" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="pending">Pending</SelectItem>
-            <SelectItem value="approved">Approved</SelectItem>
-            <SelectItem value="rejected">Rejected</SelectItem>
-            <SelectItem value="all">All</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+    <>
+      <PageHeader
+        title="Size Extensions"
+        description="Review faculty requests to raise a group's member cap beyond the track rules."
+        icon={<Maximize2 className="w-6 h-6" />}
+        breadcrumbItems={[
+          { label: 'Dashboard', path: '/dashboard' },
+          { label: rootLabel, path: basePath },
+          { label: 'Size Extensions' },
+        ]}
+        actions={
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-[140px] h-9 bg-background">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="pending">Pending</SelectItem>
+              <SelectItem value="approved">Approved</SelectItem>
+              <SelectItem value="rejected">Rejected</SelectItem>
+              <SelectItem value="all">All</SelectItem>
+            </SelectContent>
+          </Select>
+        }
+      />
 
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-4">
       {isLoading && <GlassCard className="p-8 text-center text-sm text-muted-foreground">Loading…</GlassCard>}
 
       {!isLoading && isError && (
@@ -135,6 +146,8 @@ export function ExtensionApprovalsPage() {
           </div>
         </GlassCard>
       ))}
+        </div>
+      </div>
 
       <Dialog open={deciding !== null} onOpenChange={v => !v && setDeciding(null)}>
         <DialogContent className="max-w-md">
@@ -166,6 +179,6 @@ export function ExtensionApprovalsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

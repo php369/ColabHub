@@ -6,6 +6,8 @@ import { queryKeys, staleTimes } from '../../../lib/queryKeys';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { useTermTracks } from './hooks/useTermTracks';
+import { useControlPanelBase } from './useControlPanelBase';
+import { PageHeader } from '../../../components/layout/PageHeader';
 
 /**
  * P8 admin analytics: per-faculty/per-student performance, mark-distribution
@@ -142,6 +144,7 @@ function TermComparisonChart({ rows }: { rows: TermComparisonRow[] }) {
 }
 
 export function AnalyticsPage() {
+  const { basePath, rootLabel } = useControlPanelBase();
   // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
   const { trackOptions } = useTermTracks();
   const [selectedTrackId, setSelectedTrackId] = useState('');
@@ -192,12 +195,20 @@ export function AnalyticsPage() {
   const termComparison = termComparisonQuery.data ?? [];
 
   return (
-    <div className="space-y-8 max-w-5xl">
-      <div>
-        <h1 className="text-2xl font-bold text-text">Analytics</h1>
-        <p className="text-textSecondary text-sm mt-1">Performance, mark distributions, and term-over-term comparisons.</p>
-      </div>
+    <>
+      <PageHeader
+        title="Analytics"
+        description="Performance, mark distributions, and term-over-term comparisons."
+        breadcrumbItems={[
+          { label: 'Dashboard', path: '/dashboard' },
+          { label: rootLabel, path: basePath },
+          { label: 'Analytics' },
+        ]}
+      />
 
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto">
+      <div className="space-y-8 max-w-5xl">
       <div className="space-y-2 max-w-md">
         <label className="text-sm font-semibold text-textSecondary">Track</label>
         <Select value={selectedTrackId} onValueChange={setSelectedTrackId}>
@@ -213,7 +224,7 @@ export function AnalyticsPage() {
       </div>
 
       <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
-        <div className="flex items-center gap-2 text-text font-bold"><Users className="w-5 h-5" /> Faculty Performance</div>
+        <div className="flex items-center gap-2 text-lg font-semibold text-text"><Users className="w-5 h-5" /> Faculty Performance</div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -255,7 +266,7 @@ export function AnalyticsPage() {
       </section>
 
       <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
-        <div className="flex items-center gap-2 text-text font-bold"><GraduationCap className="w-5 h-5" /> Student Performance</div>
+        <div className="flex items-center gap-2 text-lg font-semibold text-text"><GraduationCap className="w-5 h-5" /> Student Performance</div>
         <div className="overflow-x-auto max-h-96 overflow-y-auto">
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-surface">
@@ -298,7 +309,7 @@ export function AnalyticsPage() {
 
       <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-text font-bold"><BarChart3 className="w-5 h-5" /> Mark Distribution</div>
+          <div className="flex items-center gap-2 text-lg font-semibold text-text"><BarChart3 className="w-5 h-5" /> Mark Distribution</div>
           <Select value={selectedComponent} onValueChange={setSelectedComponent}>
             <SelectTrigger className="w-[180px] h-9 rounded-lg border-border bg-surface">
               <SelectValue placeholder="Select component" />
@@ -327,11 +338,14 @@ export function AnalyticsPage() {
 
       {termComparison.length > 1 && (
         <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
-          <div className="flex items-center gap-2 text-text font-bold"><TrendingUp className="w-5 h-5" /> Term-over-Term ({selectedOption?.projectType.label})</div>
+          <div className="flex items-center gap-2 text-lg font-semibold text-text"><TrendingUp className="w-5 h-5" /> Term-over-Term ({selectedOption?.projectType.label})</div>
           <p className="text-xs text-textSecondary">Average total marks per term, across active and archived terms of this project type.</p>
           <TermComparisonChart rows={termComparison} />
         </section>
       )}
-    </div>
+      </div>
+        </div>
+      </div>
+    </>
   );
 }

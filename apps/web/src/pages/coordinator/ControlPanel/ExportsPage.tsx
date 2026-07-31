@@ -5,6 +5,8 @@ import { api } from '../../../utils/api';
 import { Button } from '../../../components/ui/Button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { useTermTracks } from './hooks/useTermTracks';
+import { useControlPanelBase } from './useControlPanelBase';
+import { PageHeader } from '../../../components/layout/PageHeader';
 
 /**
  * P8 export framework (admin + coordinator): roster + marks, CSV/XLSX,
@@ -13,6 +15,7 @@ import { useTermTracks } from './hooks/useTermTracks';
  * and grade sheets every track needs regardless of whether it runs panels.
  */
 export function ExportsPage() {
+  const { basePath, rootLabel } = useControlPanelBase();
   // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
   const { trackOptions, loading: tracksLoading } = useTermTracks();
   const [selectedTrackId, setSelectedTrackId] = useState<string>('');
@@ -51,15 +54,20 @@ export function ExportsPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-2xl font-bold text-text">Exports</h1>
-        <p className="text-textSecondary text-sm mt-1">
-          Download rosters and grade sheets for any finalized track. Marks columns follow the
-          track's own DOM component names.
-        </p>
-      </div>
+    <>
+      <PageHeader
+        title="Exports"
+        description="Download rosters and grade sheets for any finalized track. Marks columns follow the track's own DOM component names."
+        breadcrumbItems={[
+          { label: 'Dashboard', path: '/dashboard' },
+          { label: rootLabel, path: basePath },
+          { label: 'Exports' },
+        ]}
+      />
 
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto">
+      <div className="space-y-6 max-w-3xl">
       <div className="space-y-2">
         <label className="text-sm font-semibold text-textSecondary">Track</label>
         <Select
@@ -80,7 +88,7 @@ export function ExportsPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="rounded-2xl border border-border bg-surface p-5 space-y-3">
-          <div className="flex items-center gap-2 text-text font-bold">
+          <div className="flex items-center gap-2 text-lg font-semibold text-text">
             <Users className="w-5 h-5" /> Roster
           </div>
           <p className="text-xs text-textSecondary">Name, reg no, email, group, project, faculty — every enrolled student.</p>
@@ -101,7 +109,7 @@ export function ExportsPage() {
         </div>
 
         <div className="rounded-2xl border border-border bg-surface p-5 space-y-3">
-          <div className="flex items-center gap-2 text-text font-bold">
+          <div className="flex items-center gap-2 text-lg font-semibold text-text">
             <Table2 className="w-5 h-5" /> Marks
           </div>
           <p className="text-xs text-textSecondary">One column per DOM component (as configured), plus total and publish state.</p>
@@ -121,6 +129,9 @@ export function ExportsPage() {
           </div>
         </div>
       </div>
-    </div>
+        </div>
+        </div>
+      </div>
+    </>
   );
 }

@@ -12,6 +12,8 @@ import { useTermTracks } from './hooks/useTermTracks';
 import { convertLocalDateTimeToISO } from './utils/dateTimeUtils';
 import { ISTClock } from '../../../components/ui/ISTClock';
 import { withAlpha } from '../../../utils/color';
+import { PageHeader } from '../../../components/layout/PageHeader';
+import { useControlPanelBase } from './useControlPanelBase';
 
 // Color Palette — Signal chart-hue family (see docs/design/SIGNAL_DESIGN_SYSTEM.md);
 // Application's purple matches the app-wide locked Application Phase nav accent.
@@ -127,6 +129,7 @@ const generateDefaultSchedule = (components: DomComponent[]) => {
 
 export function SemesterPlanWizardPage() {
     const navigate = useNavigate();
+    const { basePath, rootLabel } = useControlPanelBase();
     const { createWindowsBulk } = useWindowManagement();
     // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
     const { trackOptions, loading: tracksLoading } = useTermTracks();
@@ -491,7 +494,7 @@ export function SemesterPlanWizardPage() {
                                             <Layers className="w-6 h-6" />
                                         </div>
                                         <div>
-                                            <h3 className="font-bold text-lg text-text">{option.projectType.label}</h3>
+                                            <h3 className="font-semibold text-lg text-text">{option.projectType.label}</h3>
                                             <p className="text-sm text-textSecondary mt-1">{option.label}</p>
                                             <p className="text-xs text-textSecondary/70 mt-1">{option.track.dom.components.length} DOM component{option.track.dom.components.length !== 1 ? 's' : ''}</p>
                                         </div>
@@ -623,7 +626,18 @@ export function SemesterPlanWizardPage() {
     };
 
     return (
-        <div className="md:h-[calc(100vh-140px)] flex flex-col md:flex-row gap-8 max-w-7xl mx-auto p-4 sm:p-6 md:p-8 md:overflow-hidden">
+        <>
+            <PageHeader
+                title="Setup Semester Plan"
+                description="Configure the entire semester schedule for a track in sequence."
+                breadcrumbItems={[
+                    { label: 'Dashboard', path: '/dashboard' },
+                    { label: rootLabel, path: basePath },
+                    { label: 'Manage Windows', path: `${basePath}/windows` },
+                    { label: 'Setup Semester Plan' },
+                ]}
+            />
+            <div className="md:h-[calc(100vh-260px)] flex flex-col md:flex-row gap-8 max-w-7xl mx-auto p-4 sm:p-6 md:p-8 md:overflow-hidden">
 
             {/* Sidebar Stepper — full-height split-scroll on desktop; a plain
                 stacked block that scrolls with the page on mobile (360px), so
@@ -633,10 +647,6 @@ export function SemesterPlanWizardPage() {
                 data-lenis-prevent
             >
                 <div className="mb-8">
-                    <h1 className="text-2xl font-bold text-text">Semester Plan</h1>
-                    <p className="text-textSecondary mt-2 text-sm leading-relaxed mb-6">
-                        Configure the entire semester schedule for a track in sequence.
-                    </p>
                     <ISTClock />
                 </div>
 
@@ -743,6 +753,7 @@ export function SemesterPlanWizardPage() {
                 onClose={() => setShowConflictModal(false)}
                 trackLabel={selectedTrackOption?.label ?? ''}
             />
-        </div>
+            </div>
+        </>
     );
 }

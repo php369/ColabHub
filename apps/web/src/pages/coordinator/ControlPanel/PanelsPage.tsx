@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
   Users, CalendarDays, Download, Send, RefreshCw, Repeat,
@@ -15,7 +14,9 @@ import { useApiQuery, useApiMutation } from '../../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../../lib/queryKeys';
 import { PanelsSkeleton } from './components/LoadingSkeletons';
 import { useTermTracks } from './hooks/useTermTracks';
+import { useControlPanelBase } from './useControlPanelBase';
 import { TrackOption } from './types';
+import { PageHeader } from '../../../components/layout/PageHeader';
 
 /**
  * P6 — external evaluation panel management (coordinator/admin).
@@ -69,6 +70,7 @@ function formatDate(iso: string): string {
 }
 
 export function PanelsPage() {
+  const { basePath, rootLabel } = useControlPanelBase();
   // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
   const { trackOptions, loading: tracksLoading } = useTermTracks();
   const queryClient = useQueryClient();
@@ -160,33 +162,32 @@ export function PanelsPage() {
   if (tracksLoading && trackOptions.length === 0) return <PanelsSkeleton />;
 
   return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-chart-4/10 rounded-xl">
-            <Users className="w-6 h-6 text-chart-4" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-text">Evaluation Panels</h1>
-            <p className="text-sm text-textSecondary">
-              Tier-based 3-faculty panels for external evaluation — form, assign, publish.
-            </p>
-          </div>
-        </div>
+    <>
+      <PageHeader
+        title="Evaluation Panels"
+        description="Tier-based 3-faculty panels for external evaluation — form, assign, publish."
+        icon={<Users className="w-6 h-6" />}
+        breadcrumbItems={[
+          { label: 'Dashboard', path: '/dashboard' },
+          { label: rootLabel, path: basePath },
+          { label: 'Evaluation Panels' },
+        ]}
+        actions={
+          <Select value={selectedTrackId} onValueChange={setSelectedTrackId}>
+            <SelectTrigger className="min-w-[240px] h-10 border-border bg-surface text-text">
+              <SelectValue placeholder={externalTracks.length === 0 ? "No external-evaluation tracks" : "Select track"} />
+            </SelectTrigger>
+            <SelectContent>
+              {externalTracks.map(o => (
+                <SelectItem key={o.track._id} value={o.track._id}>{o.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      />
 
-        <Select value={selectedTrackId} onValueChange={setSelectedTrackId}>
-          <SelectTrigger className="min-w-[240px] h-10 border-border bg-surface text-text">
-            <SelectValue placeholder={externalTracks.length === 0 ? "No external-evaluation tracks" : "Select track"} />
-          </SelectTrigger>
-          <SelectContent>
-            {externalTracks.map(o => (
-              <SelectItem key={o.track._id} value={o.track._id}>{o.label}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-6">
       {externalTracks.length === 0 ? (
         <EmptyState
           variant="empty"
@@ -280,7 +281,7 @@ export function PanelsPage() {
               {overview.panels.map(panel => (
                 <div key={panel._id} className="rounded-xl border border-border bg-surface p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-text">Panel {panel.panelNumber}</h3>
+                    <h3 className="text-sm font-semibold text-text">Panel {panel.panelNumber}</h3>
                     <div className="flex items-center gap-2">
                       {panel.department && (
                         <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-info/10 text-info">
@@ -327,7 +328,7 @@ export function PanelsPage() {
           {overview.assignments.length > 0 && (
             <div className="rounded-xl border border-border bg-surface overflow-hidden">
               <div className="px-4 py-3 border-b border-border">
-                <h3 className="font-semibold text-text">Evaluation schedule</h3>
+                <h3 className="text-lg font-semibold text-text">Evaluation schedule</h3>
                 <p className="text-xs text-textSecondary">~20 minutes per unit; students see date and slot only after publishing.</p>
               </div>
               <div className="overflow-x-auto">
@@ -380,6 +381,8 @@ export function PanelsPage() {
           )}
         </>
       )}
+        </div>
+      </div>
 
       {/* Confirmations */}
       <ConfirmDialog
@@ -450,7 +453,7 @@ export function PanelsPage() {
           onDone={() => { setMoveTarget(null); loadOverview(); }}
         />
       )}
-    </motion.div>
+    </>
   );
 }
 

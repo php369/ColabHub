@@ -13,6 +13,8 @@ import { ConflictWarningModal } from './components/Modals/ConflictWarningModal';
 
 import { WizardSkeleton } from './components/LoadingSkeletons';
 import { ISTClock } from '../../../components/ui/ISTClock';
+import { PageHeader } from '../../../components/layout/PageHeader';
+import { useControlPanelBase } from './useControlPanelBase';
 
 // --- CONSTANTS & CONFIG ---
 
@@ -37,6 +39,7 @@ const WIZARD_STEPS = Object.freeze([
 
 export function IndividualWindowWizardPage() {
     const navigate = useNavigate();
+    const { basePath, rootLabel } = useControlPanelBase();
     // P9A.1: cache-backed queries fetch themselves — no fetch-on-mount effect.
     const { createWindow, windows, windowsLoading } = useWindowManagement();
     const { trackOptions, loading: tracksLoading } = useTermTracks();
@@ -373,7 +376,7 @@ export function IndividualWindowWizardPage() {
                                             <Layers className="w-6 h-6" />
                                         </div>
                                         <div>
-                                            <h3 className="font-bold text-lg text-text">{option.projectType.label}</h3>
+                                            <h3 className="font-semibold text-lg text-text">{option.projectType.label}</h3>
                                             <p className="text-sm text-textSecondary mt-1">{option.label}</p>
                                             <p className="text-sm text-textSecondary mt-1">
                                                 {existingCount > 0
@@ -548,7 +551,7 @@ export function IndividualWindowWizardPage() {
                 <div className="max-w-2xl animate-in fade-in slide-in-from-right-4 duration-300">
                     <div className="bg-surface rounded-xl border border-border overflow-hidden shadow-sm">
                         <div className="p-6 border-b border-border bg-surfaceAlt/50">
-                            <h3 className="font-bold text-lg text-text">Summary</h3>
+                            <h3 className="font-semibold text-lg text-text">Summary</h3>
                             <p className="text-sm text-textSecondary">Review your settings before creating</p>
                         </div>
                         <div className="p-6 space-y-6">
@@ -607,15 +610,22 @@ export function IndividualWindowWizardPage() {
     };
 
     return (
-        <div className="md:h-[calc(100vh-140px)] flex flex-col md:flex-row gap-8 max-w-7xl mx-auto p-4 sm:p-6 md:p-8 md:overflow-hidden">
+        <>
+            <PageHeader
+                title="Create Window"
+                description="Configure a single window for specific academic activities."
+                breadcrumbItems={[
+                    { label: 'Dashboard', path: '/dashboard' },
+                    { label: rootLabel, path: basePath },
+                    { label: 'Manage Windows', path: `${basePath}/windows` },
+                    { label: 'Create Window' },
+                ]}
+            />
+            <div className="md:h-[calc(100vh-260px)] flex flex-col md:flex-row gap-8 max-w-7xl mx-auto p-4 sm:p-6 md:p-8 md:overflow-hidden">
             {/* Sidebar — stacked, page-scrolled block on mobile (360px) so
                 the fixed-viewport split-scroll shell never clips content. */}
             <div className="w-full md:w-80 flex-shrink-0 flex flex-col md:h-full">
                 <div className="mb-8">
-                    <h1 className="text-2xl font-bold text-text">Create Window</h1>
-                    <p className="text-textSecondary mt-2 text-sm leading-relaxed mb-6">
-                        Configure a single window for specific academic activities.
-                    </p>
                     <ISTClock />
                 </div>
                 <div className="space-y-1 relative flex-1">
@@ -690,6 +700,7 @@ export function IndividualWindowWizardPage() {
                 onClose={() => setShowConflictModal(false)}
                 trackLabel={selectedTrackOption?.label ?? ''}
             />
-        </div>
+            </div>
+        </>
     );
 }

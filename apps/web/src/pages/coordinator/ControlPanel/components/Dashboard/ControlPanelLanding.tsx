@@ -61,13 +61,12 @@ export function ControlPanelLanding({
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="max-w-5xl mx-auto"
         >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Manage Windows Card */}
                 <div
                     onClick={onManageWindows}
-                    className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-1/30 transition-all duration-200 overflow-hidden"
+                    className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-1/30 transition-all duration-200 overflow-hidden isolate"
                 >
                     <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
                         <CalendarIcon className="w-32 h-32 text-chart-1" />
@@ -85,7 +84,7 @@ export function ControlPanelLanding({
                             )}
                         </div>
 
-                        <h3 className="text-xl font-bold text-text mb-2 group-hover:text-chart-1 transition-colors">
+                        <h3 className="text-lg font-semibold text-text mb-2 group-hover:text-chart-1 transition-colors">
                             Manage Windows
                         </h3>
                         <p className="text-textSecondary text-sm mb-6 max-w-xs">
@@ -107,7 +106,7 @@ export function ControlPanelLanding({
                 {/* Evaluation Panels Card (P6) */}
                 <div
                     onClick={onManagePanels}
-                    className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-4/30 transition-all duration-200 overflow-hidden"
+                    className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-4/30 transition-all duration-200 overflow-hidden isolate"
                 >
                     <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
                         <UserCheckIcon className="w-32 h-32 text-chart-4" />
@@ -120,7 +119,7 @@ export function ControlPanelLanding({
                             </div>
                         </div>
 
-                        <h3 className="text-xl font-bold mb-2 transition-colors text-text group-hover:text-chart-4">
+                        <h3 className="text-lg font-semibold mb-2 transition-colors text-text group-hover:text-chart-4">
                             Evaluation Panels
                         </h3>
                         <p className="text-textSecondary text-sm mb-6 max-w-xs">
@@ -143,7 +142,7 @@ export function ControlPanelLanding({
                 {onManageExtensions && (
                     <div
                         onClick={onManageExtensions}
-                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-2/30 transition-all duration-200 overflow-hidden"
+                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-2/30 transition-all duration-200 overflow-hidden isolate"
                     >
                         <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
                             <Maximize2 className="w-32 h-32 text-chart-2" />
@@ -156,7 +155,7 @@ export function ControlPanelLanding({
                                 </div>
                             </div>
 
-                            <h3 className="text-xl font-bold text-text mb-2 group-hover:text-chart-2 transition-colors">
+                            <h3 className="text-lg font-semibold text-text mb-2 group-hover:text-chart-2 transition-colors">
                                 Size Extensions
                             </h3>
                             <p className="text-textSecondary text-sm mb-6 max-w-xs">
@@ -180,7 +179,7 @@ export function ControlPanelLanding({
                 {onManageExports && (
                     <div
                         onClick={onManageExports}
-                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-3/30 transition-all duration-200 overflow-hidden"
+                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-3/30 transition-all duration-200 overflow-hidden isolate"
                     >
                         <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
                             <Download className="w-32 h-32 text-chart-3" />
@@ -193,7 +192,7 @@ export function ControlPanelLanding({
                                 </div>
                             </div>
 
-                            <h3 className="text-xl font-bold text-text mb-2 group-hover:text-chart-3 transition-colors">
+                            <h3 className="text-lg font-semibold text-text mb-2 group-hover:text-chart-3 transition-colors">
                                 Exports
                             </h3>
                             <p className="text-textSecondary text-sm mb-6 max-w-xs">
@@ -217,7 +216,7 @@ export function ControlPanelLanding({
                 {onManageAnalytics && (
                     <div
                         onClick={onManageAnalytics}
-                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-info/30 transition-all duration-200 overflow-hidden"
+                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-info/30 transition-all duration-200 overflow-hidden isolate"
                     >
                         <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
                             <BarChart3 className="w-32 h-32 text-info" />
@@ -230,7 +229,7 @@ export function ControlPanelLanding({
                                 </div>
                             </div>
 
-                            <h3 className="text-xl font-bold text-text mb-2 group-hover:text-info transition-colors">
+                            <h3 className="text-lg font-semibold text-text mb-2 group-hover:text-info transition-colors">
                                 Analytics
                             </h3>
                             <p className="text-textSecondary text-sm mb-6 max-w-xs">

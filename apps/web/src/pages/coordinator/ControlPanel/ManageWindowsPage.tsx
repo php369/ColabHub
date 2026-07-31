@@ -12,14 +12,17 @@ import { formatDateForDisplay } from './utils/dateTimeUtils';
 import { useWindowManagement } from './hooks/useWindowManagement';
 import { useWindowForm } from './hooks/useWindowForm';
 import { useTermTracks } from './hooks/useTermTracks';
+import { useControlPanelBase } from './useControlPanelBase';
 
 import { useNavigate } from 'react-router-dom';
 
 // Types
 import { Window } from './types';
+import { PageHeader } from '../../../components/layout/PageHeader';
 
 export function ManageWindowsPage() {
     const navigate = useNavigate();
+    const { basePath, rootLabel } = useControlPanelBase();
     // State
     const [showCreationDrawer, setShowCreationDrawer] = useState(false);
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -135,81 +138,80 @@ export function ManageWindowsPage() {
     };
 
     return (
-        <div
-            className="bg-surface shadow-xl p-4 md:p-6 rounded-xl border border-border relative"
-        >
-            <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-6 gap-4">
-                <div>
-                    <h2 className="text-xl font-bold flex items-center gap-2 text-text">
-                        <Calendar className="w-6 h-6 text-textSecondary" />
-                        Manage Windows
-                    </h2>
-                    <p className="text-sm text-textSecondary mt-1">
-                        Create and monitor assessment timelines.
-                    </p>
-                </div>
-
-                <div className="flex items-center gap-3 w-full md:w-auto">
-                    {/* Selection Actions */}
-                    {selectedWindowIds.length > 0 && (
-                        <motion.div
-                            initial={{ opacity: 0, x: 20 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            className="flex items-center gap-2 bg-info/10 border border-info/20 px-3 py-1.5 rounded-lg mr-2"
-                        >
-                            <span className="text-sm font-semibold text-info">
-                                {selectedWindowIds.length} Selected
-                            </span>
-                            <div className="h-4 w-px bg-info/20 mx-1" />
-                            <button
-                                onClick={() => setShowDeleteModal(true)}
-                                className="text-sm font-bold text-error hover:text-error/80 transition-colors"
+        <>
+            <PageHeader
+                title="Manage Windows"
+                description="Create and monitor assessment timelines."
+                icon={<Calendar className="w-6 h-6" />}
+                breadcrumbItems={[
+                    { label: 'Dashboard', path: '/dashboard' },
+                    { label: rootLabel, path: basePath },
+                    { label: 'Manage Windows' },
+                ]}
+                actions={
+                    <div className="flex items-center gap-3 w-full md:w-auto">
+                        {/* Selection Actions */}
+                        {selectedWindowIds.length > 0 && (
+                            <motion.div
+                                initial={{ opacity: 0, x: 20 }}
+                                animate={{ opacity: 1, x: 0 }}
+                                className="flex items-center gap-2 bg-info/10 border border-info/20 px-3 py-1.5 rounded-lg mr-2"
                             >
-                                Delete All
-                            </button>
-                            <button
-                                onClick={() => setSelectedWindowIds([])}
-                                className="text-sm font-medium text-textSecondary hover:text-text transition-colors"
-                            >
-                                Cancel
-                            </button>
-                        </motion.div>
-                    )}
-
-                    {/* Split CTA */}
-                    {/* Combined Split Button */}
-                    <div className="relative group flex items-stretch rounded-lg shadow-sm">
-                        <button
-                            onClick={() => navigate('../individual')}
-                            className="bg-primary hover:bg-primary/90 text-white px-4 py-2 rounded-l-lg font-medium flex items-center gap-2 text-sm transition-colors border-r border-white/20"
-                        >
-                            <Plus className="w-4 h-4" />
-                            Create Window
-                        </button>
-
-                        {/* Dropdown Trigger */}
-                        <div className="relative">
-                            <button
-                                className="bg-primary hover:bg-primary/90 text-white px-2 py-2 rounded-r-lg h-full flex items-center justify-center transition-colors focus:outline-none border-l border-white/20"
-                                id="create-dropdown-trigger"
-                            >
-                                <ChevronDown className="w-4 h-4" />
-                            </button>
-
-                            {/* Dropdown Menu */}
-                            <div className="absolute right-0 top-full mt-1 w-48 bg-surface rounded-md shadow-lg border border-border py-1 hidden group-focus-within:block focus-within:block z-50">
+                                <span className="text-sm font-semibold text-info">
+                                    {selectedWindowIds.length} Selected
+                                </span>
+                                <div className="h-4 w-px bg-info/20 mx-1" />
                                 <button
-                                    onClick={() => navigate('../wizard')}
-                                    className="w-full text-left px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                                    onClick={() => setShowDeleteModal(true)}
+                                    className="text-sm font-bold text-error hover:text-error/80 transition-colors"
                                 >
-                                    Create Semester Plan
+                                    Delete All
                                 </button>
+                                <button
+                                    onClick={() => setSelectedWindowIds([])}
+                                    className="text-sm font-medium text-textSecondary hover:text-text transition-colors"
+                                >
+                                    Cancel
+                                </button>
+                            </motion.div>
+                        )}
+
+                        {/* Split CTA */}
+                        <div className="relative group flex items-stretch rounded-lg shadow-sm">
+                            <button
+                                onClick={() => navigate('../individual')}
+                                className="bg-primary hover:bg-primary/90 text-white px-4 py-2 rounded-l-lg font-medium flex items-center gap-2 text-sm transition-colors border-r border-white/20"
+                            >
+                                <Plus className="w-4 h-4" />
+                                Create Window
+                            </button>
+
+                            {/* Dropdown Trigger */}
+                            <div className="relative">
+                                <button
+                                    className="bg-primary hover:bg-primary/90 text-white px-2 py-2 rounded-r-lg h-full flex items-center justify-center transition-colors focus:outline-none border-l border-white/20"
+                                    id="create-dropdown-trigger"
+                                >
+                                    <ChevronDown className="w-4 h-4" />
+                                </button>
+
+                                {/* Dropdown Menu */}
+                                <div className="absolute right-0 top-full mt-1 w-48 bg-surface rounded-md shadow-lg border border-border py-1 hidden group-focus-within:block focus-within:block z-50">
+                                    <button
+                                        onClick={() => navigate('../wizard')}
+                                        className="w-full text-left px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                                    >
+                                        Create Semester Plan
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
-            </div>
+                }
+            />
 
+            <div className="lg:px-6 lg:pb-6">
+                <div className="max-w-6xl mx-auto">
             {/* Windows List */}
             <WindowsList
                 windows={windows}
@@ -224,6 +226,8 @@ export function ManageWindowsPage() {
                 onSelectChange={handleSelectWindow}
                 onSelectAll={handleSelectAllInProject}
             />
+                </div>
+            </div>
 
             {/* Modal for Creation/Editing */}
             <WindowCreationModal
@@ -308,6 +312,6 @@ export function ManageWindowsPage() {
                     </div>
                 }
             />
-        </div>
+        </>
     );
 }
