@@ -22,6 +22,7 @@ import { DurationInput } from '../../components/ui/DurationInput';
 import { CalendarConnectCard } from '../../components/meetings/CalendarConnectCard';
 import { MomPdfViewer } from '../../components/meetings/MomPdfViewer';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
+import { PageHeader } from '../../components/layout/PageHeader';
 import { formatMeetingTime } from '../../utils/meetingFormat';
 import { cn } from '../../utils/cn';
 import {
@@ -209,21 +210,19 @@ export function FacultyMeetingsPage() {
   if (initialLoading) return <DashboardPageSkeleton />;
 
   return (
-    <div className="min-h-screen p-6 max-w-7xl mx-auto space-y-6">
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="pb-0.5 text-3xl font-bold leading-[1.3] text-text">
-            Meetings &amp; Logs
-          </h1>
-          <p className="text-textSecondary mt-1">Manage your schedule and review student MoM submissions</p>
-        </div>
-        {hasAssignments && (
+    <>
+      <PageHeader
+        title="Meetings & Logs"
+        description="Manage your schedule and review student MoM submissions"
+        actions={hasAssignments ? (
           <Button variant="primary" onClick={() => setShowScheduleModal(true)} className="shadow-lg shadow-primary/20">
             <Plus className="w-4 h-4 mr-2" /> Schedule Meeting
           </Button>
-        )}
-      </motion.div>
+        ) : undefined}
+      />
 
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-6">
       {/* Incoming meeting requests — absorbed from the retired application-phase "Meeting requests" tab */}
       {pendingRequests.length > 0 && (
         <div className="space-y-3">
@@ -412,7 +411,7 @@ export function FacultyMeetingsPage() {
                               <FileText className="w-6 h-6" />
                             </div>
                             <div>
-                              <h4 className="font-bold text-text">{log.groupId ? `Group ${log.groupId.groupCode}` : log.studentId?.name}</h4>
+                              <h4 className="text-sm font-semibold text-text">{log.groupId ? `Group ${log.groupId.groupCode}` : log.studentId?.name}</h4>
                               <div className="flex items-center gap-4 mt-2 text-xs text-textSecondary">
                                 <span>{formatMeetingTime(log.meetingDate)}</span>
                               </div>
@@ -467,7 +466,7 @@ export function FacultyMeetingsPage() {
                     <MapPin className="w-6 h-6" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="font-semibold text-text">Cabin / Office Location</h3>
+                    <h3 className="text-sm font-semibold text-text">Cabin / Office Location</h3>
                     {editingCabin ? (
                       <Input
                         value={cabinLocation}
@@ -504,6 +503,8 @@ export function FacultyMeetingsPage() {
           </TabsContent>
         </AnimatePresence>
       </Tabs>
+        </div>
+      </div>
 
       {/* SCHEDULE MODAL */}
       <Dialog open={showScheduleModal} onOpenChange={setShowScheduleModal}>
@@ -725,7 +726,7 @@ export function FacultyMeetingsPage() {
           onClose={() => setMomViewer(null)}
         />
       )}
-    </div>
+    </>
   );
 }
 

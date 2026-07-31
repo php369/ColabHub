@@ -19,6 +19,7 @@ import { GroupGradingModal } from './components/GroupGradingModal';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { FacultyAssessmentSkeleton } from '../../components/assessment/AssessmentSkeleton';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { PageHeader } from '../../components/layout/PageHeader';
 
 /**
  * Faculty grading page (P5, DOM-driven rewrite). Replaces the old page that
@@ -465,16 +466,12 @@ export function FacultyAssessmentPage() {
   };
 
   if (initializing) {
-    return (
-      <div className="min-h-screen p-6 max-w-7xl mx-auto py-12">
-        <FacultyAssessmentSkeleton />
-      </div>
-    );
+    return <FacultyAssessmentSkeleton />;
   }
 
   if (roster.length === 0) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center p-6 text-center">
+      <div className="min-h-[70vh] flex items-center justify-center">
         <EmptyState
           variant="empty"
           theme="amber"
@@ -492,41 +489,25 @@ export function FacultyAssessmentPage() {
     ? isOpen('assessment', selectedDomComponent.key) || isOpen('submission', selectedDomComponent.key)
     : false;
 
-  return (
-    <div className="p-6 pb-8">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="max-w-7xl mx-auto space-y-6"
-      >
-        {/* Header (item 23: component name shown inline, same size/weight as the title) */}
-        <div className="mb-6">
-          <div className="flex items-center gap-3 mb-1 flex-wrap">
-            {selectedDomComponent?.kind === 'external' ? (
-              <UserCheck className="w-8 h-8 text-warning" />
-            ) : (
-              <Users className="w-8 h-8 text-warning" />
-            )}
-            <h1 className="text-4xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-warning to-warning/70 py-1">
-              {selectedDomComponent?.kind === 'external' ? 'External Evaluation' : 'Internal Grading'}
-            </h1>
-            {selectedDomComponent && (
-              <span className="text-4xl font-extrabold text-textSecondary py-1">
-                — {selectedDomComponent.name}
-              </span>
-            )}
-          </div>
-          <p className="text-textSecondary font-medium mt-1 flex items-center gap-2 flex-wrap">
-            Review submissions and provide grades
-            {selectedTrackId && trackVisibility[selectedTrackId] !== undefined && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-surfaceAlt text-textSecondary text-xs font-medium rounded-full">
-                {trackVisibility[selectedTrackId] ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-                Internal marks {trackVisibility[selectedTrackId] ? 'visible' : 'hidden'} to students
-              </span>
-            )}
-          </p>
-        </div>
+  const headerTitle = (selectedDomComponent?.kind === 'external' ? 'External Evaluation' : 'Internal Grading')
+    + (selectedDomComponent ? ` — ${selectedDomComponent.name}` : '');
 
+  return (
+    <>
+      <PageHeader
+        title={headerTitle}
+        description="Review submissions and provide grades"
+        icon={selectedDomComponent?.kind === 'external' ? <UserCheck className="w-6 h-6" /> : <Users className="w-6 h-6" />}
+        actions={selectedTrackId && trackVisibility[selectedTrackId] !== undefined ? (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-surfaceAlt text-textSecondary text-xs font-medium rounded-full">
+            {trackVisibility[selectedTrackId] ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+            Internal marks {trackVisibility[selectedTrackId] ? 'visible' : 'hidden'} to students
+          </span>
+        ) : undefined}
+      />
+
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-6">
         {/* Track selector — only shown when the faculty has students across more than one track */}
         {trackIds.length > 1 && (
           <div className="flex items-center gap-2 flex-wrap">
@@ -818,7 +799,7 @@ export function FacultyAssessmentPage() {
               {/* Meeting logs (unrelated to DOM components, kept as-is) */}
               {Object.keys(meetingLogs).length > 0 && (
                 <div className="mt-6">
-                  <h2 className="text-2xl font-bold text-text mb-4">Meeting Logs by Project</h2>
+                  <h2 className="text-lg font-semibold text-text mb-4">Meeting Logs by Project</h2>
                   <div className="grid gap-4">
                     {Object.entries(meetingLogs)
                       .filter(([_, logs]) => logs.length > 0)
@@ -938,8 +919,10 @@ export function FacultyAssessmentPage() {
             </>
           )}
         </div>
+        </div>
+      </div>
 
-        {/* Grading modals — keyed per (student/group, component) (P9A.7, item
+      {/* Grading modals — keyed per (student/group, component) (P9A.7, item
             7a) so the draft/dirty-form hooks inside always initialize fresh
             for a genuinely new grading target, not just a prop-identity
             change from a background refetch. */}
@@ -1004,7 +987,6 @@ export function FacultyAssessmentPage() {
             confirmText="Submit Group Grades"
           />
         )}
-      </motion.div>
-    </div>
+    </>
   );
 }

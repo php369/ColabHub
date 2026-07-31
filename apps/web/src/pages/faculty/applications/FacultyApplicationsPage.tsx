@@ -18,6 +18,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
 import { DashboardPageSkeleton } from '../../../components/common/DashboardSkeletons';
+import { PageHeader } from '../../../components/layout/PageHeader';
 import { cn } from '../../../lib/utils';
 import { ExtensionRequestsPanel } from './ExtensionRequestsPanel';
 import { CarryForwardPanel } from './CarryForwardPanel';
@@ -136,80 +137,81 @@ export function FacultyApplicationsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Applications</h1>
-        <p className="text-sm text-muted-foreground">Triage applications to your projects.</p>
-      </div>
+    <>
+      <PageHeader title="Applications" description="Triage applications to your projects." />
 
-      <div className="flex flex-wrap gap-2 border-b border-border pb-2">
-        {tabs.map(t => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className={cn(
-              'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition',
-              tab === t.key ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'
-            )}
-          >
-            <t.icon className="h-4 w-4" /> {t.label}
-          </button>
-        ))}
-      </div>
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-6">
+          <div className="flex flex-wrap gap-2 border-b border-border pb-2">
+            {tabs.map(t => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setTab(t.key)}
+                className={cn(
+                  'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition',
+                  tab === t.key ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'
+                )}
+              >
+                <t.icon className="h-4 w-4" /> {t.label}
+              </button>
+            ))}
+          </div>
 
-      {tab === 'extensions' && <ExtensionRequestsPanel myProjects={myProjects ?? []} />}
-      {tab === 'carry-forward' && <CarryForwardPanel />}
+          {tab === 'extensions' && <ExtensionRequestsPanel myProjects={myProjects ?? []} />}
+          {tab === 'carry-forward' && <CarryForwardPanel />}
 
-      {tab === 'applications' && (
-        <>
-          <GlassCard className="p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-56 flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input className="pl-9" placeholder="Search applicants or projects…" value={q} onChange={e => setQ(e.target.value)} />
-              </div>
-              <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger className="w-[140px] h-10 bg-background">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="approved">Approved</SelectItem>
-                  <SelectItem value="rejected">Rejected</SelectItem>
-                  <SelectItem value="released">Released</SelectItem>
-                  <SelectItem value="all">All statuses</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={projectFilter} onValueChange={(val) => setProjectFilter(val === 'all' ? '' : val)}>
-                <SelectTrigger className="w-[200px] h-10 bg-background">
-                  <SelectValue placeholder="All my projects" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All my projects</SelectItem>
-                  {myProjects?.map(p => <SelectItem key={p._id} value={p._id}>{p.title}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-          </GlassCard>
+          {tab === 'applications' && (
+            <>
+              <GlassCard className="p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative min-w-56 flex-1">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input className="pl-9" placeholder="Search applicants or projects…" value={q} onChange={e => setQ(e.target.value)} />
+                  </div>
+                  <Select value={status} onValueChange={setStatus}>
+                    <SelectTrigger className="w-[140px] h-10 bg-background">
+                      <SelectValue placeholder="Status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pending">Pending</SelectItem>
+                      <SelectItem value="approved">Approved</SelectItem>
+                      <SelectItem value="rejected">Rejected</SelectItem>
+                      <SelectItem value="released">Released</SelectItem>
+                      <SelectItem value="all">All statuses</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select value={projectFilter} onValueChange={(val) => setProjectFilter(val === 'all' ? '' : val)}>
+                    <SelectTrigger className="w-[200px] h-10 bg-background">
+                      <SelectValue placeholder="All my projects" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All my projects</SelectItem>
+                      {myProjects?.map(p => <SelectItem key={p._id} value={p._id}>{p.title}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </GlassCard>
 
-          {filtered.length === 0 && (
-            <GlassCard className="p-8 text-center">
-              <p className="text-sm text-muted-foreground">No applications match.</p>
-            </GlassCard>
+              {filtered.length === 0 && (
+                <GlassCard className="p-8 text-center">
+                  <p className="text-sm text-muted-foreground">No applications match.</p>
+                </GlassCard>
+              )}
+
+              {filtered.map(app => (
+                <ApplicationCard
+                  key={app._id}
+                  app={app}
+                  onAccept={() => setDecision({ app, action: 'accept' })}
+                  onReject={() => setDecision({ app, action: 'reject' })}
+                  onPickStudent={student => setPickTarget({ student })}
+                />
+              ))}
+            </>
           )}
-
-          {filtered.map(app => (
-            <ApplicationCard
-              key={app._id}
-              app={app}
-              onAccept={() => setDecision({ app, action: 'accept' })}
-              onReject={() => setDecision({ app, action: 'reject' })}
-              onPickStudent={student => setPickTarget({ student })}
-            />
-          ))}
-        </>
-      )}
+        </div>
+      </div>
 
       <Dialog open={decision !== null} onOpenChange={v => !v && setDecision(null)}>
         <DialogContent className="max-w-md">
@@ -249,7 +251,7 @@ export function FacultyApplicationsPage() {
           onClose={() => setPickTarget(null)}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -268,7 +270,7 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             {isGroup ? <Users className="h-4 w-4 text-primary" /> : <UserIcon className="h-4 w-4 text-primary" />}
-            <h3 className="truncate font-semibold">
+            <h3 className="truncate text-sm font-semibold">
               {isGroup
                 ? `${app.groupId!.groupName || app.groupId!.groupCode} (${app.groupId!.members.length} members)`
                 : app.studentId?.name}

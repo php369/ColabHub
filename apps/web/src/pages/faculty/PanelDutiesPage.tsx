@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
   Users, CalendarDays, ClipboardList, ChevronRight, X, RefreshCw,
@@ -7,6 +6,7 @@ import {
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { SkeletonList } from '../../components/ui/skeletons';
+import { PageHeader } from '../../components/layout/PageHeader';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePanelDuties, useAssignmentMarks, useSaveMark, DutyAssignment, ExternalComponent } from '../../hooks/api/usePanelDuties';
 
@@ -30,19 +30,15 @@ export function PanelDutiesPage() {
   const [marksTarget, setMarksTarget] = useState<DutyAssignment | null>(null);
 
   return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="flex-1 p-4 sm:p-6 max-w-6xl mx-auto w-full space-y-6">
-      <div className="flex items-center gap-3">
-        <div className="p-2.5 bg-chart-4/10 rounded-xl">
-          <ClipboardList className="w-6 h-6 text-chart-4" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-text">Panel Duties</h1>
-          <p className="text-sm text-textSecondary">
-            Your external evaluation panels. Enter marks independently — the three panelists' marks are averaged automatically.
-          </p>
-        </div>
-      </div>
+    <>
+      <PageHeader
+        title="Panel Duties"
+        description="Your external evaluation panels. Enter marks independently — the three panelists' marks are averaged automatically."
+        icon={<ClipboardList className="w-6 h-6" />}
+      />
 
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-6">
       {dutiesQuery.isLoading && !dutiesQuery.data ? (
         <SkeletonList count={2} />
       ) : dutiesQuery.isError ? (
@@ -69,7 +65,7 @@ export function PanelDutiesPage() {
             <div key={duty.panel._id} className="rounded-xl border border-border bg-surface p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
-                  <h2 className="text-lg font-bold text-text">Panel {duty.panel.panelNumber}</h2>
+                  <h2 className="text-lg font-semibold text-text">Panel {duty.panel.panelNumber}</h2>
                   {duty.panel.department && (
                     <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-info/10 text-info">
                       {duty.panel.department}
@@ -136,11 +132,13 @@ export function PanelDutiesPage() {
           ))}
         </div>
       )}
+        </div>
+      </div>
 
       {marksTarget && (
         <MarksSheet assignment={marksTarget} onClose={() => setMarksTarget(null)} />
       )}
-    </motion.div>
+    </>
   );
 }
 

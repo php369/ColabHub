@@ -17,6 +17,7 @@ import { ProjectDetailsModal } from './components/ProjectDetailsModal';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
+import { PageHeader } from '../../components/layout/PageHeader';
 
 /**
  * P9A.6 data-layer note carried forward: TanStack Query throughout, no
@@ -124,7 +125,7 @@ export function FacultyProjectsPage() {
 
   if (!hasActiveWindow && projects.length === 0) {
     return (
-      <div className="w-full flex flex-col items-center justify-center -m-8 h-[calc(100vh-4rem)] lg:h-[calc(100vh-5rem)] overflow-hidden bg-transparent">
+      <div className="min-h-[70vh] flex items-center justify-center">
         <ProposalWindowNotOpenState />
         <ProjectForm
           open={showModal}
@@ -140,40 +141,34 @@ export function FacultyProjectsPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col w-full min-h-full relative">
-      <div className="flex-1 w-full flex flex-col p-6 space-y-8 max-w-7xl mx-auto">
-        <div className="w-full flex flex-col">
-          {/* Header Section */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-text to-textSecondary">
-                Project Proposals
-              </h1>
-              <p className="text-textSecondary mt-1">
-                Manage your research projects for student applications
-              </p>
-            </div>
+    <>
+      <PageHeader
+        title="Project Proposals"
+        description="Manage your research projects for student applications"
+        actions={
+          <Button
+            variant="primary"
+            onClick={handleOpenCreateModal}
+            disabled={projects.length >= 5 || !hasActiveWindow}
+            className="shadow-lg transition-transform hover:scale-105 active:scale-95"
+          >
+            {hasActiveWindow ? (
+              <>
+                <Plus className="w-4 h-4 mr-2" />
+                New Project
+              </>
+            ) : (
+              <>
+                <CalendarClock className="w-4 h-4 mr-2" />
+                Window Closed
+              </>
+            )}
+          </Button>
+        }
+      />
 
-            <Button
-              variant="primary"
-              onClick={handleOpenCreateModal}
-              disabled={projects.length >= 5 || !hasActiveWindow}
-              className="shadow-lg transition-transform hover:scale-105 active:scale-95"
-            >
-              {hasActiveWindow ? (
-                <>
-                  <Plus className="w-4 h-4 mr-2" />
-                  New Project
-                </>
-              ) : (
-                <>
-                  <CalendarClock className="w-4 h-4 mr-2" />
-                  Window Closed
-                </>
-              )}
-            </Button>
-          </div>
-
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-6">
           {/* Status Banners */}
           <AnimatePresence>
 
@@ -184,7 +179,7 @@ export function FacultyProjectsPage() {
           {/* Content */}
           <div className={cn(
             "w-full flex flex-col",
-            (hasActiveWindow || projects.length > 0) ? "mt-8 flex-1" : "items-center justify-center flex-1"
+            (hasActiveWindow || projects.length > 0) ? "flex-1" : "items-center justify-center flex-1"
           )}>
             {projects.length === 0 ? (
               !hasActiveWindow ? (
@@ -243,7 +238,7 @@ export function FacultyProjectsPage() {
         destructive
         onConfirm={confirmDelete}
       />
-    </div>
+    </>
   );
 }
 

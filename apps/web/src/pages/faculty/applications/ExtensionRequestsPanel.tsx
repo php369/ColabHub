@@ -83,7 +83,7 @@ export function ExtensionRequestsPanel({ myProjects }: {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Maximize2 className="h-5 w-5 text-primary" />
-          <h2 className="font-semibold">Group-size extension requests</h2>
+          <h2 className="text-lg font-semibold text-text">Group-size extension requests</h2>
         </div>
         <Button size="sm" variant="primary" onClick={() => setCreating(true)} disabled={assignedProjects.length === 0}>
           <Plus className="mr-1 h-4 w-4" /> New request

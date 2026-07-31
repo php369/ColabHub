@@ -83,7 +83,7 @@ export function ProjectCard({ project, onEdit, onDelete, onView, isProposalOpen 
                         {getStatusBadge(project.status)}
                     </div>
                     <h3
-                        className="font-bold text-lg leading-tight text-text line-clamp-2 min-h-[2.75rem]"
+                        className="font-semibold text-lg leading-tight text-text line-clamp-2 min-h-[2.75rem]"
                         title={project.title}
                     >
                         {project.title}

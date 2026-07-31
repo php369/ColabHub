@@ -20,7 +20,7 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | D6 | Admin surfaces + View-only | DONE | 2026-07-28 | (uncommitted) |
 | D7.0 | Foundational fixes & shared primitives | DONE | 2026-07-30 | (uncommitted) |
 | D7.1 | Student pages streamlining | DONE | 2026-07-31 | (uncommitted) |
-| D7.2 | Faculty pages streamlining | NOT STARTED | | |
+| D7.2 | Faculty pages streamlining | DONE | 2026-07-31 | (uncommitted) |
 | D7.3 | Coordinator pages streamlining | NOT STARTED | | |
 | D7.4 | Admin + View-only pages streamlining | NOT STARTED | | |
 | D8 | Cross-cutting QA & performance pass | NOT STARTED | | |
@@ -1607,3 +1607,77 @@ to-card-left gap 57px, title-top-to-card-top gap 57px, scrolled-to-bottom conten
 now sitting with clear space above the card content instead of crowding it.
 
 `pnpm --filter web build:check` clean.
+
+### D7.2 — Faculty pages streamlining (2026-07-31)
+
+Adopted `PageHeader` + the R26 type scale across all 5 faculty pages (Projects, Applications,
+Assessment, Meetings, Panel Duties), dropped every page's own redundant `min-h-screen`/
+`max-w-7xl mx-auto`/`p-6` wrapper in favor of the D7.1-established `lg:px-6 lg:pb-6` +
+`max-w-6xl mx-auto` convention, re-checked dark mode. Faculty's Home is the same shared
+`DashboardPage.tsx` D7.1 already converted — verified only, not redone, per D7.1's own note.
+
+- **Per-page work:** `ProjectsPage.tsx` ("Project Proposals") — dropped the gradient
+  `bg-clip-text` title (R23: title color must always be `text-text`, never a per-page accent)
+  and the `-m-8 h-[calc(100vh-4rem)]` full-bleed hack on the no-window-no-projects early return,
+  replaced with the standard `min-h-[70vh] flex items-center justify-center` convention already
+  used by student pages' full-page empty-state returns (e.g. `ApplicationPhasePage.tsx`).
+  `FacultyApplicationsPage.tsx` — title/description moved into `PageHeader`, tabs and content
+  wrapped in the standard container. `FacultyAssessmentPage.tsx` — the oversized
+  `text-4xl font-extrabold` warning-gradient hero title (with the component name inline, e.g.
+  "Internal Grading — CLA-1") replaced with `PageHeader`'s fixed `text-3xl font-bold` level via a
+  computed `headerTitle` string, the large warning-tinted icon replaced with `PageHeader`'s
+  standard icon-badge treatment, and the "internal marks visible/hidden" status pill moved from
+  the description line into the `actions` slot (matching `ApplicationPhasePage.tsx`'s window-status
+  pill placement from D7.1); the initializing-state skeleton dropped its own centering wrapper
+  (`FacultyAssessmentSkeleton` rendered bare, matching every other page's bare-skeleton
+  convention) and the "not eligible" empty state's `min-h-[80vh] p-6 text-center` wrapper was
+  normalized to the standard `min-h-[70vh] flex items-center justify-center`.
+  `FacultyMeetingsPage.tsx` — hand-rolled `motion.div` + `h1` header (already close to the target
+  shape, same as student `MeetingsPage.tsx` pre-D7.1) converted to `PageHeader`, same wrapper-drop
+  treatment. `PanelDutiesPage.tsx` — hand-rolled icon+`h1` header converted to `PageHeader`'s
+  `icon` slot; its now-unused `framer-motion` `motion` import (the page-level entrance animation
+  it was providing is redundant now — `AppLayout` already fades in every page since D7.1's
+  follow-up removed per-page entrance duplication) was removed rather than left dead.
+- **Type-scale (R26) fixes beyond the page title itself:** `ExtensionRequestsPanel.tsx` and
+  `CarryForwardPanel.tsx` (both sub-tabs of Applications) had bare `font-semibold` (default
+  `text-base`, 16px) section headings ("Group-size extension requests", "Carry-forward requests")
+  — normalized to `text-lg font-semibold text-text`, the section/card-heading level
+  `SIGNAL_DESIGN_SYSTEM.md` defines for R26. Their own card-row titles (`req.sourceProjectId.title`,
+  etc.) and `FacultyApplicationsPage.tsx`'s `ApplicationCard` applicant/group-name `h3` had bare
+  `font-semibold` — normalized to `text-sm font-semibold`, matching the Marketplace-card-title
+  convention D7.1 established for dense list-row card titles. `FacultyMeetingsPage.tsx`'s pending-MoM
+  log card `h4` (bare `font-bold`) and "Cabin / Office Location" `h3` (bare `font-semibold`) — both
+  normalized to `text-sm font-semibold` for the same reason. `FacultyAssessmentPage.tsx`'s
+  "Meeting Logs by Project" `h2` (`text-2xl font-bold`, a full page-title-adjacent size for a
+  sub-section) — normalized to `text-lg font-semibold`. `ProjectCard.tsx`'s (faculty's own project
+  tile, not the student Marketplace one) title was `font-bold text-lg` — weight normalized to
+  `font-semibold` to exactly match the documented section/card-heading spec (`text-lg
+  font-semibold`), since this is a real card in a grid (not a dense list row), the correct level
+  per spec. `PanelDutiesPage.tsx`'s "Panel {N}" `h2` had the same `font-bold`→`font-semibold`
+  correction for the same reason.
+- **R17/R18/R19 grep sweep (GlassCard `variant="subtle"`, one-off hex/Tailwind-palette colors,
+  legacy `srm`/`terracotta` tokens):** all three grepped clean across `apps/web/src/pages/faculty/**`
+  — zero matches for any of the three. Nothing to fix.
+- **Left alone, deliberately:** dialog/modal-internal headings (`DialogTitle` in `ProjectForm.tsx`/
+  `ProjectDetailsModal.tsx`, `GroupGradingModal.tsx`/`SoloGradingModal.tsx`'s eyebrow labels and
+  "Student Grades" heading, `PanelDutiesPage.tsx`'s `MarksSheet` title) — consistent with D7.1's
+  own scope, which audited page/section-level content headings, not modal-internal ones.
+  `ActiveProposalEmptyState.tsx`'s bespoke `text-2xl font-semibold` title (a richer, feature-bulleted
+  empty state, not the shared `EmptyState` component) — left as-is; it doesn't exceed the page-title
+  level above it (2xl < `PageHeader`'s 3xl) and is a deliberate, self-consistent design choice for a
+  larger empty state, not a stray one-off.
+
+**Verification:** `pnpm --filter web build:check` (tsc + vite build) clean after all changes.
+Live-verified via dev-login (faculty role, a test user with 4 published projects and 2 pending
+applications but no accepted students/groups yet) against local API (port 3001) and local web
+(port 5173): Projects (populated, 4 cards, light + dark), Applications (Applications sub-tab
+populated with 2 pending items, light + dark; Size extensions sub-tab empty state, dark),
+Assessment (empty "Assessment Access Restricted" state — this test user has no accepted
+applications yet, so the populated grading-roster view with the dynamic `headerTitle` string
+could not be live-verified this session, only via code-read + successful `tsc` compile), Meetings
+(empty "No Students Assigned" state), Panel Duties (empty "No Panel Duties Yet" state). All five
+`PageHeader` titles render without descender clipping or layout shift; dark-mode toggle (D7.0's
+confirm-then-reload pattern) exercised on Panel Duties and Applications, no hardcoded light-only
+colors found on any converted page. Mobile-viewport verification still blocked by the same
+`resize_window` tool limitation noted since D1 (R20) — not re-attempted this phase, carried
+forward.
