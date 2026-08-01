@@ -989,6 +989,16 @@ export async function listMeetingsForFaculty(facultyId: mongoose.Types.ObjectId)
     .sort({ meetingDate: -1 });
 }
 
+/** Admin-wide, read-only meeting list (D9 Master Control tab) — no scoping, all meetings. */
+export async function listMeetingsForAdmin() {
+  return MeetingLog.find({})
+    .populate('facultyId', 'name email')
+    .populate('groupId', 'groupCode groupName members')
+    .populate('studentId', 'name email studentId')
+    .populate('projectId', 'title projectId')
+    .sort({ meetingDate: -1 });
+}
+
 export async function listMeetingsForStudent(userId: mongoose.Types.ObjectId) {
   const group = await Group.findOne({ members: userId });
   const query: any = group
