@@ -853,7 +853,7 @@ export async function getAllApplications(filters?: {
     return await Application.find(query)
       .populate('studentId', 'name email studentId department')
       .populate('groupId')
-      .populate('projectPreferences', 'title abstract facultyName')
+      .populate('projectId', 'title abstract facultyName')
       .populate('assignedProject', 'title abstract facultyName')
       .sort({ submittedAt: -1 });
   } catch (error) {
