@@ -88,6 +88,21 @@ export interface TermWithTracksDTO extends TermDTO {
   tracks: TermTrackDTO[];
 }
 
+/**
+ * Shared display label for a track's project type — was duplicated
+ * identically across `TermDetailPage`, `ArchiveTermDetailPage`, and
+ * `TrackWizardPage`. Fixed a real display bug while deduplicating: showing
+ * `${code} — ${label}` unconditionally reads as a nonsensical duplicate
+ * ("UROP — UROP") whenever an institution's project type has the same short
+ * code and full label (a legitimate config, not a data-entry mistake) — only
+ * append the label when it actually adds information.
+ */
+export function projectTypeLabel(track: TermTrackDTO): string {
+  const pt = track.projectTypeId;
+  if (typeof pt === 'string') return pt;
+  return pt.code === pt.label ? pt.code : `${pt.code} — ${pt.label}`;
+}
+
 export const DEFAULT_GROUP_RULES: GroupRules = {
   allowSolo: true,
   minSize: 1,

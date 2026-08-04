@@ -20,16 +20,16 @@ interface HeroMetricsProps {
 export const HeroMetrics = ({ stats, loading }: HeroMetricsProps) => {
     if (loading || !stats) {
         return (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6 mb-8">
                 {[1, 2, 3, 4].map((i) => (
-                    <div key={i} className="bg-surface rounded-xl p-6 shadow-sm border border-border h-[140px] flex flex-col justify-between">
+                    <div key={i} className="bg-surface rounded-xl p-3 md:p-6 shadow-sm border border-border h-[110px] md:h-[140px] flex flex-col justify-between">
                         <div className="flex justify-between items-start">
-                            <Skeleton className="h-10 w-10 rounded-xl" />
-                            <Skeleton className="h-4 w-16" />
+                            <Skeleton className="h-8 w-8 md:h-10 md:w-10 rounded-xl" />
+                            <Skeleton className="h-4 w-12 md:w-16" />
                         </div>
                         <div>
-                            <Skeleton className="h-8 w-24 mb-2" />
-                            <Skeleton className="h-3 w-32" />
+                            <Skeleton className="h-6 md:h-8 w-16 md:w-24 mb-2" />
+                            <Skeleton className="h-3 w-20 md:w-32" />
                         </div>
                     </div>
                 ))}
@@ -90,20 +90,20 @@ export const HeroMetrics = ({ stats, loading }: HeroMetricsProps) => {
             variants={container}
             initial="hidden"
             animate="show"
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8"
+            className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6 mb-8"
         >
             {metrics.map((metric, idx) => (
                 <motion.div
                     key={idx}
                     variants={item}
-                    className="bg-surface rounded-xl p-6 shadow-sm border border-border hover:border-text/20 hover:bg-surfaceAlt transition-colors duration-200"
+                    className="bg-surface rounded-xl p-3 md:p-6 shadow-sm border border-border hover:border-text/20 hover:bg-surfaceAlt transition-colors duration-200"
                 >
-                    <div className="flex justify-between items-start mb-4">
-                        <div className={`p-3 rounded-xl ${metric.color}`}>
-                            <metric.icon className="w-6 h-6" />
+                    <div className="flex justify-between items-start mb-2 md:mb-4">
+                        <div className={`p-2 md:p-3 rounded-lg md:rounded-xl ${metric.color}`}>
+                            <metric.icon className="w-4 h-4 md:w-6 md:h-6" />
                         </div>
                         {metric.trend && (
-                            <span className={`text-xs font-bold px-2 py-1 rounded-full ${metric.trendUp ? 'bg-success/10 text-success' : 'bg-error/10 text-error'}`}>
+                            <span className={`text-[10px] md:text-xs font-bold px-1.5 md:px-2 py-0.5 md:py-1 rounded-full ${metric.trendUp ? 'bg-success/10 text-success' : 'bg-error/10 text-error'}`}>
                                 {metric.trend}
                             </span>
                         )}
@@ -116,15 +116,15 @@ export const HeroMetrics = ({ stats, loading }: HeroMetricsProps) => {
                     </div>
 
                     <div>
-                        <h3 className="text-3xl font-black text-text tracking-tight">
+                        <h3 className="text-xl md:text-3xl font-black text-text tracking-tight">
                             <AnimatedCounter value={metric.value} />
                             {metric.suffix}
                         </h3>
-                        <p className="text-sm font-bold text-textSecondary mt-1 uppercase tracking-wide text-[11px]">
+                        <p className="text-[10px] md:text-sm font-bold text-textSecondary mt-1 uppercase tracking-wide md:text-[11px]">
                             {metric.label}
                         </p>
                         {metric.subLabel && (
-                            <p className="text-xs font-medium text-textSecondary mt-2 bg-surfaceAlt inline-block px-2 py-1 rounded-md">
+                            <p className="text-[10px] md:text-xs font-medium text-textSecondary mt-1.5 md:mt-2 bg-surfaceAlt inline-block px-1.5 md:px-2 py-0.5 md:py-1 rounded-md">
                                 {metric.subLabel}
                             </p>
                         )}

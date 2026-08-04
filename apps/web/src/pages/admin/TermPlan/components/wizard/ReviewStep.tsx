@@ -17,9 +17,9 @@ interface ReviewStepProps {
 
 function SummaryRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex justify-between gap-4 py-1.5 text-sm">
-      <span className="text-textSecondary">{label}</span>
-      <span className="text-text font-medium text-right">{value}</span>
+    <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-1.5 text-sm">
+      <span className="text-textSecondary shrink-0">{label}</span>
+      <span className="text-text font-medium text-right min-w-0 break-words">{value}</span>
     </div>
   );
 }

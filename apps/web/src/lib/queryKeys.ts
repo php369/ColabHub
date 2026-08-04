@@ -148,6 +148,12 @@ export const queryKeys = {
     users: (filters?: Record<string, string>) => ['admin', 'users', filters ?? {}] as const,
     projects: (filters?: Record<string, string>) => ['admin', 'projects', filters ?? {}] as const,
     eligibility: (filters?: Record<string, string>) => ['admin', 'eligibility', filters ?? {}] as const,
+    /** Master Control's Applications tab (D9) — GET /applications, admin-accessible, no required params. */
+    applications: () => ['admin', 'applications'] as const,
+    /** Master Control's Groups tab (D9) — one /groups?trackId= fetch per active track, merged client-side. */
+    groups: (trackIds: string[]) => ['admin', 'groups', trackIds] as const,
+    /** Master Control's Meetings tab (D9) — GET /meetings/admin, admin-only, no scoping. */
+    meetings: () => ['admin', 'meetings'] as const,
   },
 
   /** Coordinator ControlPanel aggregates not covered by another domain. */

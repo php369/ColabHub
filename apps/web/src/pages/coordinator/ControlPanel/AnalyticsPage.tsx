@@ -224,93 +224,131 @@ export function AnalyticsPage({ embedded }: AnalyticsPageProps = {}) {
 
       <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
         <div className="flex items-center gap-2 text-lg font-semibold text-text"><Users className="w-5 h-5" /> Faculty Performance</div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-textSecondary/70 text-xs uppercase">
-                <th className="py-2 pr-4">Faculty</th>
-                <th className="py-2 pr-4">Students</th>
-                <th className="py-2 pr-4">Meetings</th>
-                <th className="py-2 pr-4">Offline</th>
-                <th className="py-2 pr-4">MoM Submitted</th>
-                <th className="py-2 pr-4">Grading Progress</th>
-              </tr>
-            </thead>
-            <tbody>
-              {facultyQuery.isLoading ? (
-                <tr><td colSpan={6} className="py-8 text-center text-textSecondary">Loading…</td></tr>
-              ) : facultyQuery.isError ? (
-                <tr><td colSpan={6}>
-                  <EmptyState variant="error" size="sm" title="Couldn't load faculty performance"
-                    description="Something went wrong while fetching this track's data."
-                    action={<button onClick={() => facultyQuery.refetch()} className="text-sm font-medium text-primary hover:underline">Retry</button>} />
-                </td></tr>
-              ) : facultyRows.length === 0 ? (
-                <tr><td colSpan={6}>
-                  <EmptyState variant="empty" size="sm" title="No data yet" description="No faculty performance data for this track yet." />
-                </td></tr>
-              ) : facultyRows.map((r) => (
-                <tr key={r.facultyId} className="border-t border-border">
-                  <td className="py-2 pr-4 font-medium text-text">{r.name}</td>
-                  <td className="py-2 pr-4">{r.studentsAssigned}</td>
-                  <td className="py-2 pr-4">{r.meetingsCompleted}/{r.meetingsScheduled}</td>
-                  <td className="py-2 pr-4">{r.offlineMeetings}</td>
-                  <td className="py-2 pr-4">{r.momSubmitted}</td>
-                  <td className="py-2 pr-4">{r.gradingProgressPct}%</td>
-                </tr>
+        {facultyQuery.isLoading ? (
+          <div className="py-8 text-center text-textSecondary text-sm">Loading…</div>
+        ) : facultyQuery.isError ? (
+          <EmptyState variant="error" size="sm" title="Couldn't load faculty performance"
+            description="Something went wrong while fetching this track's data."
+            action={<button onClick={() => facultyQuery.refetch()} className="text-sm font-medium text-primary hover:underline">Retry</button>} />
+        ) : facultyRows.length === 0 ? (
+          <EmptyState variant="empty" size="sm" title="No data yet" description="No faculty performance data for this track yet." />
+        ) : (
+          <>
+            {/* Table-to-card transform (R32 category 6) — a per-faculty
+                record list, same category as Feedback/Users, not the
+                overflow-x-auto-only fallback. */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-textSecondary/70 text-xs uppercase">
+                    <th className="py-2 pr-4">Faculty</th>
+                    <th className="py-2 pr-4">Students</th>
+                    <th className="py-2 pr-4">Meetings</th>
+                    <th className="py-2 pr-4">Offline</th>
+                    <th className="py-2 pr-4">MoM Submitted</th>
+                    <th className="py-2 pr-4">Grading Progress</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {facultyRows.map((r) => (
+                    <tr key={r.facultyId} className="border-t border-border">
+                      <td className="py-2 pr-4 font-medium text-text">{r.name}</td>
+                      <td className="py-2 pr-4">{r.studentsAssigned}</td>
+                      <td className="py-2 pr-4">{r.meetingsCompleted}/{r.meetingsScheduled}</td>
+                      <td className="py-2 pr-4">{r.offlineMeetings}</td>
+                      <td className="py-2 pr-4">{r.momSubmitted}</td>
+                      <td className="py-2 pr-4">{r.gradingProgressPct}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="md:hidden divide-y divide-border">
+              {facultyRows.map((r) => (
+                <div key={r.facultyId} className="py-3 space-y-1.5 first:pt-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-text truncate">{r.name}</span>
+                    <span className="text-xs font-bold text-text shrink-0">{r.gradingProgressPct}% graded</span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-textSecondary">
+                    <span>{r.studentsAssigned} students</span>
+                    <span>{r.meetingsCompleted}/{r.meetingsScheduled} meetings</span>
+                    <span>{r.offlineMeetings} offline</span>
+                    <span>{r.momSubmitted} MoM</span>
+                  </div>
+                </div>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          </>
+        )}
       </section>
 
       <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
         <div className="flex items-center gap-2 text-lg font-semibold text-text"><GraduationCap className="w-5 h-5" /> Student Performance</div>
-        <div className="overflow-x-auto max-h-96 overflow-y-auto">
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-surface">
-              <tr className="text-left text-textSecondary/70 text-xs uppercase">
-                <th className="py-2 pr-4">Student</th>
-                <th className="py-2 pr-4">Reg No</th>
-                <th className="py-2 pr-4">Group</th>
-                <th className="py-2 pr-4">Meetings Attended</th>
-                <th className="py-2 pr-4">MoM Uploaded</th>
-                <th className="py-2 pr-4">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {studentQuery.isLoading ? (
-                <tr><td colSpan={6} className="py-8 text-center text-textSecondary">Loading…</td></tr>
-              ) : studentQuery.isError ? (
-                <tr><td colSpan={6}>
-                  <EmptyState variant="error" size="sm" title="Couldn't load student performance"
-                    description="Something went wrong while fetching this track's data."
-                    action={<button onClick={() => studentQuery.refetch()} className="text-sm font-medium text-primary hover:underline">Retry</button>} />
-                </td></tr>
-              ) : studentRows.length === 0 ? (
-                <tr><td colSpan={6}>
-                  <EmptyState variant="empty" size="sm" title="No data yet" description="No student performance data for this track yet." />
-                </td></tr>
-              ) : studentRows.map((r) => (
-                <tr key={r.studentId} className="border-t border-border">
-                  <td className="py-2 pr-4 font-medium text-text">{r.name}</td>
-                  <td className="py-2 pr-4">{r.regNo}</td>
-                  <td className="py-2 pr-4">{r.groupCode ?? '—'}</td>
-                  <td className="py-2 pr-4">{r.meetingsAttended}</td>
-                  <td className="py-2 pr-4">{r.momMeetings}</td>
-                  <td className="py-2 pr-4">{r.total ?? '—'}{r.total !== null && !r.evaluationPublished ? ' (unpublished)' : ''}</td>
-                </tr>
+        {studentQuery.isLoading ? (
+          <div className="py-8 text-center text-textSecondary text-sm">Loading…</div>
+        ) : studentQuery.isError ? (
+          <EmptyState variant="error" size="sm" title="Couldn't load student performance"
+            description="Something went wrong while fetching this track's data."
+            action={<button onClick={() => studentQuery.refetch()} className="text-sm font-medium text-primary hover:underline">Retry</button>} />
+        ) : studentRows.length === 0 ? (
+          <EmptyState variant="empty" size="sm" title="No data yet" description="No student performance data for this track yet." />
+        ) : (
+          <>
+            <div className="hidden md:block overflow-x-auto max-h-96 overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-surface">
+                  <tr className="text-left text-textSecondary/70 text-xs uppercase">
+                    <th className="py-2 pr-4">Student</th>
+                    <th className="py-2 pr-4">Reg No</th>
+                    <th className="py-2 pr-4">Group</th>
+                    <th className="py-2 pr-4">Meetings Attended</th>
+                    <th className="py-2 pr-4">MoM Uploaded</th>
+                    <th className="py-2 pr-4">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {studentRows.map((r) => (
+                    <tr key={r.studentId} className="border-t border-border">
+                      <td className="py-2 pr-4 font-medium text-text">{r.name}</td>
+                      <td className="py-2 pr-4">{r.regNo}</td>
+                      <td className="py-2 pr-4">{r.groupCode ?? '—'}</td>
+                      <td className="py-2 pr-4">{r.meetingsAttended}</td>
+                      <td className="py-2 pr-4">{r.momMeetings}</td>
+                      <td className="py-2 pr-4">{r.total ?? '—'}{r.total !== null && !r.evaluationPublished ? ' (unpublished)' : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="md:hidden divide-y divide-border max-h-96 overflow-y-auto">
+              {studentRows.map((r) => (
+                <div key={r.studentId} className="py-3 space-y-1 first:pt-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-text truncate">{r.name}</span>
+                    <span className="text-xs font-bold text-text shrink-0">
+                      {r.total ?? '—'}{r.total !== null && !r.evaluationPublished ? ' (unpub)' : ''}
+                    </span>
+                  </div>
+                  <p className="text-xs text-textSecondary font-mono truncate">
+                    {r.regNo}{r.groupCode ? ` · Group ${r.groupCode}` : ''}
+                  </p>
+                  <div className="flex gap-x-3 text-xs text-textSecondary">
+                    <span>{r.meetingsAttended} attended</span>
+                    <span>{r.momMeetings} MoM uploaded</span>
+                  </div>
+                </div>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          </>
+        )}
       </section>
 
       <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div className="flex items-center gap-2 text-lg font-semibold text-text"><BarChart3 className="w-5 h-5" /> Mark Distribution</div>
           <Select value={selectedComponent} onValueChange={setSelectedComponent}>
-            <SelectTrigger className="w-[180px] h-9 rounded-lg border-border bg-surface">
+            <SelectTrigger className="w-full sm:w-[180px] h-9 rounded-lg border-border bg-surface">
               <SelectValue placeholder="Select component" />
             </SelectTrigger>
             <SelectContent>

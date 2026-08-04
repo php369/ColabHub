@@ -28,10 +28,10 @@ interface Overview {
 function StatCard({ icon: Icon, label, value, sub, iconClass = 'bg-chart-1/10 text-chart-1' }: { icon: any; label: string; value: number | string; sub?: string; iconClass?: string }) {
   return (
     <div className="rounded-2xl border border-border bg-surface p-5 flex items-center gap-4 shadow-sm">
-      <div className={`p-3 rounded-xl ${iconClass}`}>
+      <div className={`p-3 rounded-xl flex-shrink-0 ${iconClass}`}>
         <Icon className="w-6 h-6" />
       </div>
-      <div>
+      <div className="min-w-0">
         <div className="text-2xl font-black text-text">{value}</div>
         <div className="text-xs font-bold text-textSecondary uppercase tracking-wider">{label}</div>
         {sub && <div className="text-xs text-textSecondary mt-0.5">{sub}</div>}
@@ -50,12 +50,8 @@ export function ViewOnlyDashboard() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
-      <div className="flex items-center gap-2 text-textSecondary text-sm">
-        <Eye className="w-4 h-4" /> Institute-wide read-only view — nothing on this page can be edited.
-      </div>
-
       {overviewQuery.isLoading ? (
-        <SkeletonStatRow count={5} className="md:grid-cols-3 lg:grid-cols-5" />
+        <SkeletonStatRow count={5} className="md:grid-cols-3 xl:grid-cols-5" />
       ) : overviewQuery.isError ? (
         // O2: a failed fetch is a distinct state from "no data yet" — this
         // used to be indistinguishable from `overview` simply being null.
@@ -70,9 +66,8 @@ export function ViewOnlyDashboard() {
           }
         />
       ) : overview ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-4">
           <StatCard icon={Users} label="Total Users" value={overview.users.total}
-            sub={Object.entries(overview.users.byRole).map(([r, c]) => `${c} ${r}`).join(', ')}
             iconClass="bg-chart-1/10 text-chart-1" />
           <StatCard icon={Briefcase} label="Projects" value={overview.projects.total} iconClass="bg-chart-4/10 text-chart-4" />
           <StatCard icon={UsersRound} label="Groups" value={overview.groups.total} iconClass="bg-chart-2/10 text-chart-2" />

@@ -1,14 +1,13 @@
 import { ReactNode } from 'react';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from './alert-dialog';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './dialog';
+import { Button } from './Button';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -23,7 +22,13 @@ interface ConfirmDialogProps {
 
 /**
  * Canonical replacement for `window.confirm` and the legacy `ConfirmationModal`
- * (P9A.3 shadcn convergence) — built on the `alert-dialog` primitive.
+ * (P9A.3 shadcn convergence) — built on the plain `dialog` primitive, not
+ * `alert-dialog`. D9 fix: Radix's `AlertDialog` is modal-by-design and does
+ * NOT close on an outside click (confirmed live, and it has no supported
+ * `onPointerDownOutside` override to add it — TS itself rejects the prop).
+ * The plain `Dialog` primitive closes on outside click and Escape by
+ * default, which is exactly "cancel" for every caller of this component —
+ * never "confirm" — so it's a safe, standard default, not a special case.
  */
 export function ConfirmDialog({
   open,
@@ -36,22 +41,24 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps) {
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{cancelText}</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={onConfirm}
-            className={destructive ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90' : undefined}
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {cancelText}
+          </Button>
+          <Button
+            variant={destructive ? 'destructive' : 'default'}
+            onClick={() => { onConfirm(); onOpenChange(false); }}
           >
             {confirmText}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

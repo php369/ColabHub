@@ -41,19 +41,19 @@ export function ArchiveBrowserPage() {
           {archived.map((term) => (
             <motion.div key={term._id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
               <GlassCard
-                className="p-5 flex items-center justify-between gap-4"
+                className="p-4 md:p-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 md:gap-4"
                 onClick={() => navigate(`/dashboard/admin/terms/archive/${term._id}`)}
               >
-                <div>
-                  <div className="flex items-center gap-3">
-                    <h2 className="text-lg font-semibold text-text">{term.academicYear} — {term.name}</h2>
-                    <Badge variant="secondary">archived</Badge>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 md:gap-3">
+                    <h2 className="text-base md:text-lg font-semibold text-text truncate max-w-[220px] sm:max-w-none">{term.academicYear} — {term.name}</h2>
+                    <Badge variant="secondary" className="shrink-0">archived</Badge>
                   </div>
-                  <p className="text-sm text-textSecondary mt-1">
+                  <p className="text-xs md:text-sm text-textSecondary mt-1">
                     {new Date(term.startDate).toLocaleDateString()} – {new Date(term.endDate).toLocaleDateString()}
                   </p>
                 </div>
-                <ChevronRight className="w-5 h-5 text-textSecondary" />
+                <ChevronRight className="w-5 h-5 text-textSecondary shrink-0 ml-auto" />
               </GlassCard>
             </motion.div>
           ))}

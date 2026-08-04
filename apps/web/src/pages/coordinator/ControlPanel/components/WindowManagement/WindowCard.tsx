@@ -23,23 +23,29 @@ export function WindowCard({ window, trackLabel, componentName, onEdit, onDelete
 
   return (
     <div
-      className={`relative p-4 bg-surface rounded-lg shadow-sm border border-border overflow-hidden transition-all duration-200 hover:shadow-md flex items-center gap-4
+      className={`relative p-4 bg-surface rounded-lg shadow-sm border border-border overflow-hidden transition-all duration-200 hover:shadow-md flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4
         ${isActive ? 'border-l-[6px] border-l-success' : ''}
         ${isUpcoming ? 'border-l-[6px] border-l-info' : ''}
         ${hasEnded ? 'border-l-[6px] border-l-border opacity-75' : ''}
         ${isSelected ? 'bg-info/5 ring-1 ring-info/30' : ''}
       `}
     >
-      {onSelect && (
-        <div className="flex items-center">
-          <AnimatedCheckbox
-            checked={!!isSelected}
-            onChange={(checked) => onSelect(window._id, checked)}
-          />
-        </div>
-      )}
+      {/* Checkbox + content stay paired on one row at every width — only the
+          action buttons drop to their own row below on mobile. The old
+          layout kept edit/delete pinned to a fixed-width right column
+          (`border-l pl-4 ml-4`) on every screen size, which squeezed the
+          title/date content into a narrow strip and forced the window-type
+          `truncate` to actually truncate at mobile widths. */}
+      <div className="flex items-start gap-3 sm:items-center flex-1 min-w-0">
+        {onSelect && (
+          <div className="flex items-center pt-0.5 sm:pt-0 shrink-0">
+            <AnimatedCheckbox
+              checked={!!isSelected}
+              onChange={(checked) => onSelect(window._id, checked)}
+            />
+          </div>
+        )}
 
-      <div className="flex-1 flex items-start justify-between min-w-0">
         <div className="flex-1 min-w-0">
           <div className="flex items-center flex-wrap gap-2 mb-3">
             <h3 className="font-bold text-text capitalize text-lg truncate">
@@ -90,24 +96,24 @@ export function WindowCard({ window, trackLabel, componentName, onEdit, onDelete
             </div>
           </div>
         </div>
+      </div>
 
-        <div className="flex items-center gap-2 pl-4 border-l border-border ml-4">
-          <button
-            onClick={() => onEdit(window)}
-            disabled={!canEdit}
-            className="p-2 text-textSecondary hover:text-primary hover:bg-primary/10 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-            title={!canEdit ? 'Cannot edit ended window' : 'Edit window'}
-          >
-            <Edit2 className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => onDelete(window)}
-            className="p-2 text-textSecondary hover:text-error hover:bg-error/10 rounded-lg transition-all"
-            title="Delete window"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
+      <div className="flex items-center gap-2 self-end sm:self-center shrink-0 sm:pl-4 sm:border-l sm:border-border">
+        <button
+          onClick={() => onEdit(window)}
+          disabled={!canEdit}
+          className="p-2 text-textSecondary hover:text-primary hover:bg-primary/10 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+          title={!canEdit ? 'Cannot edit ended window' : 'Edit window'}
+        >
+          <Edit2 className="w-4 h-4" />
+        </button>
+        <button
+          onClick={() => onDelete(window)}
+          className="p-2 text-textSecondary hover:text-error hover:bg-error/10 rounded-lg transition-all"
+          title="Delete window"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
       </div>
     </div>
   );

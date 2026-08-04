@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   MessageSquare,
   Search,
+  Filter,
   RefreshCw,
   Clock,
   User,
@@ -9,6 +10,7 @@ import {
   Globe,
   Monitor,
   Laptop,
+  ChevronRight,
 } from 'lucide-react';
 import { apiClient } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
@@ -20,6 +22,7 @@ import { Textarea } from '../../components/ui/Textarea';
 import { Button } from '../../components/ui/Button';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../../components/ui/select';
 import { Sheet, SheetContent, SheetTitle } from '../../components/ui/Sheet';
+import { MobileFilterSheet } from '../../components/ui/MobileFilterSheet';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { Label } from '../../components/ui/label';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -64,6 +67,7 @@ export function FeedbackPage() {
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterAppVersion, setFilterAppVersion] = useState('all');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'unresolved'>('newest');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   // Sheet Detail State
   const [selectedFeedback, setSelectedFeedback] = useState<IFeedback | null>(null);
@@ -167,6 +171,15 @@ export function FeedbackPage() {
       return 0;
     });
 
+  // Count of non-default filters, shown as a badge on the mobile filter-icon
+  // button — same convention as Master Control's UserManagementModule.
+  const activeFilterCount = [
+    filterType !== 'all',
+    filterStatus !== 'all',
+    filterAppVersion !== 'all',
+    sortBy !== 'newest',
+  ].filter(Boolean).length;
+
   if (loading) {
     return <DashboardPageSkeleton />;
   }
@@ -177,12 +190,29 @@ export function FeedbackPage() {
         title="Feedback"
         description="Review, track, and respond to user feedback submissions"
         icon={<MessageSquare className="w-6 h-6" />}
+        // Icon-only on mobile via `mobileAction` (inline with the title row,
+        // instead of `actions`' default stack-below behavior, which is what
+        // was wrapping it to its own line); full labeled button stays in
+        // `actions` for `md:`+, where PageHeader already places actions
+        // beside the title on one row.
+        mobileAction={
+          <Button
+            onClick={() => feedbackQuery.refetch()}
+            disabled={refreshing}
+            variant="outline"
+            size="icon"
+            aria-label="Refresh list"
+            className="rounded-xl border-border hover:bg-surfaceAlt"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+          </Button>
+        }
         actions={
           <Button
             onClick={() => feedbackQuery.refetch()}
             disabled={refreshing}
             variant="outline"
-            className="flex items-center gap-2 rounded-xl border-border hover:bg-surfaceAlt"
+            className="hidden md:flex items-center gap-2 rounded-xl border-border hover:bg-surfaceAlt"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
             {refreshing ? 'Refreshing...' : 'Refresh List'}
@@ -192,30 +222,33 @@ export function FeedbackPage() {
 
       <div className="lg:px-6 lg:pb-6">
         <div className="max-w-6xl mx-auto space-y-8">
-      {/* Search & Filters Controls */}
-      <GlassCard hoverEffect={false} className="p-6">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-          {/* Search bar */}
-          <div className="md:col-span-4 space-y-2">
-            <Label className="text-xs font-bold text-textSecondary uppercase">Search feedback</Label>
-            <div className="relative group w-full">
-              <div className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none">
-                <Search className="h-4 w-4 text-textSecondary group-focus-within:text-primary transition-colors" />
-              </div>
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by ID, title, email, description..."
-                className="pl-10 h-10 border-border focus:border-primary rounded-xl text-sm"
-              />
+      {/* Search & Filters — same pattern as Master Control's module toolbars
+          (UserManagementModule.tsx etc.): search stays inline and compact at
+          every width; the individual filter dropdowns are visible inline
+          only at xl+ (there's room for all four), and collapse into a single
+          Filter icon button below xl that opens the two-pane MobileFilterSheet
+          drawer instead of stacking every dropdown as its own full-width row. */}
+      <GlassCard hoverEffect={false} className="p-4 md:p-6">
+        {/* Always a single row, even on the narrowest phones — search
+            shrinks (flex-1 min-w-0) rather than dropping to its own line
+            above the filter icon, which was the reported bug (two lines on
+            mobile instead of one, unlike Master Control's toolbar). */}
+        <div className="flex flex-row items-center gap-3">
+          <div className="relative group flex-1 min-w-0">
+            <div className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none">
+              <Search className="h-4 w-4 text-textSecondary group-focus-within:text-primary transition-colors" />
             </div>
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by ID, title, email, description..."
+              className="pl-10 h-10 border-border focus:border-primary rounded-xl text-sm"
+            />
           </div>
 
-          {/* Type Filter */}
-          <div className="md:col-span-2 space-y-2">
-            <Label className="text-xs font-bold text-textSecondary uppercase">Type</Label>
+          <div className="flex items-center gap-2 shrink-0">
             <Select value={filterType} onValueChange={setFilterType}>
-              <SelectTrigger className="h-10 border-border rounded-xl bg-surface text-text">
+              <SelectTrigger className="hidden xl:flex w-[160px] h-10 border-border rounded-xl bg-surface text-text">
                 <SelectValue placeholder="All Types" />
               </SelectTrigger>
               <SelectContent className="z-[200]">
@@ -227,13 +260,9 @@ export function FeedbackPage() {
                 <SelectItem value="General Feedback">General Feedback</SelectItem>
               </SelectContent>
             </Select>
-          </div>
 
-          {/* Status Filter */}
-          <div className="md:col-span-2 space-y-2">
-            <Label className="text-xs font-bold text-textSecondary uppercase">Status</Label>
             <Select value={filterStatus} onValueChange={setFilterStatus}>
-              <SelectTrigger className="h-10 border-border rounded-xl bg-surface text-text">
+              <SelectTrigger className="hidden xl:flex w-[150px] h-10 border-border rounded-xl bg-surface text-text">
                 <SelectValue placeholder="All Statuses" />
               </SelectTrigger>
               <SelectContent className="z-[200]">
@@ -246,13 +275,9 @@ export function FeedbackPage() {
                 <SelectItem value="Duplicate">Duplicate</SelectItem>
               </SelectContent>
             </Select>
-          </div>
 
-          {/* App Version Filter */}
-          <div className="md:col-span-2 space-y-2">
-            <Label className="text-xs font-bold text-textSecondary uppercase">App Version</Label>
             <Select value={filterAppVersion} onValueChange={setFilterAppVersion}>
-              <SelectTrigger className="h-10 border-border rounded-xl bg-surface text-text">
+              <SelectTrigger className="hidden xl:flex w-[140px] h-10 border-border rounded-xl bg-surface text-text">
                 <SelectValue placeholder="All Versions" />
               </SelectTrigger>
               <SelectContent className="z-[200]">
@@ -262,13 +287,9 @@ export function FeedbackPage() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
 
-          {/* Sort Control */}
-          <div className="md:col-span-2 space-y-2">
-            <Label className="text-xs font-bold text-textSecondary uppercase">Sort By</Label>
             <Select value={sortBy} onValueChange={(val: any) => setSortBy(val)}>
-              <SelectTrigger className="h-10 border-border rounded-xl bg-surface text-text">
+              <SelectTrigger className="hidden xl:flex w-[160px] h-10 border-border rounded-xl bg-surface text-text">
                 <SelectValue placeholder="Newest first" />
               </SelectTrigger>
               <SelectContent className="z-[200]">
@@ -277,11 +298,78 @@ export function FeedbackPage() {
                 <SelectItem value="unresolved">Unresolved first</SelectItem>
               </SelectContent>
             </Select>
+
+            <Button
+              variant="outline"
+              className="xl:hidden h-10 px-3 relative"
+              onClick={() => setMobileFiltersOpen(true)}
+              aria-label="Open filters"
+            >
+              <Filter className="w-4 h-4" />
+              {activeFilterCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
+                  {activeFilterCount}
+                </span>
+              )}
+            </Button>
           </div>
         </div>
       </GlassCard>
 
-      {/* Feedback Table / List View */}
+      <MobileFilterSheet
+        open={mobileFiltersOpen}
+        onOpenChange={setMobileFiltersOpen}
+        title="Filter Feedback"
+        onApply={() => setMobileFiltersOpen(false)}
+        onClear={() => {
+          setFilterType('all');
+          setFilterStatus('all');
+          setFilterAppVersion('all');
+          setSortBy('newest');
+        }}
+        categories={[
+          {
+            id: 'type', label: 'Type', type: 'radio', value: filterType, onChange: setFilterType,
+            options: [
+              { value: 'all', label: 'All Types' },
+              { value: 'Bug Report', label: 'Bug Report' },
+              { value: 'Feature Request', label: 'Feature Request' },
+              { value: 'UI/UX Feedback', label: 'UI/UX Feedback' },
+              { value: 'Performance Issue', label: 'Performance Issue' },
+              { value: 'General Feedback', label: 'General Feedback' },
+            ],
+          },
+          {
+            id: 'status', label: 'Status', type: 'radio', value: filterStatus, onChange: setFilterStatus,
+            options: [
+              { value: 'all', label: 'All Statuses' },
+              { value: 'New', label: 'New' },
+              { value: 'In Review', label: 'In Review' },
+              { value: 'Planned', label: 'Planned' },
+              { value: 'Fixed', label: 'Fixed' },
+              { value: 'Closed', label: 'Closed' },
+              { value: 'Duplicate', label: 'Duplicate' },
+            ],
+          },
+          {
+            id: 'version', label: 'App Version', type: 'radio', value: filterAppVersion, onChange: setFilterAppVersion,
+            options: [{ value: 'all', label: 'All Versions' }, ...appVersions.map(v => ({ value: v, label: v }))],
+          },
+          {
+            id: 'sort', label: 'Sort By', type: 'radio', value: sortBy, onChange: (v: string) => setSortBy(v as typeof sortBy),
+            options: [
+              { value: 'newest', label: 'Newest first' },
+              { value: 'oldest', label: 'Oldest first' },
+              { value: 'unresolved', label: 'Unresolved first' },
+            ],
+          },
+        ]}
+      />
+
+      {/* Feedback Table (desktop) / Card list (mobile) — same table-to-card
+          transform Master Control uses (D9 category 6), not a horizontal-
+          scroll fallback: this is a primary record list, not a dense
+          settings matrix, so cards read better than a squeezed/scrolled table. */}
       {feedbackQuery.isError ? (
         <div className="min-h-[420px] flex items-center justify-center">
           <EmptyState
@@ -292,72 +380,110 @@ export function FeedbackPage() {
           />
         </div>
       ) : filteredFeedbacks.length > 0 ? (
-        <GlassCard hoverEffect={false} className="p-0 overflow-hidden border border-border">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader className="bg-surfaceAlt/75 border-b border-border">
-                <TableRow>
-                  <TableHead className="font-bold text-textSecondary py-4 px-6 w-36">Feedback ID</TableHead>
-                  <TableHead className="font-bold text-textSecondary py-4 px-6 w-36">Type</TableHead>
-                  <TableHead className="font-bold text-textSecondary py-4 px-6">Title</TableHead>
-                  <TableHead className="font-bold text-textSecondary py-4 px-6 w-56">User</TableHead>
-                  <TableHead className="font-bold text-textSecondary py-4 px-6 w-40">Date</TableHead>
-                  <TableHead className="font-bold text-textSecondary py-4 px-6 w-32">Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredFeedbacks.map((item) => (
-                  <TableRow
-                    key={item._id}
-                    onClick={() => handleRowClick(item)}
-                    className="hover:bg-surfaceAlt/50 cursor-pointer transition-colors border-b border-border"
-                  >
-                    <TableCell className="py-4 px-6 font-mono font-bold text-text text-xs">
-                      {item.feedbackId || 'Unknown'}
-                    </TableCell>
-                    <TableCell className="py-4 px-6">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold
-                        ${item.type === 'Bug Report' ? 'bg-error/10 text-error border border-error/20' :
-                          item.type === 'Feature Request' ? 'bg-chart-4/10 text-chart-4 border border-chart-4/20' :
-                          item.type === 'UI/UX Feedback' ? 'bg-info/10 text-info border border-info/20' :
-                          item.type === 'Performance Issue' ? 'bg-warning/10 text-warning border border-warning/20' :
-                          'bg-surfaceAlt text-textSecondary border border-border'
-                        }`}
-                      >
-                        {item.type}
-                      </span>
-                    </TableCell>
-                    <TableCell className="py-4 px-6 font-semibold text-text line-clamp-1 max-w-sm">
-                      {item.title}
-                    </TableCell>
-                    <TableCell className="py-4 px-6">
-                      <div className="flex flex-col">
-                        <span className="font-semibold text-text text-xs truncate max-w-[200px]">
-                          {item.user?.name || 'Anonymous Student'}
-                        </span>
-                        <span className="text-textSecondary text-[10px] truncate max-w-[200px]">
-                          {item.context?.userEmail || item.user?.email || 'N/A'}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="py-4 px-6 text-textSecondary text-xs">
-                      {new Date(item.createdAt).toLocaleDateString(undefined, {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                      })}
-                    </TableCell>
-                    <TableCell className="py-4 px-6">
-                      <Badge variant={getStatusBadgeVariant(item.status)} size="sm" className="font-bold">
-                        {item.status}
-                      </Badge>
-                    </TableCell>
+        <>
+          <GlassCard hoverEffect={false} className="hidden md:block p-0 overflow-hidden border border-border">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader className="bg-surfaceAlt/75 border-b border-border">
+                  <TableRow>
+                    <TableHead className="font-bold text-textSecondary py-4 px-6 w-36">Feedback ID</TableHead>
+                    <TableHead className="font-bold text-textSecondary py-4 px-6 w-36">Type</TableHead>
+                    <TableHead className="font-bold text-textSecondary py-4 px-6">Title</TableHead>
+                    <TableHead className="font-bold text-textSecondary py-4 px-6 w-56">User</TableHead>
+                    <TableHead className="font-bold text-textSecondary py-4 px-6 w-40">Date</TableHead>
+                    <TableHead className="font-bold text-textSecondary py-4 px-6 w-32">Status</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {filteredFeedbacks.map((item) => (
+                    <TableRow
+                      key={item._id}
+                      onClick={() => handleRowClick(item)}
+                      className="hover:bg-surfaceAlt/50 cursor-pointer transition-colors border-b border-border"
+                    >
+                      <TableCell className="py-4 px-6 font-mono font-bold text-text text-xs">
+                        {item.feedbackId || 'Unknown'}
+                      </TableCell>
+                      <TableCell className="py-4 px-6">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold
+                          ${item.type === 'Bug Report' ? 'bg-error/10 text-error border border-error/20' :
+                            item.type === 'Feature Request' ? 'bg-chart-4/10 text-chart-4 border border-chart-4/20' :
+                            item.type === 'UI/UX Feedback' ? 'bg-info/10 text-info border border-info/20' :
+                            item.type === 'Performance Issue' ? 'bg-warning/10 text-warning border border-warning/20' :
+                            'bg-surfaceAlt text-textSecondary border border-border'
+                          }`}
+                        >
+                          {item.type}
+                        </span>
+                      </TableCell>
+                      <TableCell className="py-4 px-6 font-semibold text-text line-clamp-1 max-w-sm">
+                        {item.title}
+                      </TableCell>
+                      <TableCell className="py-4 px-6">
+                        <div className="flex flex-col">
+                          <span className="font-semibold text-text text-xs truncate max-w-[200px]">
+                            {item.user?.name || 'Anonymous Student'}
+                          </span>
+                          <span className="text-textSecondary text-[10px] truncate max-w-[200px]">
+                            {item.context?.userEmail || item.user?.email || 'N/A'}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="py-4 px-6 text-textSecondary text-xs">
+                        {new Date(item.createdAt).toLocaleDateString(undefined, {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                        })}
+                      </TableCell>
+                      <TableCell className="py-4 px-6">
+                        <Badge variant={getStatusBadgeVariant(item.status)} size="sm" className="font-bold">
+                          {item.status}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </GlassCard>
+
+          <div className="md:hidden space-y-3">
+            {filteredFeedbacks.map((item) => (
+              <button
+                key={item._id}
+                onClick={() => handleRowClick(item)}
+                className="w-full text-left bg-surface border border-border rounded-xl p-4 flex items-center justify-between gap-3 hover:border-primary/40 hover:shadow-sm transition-all"
+              >
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-bold text-text text-xs shrink-0">
+                      {item.feedbackId || 'Unknown'}
+                    </span>
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold shrink-0
+                      ${item.type === 'Bug Report' ? 'bg-error/10 text-error border border-error/20' :
+                        item.type === 'Feature Request' ? 'bg-chart-4/10 text-chart-4 border border-chart-4/20' :
+                        item.type === 'UI/UX Feedback' ? 'bg-info/10 text-info border border-info/20' :
+                        item.type === 'Performance Issue' ? 'bg-warning/10 text-warning border border-warning/20' :
+                        'bg-surfaceAlt text-textSecondary border border-border'
+                      }`}
+                    >
+                      {item.type}
+                    </span>
+                  </div>
+                  <p className="font-semibold text-text text-sm line-clamp-1">{item.title}</p>
+                  <p className="text-xs text-textSecondary truncate">
+                    {item.user?.name || 'Anonymous Student'} · {new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                  </p>
+                  <Badge variant={getStatusBadgeVariant(item.status)} size="sm" className="font-bold">
+                    {item.status}
+                  </Badge>
+                </div>
+                <ChevronRight className="w-5 h-5 text-textSecondary shrink-0" />
+              </button>
+            ))}
           </div>
-        </GlassCard>
+        </>
       ) : feedbacks.length === 0 ? (
         <div className="min-h-[420px] flex items-center justify-center">
           <EmptyState variant="empty" title="No feedback yet" description="No feedback has been submitted yet." />

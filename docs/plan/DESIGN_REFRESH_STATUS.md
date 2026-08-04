@@ -23,7 +23,27 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | D7.2 | Faculty pages streamlining | DONE | 2026-07-31 | (uncommitted) |
 | D7.3 | Coordinator pages streamlining | DONE | 2026-08-01 | (uncommitted) |
 | D7.4 | Admin + View-only pages streamlining | DONE | 2026-08-01 | (uncommitted) |
-| D8 | Cross-cutting QA & performance pass | NOT STARTED | | |
+| D8 | Cross-cutting QA & performance pass | DONE | 2026-08-01 | (uncommitted) |
+| D9.1 | Admin role, all pages (Master Control built first, reference impl) | DONE | 2026-08-04 | (uncommitted) |
+| D9.2 | Student surfaces | PENDING | — | — |
+| D9.3 | Faculty surfaces | PENDING | — | — |
+| D9.4 | Coordinator surfaces (Control Panel) | DONE | 2026-08-05 | (uncommitted) |
+| D9.5 | View-only surfaces | PENDING | — | — |
+
+**D9 split into sub-phases (2026-08-04):** the plan doc's flat `D9` phase became a poor resume
+point after four live-feedback rounds all landed on Master Control alone — "D9 in progress" no
+longer told a fresh session which role or which round. `DESIGN_REFRESH_PLAN.md`'s D9 entry now
+lists D9.1–D9.5 explicitly (D9.1 = full Admin role, D9.2–D9.5 = the remaining four roles), same
+session-independent protocol as D7.0–D7.4. **D9.1 is now DONE in full** (2026-08-04): Master
+Control (four rounds, `### D9 —` headings below) plus Home, Eligibility Upload, Term Plan (list/
+detail/wizard/archive), Feedback, Notifications, and the shared Profile/Settings surfaces (all
+`### D9.1 —` headings below). **D9.4 (Coordinator / Control Panel) is now DONE** (2026-08-05,
+`### D9.4 —` heading below): all 7 routed pages under `pages/coordinator/ControlPanel/` fixed and
+live-verified, plus one shared-component bug (R50, `Breadcrumb.tsx`) found along the way. D9.2
+(Student) is next — read R27–R50 first, they're the locked spec every remaining sub-phase must
+match, and check the "systemic pattern" note in the Term Plan evidence entry below (unprotected
+`flex justify-between` card rows) before assuming a page is clean — it recurred across 5+ files
+that round alone.
 
 ## Setup already done (this session, before D0)
 
@@ -1892,3 +1912,1080 @@ console errors, resolved immediately once focused) — neither is new breakage, 
 DOM/computed-style inspection that correct content was present underneath. Mobile-viewport
 verification still blocked by the same `resize_window` limitation (R20) — not re-attempted this
 phase, carried forward to D8.
+
+### D8 — Cross-cutting QA & performance pass (2026-08-01)
+
+- **R20 finally closed — real multi-viewport verification achieved.** `resize_window` remains a
+  no-op in this environment (re-confirmed at the start of this phase: reports success but
+  `window.innerWidth` never changes). The fix: the user opened 4 tabs in one browser window, each
+  with Chrome DevTools' own device toolbar (not the automation tool) pinned to a fixed size —
+  360×800, 768×1024, 1024×768, 1440×900 — and detached each DevTools panel into its own window
+  (keeping each at real 100% zoom, not the shared-panel layout that was found mid-session to cause
+  cross-tab zoom bleed). Session auth is shared automatically across the 4 tabs (`localStorage` is
+  origin-scoped, not tab-scoped) — log in once, all 4 pick it up on reload. This is now the
+  reusable method for any future phase needing real breakpoint verification, not just D8.
+  - **Real limitation found and worked around, not just tooling friction:** Chrome throttles the
+    render/paint pipeline for tabs that are `document.visibilityState: hidden` (i.e., not the
+    frontmost tab in the window) — screenshots and clicks on a backgrounded tab routinely time out
+    at the CDP level (30s) even though the page itself is fully loaded and responsive underneath
+    (confirmed via `Runtime.evaluate`-only checks, which never blocked). Simply retrying the
+    screenshot/click after the timeout reliably succeeds once Chrome's scheduler reprioritizes the
+    tab. This is the actual explanation for the "stuck on loading skeleton" symptom seen
+    repeatedly this session on whichever tab wasn't most-recently interacted with — not an app
+    bug, confirmed by cross-checking `document.body.innerText` (real content already present)
+    against the still-blank screenshot.
+  - **A second, independent instability found and worked around:** individual tabs' DevTools
+    device-toolbar dimensions drift on their own after periods of being backgrounded (observed
+    drops from set values to ~75% or arbitrary intermediate widths, self-correcting back to the
+    set value once the user re-focused DevTools on that tab). Mitigated by treating every
+    measurement as suspect until double-confirmed: a `window.innerWidth` read immediately before
+    a screenshot round, not relied on from an earlier round.
+  - Dev-login tokens (15 min access-token lifetime, per `dev-login.ts`/`jwtService`) expired
+    multiple times mid-sweep across this long session — symptom was an indefinite "Initializing
+    Portal / Securing connection..." hang indistinguishable at a glance from the visibility-based
+    stall above; resolved each time by re-running `pnpm --filter @srm-portal/api dev-login` and
+    reseeding `localStorage` in all 4 tabs. Worth a future D-phase or backend follow-up: either a
+    longer-lived dev-only token option, or the app's silent-refresh path handling a fully-expired
+    access token faster than it currently does when a tab has been backgrounded through the
+    expiry window.
+- **Full responsive sweep, all 5 roles × 360/768/1024/1440, via the method above:**
+  - **Student:** Home, Application, Submission, Assessment, Meetings — all pass at all 4
+    breakpoints after the `PageHeader` fix below.
+  - **Faculty:** Home, Projects, Applications, Assessment, Meetings, Panel Duties — all pass
+    (Meetings also got a real bug fix, below).
+  - **Coordinator:** Control Panel Home, Manage Windows, Analytics checked directly (Faculty's
+    inherited pages verified, not re-swept, per D7.3's "verify don't redo" note) — all pass. One
+    apparent "Analytics track dropdown shows different data across tabs" discrepancy investigated
+    and confirmed to be a one-time React Query load-timing artifact (reload immediately produced
+    consistent correct data on every tab, every time after) — not a responsive-layout bug, not
+    logged as a finding.
+  - **Admin:** Eligibility Upload, Term Plan, Feedback, Notification Rules, Master Control — all
+    pass after the stat-card fix below. Route paths for three of these were guessed wrong
+    initially (`/admin/notifications` → actually `/admin/notification-channels`,
+    `/admin/system` for Master Control, `/admin/terms` for Term Plan, not the more obvious
+    `/admin/term-plan`) — corrected via `App.tsx`'s actual route table rather than guessing twice.
+  - **View-only:** Home — passes after the stat-card fix below (shares the exact same bug class
+    as Master Control's).
+- **Real bug #1 — `PageHeader` title truncation at desktop widths, found on the Home page.**
+  `PageHeader.tsx`'s title/actions row was `flex-col md:flex-row md:items-center justify-between`
+  with `truncate` on the `<h1>` and `flex-shrink-0` on the `actions` slot — meaning at any width
+  where title+actions didn't both fit on one line, 100% of the squeeze landed on the title via
+  ellipsis, never on wrapping. Invisible on short static titles (most pages: "Home", "Meetings"),
+  but Home's dynamic `"Welcome back, {full name}!"` combined with the "Good Evening" actions card
+  triggered it hard at 1024/1440 — "Welcome back, Krishna Sharma!" clipped to "Welcome ba…" at
+  1024, worse than even the 360px mobile case, which stacks instead of clipping. Root cause
+  confirmed live: the row was never given permission to wrap before falling back to truncation.
+  Fixed with one class (`md:flex-wrap` added to the row) — a wide `actions` block now drops to its
+  own line instead of squeezing the title, `truncate` still there as a last-resort safety net for
+  the couple of legitimately-unbounded dynamic titles elsewhere (`TermDetailPage`,
+  `TrackWizardPage`, `ControlPanelHome`'s `rootLabel`). Verified live at 360/768/1024/1440 — full,
+  unclipped title at every width, action card wraps cleanly below at the two widths that need it.
+  This is a shared primitive (`PageHeader`), so the fix applies to every page using it, not just
+  Home — exactly the R16 pattern (shared component hides a widespread bug behind one file).
+- **Real bug #2 — stat-card icon overflow, found on `MasterControlPage`, same root cause repeated
+  on `ViewOnlyDashboard`.** At 1024px, `MasterControlPage`'s 4 quick-stat cards
+  (`grid-cols-1 md:grid-cols-4`) had their icon box visibly rendering *outside* the card's own
+  border, bleeding into the neighboring card — not a subtle misalignment, the icon was plainly
+  escaping its container (confirmed via `zoom` screenshot). Root cause: the card row
+  (`flex items-center justify-between`) had no `min-w-0` on the text block and no `flex-shrink-0`
+  on the icon block, so at the width 4 narrow columns leaves per card, neither element could
+  shrink to fit and the icon (a large `p-4`/`w-6 h-6` ≈ 56px box) simply overflowed the flex
+  container's bounds with `overflow: visible` (the default). Comparison against the app's other,
+  correctly-behaving stat-card patterns (`FacultyDashboard`'s `StatTile` stacks icon-above-text
+  vertically, never competing for horizontal space; `HeroMetrics` uses a proper
+  `grid-cols-1 md:grid-cols-2 lg:grid-cols-4` 3-step ramp) confirmed this was a MasterControlPage-
+  specific hand-rolled divergence, not a shared-component bug. Three-part fix, each verified live
+  before moving to the next: (1) `min-w-0` on the text block + `flex-shrink-0` on the icon
+  (stopped the icon escaping the card, but label text still touched/overlapped the icon edge at
+  1024); (2) shrank the icon from `p-4`/`w-6 h-6` to `p-3`/`w-5 h-5` to match the app's other
+  stat-icon convention (marginal improvement, still tight for the two longest labels — "Pending
+  Applications", "System Health"); (3) the real fix — `md:grid-cols-4` doesn't leave enough room
+  for a 2-word uppercase label at any width below ~1280px regardless of icon size, so pushed the
+  4-column stage from `lg:` (1024) to `xl:` (1280), giving a `md:grid-cols-2` stage through the
+  1024–1279 range instead. Verified live: 1024 now 2-column with full-width labels, 1440
+  comfortable 4-column, no overlap either way.
+  **The identical bug, independently authored, found on `ViewOnlyDashboard`'s 5-stat-card row**
+  (`grid-cols-1 md:grid-cols-3 lg:grid-cols-5`) — at 1024 the "Total Users" card's dynamic,
+  unbounded subtitle (`"N student, N faculty, N admin, N view-only"`, length scales with however
+  many roles exist in the system) wrapped to one word per line in the ~180px column 5 columns
+  leaves. Same fix pattern applied: `min-w-0`/`flex-shrink-0` on the card's own flex row (inside
+  the shared local `StatCard` component this file defines), and the grid's 5-column stage pushed
+  from `lg:` to `xl:`. Verified live at a *confirmed-real* 1440px (caught and re-verified after
+  this specific tab drifted mid-check per the R20 instability note above) — clean 2-line wrap,
+  comfortable spacing, no regression.
+- **Real bug #3 — duplicate React key inside `AnimatePresence`, found on `faculty/MeetingsPage.tsx`
+  via a console error, not a visual symptom.** `<AnimatePresence mode="wait">` directly wrapped
+  three sibling `<TabsContent>` elements (`value="meetings"`, `"logs"`, `"settings"`), none with an
+  explicit `key` prop — produced a live "Encountered two children with the same key" React
+  warning on every load of this page. Invisible in this session's test data (empty states only,
+  nothing duplicated on screen), but a real, load-bearing correctness bug: unkeyed siblings under
+  `AnimatePresence` is exactly the situation the warning describes as unsupported and liable to
+  duplicate or drop children on a future update once real tab content exists. Confirmed isolated
+  to this one file — `student/MeetingsPage.tsx`'s equivalent tab content isn't wrapped in
+  `AnimatePresence` at all, and grepping the other 17 files using `AnimatePresence` app-wide found
+  no other instance of the same pattern. Fixed by adding `key={value}` to each of the three
+  `TabsContent` elements (the standard, minimal fix — matches each element's own already-unique
+  `value` prop). Verified live: reloaded, console clean (zero errors, checked via
+  `read_console_messages` before/after), page still renders identically.
+- **Dark-mode spot-check.** Toggled dark via direct `localStorage['srm_portal_theme']` write +
+  reload (bypassed the confirm-dialog toggle button itself, which was unreliable to click in this
+  session's multi-tab setup — CDP input dispatch repeatedly timed out on backgrounded tabs, a
+  variant of the same visibility-throttling issue noted above). Verified `ViewOnlyDashboard`'s
+  fixed 5-card grid and `MasterControlPage`'s fixed 4-card grid both render correctly in dark mode
+  at 360/768/1024/1440 — no white/light leftovers, icon tint tokens (`bg-{color}/10`) all
+  correctly dark-mode-aware, the responsive fixes above hold identically in both themes (the fixes
+  were pure layout/sizing classes, not color classes, so this was expected rather than a fresh
+  risk).
+- **Contrast check on glass/blur chrome.** No dedicated new pass beyond what the full responsive
+  sweep already surfaced incidentally: every one of the ~20 page × breakpoint × theme screenshots
+  taken this session had the sidebar (over `ShellBackdrop`'s glass wash) and floating content card
+  legible with no contrast issues, consistent with D1's original notification-popover/sidebar
+  dark-mode fixes never having regressed. Did not get a live look at the notification popover
+  specifically this round (bell-icon click landed per the hover state showing but the popover
+  itself didn't visibly open before the check moved on, likely the same CDP-timing artifact as
+  above, not chased further) — if a dedicated popover-contrast check is wanted, do it as a
+  single-tab, non-multiplexed session where click reliability isn't fighting the visibility
+  throttling issue.
+- **Bundle-size check (R10).** `pnpm --filter web build` — clean, 4037 modules, no chunk-size
+  warnings against the 1000kB `chunkSizeWarningLimit`. Found three ~470–500kB (129–156kB gzip)
+  chunks named generically `index-*.js` — Vite/Rollup's default automatic chunking output for
+  everything not in `vite.config.ts`'s explicit `manualChunks` map, which only covers
+  `react`/`react-dom`, `react-router-dom`, `@tanstack/react-query`, `framer-motion` +
+  `lucide-react`, `clsx` + `tailwind-merge`, and `zustand`. Real, currently-unchunked
+  contributors confirmed via `package.json`: `@heroui/react` (a full component-kit library),
+  11 separate `@radix-ui/*` packages, `@sentry/react`, `axios`, `zod`, `date-fns` — any of which
+  could plausibly be the bulk of those three chunks. **One concrete fix made and verified:**
+  `ReactQueryDevtools` was statically imported and unconditionally rendered in `App.tsx` — shipped
+  to every production user even though it's a dev-only debugging tool, with no
+  `import.meta.env.DEV` guard anywhere. Converted to a `lazy()` dynamic import gated by
+  `import.meta.env.DEV &&` around the `<Suspense>`-wrapped render. Rebuilt and confirmed via
+  `grep` of the built output that the devtools code is now reachable only through a
+  never-executed-in-prod branch (Vite statically replaces `import.meta.env.DEV` with `false` for
+  production builds, so the dynamic `import()` call itself is dead code) — this is the
+  correctness-relevant fix (devtools UI can never mount/initialize for a real user) regardless of
+  the byte-level chunk placement, which Rollup's default chunking still co-located inside one of
+  the three large shared chunks rather than isolating into its own async chunk (confirmed: that
+  chunk's size barely moved, ~0.1kB, meaning the win here is "never executes," not "smaller
+  download" — a real but partial result). **Not attempted:** a full `manualChunks` restructuring
+  to actually split `@heroui/react`/`@radix-ui/*`/`@sentry/react`/`axios`/`zod` into their own
+  cacheable vendor chunks — this is a legitimate, larger follow-up (worth its own dedicated pass
+  with real before/after network-tab measurement, not something to do blind inside a QA sweep) and
+  is exactly the kind of change R10 flags as needing to respect the 3k–10k concurrent-user
+  constraint deliberately, not incidentally.
+- **Flicker re-verification (R9).** Not re-verified via a fresh live click-through session this
+  phase — reasoned verification instead, given the constraint that this session's automation
+  environment was already fighting CDP input-dispatch timeouts on backgrounded tabs throughout
+  (see R20 notes above), making a trustworthy live re-capture of a sub-second transition
+  unrealistic without first resolving that instability in its own session. `AppLayout.tsx`, which
+  owns the entire R9 fix (`AnimatePresence mode="popLayout"`, `initial={false}`, the route-
+  transition mechanism verified live across D1 rounds 1–9 and re-confirmed by D7.0's duplicate-
+  stacking fix), was not touched by any edit this phase. Every fix made this session was either a
+  pure Tailwind sizing/wrapping class change (`PageHeader`, `MasterControlPage`,
+  `ViewOnlyDashboard`) with no relationship to mount/unmount timing, or an added `key` prop on
+  `AnimatePresence` children that were previously unkeyed (`MeetingsPage`) — which, per React's
+  own reconciliation rules, can only make `AnimatePresence`'s enter/exit tracking *more* correct
+  and predictable, never introduce new remount/flicker risk. If a dedicated live flicker check is
+  wanted, it should be done in a single-tab, non-multiplexed session for the same reason as the
+  notification-popover contrast check above.
+- **Final build green.** `pnpm --filter web build:check` (`tsc --project tsconfig.build.json &&
+  vite build`) clean — zero type errors, 4037 modules, build succeeds. `npx tsc -p
+  apps/api/tsconfig.build.json` also clean (API untouched this phase, sanity-checked per the
+  standing "both builds green" rule anyway).
+- **Not done, explicitly carried forward:** the full `manualChunks` bundle-splitting follow-up
+  (bundle-size section above); a dedicated single-tab live check of the notification popover's
+  contrast and the theme-toggle confirm-dialog's clickability (both were fighting this session's
+  multi-tab CDP timing issues, not confirmed broken, just not confirmed clean either); a fresh R9
+  live click-through once a more stable single-tab verification session is available.
+- **Superseded, 2026-08-01 (same day):** the "full responsive sweep" claimed above only checked
+  that desktop layouts stayed visible/non-overflowing at each breakpoint (shrink/wrap
+  verification). The user reviewed this live and rejected it as insufficient — real responsive
+  design requires per-breakpoint layout/typography/touch-target/interaction-model adaptation, not
+  just fluid resizing — and flagged two live bugs this pass missed entirely (Control
+  Panel/Admin-home `ProgressSection` donut+text collapsing to zero width at `lg:grid-cols-3`'s
+  1024px tab; `UserManagementModule`'s search/filter row overflowing at the same breakpoint). Both
+  were fixed same-day outside this phase's own evidence trail. The genuine mobile-first overhaul
+  this sweep should have been is now tracked as **D9** (see plan + this doc's D9 entry) — this D8
+  row stays `DONE` for what it actually verified (visibility/build/bundle/dark-mode/contrast), but
+  do not read "Full responsive sweep" above as having satisfied R3's mobile-parity bar.
+
+### D9 — Mobile-first responsive overhaul (in progress, Master Control reference pass)
+
+Four rounds of live user feedback on Master Control (admin) drove the full spec now locked as
+**R27–R34** in the plan doc — read those before touching another role's page, this entry is just
+the execution trace.
+
+- **Search/filter/carousel/detail-sheet rounds (Round A–C, this session, 2026-08-01/02):** collapsed
+  global search to a title-row icon with working autofocus (`mobileAction` + explicit `.focus()`
+  effect, since `autoFocus` doesn't refire on a state-driven re-render); rebuilt
+  `MobileFilterSheet.tsx` as a two-column split-view sheet (`h-[70vh]` fixed, sidebar/pane split,
+  `Clear`/`Apply` sticky footer); built the iOS-camera-style `CarouselTabsList` (scroll-snap,
+  center-fade physics, idle-debounced auto-select) and fixed its active pill from a shadowed
+  primary-blue "ribbon" to a flat `bg-surfaceAlt` grey; added `MobileDetailSheet.tsx` and wired
+  tap-row-to-open-sheet across Users/Projects/Audit Logs, trimmed each compact card to 2 identity
+  fields max (R27); built `ApplicationsModule.tsx` and `GroupsModule.tsx` from scratch, wiring real
+  backend data (`GET /applications`, `GET /groups?trackId=` fanned out per active track from
+  `GET /view-only/overview`) instead of leaving "coming soon" placeholders, after the user caught
+  that real data already existed in the database (R34) — also fixed a real backend bug found along
+  the way, `applicationService.ts`'s `getAllApplications()` was populating a non-existent schema
+  field (`projectPreferences`) instead of the real `projectId`.
+- **Round D (this session, continued):**
+  - **Meetings tab wired up for real (R34).** No admin-wide meetings list route existed
+    (`apps/api/src/routes/meetings.ts` only had `/faculty` and `/student`, both scoped and both
+    rejecting an `admin` token). Added `listMeetingsForAdmin()` in `meetingService.ts` (unscoped
+    `MeetingLog.find({})`, populates faculty/group/student/project) and
+    `GET /meetings/admin` (`authorize('admin')`, read-only). Verified via
+    `npx tsc -p apps/api/tsconfig.build.json` (clean) and live in the browser — real data
+    ("Team Python" meetings) rendering in the tab, not a placeholder. Built
+    `MeetingsModule.tsx` mirroring `ApplicationsModule.tsx`'s structure (search/status+type
+    filter/desktop table/mobile card/detail sheet), wired into `MasterControlPage.tsx`'s
+    `TabsContent value="meetings"` in place of the old static "coming soon" block.
+  - **Three-tier sticky-scroll stack (R32).** Added `PageHeader`'s `stickyBelow` prop (renders
+    inside PageHeader's own existing sticky box, right below the title row — no separate offset
+    math, no duplicated margin-cancel CSS) and a new `StickyToolbarPortal`/`StickyToolbarProvider`
+    (`components/layout/StickyToolbarPortal.tsx`) so each module's own search/filter row portals
+    into a target `<div>` living inside that same sticky box while still being authored locally in
+    each module file. `MasterControlPage.tsx` restructured: `Tabs` now wraps the whole page (not
+    just the content area) so the carousel/`TabsList` living inside `stickyBelow` still shares
+    Tabs' React context; nav (desktop pill row + mobile carousel) and the toolbar portal target
+    both moved into `stickyBelow`; all 6 modules (`UserManagementModule`, `ProjectRegistryModule`,
+    `SystemAuditLogsModule`, `ApplicationsModule`, `GroupsModule`, `MeetingsModule`) had their
+    search/filter row wrapped in `<StickyToolbarPortal>`, keeping each module's own title+count row
+    (not sticky, scrolls away — only the actual search/filter controls stack with the header).
+    Removed now-unused wide `Badge` "N Total" pills in Applications/Groups/Users/Projects in favor
+    of the small circular count badge (R31), for consistency with what Audit Logs already had.
+  - **Budget check, measured live (R32).** Initial unoptimized build measured 241px for
+    `PageHeader`'s own sticky box at 335×729 (devtools 360 profile) — over the ~25%-of-viewport
+    target. Added `PageHeader`'s new `hideDescriptionOnMobile` prop (opt-in, default off — no
+    effect on any other page) to drop Master Control's description line below `md:`, and tightened
+    the `stickyBelow`/toolbar gaps from `mt-4`/`mt-3` to `mt-2`. Re-measured: 214px (≈29% of
+    viewport) for PageHeader's own box; total including the pre-existing global `AppLayout` top bar
+    (64px, sticky before this work, not part of D9) is 278px (≈38%). Did not shrink further —
+    the carousel pills and toolbar input are already at/near the 44px touch-target floor, and R32
+    itself rules out trading touch-target size for a smaller number.
+  - **Verified live, both viewports, both themes:** 335×729 (mobile) and 1440×900 (desktop) via
+    Chrome automation — header+nav+toolbar pin together and stay pinned on scroll, stat cards and
+    each module's title+count row scroll away and disappear behind the opaque sticky header, table/
+    card-list content scrolls away and disappears behind the sticky toolbar, on both viewports.
+    Confirmed the carousel's active-pill (`z-[-1]` child of a `position:relative` trigger with no
+    own z-index) still renders correctly once nested inside PageHeader's own `z-10` sticky stacking
+    context — no regression, pill paints above PageHeader's background per the CSS stacking-order
+    rules for negative-z descendants. Dark mode toggled via the theme-toggle confirm-dialog flow
+    (`Apply new appearance?` → reload) and re-verified: sticky stack, active pill, count badges,
+    cards all correctly dark-mode-aware, no light-mode leftovers.
+  - **Environment note:** the `resize_window` tool did not change `window.innerWidth` on the
+    already-open tab from earlier in this session (stuck at 335×729 despite reporting success) —
+    worked around by opening a fresh tab for the 1440×900 desktop check, consistent with D8's
+    R20 finding that per-tab viewport state can drift/stick in this environment. Real `computer`
+    clicks/drags timed out repeatedly (CDP `Input.dispatchMouseEvent`/`Page.captureScreenshot`,
+    30s) on tab/carousel interactions — worked around with the same atomic JS event-dispatch
+    sequence (`pointerdown`→`mousedown`→`pointerup`→`mouseup`→`click`) documented in this session's
+    earlier rounds, not a product bug.
+  - **Not yet done:** rollout to Student/Faculty/Coordinator/View-only (tracked separately, tasks
+    #17–#20) — Master Control is the reference implementation, R27–R34 in the plan doc is the spec
+    to replicate, not to re-derive per role.
+- **Builds green throughout:** `pnpm --filter web build:check` and
+  `npx tsc -p apps/api/tsconfig.build.json` both clean after every structural change this phase.
+
+### D9 correction round — sticky architecture rebuilt, three more live bugs fixed (2026-08-02)
+
+The sticky-scroll implementation above (R32) was **wrong** and got reverted same-day after the
+user reviewed it live: it collapsed header+nav+toolbar into one page-level sticky box via
+`PageHeader`'s `stickyBelow` prop + a `StickyToolbarPortal`, which reordered the page — stat cards
+rendered *below* the nav instead of between header and nav, and every module's toolbar was
+detached from its own card up into the shared header. The user's actual ask was simpler: keep the
+original page order, just make three things sticky *in place* (header, nav, each module's own
+title+toolbar), with the module's content scrolling behind whichever is currently pinned above it.
+
+- **Reverted:** `StickyToolbarPortal.tsx` deleted; `PageHeader`'s `stickyBelow` and
+  `hideDescriptionOnMobile` props removed (the latter is trivial to re-add if a future page's
+  header genuinely needs it — see R32's note not to pre-build it speculatively).
+- **Rebuilt correctly:** `PageHeader` now `forwardRef`s to its own root sticky `<div>` (no wrapper
+  div — wrapping it broke stickiness outright, since the sticky element's immediate parent then
+  had zero extra height for it to "stick within," a real bug caught live mid-fix: the header
+  visibly just scrolled away instead of pinning). New `useElementHeight()` hook
+  (`hooks/useElementHeight.ts`, `ResizeObserver`-backed callback ref) measures `PageHeader` and
+  the nav wrapper live; `MasterControlPage.tsx` passes `headerHeight` as the nav's sticky `top`
+  and `headerHeight + navHeight` down to all 6 modules as a `stickyOffset` prop. New
+  `StickyModuleHeader.tsx` (`components/admin/master-control/`) is a thin sticky wrapper each
+  module uses around its own title+toolbar row — physically inside that module, never portaled
+  out. Page order is back to header → stat cards → nav → module card, unchanged from before D9.
+- **Three more live bugs found and fixed in the same pass, all reported by the user in one batch:**
+  1. **Single-line toolbar inconsistency.** Only `ProjectRegistryModule` rendered its title+count
+     and search/filter controls on one row at desktop width; the other five modules had them in
+     two separate, unrelated flex containers (one always `flex-col`), so they wrapped to two lines
+     regardless of viewport width. Fixed by giving all six modules the identical
+     `flex flex-col sm:flex-row sm:items-center justify-between gap-4` row (title/count left,
+     toolbar right) — this is now the one shared pattern, not something to re-derive per module.
+  2. **`<TableCell>` + `line-clamp` breaks table layout — the real cause of Meetings' misalignment,
+     tall rows, and partial-row hover.** `line-clamp-1` was applied directly to the `<td>`
+     (`TableCell`) in `MeetingsModule.tsx` (2 cells) and `ApplicationsModule.tsx` (1 cell,
+     latent — shorter content didn't visibly break it). `line-clamp` sets
+     `display: -webkit-box`, which silently overrides the cell's default `display: table-cell`,
+     breaking the table's column model: content appeared to bleed into the wrong column, rows grew
+     tall, and the row's `hover:bg-*` stopped covering the full row width because its computed box
+     was no longer a normal table row. Fixed by moving `line-clamp-1` onto an inner
+     `<span className="block line-clamp-1">` in all 3 spots, leaving the `<TableCell>` unstyled
+     for display purposes. Verified live: columns now align exactly with headers, rows compact
+     (added `py-3` in Meetings to trim further), and `row.matches(':hover')` confirmed via JS to
+     span the full 5-cell/1068px row width post-fix (visual hover-state screenshot capture was
+     unreliable in this session's environment, see note below — the DOM-level check is the real
+     evidence). Audit any future table module for the same `<TableCell>`+`line-clamp` mistake.
+  3. **Carousel first-tab centered dead-on with no scroll affordance.** The first mobile tab used
+     the same `px-[32%]` centering as every other tab, so on first load it sat screen-center with
+     no visible hint that swiping right reveals more tabs. Fixed with a one-time bias:
+     `CarouselTabsList` tracks `hasInteractedRef` (flips true on first real tap or scroll); while
+     still false and the active tab is `tabs[0]`, the positioning effect calls
+     `container.scrollTo({ left: 0 })` instead of centering, landing the first pill near the
+     carousel's own left inset so the second pill's edge peeks in. Any real interaction — or
+     returning to the first tab later — reverts to normal full-centering.
+- **Verified live, both viewports, both themes, after the fix:** 335×729 mobile — scrolled and
+  confirmed header, nav, and each module's title+toolbar pin in the *original* order (stat cards
+  between header and nav, not after), first-tab carousel bias visible on load. 1440×900 desktop
+  (fresh tab; `resize_window` was unreliable mid-session on already-open tabs, matching D8's R20
+  finding — a fresh tab picked up the requested size correctly) — all 6 module tabs single-line,
+  Meetings table columns aligned with headers at normal row height. Dark mode re-verified via
+  direct `localStorage['srm_portal_theme']` write (`{"mode":"dark"}`, not a plain string — checked
+  the actual stored shape first rather than guessing) + reload: sticky stack, active pill, all
+  three fixes hold identically in dark mode.
+- **Builds green:** `npx tsc -p apps/api/tsconfig.build.json` and `pnpm --filter web build:check`
+  both clean after the full revert-and-rebuild.
+
+### D9 fix round 2 — nav unification, toolbar breakpoint, sticky refinements (2026-08-03)
+
+Five more issues reported after live testing of the corrected sticky architecture above, all in
+one batch. Full spec now locked in R32 (rewritten), R35 (nav), R36 (`PageHeader.actionsGrow`).
+
+- **Toolbar overflow at tablet/small-laptop widths.** The single-line `sm:flex-row` toolbar (title
+  left, search+dropdowns right) fit at mobile (stacked) and wide desktop, but at ~640–1279px real
+  dropdown/date-range controls didn't fit and bled outside the card — a different overflow per
+  module depending on control count. Fixed per explicit user direction ("club them into filter
+  button like we did for mobile view... for consistency") by widening the existing mobile-only
+  filter-collapse breakpoint from `sm:` to `xl:` (1280px) uniformly across all 6 modules — below
+  `xl:` only the free-text search + filter-icon button show, dropdowns/date-range live in
+  `MobileFilterSheet` regardless of whether the viewport is "mobile" or just "not wide enough."
+- **Nav active-pill color inconsistency + no scroll affordance at squeezed widths, fixed together.**
+  Desktop's static `TabsList` (separate from mobile's `CarouselTabsList`) still used the pre-D9
+  primary-blue+shadow active treatment while mobile used flat grey — the two nav implementations
+  had drifted. Root-fixed by deleting the desktop-only static list and merging into one `TabNav`
+  component used at every viewport: same grey `bg-surfaceAlt` active pill everywhere, and the
+  center-fade/scroll-snap physics (previously mobile-only) now run at every viewport but are
+  gated on actual overflow (`scrollWidth > clientWidth`) — a wide desktop where all 6 tabs fit
+  renders as a plain flat pill row (no fade, no snap), a squeezed tablet/small-laptop where they
+  don't renders exactly like mobile's scrollable+fading carousel. Responsive container padding
+  (`px-[32%] sm:px-16 md:px-8 lg:px-2 xl:px-0`) replaces the old flat `px-[32%]` so desktop doesn't
+  waste huge dead space on centering padding it no longer needs. Verified live at 1024px width
+  (a real small-laptop/tablet size, hit incidentally when `resize_window` again didn't land exactly
+  on the requested 1440): nav visibly fades at both edges, `scrollWidth`(790) > `clientWidth`(624)
+  confirmed via JS, `nav.scrollLeft = 200` actually scrolled (settled at 165.5 via snap-mandatory)
+  and the idle-select auto-switched to the nearest-centered tab, matching mobile's behavior exactly.
+- **Global search wrapping below the title at tablet/small-laptop widths.** Root cause: `actions`
+  content's own `md:flex-1` was inert because `PageHeader` wraps whatever is passed to `actions` in
+  its *own* `flex-shrink-0` div with no `flex-grow` — the inner flex-1 had nothing to grow into, so
+  the search box never actually shrank and instead tripped `PageHeader`'s existing
+  `md:flex-wrap` fallback the moment it didn't fit at a fixed width. Diagnosed by walking the
+  parent chain in devtools (`flexGrow` computed style on each ancestor) rather than guessing twice.
+  Fixed with a new opt-in `actionsGrow` prop on `PageHeader` (default off, zero effect on any other
+  caller) that adds `md:flex-1 md:min-w-0` to PageHeader's own wrapper; Master Control's search box
+  changed from fixed `md:w-96` to `md:w-auto md:flex-1 md:min-w-[180px] md:max-w-sm`. Verified live:
+  384px (the `max-w-sm` cap) at 1440px width with room to spare, shrinks smoothly at narrower
+  widths instead of wrapping.
+- **Export CSV trimmed to icon-only** (Audit Logs) — was already responsive (`hidden sm:inline` on
+  the label) but the user wanted it icon-only unconditionally, not just below `sm:`; now
+  `size="icon"` always, `aria-label="Export CSV"` for accessibility.
+- **Sticky refinements**, all in R32 (rewritten) — full detail there, summary:
+  1. Nav bar no longer sticky at all (scrolls away with stat cards) — previously it stayed pinned
+     below the header, which the user decided added unwanted visual complexity once combined with
+     the module card's own sticky top; simpler with just two sticky layers, not three.
+  2. `StickyModuleHeader` redesigned to **be** the card's own top edge (rounded corner + border +
+     background bled to the card's true edges via the same cancel-and-reapply margin trick
+     `PageHeader` uses for `AppLayout`'s gutter), not a bar floating inside a card whose own top
+     border scrolled away independently — this was the direct fix for "the sub tab card itself
+     moves when scroll... instead that should stay." `GlassCard` (`MasterControlPage.tsx`) is now
+     `rounded-t-none border-t-0` so there's exactly one top edge, not two overlapping ones.
+  3. Removed a redundant extra `mb-4` on the old `StickyModuleHeader` (now just `pb-4 md:pb-6`) —
+     this was very likely the actual cause of the previously-reported bottom-margin asymmetry;
+     verified live at 375px width: `GlassCard`'s computed padding is 16px on all four sides, and
+     the measured gap between the last row and the card's bottom edge is 17px (1px is a
+     border/rounding artifact, not a real asymmetry).
+  4. `moduleStickyOffset` simplified to just the header's measured height (`useElementHeight`
+     called once now, not twice) since nav no longer contributes to the offset.
+- **Verified live across all three size classes, both themes:** 375–425px (mobile, real viewport —
+  `resize_window` did land close enough this time), 1024px (tablet/small-laptop, landed
+  incidentally when a 1440px request under-shot), 1440px×900 desktop-proper (separate fresh tab).
+  Dark mode re-verified via direct `localStorage['srm_portal_theme']` write + reload at both the
+  375px and 1024px sizes: sticky stack, grey active pill, card-top ownership, and symmetric padding
+  all hold identically.
+- **Environment note:** `resize_window` continues to be unreliable this session — repeated calls on
+  the same tab often no-op or land on an unrequested size (735×413, 1024×800, etc. were all seen
+  for a single 1440×900 request across retries); opening a brand-new tab before resizing was the
+  most reliable workaround, consistent with D8's R20 finding and the previous D9 round's note.
+- **A real syntax gotcha hit and fixed while writing this round's code**: a doc-comment on
+  `StickyModuleHeader.tsx` containing the literal text "`-mx-*` / `-mt-*`" (describing two Tailwind
+  utility prefixes back to back) accidentally contained the two-character sequence that closes a
+  `/* */` block comment, terminating it many lines early and turning the rest of the comment into
+  a cascade of real parse errors. Not a logic bug, but worth remembering: never let `*/` appear
+  literally inside a block comment's text, even split across a word boundary — reword instead.
+- **Builds green:** `npx tsc -p apps/api/tsconfig.build.json` and `pnpm --filter web build:check`
+  both clean after every change this round.
+
+### D9 fix round 3 — search alignment, sticky-cap seam, nav-selection bug, pickers, dialog (2026-08-03)
+
+Seven more issues reported in one batch after live testing round 2. Full spec locked in R37–R41
+(plan doc) plus corrections to R36. Two of these (#3, real nav-selection bug; #2, real rendering
+seam) were genuine bugs, not polish — both fixed and verified live.
+
+1. **Global search not actually right-aligned.** `actionsGrow`'s `md:flex-1` made `PageHeader`'s
+   own actions-wrapper grow, but the capped-width (`max-w-sm`) search box inside it just sat at the
+   wrapper's start — reading as "next to the title," not "flush right." Fixed by also adding
+   `md:justify-end` to the wrapper when `actionsGrow` is set. Verified live: search box now flush
+   against the row's right edge at 1471px width (screenshot), not hugging the title.
+2. **Sticky-cap corner glitch — real rendering bug, found via `getBoundingClientRect()` diffing,
+   not guessed.** Zoomed into the stuck title/toolbar cap and saw a faint diagonal line cutting
+   through the rounded top-left corner. Measured `capRect.left` (326) vs `GlassCard`'s own
+   `gcRect.left` (325) — a 1px inset, which is *correct* (border-box sizing: the cap sits exactly
+   at `GlassCard`'s border's own inner edge). The bug was that the cap ALSO drew its own `border`,
+   so two independent 1px strokes met right at the curve (the cap's own top+left+right border, and
+   `GlassCard`'s left border resuming just below it) — subpixel rendering produced a visible seam.
+   Fixed by removing the cap's own border entirely (background + `rounded-t-xl` only; `GlassCard`'s
+   left/right/bottom border is the only frame). Also trimmed the cap's own padding (was taller than
+   needed). Verified live, light and dark: clean rounded corner, no line, at both zoom levels.
+3. **Nav idle-auto-select fighting manual tab selection — real bug, found live, not cosmetic.**
+   Reported: at tablet/small-laptop widths, tapping Meetings or Audit Logs would revert to Groups a
+   moment later; manually scrolling toward the first tab got pushed back before reaching it. Root
+   cause: R35 (previous round) made the "auto-select whichever tab is nearest the scroll
+   container's center on scroll-settle" behavior run at every viewport, but that logic only makes
+   sense in mobile single-tab-at-a-time mode — once several tabs are simultaneously visible, "nearest
+   center" is geometrically arbitrary and unrelated to what the user tapped. Fixed by scoping both
+   the idle-auto-select and the force-recenter-on-select to `container.clientWidth < 640` only;
+   above that, selection is tap-only and `scrollIntoView({inline: 'nearest'})` just nudges a tab
+   into view without re-centering something already visible. **Verified live** since
+   `resize_window` wouldn't reliably land in the exact bug-reproduction width range this session:
+   forced the nav container to `750px` via a temporary `element.style.maxWidth` override (confirmed
+   `scrollWidth`(845) > `clientWidth`(750), matching the reported "overflowing but not truly mobile"
+   zone), then via the same atomic JS pointer-event dispatch used throughout this session — tapped
+   Meetings, waited 1s, still active; tapped Audit Logs, waited 1.2s, still active; set
+   `scrollLeft = 0` manually, settled at 165.5 (per native CSS scroll-snap, not a bug) and *stayed*
+   there across an 800ms window with the active tab unchanged. Removed the test override after.
+4. **Export CSV → icon-only.** Already done in round 2; user re-confirmed the ask, no further
+   change needed (was already `size="icon"`, no label at any breakpoint).
+5. **Date pickers.**
+   - Audit Logs' date-range filter now reuses `DateRangePickerField`
+     (`components/ui/CompactDateRangePicker.tsx` — the same picker used by window/term creation)
+     instead of two independent native `<input type="date">` elements. Added a new opt-in
+     `showTime?: boolean` prop (default `true`, so the 3 existing window/term-creation callers are
+     unaffected) that hides the Start/End time-of-day row and emits a plain `yyyy-MM-dd` instead of
+     a full ISO datetime — audit-log filtering means "these calendar days," not a specific moment.
+   - `CustomCalendar.tsx` (used by `MeetingDateTimePicker.tsx`, the meeting-scheduling modal's
+     date+time field — confirmed via Explore agent to be a *separate* component from the
+     window-creation range picker, sharing only the `Popover` primitive) had **no month/year
+     navigation UI at all**: the displayed month was hard-locked to the selected date, so picking a
+     future date in a different month was impossible. Fixed with local `viewMonth` state
+     (independent of the selected date, re-syncing only when they genuinely differ) plus prev/next
+     chevrons matching `RangeCalendarUI`'s existing pattern. **Verified live** via a real dev-login
+     session — `pnpm --filter @srm-portal/api dev-login <email>` minted a real JWT for a student
+     with an actual group assignment (found by tracing `MeetingLog` → `groupId` → `Group.leaderId`
+     → `User.email` through the DB, since the first two faculty/student accounts tried had no
+     assignments and couldn't reach the "Schedule Meeting" UI at all). Opened the "Schedule Internal
+     Meeting" modal, clicked the calendar icon, clicked "Next month" (August 2026 → October 2026 —
+     the test script double-dispatched a click, landing 2 months forward instead of 1, but this
+     confirmed navigation works, not a product bug), picked day 15, and the input correctly
+     committed "15/10/2026" — the navigated month's date, not a reversion to the original month.
+6. **Mobile bottom-margin asymmetry, root-caused to `AppLayout.tsx`'s global mobile padding, not a
+   Master-Control-specific bug.** `isMobile ? 'px-4 py-6 pb-24' : 'p-8'` gives every mobile page a
+   96px bottom safe-area (for the floating `FeedbackWidget`, `bottom-6` + 48px button = a 72px
+   zone) vs 16px left/right and 24px top — a real, large, app-wide asymmetry, most visible on pages
+   whose content is naturally short (Master Control drops the desktop `md:min-h-[600px]` on
+   mobile). Trimmed to `pb-20` (80px) — still an 8px margin over the button's actual 72px zone,
+   removing the ~16px of excess the original had. This is a **global change affecting every mobile
+   page**, flagged here explicitly since it's outside Master Control's own file boundary. The
+   *remaining* visible gap on Master Control specifically (shorter natural card height on mobile)
+   is expected D9 behavior, not something this padding value should compensate for further.
+   **Verified** via `Object.defineProperty(window, 'innerWidth', {value: 390})` +
+   `window.dispatchEvent(new Event('resize'))` — forces `AppLayout`'s own `isMobile` React state
+   (computed from a `resize`-event-driven `window.innerWidth` read, not a CSS media query) without
+   needing `resize_window` to cooperate; computed `padding-bottom` read back as exactly `80px`
+   post-fix (was `96px` before).
+7. **Confirm dialogs need click-outside-to-cancel + soft rounded corners.** `ConfirmDialog.tsx`
+   (shared `window.confirm` replacement — the theme-toggle's "Apply new appearance?" dialog is one
+   of several callers) was built on Radix's `AlertDialog`, which is modal-by-design and does **not**
+   close on an outside click by default — confirmed live (clicked outside, dialog stayed open), not
+   just inferred from docs. It also has no supported override to add the behavior: passing
+   `onPointerDownOutside` to `AlertDialogContent` is a TypeScript error, since that prop isn't part
+   of the exported Content API at all (unlike the plain `Dialog` primitive, which supports it and
+   closes on outside-click by default already). Rewrote `ConfirmDialog.tsx` on `Dialog`/
+   `DialogContent`/`DialogFooter` instead of the `AlertDialog` equivalents, with plain `Button`
+   components (`variant="outline"` Cancel, `variant="destructive"|"default"` Confirm) replacing
+   `AlertDialogCancel`/`AlertDialogAction`. `DialogContent` already carries unconditional
+   `rounded-2xl` from an earlier round, so this swap gets soft corners at every breakpoint for
+   free. Also fixed the now-unused `AlertDialogContent`'s own radius to `rounded-2xl` regardless
+   (was `sm:rounded-lg`, square below 640px) in case anything imports it directly later. **Verified
+   live:** clicked outside the theme-toggle's dialog → closed (was staying open); screenshot
+   confirms soft rounded corners and a working X close button (a `Dialog`-primitive bonus over the
+   old `AlertDialog` version, which had no close button, only Cancel/Apply).
+- **Environment note:** `resize_window` remained unreliable throughout this round (same as R20/D8
+  and the previous D9 round). Two new workarounds used successfully here, both worth reusing in
+  future sessions facing the same limitation: (a) for testing a specific CSS breakpoint's *visual*
+  layout in isolation, temporarily set `element.style.maxWidth` on the specific container rather
+  than trying to resize the whole window; (b) for testing JS logic gated on `window.innerWidth`
+  (not a CSS media query), override the property directly via `Object.defineProperty` and dispatch
+  a synthetic `resize` event — this drives real React state (e.g. `AppLayout`'s `isMobile`) without
+  needing the actual browser viewport to change size at all.
+- **Builds green:** `npx tsc -p apps/api/tsconfig.build.json` and `pnpm --filter web build:check`
+  both clean after every change this round.
+
+### D9.1 fix round 4 — picker responsiveness, sticky-cap border, nav scroll + focus, padding (2026-08-04)
+
+Four more issues reported in one batch after live testing round 3. Full spec locked in R42–R46
+(plan doc). This closes out the Master Control reference-impl portion of D9.1 — see the sub-phase
+split note above the phase table. D9.1 itself stays IN PROGRESS until the rest of Admin's own
+pages (Home, Eligibility Upload, Term Plan, Feedback, Notifications) get the same treatment; that's
+next, ahead of D9.2 (Student).
+
+1. **Date/time pickers only worked at laptop width — app-wide, not Master-Control-specific.**
+   `CompactDateRangePicker.tsx` and `MeetingDateTimePicker.tsx` both gained a mobile/desktop split:
+   below 1024px (matching `AppLayout`'s own mobile-chrome breakpoint, via `useIsMobile(1024)`) the
+   picker opens as a bottom `Sheet` (full width, header + X close, safe-area bottom padding)
+   instead of a `Popover`; at 1024px+ it stays a `Popover` with `collisionPadding={16}` and a
+   `max-w-[calc(100vw-2rem)]` cap so it can no longer spill outside the card. `RangeCalendarUI.tsx`
+   additionally collapses from 2-month side-by-side to a single visible month below 1280px
+   (`singleMonth` check), restructuring `renderMonth` to take `showPrev`/`showNext` params so the
+   single visible month carries both navigation chevrons. R42 in the plan doc has the full spec.
+   Verified via `tsc`; the mobile Sheet path was **not** re-verified live this round (would need a
+   forced-narrow viewport or a student/faculty dev-login to reach the meeting-scheduling modal) —
+   flagged as a follow-up check, not skipped silently.
+2. **Sub-tab card's top border not visible in any scroll state.** R37's fix (previous round)
+   removed `StickyModuleHeader`'s border entirely to kill a corner-seam artifact, but that also
+   removed the card's only top edge — user confirmed live it was missing "table border, [but]
+   the actual card [top border]." Restored as `border-t` only (not a full `border`): one stroke
+   per edge (top from the sticky cap, left/right/bottom from `GlassCard`), so there's nothing left
+   to seam at the corner. **Verified live**, zoomed screenshot: clean, complete, visible rounded
+   top border scrolled and unscrolled.
+3. **Nav didn't scroll edge tabs (User Management, Project Registry) into view at tablet/small-
+   laptop widths, and the "focus" highlight sat on the wrong tab.** Two separate real bugs, found
+   live via direct DOM diffing on a `nav.style.maxWidth = '750px'` forced-overflow container
+   (confirmed `scrollWidth`(1003) > `clientWidth`(730), a genuine overflow):
+   - **Scroll itself was blocked**, confirmed by a *direct* `nav.scrollLeft = 60` property
+     assignment silently reverting — not just `scrollIntoView`. Root-caused to two stacked CSS
+     conflicts: the shared `TabsList` base hardcodes `sm:justify-center`, which tailwind-merge
+     doesn't dedupe against `TabNav`'s own unprefixed `justify-start` (different variant scope, so
+     both survive the merge and `sm:justify-center` wins the cascade at 640px+); and `snap-x
+     snap-mandatory` was unconditional, so native CSS scroll-snap reverted every programmatic
+     scroll-position change back to the nearest snap-aligned pill regardless of target. Fixed with
+     an explicit `sm:justify-start` (R44a) and `sm:snap-none` (R44b), both scoped to the same
+     `sm`/640px threshold the class they override already uses. **Verified live** after the fix: a
+     controlled trace (click Audit Logs, sample `scrollLeft` every 100ms) showed the scroll
+     animating cleanly from 0 to 273.5px over ~600–900ms and settling with Audit Logs fully
+     visible and selected; confirmed via zoomed screenshot in the real browser too.
+   - **Separately, the "focus" highlight (opacity/scale fade physics, R28/R35) was following
+     scroll-center position, not actual selection** — user's own words: "it does get selected...
+     but the focus highlight remains on [whichever tab] never moves out of [the] centre." This is
+     real once several tabs are visible at once (tablet/laptop): "nearest geometric center" is
+     essentially arbitrary and unrelated to which tab is *active* (the real, scroll-independent
+     selection signal is the `motion.div` pill, keyed off `activeTab === tab.id`). Scoped the fade
+     to `mobileLike` (`container.clientWidth < 640`, the same threshold R38's idle-auto-select
+     already uses) — R45. **Verified live**: at 730px-forced width, all six tabs read
+     `opacity: 1`/`transform: none` regardless of scroll position or selection, both before and
+     after clicking Audit Logs; only the pill highlight moves.
+   - **Tooling note:** synthetic `pointerdown`/`mousedown`/... event dispatch (this session's
+     established click-testing workaround, since the `computer` tool's real click action was
+     hitting 30–45s CDP timeouts this round) produced inconsistent results for this specific nav
+     component — sometimes reproducing the pre-fix bug even after the fix landed. Likely cause:
+     the dispatched `pointerdown`/`pointerup` events were constructed as `MouseEvent`, not
+     `PointerEvent` — Radix's Tabs primitive activates via real pointer events, so a same-named but
+     wrong-interface event may take a different internal path than a trusted click. The user's own
+     live interaction (real clicks) confirmed the scroll fix works correctly; that report, plus a
+     zoomed real-browser screenshot showing Audit Logs fully scrolled-into-view and selected, is
+     the verification of record for R44 — not the flakier synthetic-event traces.
+4. **Mobile/tablet bottom margin still visibly larger than the other three edges.** Round 3's
+   `pb-24` → `pb-20` trim (R41) was still asymmetric next to 16px sides / 24px top — flagged again,
+   same complaint. Removed the mobile `pb-*` override entirely (R46): `py-6` now applies its 24px
+   uniformly to every edge. The floating `FeedbackWidget` button may now overlap the very last
+   sliver of scrolled-to-bottom content — accepted deliberately (standard FAB behavior, not an
+   oversight). **Verified live** at a 390×932 mobile viewport: scrolled a card list to its true
+   `scrollHeight` max and screenshotted — bottom gap reads visually even with the top/side margins,
+   FAB sits in its usual corner without obscuring list content.
+- **Environment note:** the `computer` tool's `left_click` action hit repeated 30–45s CDP
+  `Input.dispatchMouseEvent` timeouts this round (page remained responsive throughout, confirmed
+  via `document.title` reads immediately after each timeout) — reverted to the established
+  synthetic-pointer-event-dispatch workaround for clicks, per the tooling note in item 3 above.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean after every change this
+  round (`apps/api` untouched this round, no backend changes).
+
+### D9.1 remaining Admin pages — Eligibility Upload (2026-08-04)
+
+First of D9.1's remaining-pages list (Home, Eligibility Upload, Term Plan, Feedback,
+Notifications — see the sub-phase split note above); started with `EligibilityUpload.tsx` since
+the plan doc flags it as a priority item ("completely inconsistent with everything else").
+
+**Real bug found and fixed, not cosmetic polish:** at a 335px viewport, step 3's "Select CSV
+File"/"Get Template" buttons rendered as unreadable ~37px-wide clipped pills instead of full-width
+buttons. Root cause, confirmed via `getBoundingClientRect()` on the ancestor chain (not guessed):
+the drop-zone wrapper hardcoded `mx-6 ... p-10` (24px margin + 40px padding = 128px of chrome per
+side, unconditional at every viewport) — on a 335px-wide screen this left only ~101px of content
+width for everything inside, including the `flex-1` CTA button row, which duly filled that 101px
+and rendered as tiny clipped pills. Not a CSS logic error (`flex-1`/`w-full` were resolving
+correctly against their actual, too-small container) — a spacing value that was never made
+responsive. Fixed by making the drop-zone's margin/padding/radius/icon-size responsive
+(`mx-3 md:mx-6`, `p-5 md:p-10`, `rounded-[24px] md:rounded-[32px]`, icon `w-9 h-9 md:w-12 md:h-12`,
+etc.) — same pattern as `AppLayout`'s own R46 fix, a fixed spacing value that works at desktop
+width becoming actively broken (not just tight) at phone width.
+
+Also fixed while in the file, same root cause class (unconditional desktop-scale spacing):
+- Step 4's stat-card grid: `grid-cols-4` → `grid-cols-2 md:grid-cols-4`, padding/text-size trimmed
+  on mobile (`p-5`→`p-3 md:p-5`, `text-3xl`→`text-xl md:text-3xl`) — 4 uncollapsed columns of
+  "Total/New/Registered/Invalid" stat boxes at 335px would have suffered the same squeeze.
+- Step 4's data-preview table: `overflow-y-auto` → `overflow-auto` + `min-w-[480px]` on the
+  `<table>`, so it scrolls horizontally within its own fixed-height box (D9 category 6's
+  horizontal-scroll fallback, a deliberate per-table choice here over a card-transform since it's
+  a compact audit/preview table, not primary content) instead of forcing page-level overflow or
+  cramming 4 columns into ~280px.
+- GlassCard's outer step-content padding: `p-8 pb-10` → `p-4 pb-6 md:p-8 md:pb-10`, `rounded-[48px]`
+  → `rounded-[28px] md:rounded-[48px]` — the actual source of the 101px squeeze upstream of the
+  drop-zone's own padding; both needed fixing, not just the drop-zone.
+- Back-arrow button given `TOUCH_TARGET_CLASS` (was a bare `p-2`, under the 44×44px minimum) and
+  responsive positioning (`left-3 top-3 md:left-6 md:top-6`).
+- Step 4's "Change File" button: label hidden below `sm` (`<span className="hidden sm:inline">`),
+  icon-only on mobile — same pattern as Master Control's Export-CSV-to-icon fix (R32), not a new
+  convention.
+
+**Verified live** at a 335×727 viewport (narrower than a typical phone, used as a stress test):
+navigated Faculty → Upload (step 3) — both CTA buttons now render full-width and fully readable;
+uploaded a real 3-row test CSV via a synthetic `File`/`DataTransfer`/`change`-event dispatch (file
+inputs can't take synthetic pointer clicks reliably, this is the standard workaround) and confirmed
+step 4's 2×2 stat grid and horizontally-scrollable data-preview table both render cleanly, with the
+back-arrow and X-close controls at proper touch-target size. Step 1 (user-type cards, already
+`grid-cols-1` on mobile) and step 2 (track-selection card) were screenshotted too and needed no
+changes — already responsive as originally written.
+
+**Not yet done on this page:** dark-mode pass (R33 mandatory check, not performed this round —
+flagged, not skipped silently).
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean.
+
+### D9.1 remaining Admin pages — Home (2026-08-04)
+
+Admin Home renders `AdminDashboard.tsx` → shared `StatsCards.tsx` (`HeroMetrics` + `ProgressSection`
++ `WindowsTimeline`), the same components Coordinator's Control Panel dashboard uses — so these
+fixes also pre-empt part of D9.4. User reported two live bugs after screenshotting the page:
+
+1. **Stat cards stacked full-width instead of a compact grid.** `HeroMetrics.tsx`'s grid was
+   `grid-cols-1 md:grid-cols-2 lg:grid-cols-4` — 4 tall single-column cards on mobile. Changed to
+   `grid-cols-2 lg:grid-cols-4` (2×2 on mobile/tablet, 4-across at `lg`), with padding/icon/text
+   sizes trimmed proportionally (`p-6`→`p-3 md:p-6`, icon `w-6 h-6`→`w-4 h-4 md:w-6 md:h-6`, value
+   `text-3xl`→`text-xl md:text-3xl`, etc.) so the now-narrower cards stay legible. Same treatment
+   applied to the loading-skeleton grid so it matches the loaded layout's shape.
+2. **"Active & Upcoming Windows" section overflowing its card, real bug not cosmetic.** Two
+   compounding causes in `WindowsTimeline.tsx`: (a) the section header was a plain
+   `flex justify-between` with no shrink/wrap protection — the `Badge` ("Next 14 Days") had nothing
+   stopping it from being squeezed by the title, which is what produced the wrapped "Next 14 / Days"
+   badge seen in an earlier screenshot; (b) each timeline row was `flex items-center justify-between`
+   with **no `min-w-0`/`truncate` on the title side and no `shrink-0` on the days-count side** — a
+   flex row with unconstrained content on both sides overflows its container once their combined
+   min-content width exceeds the available space, which a long window/track title would trigger
+   reliably (not just the specific test-data title). Fixed: header gets `flex-wrap` + `min-w-0`/
+   `truncate` on the title + `shrink-0 whitespace-nowrap` on the badge; each row gets
+   `flex-wrap sm:flex-nowrap`, `min-w-0` + `truncate` (capped `max-w-[220px]` on mobile) on the
+   title, `shrink-0` on the days-count block, and the timeline marker/connector positions
+   (`left-4`/`left-6`, `pl-10`/`pl-14`) made responsive to match the tighter mobile card padding.
+   Also added `overflow-hidden` on the outer card as a defense-in-depth backstop.
+
+**Verified live** at a 430px-wide viewport (no `resize_window` needed — this session's browser tab
+was already at this width): screenshotted the 2×2 stat grid, confirmed via `getBoundingClientRect()`
+on the days-count block of the "Application" row that its right edge (378px) sits inside the
+430px viewport with no overflow, and confirmed `document.body.scrollWidth === window.innerWidth`
+(no page-level horizontal scroll) both before and after scrolling to the section.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean.
+
+### D9.1 remaining Admin pages — Term Plan (2026-08-04)
+
+The largest remaining page: `TermListPage` → `TermDetailPage` → `TrackWizardPage` (7-step wizard:
+DOM, group rules, visibility, field limits, panel config, project-ID pattern, review) plus the
+parallel read-only `ArchiveBrowserPage`/`ArchiveTermDetailPage` pair. User flagged this (and
+Coordinator's Control Panel, not yet reached) as needing to be "gotten right," not rushed.
+
+**Systemic pattern found and fixed across 4 files** (`TermListPage`, `TermDetailPage`,
+`ArchiveBrowserPage`, `ArchiveTermDetailPage`): every clickable summary card used
+`flex items-center justify-between` for a title-block-vs-action-block row with **no shrink/wrap
+protection on either side** — the exact same shape of bug found and fixed on Home's
+`WindowsTimeline.tsx` earlier this round. Same fix applied uniformly: `flex-wrap sm:flex-nowrap` on
+the card, `min-w-0` + `truncate` (capped `max-w-[220px]` on mobile) on the title block, `shrink-0`
+on badges/status text, `shrink-0 ml-auto` on the trailing icon/button block. This is now a
+recognized recurring gap in this codebase's pre-D9 card patterns, not a one-off — worth checking
+for on every remaining page (Feedback, Notifications, then D9.2–D9.5).
+- `ReviewStep.tsx`'s `SummaryRow` had the same shape of bug with higher actual risk: the
+  "Project ID pattern" row renders a user-authored pattern string up to 100 chars
+  (`ProjectIdPatternStep`'s `maxLength`) inside a `<code>` tag, right-aligned in an unprotected
+  `flex justify-between`. Fixed with `flex-wrap` + `min-w-0 break-words` on the value side.
+- `WizardNav.tsx` (the step-pill row, already `flex md:flex-col overflow-x-auto` — a good pattern,
+  pre-dates D9) was under the 44×44px touch-target minimum (`px-3 py-2` ≈ 36px tall); added
+  `TOUCH_TARGET_CLASS` + `scrollbar-hide`.
+- `StepShell.tsx` (wraps all 7 step bodies) and the individual steps' internal switch-toggle rows
+  (`VisibilityStep`, `GroupRulesStep`) got the same padding/shrink trims as the rest of this round —
+  `p-6`→`p-4 md:p-6`, `Switch` given `shrink-0`. `DomStep`, `FieldLimitsStep`, `PanelConfigStep`,
+  `ProjectIdPatternStep` were read and found already safe (existing `grid sm:grid-cols-N` patterns
+  that correctly collapse to one column, no unprotected flex rows) — left unchanged, not rewritten
+  for its own sake.
+
+**Verified live**, full flow at a 361–430px viewport: Term List (action buttons + term card both
+wrap cleanly, no overflow) → Term Detail (breadcrumb, actions row, track card) → the wizard itself
+on a real finalized/DOM-locked track (confirmed the horizontally-scrollable step-pill nav works,
+the read-only DOM step renders its locked-state banner and component cards correctly) → jumped to
+the Review step and confirmed the fixed `SummaryRow` renders every field (including the
+`{TYPE}_{BATCHYEAR}_{FACULTYID}_{SEQ}` pattern code block) without overflow. `document.body.
+scrollWidth === window.innerWidth` held at every step checked.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean.
+
+### D9.1 remaining Admin pages — Feedback and Notifications (2026-08-04)
+
+**`FeedbackPage.tsx`** — already largely D9-compliant when read: filter grid is
+`grid-cols-1 md:grid-cols-12` (stacks on mobile), the table is already wrapped in
+`overflow-x-auto`, cells already use `truncate`/`line-clamp-1` with capped `max-w`, and the detail
+drawer is already a full-width-on-mobile `Sheet` (`sm:max-w-xl w-full`), not a fixed-width popover.
+No code changes made. **Not fully live-verified** — this dev DB has zero feedback rows, so the
+populated table/detail-sheet states (as opposed to the empty state, which was screenshotted and
+confirmed clean) could not be exercised; flagged as a follow-up check for a session with seed data,
+not skipped silently.
+
+**`NotificationChannelsPage.tsx`** — real bug, the one the user specifically called "kind of a
+table": the per-event channel matrix (`Event` / `In-App` / `Email` / `Email Mode` columns, `Event`
+in `font-mono`) had **no horizontal-scroll wrapper at all**, unlike `FeedbackPage`'s table right
+next to it in the same admin section — a genuine gap, not a style nit. Fixed with the same
+`overflow-x-auto` + `min-w-[560px]` pattern used elsewhere this round, plus `whitespace-nowrap` on
+the event-key cell (mono event-type strings like `application.submitted.reminder` need it, else
+`w-full` would force premature wrapping inside the constrained column before the scroll kicks in).
+**Verified live**: confirmed the wrapper genuinely overflows (`scrollWidth: 560` vs
+`clientWidth: 390` at a 430px viewport) and scrolls within its own bordered box — page-level
+`document.body.scrollWidth` stayed equal to `window.innerWidth` throughout, i.e. no page scroll
+was created to compensate. Real data existed here (an actual live channel matrix), unlike Feedback.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean.
+
+### D9.1 shared surfaces — Profile, Settings, CalendarConnectCard (2026-08-04)
+
+Profile and Settings aren't admin-specific pages, but they're reachable from every role's sidebar
+(`AppLayout`'s profile/settings footer links) — fixing them here benefits D9.2–D9.5 too, not just
+D9.1, so worth doing now rather than re-discovering the same bugs per-role later.
+
+- **`CalendarConnectCard.tsx`** (shared by `SettingsPage` and every role's Meetings page): same
+  unprotected `flex items-center justify-between` card-row bug as the rest of this round — title +
+  description block with no `min-w-0` against a Connect/Disconnect button with no `shrink-0`. Fixed
+  with the same `flex-wrap sm:flex-nowrap` + `min-w-0` + `shrink-0 ml-auto` treatment, padding
+  trimmed `p-6`→`p-4 md:p-6`. **Verified live** on `SettingsPage` at 430px: title/description now
+  sit on one row and the "Connect" button wraps cleanly to its own row below, right-aligned — no
+  overflow, no squeeze.
+- **`ProfilePage.tsx`**: two lower-risk instances of the same card-header pattern
+  (`CgpaCard`/`DetailsCard`'s `flex items-center justify-between` title-vs-Edit-button rows) given
+  the same defensive treatment for consistency, though not independently confirmed broken before
+  the fix. **Higher-confidence fix**: `CgpaCard`'s editing row (`Input` + Save + Cancel buttons in
+  a plain `flex items-center gap-2`) — `Input`'s own base class is `w-full` with no `flex-1`/
+  `flex-basis` override, which is a known CSS flex footgun: a direct flex child with `width:100%`
+  and default `flex-basis:auto` sizes against the *container's* full width, not the space actually
+  left over after its siblings, so an input placed next to two buttons in an unconstrained flex row
+  can compute wider than the space available and overflow. Fixed by giving the `Input` `flex-1
+  min-w-[100px]` (making `flex-basis` explicit so it shares space instead of independently sizing
+  to 100%) and the two `Button`s `shrink-0`; the row itself gained `flex-wrap` as a backstop.
+  **Verified live**: opened the "Your details" edit form at 361px width, confirmed every field
+  (including the multi-input rows and the Save/Cancel button pair) renders without overflow; the
+  CGPA-specific edit row wasn't independently re-tested since this admin test account has no CGPA
+  field (student-only), but the same `Input` component and layout shape is shared, and the fix
+  targets the component class directly, not page-specific markup — flagged as inherited-fix
+  confidence, not independently live-verified for that exact card.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean.
+
+### D9.1 correction round — Feedback filter pattern + legacy date picker (2026-08-04)
+
+User caught two real gaps after the "D9.1 complete" report above: (1) Feedback's filter row was
+declared "already D9-compliant" on a check that only verified *no overflow*, not that it matched
+the actual established mobile UX pattern from Master Control; (2) Term Plan's "Create term" form
+uses a visibly different, non-dark-mode-aware, non-mobile-responsive date picker. Both are real
+regressions in judgment this round, not edge cases — logged in full since the lesson (verifying
+"doesn't break" is not the same bar as "matches the pattern") applies to every remaining page.
+
+1. **`FeedbackPage.tsx` — search/filter UI rebuilt to match Master Control's actual pattern, not
+   naive stacking.** The previous "fix" only confirmed the `grid-cols-1 md:grid-cols-12` filter
+   card didn't overflow — but stacking five full-width labeled fields (Search, Type, Status, App
+   Version, Sort) vertically before any data is visible is not what Master Control does anywhere
+   (`UserManagementModule.tsx` etc.): search stays compact and inline at every width, the
+   individual dropdowns are inline only at `xl:`+, and below `xl:` they collapse into a single
+   `Filter` icon button (with an active-filter-count badge) that opens `MobileFilterSheet` — the
+   two-pane drawer component (R29) already built and used everywhere in Master Control. Rebuilt
+   `FeedbackPage`'s filter row on this exact pattern: compact search + `hidden xl:flex` inline
+   selects + `xl:hidden` filter-icon button + a new `MobileFilterSheet` with Type/Status/App
+   Version/Sort as four radio categories. Also fixed the **table**, which the user flagged
+   separately ("mobile/table versions need better... we did it differently, not stacking up
+   altogether"): was `overflow-x-auto`-wrapped only (the *other* allowed D9 category-6 pattern,
+   correct for a dense settings matrix like `NotificationChannelsPage`'s, wrong for a primary
+   record list); rebuilt as `hidden md:block` desktop table + `md:hidden` tappable card list
+   (feedbackId + type badge, title, user + date, status badge, chevron), same shape as
+   `UserManagementModule.tsx`'s user cards, both driving the same `handleRowClick` → detail
+   `Sheet`. **Verified live** at 430px: filter row shows compact search + filter icon only (no
+   inline dropdowns); tapping the icon opens the two-pane `MobileFilterSheet` with all four
+   categories present and functional. The populated card-list/table states remain unverified
+   against real data (this dev DB still has zero feedback rows — same caveat as before).
+2. **`CompactDatePicker.tsx` — was a completely different, legacy implementation, not a restyle
+   gap.** Confirmed via its only caller (`CreateTermModal.tsx`, both Start/End date fields — grepped
+   for other usages, none exist) that it wrapped `@heroui/date-picker` directly: hardcoded
+   `bg-white`/`text-slate-700`/`border-slate-200` with no dark-mode variant at all, a fixed
+   `Popover`-only trigger (no mobile Sheet path — the same class of bug `MeetingDateTimePicker`/
+   `CompactDateRangePicker` had before their own D9 fixes earlier this session), and its own
+   distinct calendar grid, not `CustomCalendar` (so it visually didn't match every other date
+   field in the app). Root cause: this component predates the D9 picker work entirely and was
+   never touched by it, since the earlier picker-responsiveness pass (R42) only found and fixed
+   `CompactDateRangePicker`/`MeetingDateTimePicker`/`RangeCalendarUI` — it didn't audit for a
+   *third*, structurally separate picker implementation.
+   Fully rewritten on the app's own primitives: `CustomCalendar` (mask-typed dd/mm/yyyy input +
+   calendar-icon trigger, same interaction pattern as `MeetingDateTimePicker`, minus the time
+   component) inside a `Sheet` below 1024px / `Popover` above it (R42's threshold). `CustomCalendar`
+   itself gained two new optional props to support this reuse without changing its existing
+   meeting-scheduling behavior: `disablePast` (default `true`, preserves `MeetingDateTimePicker`'s
+   current no-past-dates behavior; `CompactDatePicker` passes `false` since backdating a term is
+   legitimate) and `minDate`/`maxDate` (additional inclusive bounds, layered on top of
+   `disablePast` — used for `CreateTermModal`'s existing start≤end cross-field validation, which
+   previously depended on HeroUI's own `minValue`/`maxValue` handling).
+   `CreateTermModal.tsx` updated to match the simplified prop surface (dropped `hideTime`/
+   `disableMinValueDefault`/`color`, which no longer exist — this component is date-only by
+   design now, and past-dates-allowed is the new default rather than an opt-out flag).
+   **Verified live** at 430px: opened "Create term," clicked the Start date calendar icon — a
+   bottom `Sheet` opened (title "Start date", X close, the same `CustomCalendar` used everywhere
+   else, today highlighted), picked day 10 → committed as `10/08/2026` in the text field. Opened
+   End date's calendar and confirmed days 1–9 rendered visibly disabled/greyed (the `minDate`
+   cross-field bound from the selected start date working correctly) while 10+ remained pickable.
+   Toggled `dark` on `document.documentElement` and re-screenshotted both the form and the open
+   calendar Sheet — clean semantic-token rendering, no hardcoded light-only leftovers.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean.
+
+### D9.1 correction round 2 — 13-item live-testing batch (2026-08-04)
+
+User live-tested the full Admin role post-correction-round-1 and filed 13 issues in one message.
+All 13 verified fixed live below; one item (#8) is a judgment call flagged for the user rather
+than assumed.
+
+1. **`FeedbackPage.tsx` — search bar + filter button wrapped to two lines on mobile.** Container
+   was `flex flex-col sm:flex-row sm:items-center gap-3` (stacks below `sm:`); changed to
+   `flex flex-row items-center gap-3` (always one line), search wrapper `w-full sm:flex-1
+   sm:min-w-0` → `flex-1 min-w-0`. **Verified live** at 375px: search box + filter icon render on
+   one line, no wrap.
+2. **`NotificationChannelsPage.tsx` — no cue that "Email Mode" (last column) exists off-screen.**
+   First attempt: `absolute inset-y-0 right-0` gradient + `animate-pulse` chevron inside the
+   `overflow-x-auto` table box. Broken the same way item 6 below was — `items-center` centers the
+   chevron against the table's *full content height* (2194px for 44 rows), not the visible
+   viewport, so it only appeared once scrolled to roughly the vertical middle of all rows.
+   Fixed by moving the chevron into the sticky title cap (built for item 6) next to the row count,
+   conditionally on `showRightHint` — always on-screen once any part of the table is, no scroll-
+   position dependency. The gradient fade stayed put (no equivalent bug — a full-height edge strip
+   needs no centering). **Verified live**: chevron renders inline in the cap at initial scroll
+   position (no scroll needed to discover it).
+3. **Save button moved into the page header title row.** `mobileAction` (icon-only) + `actions`
+   (`hidden md:flex`, full label) split, same convention as every other D9.1 action button.
+   **Verified live**: Save icon renders top-right inline with "Notification Rules" at 375px.
+4. **"Notification rules" description removed.** `description` prop dropped from `PageHeader`
+   entirely. **Verified live.**
+5. **Email-quota stat card made compact, placed to avoid a dead white-space strip.** Changed from
+   a full-width bordered card to a content-sized `inline-flex` badge
+   (`{count} emails sent this month`), left-aligned below the header, right above the sticky cap.
+   **Verified live**: badge is sized to its content, no leftover empty bar.
+6. **Sticky header row while the stat card scrolls away beneath it — root cause and real fix.**
+   First attempt made each `<th>` sticky (`style={{top: headerHeight}}`) directly inside the
+   `overflow-x-auto` div. Broke live: the header landed mid-list instead of pinning at the page
+   top (`getBoundingClientRect()` on the `<th>` read `y: 343` at `scrollTop: 0` against a
+   `top: 112px` sticky value — only possible if stuck against a non-page scroll ancestor).
+   Diagnosed via a `getComputedStyle` walk up the full ancestor chain: the CSS Overflow spec
+   force-coerces an axis's `visible` overflow to `auto` once the *other* axis is non-`visible` —
+   so `overflow-x-auto` alone makes that div a Y-axis scroll container too, and an explicit
+   `overflow-y-visible` utility class does **not** undo this (confirmed: computed `overflowY`
+   still read `auto` with the class present after a full page reload + fresh session). Also ruled
+   out `overflow-y-hidden` as a fix — `hidden` establishes a scroll container too, just without a
+   visible scrollbar. **Real fix (structural, not CSS)**: pulled the sticky element out entirely —
+   a sticky title cap ("Event Channel Matrix" + row count) now sits as a *sibling* of the
+   `overflow-x-auto` div, both children of the plain, no-overflow `max-w-6xl` content column,
+   matching Master Control's `StickyModuleHeader` sibling pattern. `<th>`s reverted to plain
+   (non-sticky). Border split follows R43 (`border-t` only on the cap, body owns the rest) to
+   avoid a corner-seam artifact — zoomed the corner live, clean single rounded stroke. Logged as
+   R49 (new locked decision) so D9.2–D9.5 don't repeat this. **Verified live**: scrolled the page,
+   screenshotted before/after — cap pins directly below `PageHeader`, stat badge scrolls up and
+   disappears beneath it, rows scroll cleanly underneath the cap with no mid-list jump.
+7. **`TermDetailPage.tsx` — status badge + Activate/Archive/Add-track cluster wrapped below the
+   title on mobile/portrait-tablet.** Split into `mobileAction` (icon-only buttons, `size="icon"`,
+   inline with title) + `actions` (`hidden md:flex`, full labels). **Verified live** at 375px on a
+   real term: badge + all three action icons render inline right of "2026-27 — 7th Semester",
+   no wrap.
+8. **Sidebar/mobile-header institution name hidden for the admin role.** `Sidebar.tsx`'s desktop
+   "Institution" block and `AppLayout.tsx`'s mobile-header institution subtitle both wrapped in
+   `user?.role !== 'admin'`, since admin is a platform-level role, not scoped to one institution —
+   showing "Institution: X" there reads as misleadingly narrow. **Verified live**: mobile header
+   shows only "ColabHub", no subtitle; a DOM query for a literal `"Institution"` text node
+   returned `false` for the admin session (desktop sidebar not independently screenshotted this
+   round — window-resize to desktop width didn't take effect in this browser session; the same
+   conditional gates both blocks, so this is inherited-fix confidence for the desktop case, not
+   independently pixel-verified). **Non-admin roles unaffected** — the condition only removes the
+   block for `admin`, every other role's branch is untouched code.
+   **Flagged for the user, not assumed**: the request "the term plan page, it should show
+   institution wise control" was ambiguous — read narrowly as "the description text should name
+   the institution" (implemented in item 9 below) rather than a scoping/filtering change to what
+   terms an admin can see. If institution-scoped *data filtering* was intended instead, that's a
+   separate, unimplemented change.
+9. **Term Plan description now names the institution.** `TermListPage.tsx` pulls `instituteName`
+   from `useInstituteInfo()` and interpolates it into the `PageHeader` description. **Verified
+   live**: description reads "...manage the assessment DOM for SRM University AP".
+10. **Track name read "UROP — UROP".** Three files (`TermDetailPage`, `ArchiveTermDetailPage`,
+    `TrackWizardPage`) each had an identical local `projectTypeLabel` that unconditionally rendered
+    `${code} — ${label}` — a real display bug whenever an institution's project type has the same
+    code and label (this DB's `UROP` type does), not a data-entry mistake. Deduplicated into one
+    shared `projectTypeLabel` in `types/index.ts` with a `code === label` guard that omits the
+    redundant half. **Verified live against real data**: track card and detail page both now read
+    plain "UROP", confirming the guard condition was the actual live case, not a hypothetical.
+11. **`TrackWizardPage.tsx` — "finalized" pill + "DOM locked" text wrapped below the title on
+    mobile.** Same `mobileAction`/`actions` split as item 7 (icon-only DOM-lock indicator on
+    mobile, full text label at `md:`+). **Verified live**: pill + lock icon render inline right of
+    "UROP" at 375px.
+12. **Breadcrumb skipped the term-name level on track pages.** `parentCrumbs` only ever built
+    `Dashboard > Term Plan (or Past terms)`, never inserting the specific term before the track —
+    so a track page read `Dashboard > Term Plan > [Track Name]` instead of `Dashboard > Term Plan
+    > [Term Name] > [Track Name]`. Added a conditional `termCrumb` (only once `term` has loaded)
+    inserted before the track's own crumb. **Verified live**: breadcrumb now reads "Dashboard >
+    Term Plan > 2026-27 — 7th Semester > UROP".
+13. **`FeedbackPage.tsx` — Refresh List button wrapped to its own line on mobile.** Split into
+    `mobileAction` (icon-only, `aria-label="Refresh list"`) + `actions` (`hidden md:flex`, full
+    label "Refresh List"). **Verified live**: refresh icon renders inline top-right of "Feedback"
+    at 375px, no wrap.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean after every item above.
+
+### D9.1 correction round 3 — sticky cap/body seam gap (2026-08-05)
+
+**`NotificationChannelsPage.tsx` — visible gap between the sticky cap and the table body.**
+Both were siblings wrapped in a `<>...</>` fragment, itself a direct child of the page's
+`space-y-4` content column — a fragment doesn't shield its children from the parent's `space-y-4`
+`margin-top`, so the cap and body (each counted as their own direct child through the fragment)
+got an unwanted 1rem gap between them, splitting what's meant to read as one continuous bordered
+box into two visibly separate segments. Fixed by wrapping the pair in a real `<div>` instead of a
+fragment, making them a single `space-y-4` child with zero forced gap between the two internally.
+**Verified live** at 375px: scrolled past the sticky cap's activation point and zoomed the seam —
+cap and table header now sit flush, no gap, border continues cleanly from `border-t` (cap) into
+`border-x`/`border-b` (body).
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean.
+
+### D9.4 — Coordinator surfaces (Control Panel) (2026-08-05)
+
+All 7 routed pages under `pages/coordinator/ControlPanel/` (`index.tsx`'s `<Routes>`, mounted at
+both `/dashboard/control/*` for the coordinator role and `/dashboard/admin/control/*` for admin —
+same component tree, `useControlPanelBase()` only swaps the breadcrumb root label). No page here
+had adopted `mobileAction`/`actions`, `MobileFilterSheet`, or the table-to-card pattern before this
+round — a from-scratch pass, not an extend-the-existing-pattern one, matching the initial survey's
+"hectic" assessment (7 pages, 2 multi-step wizards, ~15 leaf components, 5 hooks).
+
+1. **`ManageWindowsPage.tsx` — split-CTA + selection pill both `actions`-only, no mobile
+   collapse.** The header combined a two-button split-CTA ("Create Window" + a chevron opening
+   "Create Semester Plan") with a conditional "N Selected / Delete All / Cancel" pill — both
+   stacking below the title on mobile reads as clutter, and neither is compact enough to sit
+   inline as-is. Split into `mobileAction` (icon-only "+" opening the same two-option dropdown via
+   the existing `group-focus-within` mechanism, or a compact count-badge + delete/cancel icon pair
+   when items are selected) and `actions` (`hidden md:flex`, unchanged full versions). **Verified
+   live**: confirmed via `getBoundingClientRect()`/`offsetParent` at 390px that the desktop split-
+   CTA is genuinely not rendered (0×0, `offsetParent: null`) while the mobile "+" is (36×36); focus-
+   triggered the mobile dropdown programmatically and confirmed both "Create Window" and "Create
+   Semester Plan" are present and clickable — no functionality lost, just collapsed.
+2. **`PanelsPage.tsx` — assignments schedule table was `overflow-x-auto`-only, no card fallback.**
+   Per R47/R32 category 6, a primary record list (one row per evaluation unit — date, slot, panel,
+   project, group/students, supervisor) needs the table-to-card transform, not the horizontal-
+   scroll fallback (that's reserved for dense matrices like Notifications' channel grid). Added a
+   `md:hidden` tappable card list alongside the existing `hidden md:block` table. **Not live-
+   verified against real data** — this track has 0 formed panels/assignments in the dev DB, same
+   "no seed data" caveat as Feedback's original D9.1 round; confidence is code-review + `tsc` only
+   for the card branch specifically. Header (single track `Select`, no multi-element toolbar) and
+   the action-button row (`flex-wrap`, 5 buttons) were left alone — verified live, wrap cleanly
+   without overflow, not the kind of clutter R47 addresses (that's about *stacking dropdowns*, not
+   a wrapping button row).
+3. **`AnalyticsPage.tsx` — two bare tables (Faculty Performance, Student Performance).** Same
+   table-to-card treatment as #2, this time **verified live against real data**: Faculty
+   Performance was empty for the test track, but Student Performance had 3 real rows — cards
+   rendered correctly (name, reg no + group, attendance, total/publish state). Also fixed the Mark
+   Distribution section's header: a `flex items-center justify-between` row pairing a title with a
+   fixed `w-[180px]` component `Select` — reflowed to `flex-col sm:flex-row` with the select going
+   `w-full sm:w-[180px]`, since the pair doesn't fit one line at 375px. The two SVG charts (mark-
+   distribution histogram + term-comparison bars) needed no changes — already `viewBox` + `w-full`,
+   confirmed scaling cleanly with no horizontal overflow.
+4. **`ExtensionApprovalsPage.tsx` — spot-checked, no changes needed.** Header is a single status
+   `Select` (not a multi-element toolbar R47 would flag), request cards already use `flex-wrap`.
+   Verified live with the empty-state rendering cleanly; no pending requests existed to check a
+   populated card's wrap behavior, but the same `flex-wrap` pattern is verified working elsewhere
+   in this round (Panels' action row).
+5. **`SemesterPlanWizardPage.tsx` — the survey's claimed "`grid-cols-2` in Preview, no responsive
+   variant" turned out not to exist in this file** (grepped, confirmed absent — the Preview step
+   is a vertical timeline, `space-y-4`, no grid at all). The real bug here was structural and
+   independent of this page's own code — see #6.
+6. **`Breadcrumb.tsx` (shared component) — a genuine page-wide horizontal-scroll bug, not
+   page-specific.** `SemesterPlanWizardPage`'s breadcrumb is 4 levels deep (`Dashboard >
+   Coordinator Control > Manage Windows > Setup Semester Plan`), the first chain in the app with
+   two genuinely long multi-word labels. The shared `<nav>` had no `flex-wrap`, `overflow-x-auto`,
+   or `whitespace-nowrap` — each crumb's own text still wrapped onto multiple lines, but the flex
+   *row* never wrapped, so the row stayed wider than the viewport and dragged the **entire page**
+   into horizontal scroll. Confirmed live via `document.documentElement.scrollWidth` (552 vs a
+   322px `clientWidth`) before the fix. Fixed by scoping scroll to the nav itself
+   (`overflow-x-auto whitespace-nowrap` + `shrink-0` per crumb, scrollbar hidden to match the
+   sidebar-stepper convention already used in both wizards) — logged as **R50**, since this
+   component backs every `PageHeader` in the app, not just these two pages. **Verified live**:
+   `docScrollWidth === docClientWidth` (360 = 360) after the fix, and the nav's own `scrollWidth`
+   (552) vs `clientWidth` (322) confirms it's now genuinely scrollable within itself rather than
+   forcing page overflow. Re-verified the Preview timeline separately (stepped through the wizard
+   via `Next Step` clicks) — clean at 375px, no overflow, confirming point #5.
+7. **`IndividualWindowWizardPage.tsx` — Preview step actually did have the flagged `grid-cols-2`
+   (the survey's report conflated this file with #5's).** Line 558's `grid grid-cols-2 gap-8`
+   (Track + Window Type summary) had no responsive variant — fixed to `grid-cols-1 sm:grid-cols-2`.
+   Also fixed the Duration block below it: a `flex items-center` row packing an icon, a Start-Date
+   block, a horizontal "to" connector line, and an End-Date block all in one line — each date
+   string is ~20 characters (e.g. "12 Aug 2026, 9:00 AM"), doesn't fit two-up plus a connector at
+   375px. Reflowed to `flex-col sm:flex-row`, connector hidden below `sm:` (reads fine as an
+   implicit sequence when stacked). **Verified live**: stepped through the full wizard (track →
+   window-type → dates → preview) via programmatic clicks: summary stacks single-column, Duration
+   shows Start Date then End Date stacked with no connector, footer buttons fit without wrap.
+8. **`ControlPanelHome.tsx` and `ExportsPage.tsx` — spot-checked, confirmed already clean.** Both
+   already used `grid-cols-1 md:grid-cols-2` and no `actions` prop; live screenshots at 375px
+   showed single-column cards with no overflow on either page.
+
+**Route-mounting note for future sessions**: Control Panel's routes are `/dashboard/control/*`
+(coordinator) and `/dashboard/admin/control/*` (admin) — both under the outer `/dashboard/*`
+mount in `App.tsx`'s `DashboardRoutes`, not bare `/control/*` as the relative `<Route path="...">`
+strings inside `ControlPanel/index.tsx` might suggest at a glance. An admin session can reach every
+Control Panel page directly via `/dashboard/admin/control/...` — no need to switch to a coordinator
+dev-login session to test it, the rendered UI is identical either way (only the breadcrumb root
+label differs, per `useControlPanelBase()`).
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean after every item above.
+
+### D9.4 correction round — ManageWindowsPage still cramped on mobile (2026-08-05)
+
+User caught two components on `ManageWindowsPage` that D9.4's original pass missed entirely —
+neither is the page itself (already fixed above), but two of its children:
+`WindowCard.tsx` and the toggle card inside `WindowsList.tsx`. Both were genuinely broken on
+mobile, not edge cases.
+
+1. **`WindowCard.tsx` — edit/delete buttons in a fixed-width right column squeezed the title/date
+   content into a narrow strip at every width, forcing the window-type `truncate` to actually
+   truncate on mobile.** The card was `flex items-center gap-4` unconditionally: checkbox, then a
+   `flex-1` content block, then an edit/delete button pair pinned right via `border-l pl-4 ml-4` —
+   that right column reserves its own space on every screen size, not just desktop, so at 375px
+   the title/badges/dates had to fit in whatever was left over. Restructured to
+   `flex-col sm:flex-row`: checkbox + content stay paired on one row at every width (checkbox
+   `items-start` so it aligns with the title, not vertically centered against the taller stacked
+   block), and the edit/delete pair drops to its own row (`self-end`) below the content on mobile,
+   only moving back inline-right with a `border-l` at `sm:`+. **Verified live** at 390px: window
+   type title, track badge, and status pill all render on one unbroken line with full text, no
+   truncation; edit/delete icons sit on their own row below, not stealing width from the content.
+2. **`WindowsList.tsx`'s "Window Display Options" toggle — a single label+switch control rendered
+   as a tall, mostly-empty 3-row card on mobile.** The row was `flex-col sm:flex-row`, stacking a
+   redundant "Window Display Options:" category heading, then "Show inactive windows" + the switch,
+   then the shown-count text — three separate lines for what is functionally one toggle. Dropped
+   the category heading entirely (the switch's own label already says what it does — the heading
+   added width without adding information, the same over-labeling class of bug as R48's "UROP —
+   UROP"), removed the `flex-col` stacking so it's one row at every width, and shortened the count
+   text from "N of M windows shown" to "N/M shown" (the fuller phrase doesn't fit next to the label
+   + switch at 320–375px). **Verified live**: single compact row at 390px — "Show inactive windows
+   [switch] 1/2 shown" — no stacking, no wasted vertical space.
+3. **`WindowsList.tsx`'s per-track group header — found while re-verifying #1/#2, not separately
+   reported, but the same class of bug.** The title ("UROP — 2026-27 7th Semester") was wrapping
+   onto 3 lines because an `opacity-0 group-hover:opacity-100` "Expand"/"Collapse" hover hint on
+   the opposite end of the `justify-between` row still reserved its own layout width unconditionally
+   — `opacity-0` hides visually but does not remove an element from flow. That hint is meaningless
+   on a touch device (nothing to hover), so it now gets `hidden sm:inline-block` — no layout
+   footprint below `sm:`. Also added `flex-wrap` to the title+badge container so the "N window(s)"
+   pill can drop to its own line instead of forcing the title itself to re-wrap around it.
+   **Verified live**: title renders on one full line at 390px; the count badge wraps cleanly below
+   it instead of fragmenting the title into 3 lines.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean.

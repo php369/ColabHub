@@ -13,6 +13,7 @@ import {
 } from '../../hooks/api/useNotifications';
 import { notificationDeepLink } from '../../utils/notificationLink';
 import { SkeletonList } from '../ui/skeletons';
+import { TOUCH_TARGET_CLASS } from '../ui/responsive';
 
 function timeAgo(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -78,7 +79,7 @@ export function NotificationBell() {
     <div ref={containerRef} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="relative p-2.5 rounded-full bg-surface border border-border shadow-sm hover:bg-black/5 dark:hover:bg-white/10 transition-all focus:outline-none focus:ring-2 focus:ring-primary/20 active:scale-95"
+        className={`relative flex items-center justify-center rounded-full bg-surface border border-border shadow-sm hover:bg-black/5 dark:hover:bg-white/10 transition-all focus:outline-none focus:ring-2 focus:ring-primary/20 active:scale-95 ${TOUCH_TARGET_CLASS}`}
         aria-label="Notifications"
       >
         <Bell className="w-5 h-5 text-textSecondary" />
@@ -136,7 +137,7 @@ export function NotificationBell() {
                 )}
                 <button
                   onClick={() => setOpen(false)}
-                  className="p-1 text-textSecondary hover:text-text rounded-lg hover:bg-black/5 dark:hover:bg-white/10 sm:hidden"
+                  className={`flex items-center justify-center text-textSecondary hover:text-text rounded-lg hover:bg-black/5 dark:hover:bg-white/10 sm:hidden ${TOUCH_TARGET_CLASS}`}
                   aria-label="Close notifications"
                 >
                   <X className="w-4 h-4" />

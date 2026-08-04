@@ -95,8 +95,6 @@ export function CreateTermModal({ isOpen, onClose, onCreate }: CreateTermModalPr
                 return updated;
               });
             }}
-            hideTime
-            disableMinValueDefault
             maxValue={form.endDate || undefined}
           />
           <CompactDatePicker
@@ -111,8 +109,6 @@ export function CreateTermModal({ isOpen, onClose, onCreate }: CreateTermModalPr
                 return updated;
               });
             }}
-            hideTime
-            disableMinValueDefault
             minValue={form.startDate || undefined}
           />
         </div>

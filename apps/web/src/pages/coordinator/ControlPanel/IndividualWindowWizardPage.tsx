@@ -555,7 +555,7 @@ export function IndividualWindowWizardPage() {
                             <p className="text-sm text-textSecondary">Review your settings before creating</p>
                         </div>
                         <div className="p-6 space-y-6">
-                            <div className="grid grid-cols-2 gap-8">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8">
                                 <div>
                                     <label className="text-xs font-semibold text-textSecondary uppercase tracking-wider mb-1 block">Track</label>
                                     <p className="font-bold text-text text-lg">{selectedTrackOption?.label}</p>
@@ -578,22 +578,26 @@ export function IndividualWindowWizardPage() {
 
                             <div className="pt-6 border-t border-border">
                                 <label className="text-xs font-semibold text-textSecondary uppercase mb-3 block tracking-wider">Duration</label>
-                                <div className="flex items-center gap-4 bg-surfaceAlt p-4 rounded-xl border border-border">
-                                    <div className={`p-2 rounded-lg text-white`} style={{ backgroundColor: getPhaseColor() }}>
+                                <div className="flex items-start sm:items-center gap-4 bg-surfaceAlt p-4 rounded-xl border border-border">
+                                    <div className={`p-2 rounded-lg text-white shrink-0`} style={{ backgroundColor: getPhaseColor() }}>
                                         <Calendar className="w-5 h-5" />
                                     </div>
 
-                                    <div className="flex items-center gap-4 flex-1">
-                                        <div>
+                                    {/* Two dates + a horizontal connector don't fit one row at
+                                        375px (each date string is ~15 chars, e.g. "12 Aug 2026, 9:00 AM") —
+                                        stacks vertically below sm:, connector dropped since "to"
+                                        reads fine as implicit sequence when stacked. */}
+                                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4 flex-1 min-w-0">
+                                        <div className="min-w-0">
                                             <p className="text-xs text-textSecondary font-medium mb-0.5">Start Date</p>
                                             <p className="font-semibold text-text">
                                                 {dateRange?.start ? new Date(dateRange.start).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hour12: true }) : '-'}
                                             </p>
                                         </div>
-                                        <div className="flex-1 h-px bg-border mx-2 relative">
+                                        <div className="hidden sm:block flex-1 h-px bg-border mx-2 relative">
                                             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-surfaceAlt px-2 text-xs text-textSecondary">to</div>
                                         </div>
-                                        <div className="text-right">
+                                        <div className="sm:text-right min-w-0">
                                             <p className="text-xs text-textSecondary font-medium mb-0.5">End Date</p>
                                             <p className="font-semibold text-text">
                                                 {dateRange?.end ? new Date(dateRange.end).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hour12: true }) : '-'}

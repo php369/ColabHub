@@ -272,7 +272,7 @@ export function FacultyMeetingsPage() {
         </TabsList>
 
         <AnimatePresence mode="wait">
-          <TabsContent value="meetings" className="space-y-6 focus-visible:outline-none">
+          <TabsContent key="meetings" value="meetings" className="space-y-6 focus-visible:outline-none">
             {!hasAssignments ? (
               <EmptyState
                 variant="empty"
@@ -383,7 +383,7 @@ export function FacultyMeetingsPage() {
             )}
           </TabsContent>
 
-          <TabsContent value="logs" className="space-y-6 focus-visible:outline-none">
+          <TabsContent key="logs" value="logs" className="space-y-6 focus-visible:outline-none">
             <div className="flex items-center gap-4 border-b border-border pb-4">
               <div className="flex gap-2">
                 <button onClick={() => setLogsSubTab('pending')} className={cn("px-4 py-2 text-sm font-medium rounded-full transition-all border",
@@ -457,7 +457,7 @@ export function FacultyMeetingsPage() {
             )}
           </TabsContent>
 
-          <TabsContent value="settings" className="space-y-4 max-w-2xl focus-visible:outline-none">
+          <TabsContent key="settings" value="settings" className="space-y-4 max-w-2xl focus-visible:outline-none">
             {/* Cabin location (item 18) — set during onboarding; shown read-only here with an edit option */}
             <Card>
               <CardContent className="p-6 flex items-center justify-between gap-4">

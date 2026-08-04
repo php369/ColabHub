@@ -1,16 +1,19 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { CalendarDays } from "lucide-react"
+import { CalendarDays, X } from "lucide-react"
 
 import {
     Popover,
     PopoverContent,
     PopoverTrigger,
 } from "./popover"
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./Sheet"
 import { CustomCalendar } from "./CustomCalendar"
 import { TimeScroller } from "./TimeScroller"
 import { cn } from "../../utils/cn"
+import { useIsMobile } from "../../hooks/useIsMobile"
+import { TOUCH_TARGET_CLASS } from "./responsive"
 
 interface MeetingDateTimePickerProps {
     value?: Date
@@ -41,6 +44,14 @@ export function MeetingDateTimePicker({
     const [open, setOpen] = useState(false)
     const [text, setText] = useState(() => dateToText(value))
     const [error, setError] = useState<string>()
+    // D9 fix: this popover was a fixed 320px, `align="end"` — fine on a
+    // desktop-width window, but on a phone/tablet a 320px popover trying to
+    // align its right edge to a trigger near the card's own edge routinely
+    // clipped or spilled outside the card's own border. Below 1024px (the
+    // same breakpoint AppLayout itself switches to mobile chrome at) this
+    // opens as a bottom sheet instead — full device width, no alignment
+    // math needed at all.
+    const isMobile = useIsMobile(1024)
 
     // External updates (e.g. a restored draft) — sync only complete values so
     // partial typing is never clobbered.
@@ -108,27 +119,64 @@ export function MeetingDateTimePicker({
                     error && "ring-1 ring-destructive"
                 )}
             />
-            <Popover open={open} onOpenChange={setOpen}>
-                <PopoverTrigger asChild>
-                    <button
-                        type="button"
-                        aria-label="Open calendar"
-                        className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+            {isMobile ? (
+                <Sheet open={open} onOpenChange={setOpen}>
+                    <SheetTrigger asChild>
+                        <button
+                            type="button"
+                            aria-label="Open calendar"
+                            className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                        >
+                            <CalendarDays className="h-4 w-4" />
+                        </button>
+                    </SheetTrigger>
+                    <SheetContent
+                        side="bottom"
+                        hideClose
+                        className="flex max-h-[85vh] flex-col gap-0 rounded-t-3xl border-t border-border bg-surface p-0"
+                        onWheel={(e) => e.stopPropagation()}
+                        onTouchMove={(e) => e.stopPropagation()}
                     >
-                        <CalendarDays className="h-4 w-4" />
-                    </button>
-                </PopoverTrigger>
+                        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+                            <SheetTitle className="text-base font-bold text-text">Pick date &amp; time</SheetTitle>
+                            <button
+                                onClick={() => setOpen(false)}
+                                className={cn("flex items-center justify-center rounded-full text-textSecondary hover:bg-black/5 dark:hover:bg-white/10", TOUCH_TARGET_CLASS)}
+                                aria-label="Close"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+                        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 pb-[max(env(safe-area-inset-bottom),1rem)]">
+                            <CustomCalendar value={displayDate} onChange={commitFromPicker} />
+                            <TimeScroller value={displayDate} onChange={commitFromPicker} />
+                        </div>
+                    </SheetContent>
+                </Sheet>
+            ) : (
+                <Popover open={open} onOpenChange={setOpen}>
+                    <PopoverTrigger asChild>
+                        <button
+                            type="button"
+                            aria-label="Open calendar"
+                            className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                        >
+                            <CalendarDays className="h-4 w-4" />
+                        </button>
+                    </PopoverTrigger>
 
-                <PopoverContent
-                    className="w-[320px] rounded-xl p-4"
-                    align="end"
-                    onWheel={(e) => e.stopPropagation()}
-                    onTouchMove={(e) => e.stopPropagation()}
-                >
-                    <CustomCalendar value={displayDate} onChange={commitFromPicker} />
-                    <TimeScroller value={displayDate} onChange={commitFromPicker} />
-                </PopoverContent>
-            </Popover>
+                    <PopoverContent
+                        className="w-[320px] max-w-[calc(100vw-2rem)] rounded-xl p-4"
+                        align="end"
+                        collisionPadding={16}
+                        onWheel={(e) => e.stopPropagation()}
+                        onTouchMove={(e) => e.stopPropagation()}
+                    >
+                        <CustomCalendar value={displayDate} onChange={commitFromPicker} />
+                        <TimeScroller value={displayDate} onChange={commitFromPicker} />
+                    </PopoverContent>
+                </Popover>
+            )}
             {error && <p className="mt-1 text-xs font-medium text-destructive">{error}</p>}
         </div>
     )

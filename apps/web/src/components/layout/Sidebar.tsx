@@ -30,7 +30,6 @@ import {
   MessageSquareIcon,
   UserCheckIcon,
   BellIcon,
-  LogOutIcon
 } from '../ui/Icons';
 
 // Icon components for navigation
@@ -294,19 +293,27 @@ export function Sidebar() {
           </div>
         </div>
 
-        {/* Institution Info */}
-        <div className="px-7 pb-5 flex flex-col space-y-1.5">
-          <div className="text-xs font-semibold text-textSecondary uppercase tracking-wider">
-            Institution
-          </div>
-          {isLoading ? (
-            <div className="h-5 w-32 bg-black/5 dark:bg-white/10 animate-pulse rounded-md" />
-          ) : (
-            <div className="text-sm font-bold text-text tracking-tight truncate">
-              {instituteName}
+        {/* Institution Info — admin is the platform/system administrator,
+            not a member of the institution the way a student/faculty/
+            coordinator account is, so showing "Institution: X" here reads as
+            if admin's own access is scoped to that one institution, which is
+            misleading. Institution context is shown contextually instead, on
+            the admin pages where it's actually the thing being configured
+            (Term Plan). */}
+        {user?.role !== 'admin' && (
+          <div className="px-7 pb-5 flex flex-col space-y-1.5">
+            <div className="text-xs font-semibold text-textSecondary uppercase tracking-wider">
+              Institution
             </div>
-          )}
-        </div>
+            {isLoading ? (
+              <div className="h-5 w-32 bg-black/5 dark:bg-white/10 animate-pulse rounded-md" />
+            ) : (
+              <div className="text-sm font-bold text-text tracking-tight truncate">
+                {instituteName}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="border-b border-border mx-6" />
 
@@ -504,14 +511,10 @@ export function Sidebar() {
                       desktop sidebar — no separate opaque panel background. */}
                   <ShellBackdrop colors={navColors} activeIndex={activeColorIndex} itemPositions={mobileNavItemPositions} />
                   {/* Header: current section label + close button */}
-                  <div className="flex items-center justify-between px-4 h-16 border-b border-border/10 flex-shrink-0">
-                    {isLoading ? (
-                      <div className="h-5 w-32 bg-black/5 dark:bg-white/10 animate-pulse rounded-md" />
-                    ) : (
-                      <span className="text-sm font-bold text-text tracking-tight truncate">
-                        {instituteName}
-                      </span>
-                    )}
+                  <div className="relative z-10 flex items-center justify-between px-4 h-16 border-b border-border/10 flex-shrink-0">
+                    <span className="text-xs font-semibold text-textSecondary uppercase tracking-wider">
+                      Navigation
+                    </span>
                     <div className="flex items-center gap-1 flex-shrink-0">
                       <button
                         onClick={closeMobileSidebar}
@@ -530,12 +533,12 @@ export function Sidebar() {
                       sign-out) out of the visible area on real mobile viewports. */}
                   <div
                     className={cn(
-                      'flex flex-col flex-1 min-h-0',
+                      'relative z-10 flex flex-col flex-1 min-h-0',
                       'w-full' // Override specific widths from desktop logic
                     )}
                   >
                     {/* Navigation */}
-                    <nav className="flex-1 px-4 pt-5 pb-6 space-y-2 overflow-y-auto">
+                    <nav className="flex-1 min-h-0 px-4 pt-5 pb-6 space-y-2 overflow-y-auto">
                   {navigationItems.map(item => {
                     const IconComponent =
                       IconComponents[item.icon as keyof typeof IconComponents];
@@ -599,39 +602,71 @@ export function Sidebar() {
                     );
                   })}
                 </nav>
+                {/* Profile section — matches the desktop sidebar: clicking the
+                    compact row opens the account menu rather than navigating
+                    directly to Profile. */}
+                <div className="relative p-4 flex-shrink-0" ref={profileMenuRef}>
+                  <AnimatePresence>
+                    {isProfileMenuOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                        transition={{ duration: 0.2 }}
+                        className="absolute bottom-full left-4 right-4 mb-2 p-1 bg-surface rounded-lg shadow-lg border border-border z-50"
+                      >
+                        <div className="px-3 py-2 border-b border-border">
+                          <p className="text-sm font-semibold text-text truncate">
+                            {user?.name ? user.name.split(' ').slice(0, 2).join(' ') : 'Unknown'}
+                          </p>
+                          <p className="text-xs text-textSecondary truncate">{user?.email}</p>
+                        </div>
+                        <Link
+                          to={ROUTES.PROFILE}
+                          onClick={() => setIsProfileMenuOpen(false)}
+                          className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
+                        >
+                          <UserIcon className="w-4 h-4" />
+                          Profile
+                        </Link>
+                        <Link
+                          to={ROUTES.SETTINGS}
+                          onClick={() => setIsProfileMenuOpen(false)}
+                          className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
+                        >
+                          <SettingsIcon className="w-4 h-4" />
+                          Settings
+                        </Link>
+                        <button
+                          onClick={() => logout()}
+                          className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
+                        >
+                          <XIcon className="w-4 h-4" />
+                          Sign Out
+                        </button>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
 
-                {/* Integrated profile footer — avatar + name on the left, sign-out
-                    nested as a subtle icon on the right (sign-out is infrequent,
-                    so it doesn't get a full-width primary-action block). */}
-                <div className="flex items-center gap-2 px-3 py-3 mt-auto border-t border-border/10 bg-surface/50 flex-shrink-0">
-                  <Link to={ROUTES.PROFILE} className="flex min-w-0 flex-1 items-center gap-2">
-                    <div className="w-9 h-9 bg-primary rounded-full flex items-center justify-center shadow-inner flex-shrink-0">
-                      <span className="text-white text-sm font-bold">
-                        {user?.name?.charAt(0).toUpperCase() || '?'}
-                      </span>
+                  <button
+                    onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
+                    className="w-full flex items-center p-2 rounded-lg transition-all duration-200 text-left hover:bg-black/5 dark:hover:bg-white/10"
+                  >
+                    <div className="flex-shrink-0">
+                      <div className="w-9 h-9 bg-black/5 dark:bg-white/10 rounded-lg flex items-center justify-center">
+                        <UserIcon className="w-5 h-5 text-textSecondary" />
+                      </div>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-text truncate">
+                    <div className="ml-3 flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-text truncate">
                         {user?.name ? user.name.split(' ').slice(0, 2).join(' ') : 'Loading...'}
                       </p>
-                      <p className="text-xs text-textSecondary capitalize truncate">
-                        {user?.role || 'user'}
-                      </p>
+                      <div className="flex items-center">
+                        <span className="text-xs text-textSecondary capitalize">
+                          {user?.role || 'user'}
+                        </span>
+                      </div>
                     </div>
-                  </Link>
-                  <Link
-                    to={ROUTES.SETTINGS}
-                    className={cn('flex items-center justify-center text-textSecondary hover:text-text hover:bg-surface rounded-full transition-colors flex-shrink-0', TOUCH_TARGET_CLASS)}
-                    aria-label="Settings"
-                  >
-                    <SettingsIcon className="w-5 h-5" />
-                  </Link>
-                  <button
-                    onClick={() => logout()}
-                    className={cn('flex items-center justify-center text-textSecondary hover:text-destructive hover:bg-destructive/10 rounded-full transition-colors flex-shrink-0', TOUCH_TARGET_CLASS)}
-                    aria-label="Sign out"
-                  >
-                    <LogOutIcon className="w-5 h-5" />
                   </button>
                 </div>
               </div>

@@ -331,7 +331,12 @@ export function PanelsPage() {
                 <h3 className="text-lg font-semibold text-text">Evaluation schedule</h3>
                 <p className="text-xs text-textSecondary">~20 minutes per unit; students see date and slot only after publishing.</p>
               </div>
-              <div className="overflow-x-auto">
+              {/* Table-to-card transform (R32 category 6): this is a primary
+                  record list (one row per evaluation unit), not a dense
+                  settings matrix — same category as Feedback/Users, not the
+                  `overflow-x-auto`-only fallback (that's reserved for
+                  matrices like Notifications' channel grid, per R47). */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-sm min-w-[760px]">
                   <thead>
                     <tr className="text-left text-xs uppercase tracking-wider text-textSecondary border-b border-border">
@@ -376,6 +381,38 @@ export function PanelsPage() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+              <div className="md:hidden divide-y divide-border">
+                {overview.assignments.map(a => (
+                  <div key={a._id} className="p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-text">
+                        {formatDate(a.date)} · <span className="capitalize">{a.slot}</span>
+                      </span>
+                      <Button variant="ghost" size="sm" className="text-xs shrink-0" onClick={() => setMoveTarget(a)}>
+                        Move
+                      </Button>
+                    </div>
+                    <p className="text-xs text-textSecondary">
+                      Panel {panelById.get(a.panelId)?.panelNumber ?? '?'} · Unit #{a.order}
+                    </p>
+                    <div>
+                      <p className="text-sm text-text truncate">{a.projectId?.title ?? '—'}</p>
+                      <p className="text-xs text-textSecondary font-mono truncate">{a.projectId?.projectId ?? ''}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-text truncate">
+                        {a.groupId?.groupCode ? `Group ${a.groupId.groupCode}` : 'Solo'}
+                      </p>
+                      <p className="text-xs text-textSecondary truncate">
+                        {a.studentIds.map(s => s.name).filter(Boolean).join(', ')}
+                      </p>
+                    </div>
+                    <p className="text-xs text-textSecondary truncate">
+                      Supervisor: {a.supervisorFacultyId?.name ?? '—'}
+                    </p>
+                  </div>
+                ))}
               </div>
             </div>
           )}

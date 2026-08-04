@@ -56,8 +56,8 @@ interface ProgressSectionProps {
 export const ProgressSection = ({ stats, loading }: ProgressSectionProps) => {
     if (loading || !stats) {
         return (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-                <Skeleton className="h-[300px] rounded-2xl lg:col-span-2" />
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-8">
+                <Skeleton className="h-[300px] rounded-2xl xl:col-span-2" />
                 <Skeleton className="h-[300px] rounded-2xl" />
             </div>
         );
@@ -67,13 +67,13 @@ export const ProgressSection = ({ stats, loading }: ProgressSectionProps) => {
     const maxProjectCount = Math.max(...(stats.breakdown.projectsByType.map(p => p.count) || [0]), 10);
 
     return (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-8">
             {/* Main Charts Area */}
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 }}
-                className="bg-surface rounded-xl p-6 shadow-sm border border-border lg:col-span-2 flex flex-col"
+                className="bg-surface rounded-xl p-6 shadow-sm border border-border xl:col-span-2 flex flex-col"
             >
                 <div className="flex justify-between items-center mb-6">
                     <h3 className="text-lg font-bold text-text flex items-center gap-2">
@@ -126,7 +126,7 @@ export const ProgressSection = ({ stats, loading }: ProgressSectionProps) => {
 
                 <div className="flex items-center gap-4">
                     <SimpleDonut percentage={stats.overview.evaluationProgress.percentage} color="text-success" />
-                    <div className="flex-1">
+                    <div className="flex-1 min-w-0">
                         <h4 className="font-bold text-text flex items-center gap-2">
                             <CheckCircle2 className="w-4 h-4 text-success" /> Evaluations
                         </h4>
@@ -138,7 +138,7 @@ export const ProgressSection = ({ stats, loading }: ProgressSectionProps) => {
 
                 <div className="flex items-center gap-4">
                     <SimpleDonut percentage={stats.overview.meetingCompletionRate.percentage} color="text-chart-4" />
-                    <div className="flex-1">
+                    <div className="flex-1 min-w-0">
                         <h4 className="font-bold text-text flex items-center gap-2">
                             <Video className="w-4 h-4 text-chart-4" /> Meetings
                         </h4>

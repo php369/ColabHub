@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { ReactNode, forwardRef } from 'react';
 import { Breadcrumb } from '../ui/Breadcrumb';
 import { cn } from '../../utils/cn';
 
@@ -8,6 +8,21 @@ interface PageHeaderProps {
   icon?: ReactNode;
   breadcrumbItems?: { label: string; path?: string }[];
   actions?: ReactNode;
+  /** Compact control pinned inline with the title row on mobile only (e.g. a collapsed search icon) — `actions` keeps its default stack-below-title behavior on mobile, this is for callers that need something to stay on the title's row instead. Hidden at `md:` and up (use `actions` for the desktop-visible equivalent). */
+  mobileAction?: ReactNode;
+  /** D9 fix: lets `actions` content (e.g. a search input) flex-grow/shrink within available
+   * row space at `md:` and up, instead of sizing to its own content only. Without this, a
+   * `flex-1` class on the caller's own actions content is inert — `actions` is wrapped in
+   * PageHeader's own `flex-shrink-0` div, which has no `flex-grow` of its own to pass through,
+   * so the inner `flex-1` has nothing to grow into. Also adds `md:justify-end` so a
+   * capped-width child (e.g. `max-w-sm`) that doesn't consume all the grown space still sits
+   * flush against the row's right edge instead of hugging the title's side of the gap — without
+   * this a max-width child just floats at the start of its own (now oversized) growable
+   * container, which reads as "next to the title" instead of "right-aligned to the row." Defaults
+   * to false (current behavior, content-sized, no justify-end) for every existing caller; opt in
+   * only where `actions` needs to responsively fill the row instead of wrapping to its own line
+   * below the title at in-between widths. */
+  actionsGrow?: boolean;
   className?: string;
 }
 
@@ -55,9 +70,17 @@ interface PageHeaderProps {
  * wrapping its own `max-w-6xl mx-auto` inner div, or the two won't align.
  *
  * Type scale (R26, also documented in SIGNAL_DESIGN_SYSTEM.md): this is the
- * page-title level (`text-3xl font-bold`) — every section/card heading
- * beneath it must use a smaller level (`text-lg font-semibold` or below),
- * never larger.
+ * page-title level (`text-3xl font-bold` at `md:` and up) — every
+ * section/card heading beneath it must use a smaller level (`text-lg
+ * font-semibold` or below), never larger.
+ *
+ * Mobile title (D9): below `md:` the title clamps to 2 lines instead of
+ * truncating to one — `truncate` on a real page title (as opposed to a
+ * single fixed-format value like an email address) silently drops words a
+ * user needs, whereas wrapping to a second line costs a few px of height
+ * `AppLayout`'s scroll container already has. `truncate` only applies at
+ * `md:` and up, where the title sits beside `actions` on one row and a
+ * runaway title would otherwise push/clip the actions block.
  *
  * Always safe to render `position: sticky` unconditionally: AppLayout no
  * longer keeps a previous page instance mounted during an animated exit (see
@@ -65,31 +88,47 @@ interface PageHeaderProps {
  * while it's the live route, so there is never a second, stale `PageHeader`
  * around to compete for the same sticky slot.
  */
-export function PageHeader({ title, description, icon, breadcrumbItems, actions, className }: PageHeaderProps) {
+export const PageHeader = forwardRef<HTMLDivElement, PageHeaderProps>(function PageHeader(
+  { title, description, icon, breadcrumbItems, actions, mobileAction, actionsGrow, className },
+  ref
+) {
   return (
-    <div className={cn(
-      'sticky top-0 z-10 -mx-4 lg:-mx-8 px-4 lg:px-14 -mt-6 lg:-mt-8 pt-6 lg:pt-14 pb-6 bg-surface',
+    <div ref={ref} className={cn(
+      'sticky top-0 z-20 -mx-4 lg:-mx-8 px-4 lg:px-14 -mt-6 lg:-mt-8 pt-6 lg:pt-14 pb-6 bg-surface',
       className
     )}>
       <div className="max-w-6xl mx-auto">
         {breadcrumbItems && breadcrumbItems.length > 1 && (
           <Breadcrumb items={breadcrumbItems} className="mb-4" />
         )}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            {icon && (
-              <div className="p-3 bg-primary rounded-2xl shadow-lg shadow-primary/20 text-primary-foreground flex-shrink-0">
-                {icon}
+        {/* md:flex-wrap (D8): a wide `actions` block drops to its own line instead of
+            squeezing the title into `truncate` at viewport widths where both don't fit
+            side by side (found via a dynamic title, e.g. Home's "Welcome back, {name}!"). */}
+        <div className="flex flex-col md:flex-row md:flex-wrap md:items-center justify-between gap-4">
+          {/* items-start (D9): mobileAction is a fixed-size icon button — center-aligning
+              it against a title block that can wrap to 2 lines (line-clamp-2 above) makes
+              it float mid-block instead of sitting level with the title's first line. */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              {icon && (
+                <div className="p-3 bg-primary rounded-2xl shadow-lg shadow-primary/20 text-primary-foreground flex-shrink-0">
+                  {icon}
+                </div>
+              )}
+              <div className="min-w-0">
+                <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-text tracking-tight leading-tight md:!leading-[1.35] pb-0.5 line-clamp-2 md:truncate">{title}</h1>
+                {description && <p className="text-textSecondary text-xs sm:text-sm mt-1 line-clamp-2 md:truncate">{description}</p>}
               </div>
-            )}
-            <div className="min-w-0">
-              <h1 className="text-3xl font-bold text-text tracking-tight truncate !leading-[1.35] pb-0.5">{title}</h1>
-              {description && <p className="text-textSecondary text-sm mt-1">{description}</p>}
             </div>
+            {mobileAction && <div className="flex-shrink-0 md:hidden">{mobileAction}</div>}
           </div>
-          {actions && <div className="flex items-center gap-2 flex-shrink-0">{actions}</div>}
+          {actions && (
+            <div className={cn('flex items-center gap-2 flex-shrink-0', actionsGrow && 'md:flex-1 md:min-w-0 md:justify-end')}>
+              {actions}
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
-}
+});

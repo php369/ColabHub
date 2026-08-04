@@ -2,11 +2,14 @@ import { useState, useEffect, useRef } from "react";
 import { ZonedDateTime, now, getLocalTimeZone } from "@internationalized/date";
 import { cn } from "../../lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./Sheet";
 import { Button } from "./Button";
-import { CalendarIcon, Clock } from "lucide-react";
+import { CalendarIcon, Clock, X } from "lucide-react";
 import { RangeCalendarUI } from "./RangeCalendarUI";
 import { format } from "date-fns";
 import { Input } from "./Input";
+import { useIsMobile } from "../../hooks/useIsMobile";
+import { TOUCH_TARGET_CLASS } from "./responsive";
 
 interface DateRangePickerFieldProps {
     label: string;
@@ -22,6 +25,12 @@ interface DateRangePickerFieldProps {
     maxValue?: ZonedDateTime;
     color?: string;
     isStartDisabled?: boolean;
+    /** D9 fix: hides the Start/End time-of-day row and formats the emitted value as a plain
+     * `yyyy-MM-dd` (no time component) instead of a full ISO datetime — for filters that mean
+     * "these calendar days," not a specific moment (e.g. an audit-log date-range filter). Defaults
+     * to true (current behavior, datetime) so every existing caller (window/term creation, which
+     * genuinely needs a start/end time) is unaffected. */
+    showTime?: boolean;
 }
 
 // Compact Time Input Component
@@ -121,7 +130,8 @@ export function DateRangePickerField({
     minValue,
     maxValue,
     color,
-    isStartDisabled
+    isStartDisabled,
+    showTime = true,
 }: DateRangePickerFieldProps) {
     const [isOpen, setIsOpen] = useState(false);
 
@@ -181,9 +191,12 @@ export function DateRangePickerField({
         // Previous implementation sent "YYYY-MM-DDTHH:mm:ss" without Z/Offset
         // We replicate that to ensure "What you pick is what is saved" (in local time)
 
-        onChange({
+        onChange(showTime ? {
             start: format(finalStart, "yyyy-MM-dd'T'HH:mm:ss"),
             end: format(finalEnd, "yyyy-MM-dd'T'HH:mm:ss")
+        } : {
+            start: format(finalStart, "yyyy-MM-dd"),
+            end: format(finalEnd, "yyyy-MM-dd")
         });
     };
 
@@ -271,7 +284,7 @@ export function DateRangePickerField({
     };
 
     // Format for Trigger Display
-    const formatDisplay = (d: Date) => format(d, "dd/MM/yyyy, h:mm a");
+    const formatDisplay = (d: Date) => format(d, showTime ? "dd/MM/yyyy, h:mm a" : "dd/MM/yyyy");
     const displayValue = internalStart && internalEnd
         ? `${formatDisplay(internalStart)} - ${formatDisplay(internalEnd)}`
         : "Select Date Range";
@@ -281,76 +294,127 @@ export function DateRangePickerField({
     const minDate = minValue ? new Date(minValue.year, minValue.month - 1, minValue.day) : undefined;
     const maxDate = maxValue ? new Date(maxValue.year, maxValue.month - 1, maxValue.day) : undefined;
 
+    // D9 fix: this used to always be a fixed-size Popover (~550px+ once
+    // showing 2 months) regardless of viewport — cramped or outright
+    // overflowing on anything narrower than a real desktop window. Below
+    // 1024px (the same breakpoint AppLayout itself switches to mobile
+    // chrome at) this now opens as a bottom sheet instead of a popover —
+    // full device width, no collision/positioning math needed at all —
+    // and `RangeCalendarUI` independently drops to one month below 1280px
+    // (see its own D9 note) so even the popover path never has 2 months
+    // fighting for room on a small-laptop-width window.
+    const isMobile = useIsMobile(1024);
+
+    const triggerButton = (
+        <button
+            type="button"
+            className={cn(
+                "w-full h-10 px-3 text-left bg-surface border rounded-lg shadow-sm flex items-center gap-3 transition-all outline-none",
+                "hover:border-text/20 focus:border-primary focus:ring-2 focus:ring-primary/20",
+                errorMessage ? "border-error/50" : "border-border",
+                !internalStart && "text-textSecondary"
+            )}
+            style={color ? { borderLeft: `3px solid ${color}` } : undefined}
+        >
+            <CalendarIcon className="w-4 h-4 text-textSecondary shrink-0" />
+            <span className="text-sm font-medium text-text truncate flex-1">
+                {displayValue}
+            </span>
+        </button>
+    );
+
+    const calendar = (
+        <RangeCalendarUI
+            currentMonth={currentMonth}
+            onMonthChange={setCurrentMonth}
+            startDate={internalStart}
+            endDate={internalEnd}
+            onDateSelect={handleDateSelect}
+            minValue={minDate}
+            maxValue={maxDate}
+        />
+    );
+
+    // Compact Time Row — skipped entirely in date-only mode (showTime=false),
+    // e.g. a filter that means "these calendar days," not a specific moment.
+    const timeOrDoneRow = internalStart && showTime ? (
+        <div className="px-4 pb-4 pt-1 flex items-end justify-between border-t border-border bg-surface">
+            <div className="flex items-center gap-6">
+                <TimeInput
+                    label="Start"
+                    date={internalStart}
+                    onChange={handleStartTimeChange}
+                    disabled={isStartDisabled}
+                />
+                <div className="h-8 w-px bg-border mt-4 mx-2" />
+                <TimeInput
+                    label="End"
+                    date={internalEnd}
+                    onChange={handleEndTimeChange}
+                    disabled={!internalEnd}
+                />
+            </div>
+            <Button size="sm" className="h-9 px-6 bg-primary text-white hover:bg-primary/90" onClick={() => setIsOpen(false)}>
+                Done
+            </Button>
+        </div>
+    ) : internalStart && internalEnd && !showTime ? (
+        <div className="px-4 pb-4 pt-1 flex items-center justify-end border-t border-border bg-surface">
+            <Button size="sm" className="h-9 px-6 bg-primary text-white hover:bg-primary/90" onClick={() => setIsOpen(false)}>
+                Done
+            </Button>
+        </div>
+    ) : null;
+
     return (
         <div className={cn("relative group space-y-2", className)}>
             {label && <label className="text-sm font-semibold text-text">{label}{isRequired && "*"}</label>}
 
-            <Popover open={isOpen} onOpenChange={setIsOpen}>
-                <PopoverTrigger asChild>
-                    <button
-                        type="button"
-                        className={cn(
-                            "w-full h-10 px-3 text-left bg-surface border rounded-lg shadow-sm flex items-center gap-3 transition-all outline-none",
-                            "hover:border-text/20 focus:border-primary focus:ring-2 focus:ring-primary/20",
-                            errorMessage ? "border-error/50" : "border-border",
-                            !internalStart && "text-textSecondary"
-                        )}
-                        style={color ? { borderLeft: `3px solid ${color}` } : undefined}
+            {isMobile ? (
+                <Sheet open={isOpen} onOpenChange={setIsOpen}>
+                    <SheetTrigger asChild>{triggerButton}</SheetTrigger>
+                    <SheetContent
+                        side="bottom"
+                        hideClose
+                        className="flex max-h-[85vh] flex-col gap-0 rounded-t-3xl border-t border-border bg-surface p-0"
+                        onWheel={(e) => e.stopPropagation()}
                     >
-                        <CalendarIcon className="w-4 h-4 text-textSecondary shrink-0" />
-                        <span className="text-sm font-medium text-text truncate flex-1">
-                            {displayValue}
-                        </span>
-                        {/* Optional: Add badge or indicator if active? */}
-                    </button>
-                </PopoverTrigger>
-
-                <PopoverContent
-                    className="w-auto p-0 rounded-xl border border-border shadow-2xl overflow-hidden bg-surface"
-                    align="start"
-                    sideOffset={4}
-                    onWheel={(e) => e.stopPropagation()} // Prevent Lenis interference
-                >
-                    <div className="flex flex-col">
-                        {/* Calendar Section */}
-                        <div className="p-3 bg-surface">
-                            <RangeCalendarUI
-                                currentMonth={currentMonth}
-                                onMonthChange={setCurrentMonth}
-                                startDate={internalStart}
-                                endDate={internalEnd}
-                                onDateSelect={handleDateSelect}
-                                minValue={minDate}
-                                maxValue={maxDate}
-                            />
+                        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+                            <SheetTitle className="text-base font-bold text-text">Select Date Range</SheetTitle>
+                            <button
+                                onClick={() => setIsOpen(false)}
+                                className={cn("flex items-center justify-center rounded-full text-textSecondary hover:bg-black/5 dark:hover:bg-white/10", TOUCH_TARGET_CLASS)}
+                                aria-label="Close"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
                         </div>
+                        <div className="min-h-0 flex-1 overflow-y-auto flex flex-col items-center px-3 py-4">
+                            {calendar}
+                        </div>
+                        {timeOrDoneRow && <div className="shrink-0 pb-[max(env(safe-area-inset-bottom),1rem)]">{timeOrDoneRow}</div>}
+                    </SheetContent>
+                </Sheet>
+            ) : (
+                <Popover open={isOpen} onOpenChange={setIsOpen}>
+                    <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
 
-                        {/* Compact Time Row */}
-                        {internalStart && (
-                            <div className="px-4 pb-4 pt-1 flex items-end justify-between border-t border-border bg-surface">
-                                <div className="flex items-center gap-6">
-                                    <TimeInput
-                                        label="Start"
-                                        date={internalStart}
-                                        onChange={handleStartTimeChange}
-                                        disabled={isStartDisabled}
-                                    />
-                                    <div className="h-8 w-px bg-border mt-4 mx-2" />
-                                    <TimeInput
-                                        label="End"
-                                        date={internalEnd}
-                                        onChange={handleEndTimeChange}
-                                        disabled={!internalEnd}
-                                    />
-                                </div>
-                                <Button size="sm" className="h-9 px-6 bg-primary text-white hover:bg-primary/90" onClick={() => setIsOpen(false)}>
-                                    Done
-                                </Button>
+                    <PopoverContent
+                        className="w-auto max-w-[calc(100vw-2rem)] p-0 rounded-xl border border-border shadow-2xl overflow-hidden bg-surface"
+                        align="start"
+                        sideOffset={4}
+                        collisionPadding={16}
+                        onWheel={(e) => e.stopPropagation()} // Prevent Lenis interference
+                    >
+                        <div className="flex flex-col">
+                            <div className="p-3 bg-surface overflow-x-auto">
+                                {calendar}
                             </div>
-                        )}
-                    </div>
-                </PopoverContent>
-            </Popover>
+                            {timeOrDoneRow}
+                        </div>
+                    </PopoverContent>
+                </Popover>
+            )}
 
             {errorMessage && (
                 <p className="text-xs text-error font-medium animate-in slide-in-from-top-1">{errorMessage}</p>

@@ -18,6 +18,7 @@ import {
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './Button';
+import { useIsMobile } from '@/hooks/useIsMobile';
 
 interface RangeCalendarUIProps {
     currentMonth: Date;
@@ -38,6 +39,16 @@ export function RangeCalendarUI({
     minValue,
     maxValue
 }: RangeCalendarUIProps) {
+    // D9 fix: two months side by side (~550px+) never fit a phone or a
+    // portrait tablet, and were often still cramped on a genuinely narrow
+    // "small laptop" window — this was hardcoded to always render both,
+    // full-width, regardless of viewport. `singleMonth` gates it on the same
+    // 1280px (`xl`) threshold `CompactDateRangePicker`/`MeetingDateTimePicker`
+    // use to decide 1-month vs 2-month display; below that, only `month1`
+    // renders, with both prev/next controls moved onto it (the 2-month
+    // layout puts prev on the left month and next on the right month, which
+    // doesn't work once only one month exists).
+    const singleMonth = useIsMobile(1280);
     const today = startOfDay(new Date());
 
     // Generate two months: currentMonth and nextMonth
@@ -97,8 +108,32 @@ export function RangeCalendarUI({
     const handlePrev = () => onMonthChange(subMonths(currentMonth, 1));
     const handleNext = () => onMonthChange(addMonths(currentMonth, 1));
 
-    const renderMonth = (month: Date, days: Date[]) => (
-        <div className="w-64 space-y-4">
+    const renderMonth = (month: Date, days: Date[], showPrev: boolean, showNext: boolean) => (
+        <div className="relative w-64 space-y-4">
+            {showPrev && (
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute -left-2 top-0 h-7 w-7 rounded-full text-textSecondary hover:text-text"
+                    onClick={handlePrev}
+                    aria-label="Previous month"
+                >
+                    <ChevronLeft className="w-4 h-4" />
+                </Button>
+            )}
+            {showNext && (
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute -right-2 top-0 h-7 w-7 rounded-full text-textSecondary hover:text-text"
+                    onClick={handleNext}
+                    aria-label="Next month"
+                >
+                    <ChevronRight className="w-4 h-4" />
+                </Button>
+            )}
             <div className="flex items-center justify-center font-semibold text-text">
                 {format(month, 'MMMM yyyy')}
             </div>
@@ -149,29 +184,9 @@ export function RangeCalendarUI({
     );
 
     return (
-        <div className="flex items-start gap-8 p-2">
-            <div className="relative">
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    className="absolute -left-2 top-0 h-7 w-7 rounded-full text-textSecondary hover:text-text"
-                    onClick={handlePrev}
-                >
-                    <ChevronLeft className="w-4 h-4" />
-                </Button>
-                {renderMonth(month1, days1)}
-            </div>
-            <div className="relative">
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    className="absolute -right-2 top-0 h-7 w-7 rounded-full text-textSecondary hover:text-text"
-                    onClick={handleNext}
-                >
-                    <ChevronRight className="w-4 h-4" />
-                </Button>
-                {renderMonth(month2, days2)}
-            </div>
+        <div className={cn("flex items-start p-2", !singleMonth && "gap-8")}>
+            {renderMonth(month1, days1, true, singleMonth)}
+            {!singleMonth && renderMonth(month2, days2, false, true)}
         </div>
     );
 }

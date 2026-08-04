@@ -141,12 +141,20 @@ function AppLayoutInner({ children }: AppLayoutProps) {
           <div className="sticky top-0 z-30 flex items-center justify-between px-4 h-16 bg-surface/80 backdrop-blur-md border-b border-border shadow-sm transition-all duration-200">
             <div className="flex items-center gap-2.5">
               <img src="/branding/ColabHub-Logo.svg" alt="ColabHub Logo" className="w-8 h-8 object-contain" />
-              <div className="flex flex-col">
+              {/* Admin is the platform administrator, not scoped to one
+                  institution the way a student/faculty/coordinator account
+                  is — same reasoning as Sidebar's desktop "Institution"
+                  block, kept consistent here. */}
+              {user?.role === 'admin' ? (
                 <span className="text-sm font-heading font-bold text-text leading-tight">ColabHub</span>
-                <span className="text-[10px] font-semibold text-textSecondary uppercase tracking-wider truncate max-w-[150px]">
-                  {instituteName || 'University'}
-                </span>
-              </div>
+              ) : (
+                <div className="flex flex-col">
+                  <span className="text-sm font-heading font-bold text-text leading-tight">ColabHub</span>
+                  <span className="text-[10px] font-semibold text-textSecondary uppercase tracking-wider truncate max-w-[150px]">
+                    {instituteName || 'University'}
+                  </span>
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-1">
               <ThemeToggle />
@@ -181,7 +189,20 @@ function AppLayoutInner({ children }: AppLayoutProps) {
               ref={scrollContainerRef}
               className="flex-1 overflow-y-auto"
             >
-              <div className={`relative max-w-7xl mx-auto min-h-full ${isMobile ? 'px-4 py-6 pb-24' : 'p-8'}`}>
+              {/* D9 fix (round 4): dropped the special mobile `pb-*` override
+                  entirely — even the trimmed pb-20 (80px, previous round)
+                  still read as clearly asymmetric next to px-4 (16px) and
+                  py-6's own top value (24px), and the user flagged it twice.
+                  `py-6` alone now applies its 24px uniformly to top AND
+                  bottom, matching every other edge's proportions. The
+                  floating FeedbackWidget button (bottom-6 + 48px) can now
+                  overlap the very last bit of scrolled-to-bottom content —
+                  a deliberate tradeoff, not an oversight: this is the same
+                  behavior floating action buttons have in most apps (Material
+                  Design's FAB spec explicitly overlaps content by design),
+                  and symmetric margins were the more visible, repeatedly-
+                  reported problem. */}
+              <div className={`relative max-w-7xl mx-auto min-h-full ${isMobile ? 'px-4 py-6' : 'p-8'}`}>
                 <Suspense fallback={<PageLoader />}>
                   {/* No exit animation, deliberately — this replaces an
                       AnimatePresence(mode="popLayout") crossfade that went

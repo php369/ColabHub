@@ -38,12 +38,12 @@ export function GroupRulesStep({ groupRules, readOnly, saving, onSave, onNext, o
       saving={saving}
     >
       <div className="space-y-5">
-        <div className="flex items-center justify-between border border-border rounded-xl p-4">
-          <div>
+        <div className="flex items-center justify-between gap-3 border border-border rounded-xl p-3 md:p-4">
+          <div className="min-w-0">
             <Label>Allow solo groups</Label>
             <p className="text-xs text-textSecondary">If off, every group needs at least 2 members regardless of minSize.</p>
           </div>
-          <Switch checked={form.allowSolo} disabled={readOnly} onCheckedChange={(v) => setForm((f) => ({ ...f, allowSolo: v }))} />
+          <Switch checked={form.allowSolo} disabled={readOnly} onCheckedChange={(v) => setForm((f) => ({ ...f, allowSolo: v }))} className="shrink-0" />
         </div>
         <div className="grid sm:grid-cols-2 gap-4">
           <div className="space-y-2">

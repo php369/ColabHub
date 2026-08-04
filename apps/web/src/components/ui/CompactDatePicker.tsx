@@ -1,27 +1,72 @@
-import { DatePicker } from "@heroui/date-picker";
-import { I18nProvider } from "@react-aria/i18n";
-import { parseZonedDateTime, ZonedDateTime, now, getLocalTimeZone } from "@internationalized/date";
-import { cn } from "../../lib/utils";
+"use client"
+
+import { useEffect, useState } from "react"
+import { CalendarDays, X } from "lucide-react"
+
+import {
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+} from "./popover"
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./Sheet"
+import { CustomCalendar } from "./CustomCalendar"
+import { Label } from "./label"
+import { cn } from "../../lib/utils"
+import { useIsMobile } from "../../hooks/useIsMobile"
+import { TOUCH_TARGET_CLASS } from "./responsive"
 
 interface CompactDatePickerProps {
-    label: string;
-    value?: string | null;
-    onChange: (value: string) => void;
-    className?: string;
-    errorMessage?: string;
-    isRequired?: boolean;
-    minValue?: any;
-    maxValue?: any;
-    color?: string;
-    hideTime?: boolean;
-    disableMinValueDefault?: boolean;
+    label: string
+    value?: string | null
+    onChange: (value: string) => void
+    className?: string
+    errorMessage?: string
+    isRequired?: boolean
+    /** ISO date/date-time strings (only the date portion is read) — inclusive
+     * cross-field bounds, e.g. an end-date picker bounded by the selected
+     * start date. */
+    minValue?: string
+    maxValue?: string
+    /** Term/track dates are legitimately backdated by an admin — past dates
+     * are allowed unless a caller opts into disabling them. */
+    disablePast?: boolean
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0")
+
+function isoToDate(iso?: string | null): Date | undefined {
+    if (!iso) return undefined
+    const datePart = iso.slice(0, 10)
+    const [y, m, d] = datePart.split("-").map(Number)
+    if (!y || !m || !d) return undefined
+    return new Date(y, m - 1, d)
+}
+
+function dateToIso(d: Date): string {
+    // Local midnight, no timezone suffix — matches the previous
+    // HeroUI-based implementation's output format. A bare `YYYY-MM-DD`
+    // would parse as UTC midnight on the backend (`z.coerce.date()`), which
+    // is safe for this institute's positive UTC offset but not worth
+    // risking for others.
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T00:00:00`
+}
+
+function dateToText(d?: Date): string {
+    if (!d) return ""
+    return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`
 }
 
 /**
- * A styled DatePicker using HeroUI with:
- * - Editable dd/mm/yyyy segments — digits typed in flow (e.g. "08122003")
- *   auto-format and advance across day/month/year as you type
- * - Month & year dropdowns in the calendar header for direct navigation
+ * Rebuilt on the app's own date-picker primitives (D9 fix — the previous
+ * version wrapped `@heroui/date-picker` directly: hardcoded light-only
+ * `slate`/`white` colors with no dark-mode variant, no mobile Sheet path
+ * (popover-only, same class of bug `MeetingDateTimePicker`/
+ * `CompactDateRangePicker` had before their own D9 fixes), and a visually
+ * distinct calendar from every other date field in the app since it didn't
+ * share `CustomCalendar`. Typing a mask-formatted ddmmyyyy commits directly,
+ * or the calendar-icon button opens the same `CustomCalendar` used by
+ * `MeetingDateTimePicker`, as a bottom `Sheet` below 1024px and a `Popover`
+ * above it — matching the rest of the app's picker responsiveness (R42).
  */
 export function CompactDatePicker({
     label,
@@ -32,139 +77,140 @@ export function CompactDatePicker({
     isRequired,
     minValue,
     maxValue,
-    color,
-    hideTime,
-    disableMinValueDefault
+    disablePast = false,
 }: CompactDatePickerProps) {
+    const selectedDate = isoToDate(value)
+    const [open, setOpen] = useState(false)
+    const [text, setText] = useState(() => dateToText(selectedDate))
+    const [error, setError] = useState<string>()
+    // Same breakpoint MeetingDateTimePicker/CompactDateRangePicker use —
+    // matches AppLayout's own mobile-chrome switch (R42).
+    const isMobile = useIsMobile(1024)
 
-    // Convert ISO string to ZonedDateTime for the picker
-    const getPickerValue = (): ZonedDateTime | null => {
-        try {
-            if (value) {
-                const dateStr = value.replace('Z', '').replace(/\+.*$/, '');
-                return parseZonedDateTime(`${dateStr}[Asia/Kolkata]`);
-            }
-        } catch (e) {
-            console.warn("CompactDatePicker: parse error", e);
+    useEffect(() => {
+        setText(dateToText(selectedDate))
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [value])
+
+    const commitFromPicker = (d: Date) => {
+        onChange(dateToIso(d))
+        setText(dateToText(d))
+        setError(undefined)
+        setOpen(false)
+    }
+
+    const handleText = (raw: string) => {
+        const digits = raw.replace(/\D/g, "").slice(0, 8)
+        let formatted = digits
+        if (digits.length > 4) {
+            formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+        } else if (digits.length > 2) {
+            formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`
         }
-        return null;
-    };
+        setText(formatted)
 
-    const handleChange = (val: any) => {
-        if (!val) return;
-
-        const year = val.year;
-        const month = String(val.month).padStart(2, '0');
-        const day = String(val.day).padStart(2, '0');
-
-        if (hideTime) {
-            onChange(`${year}-${month}-${day}T00:00:00`);
+        if (digits.length === 8) {
+            const day = Number(digits.slice(0, 2))
+            const month = Number(digits.slice(2, 4))
+            const year = Number(digits.slice(4, 8))
+            const d = new Date(year, month - 1, day)
+            const valid = d.getDate() === day && d.getMonth() === month - 1 && d.getFullYear() === year
+            if (valid) {
+                setError(undefined)
+                onChange(dateToIso(d))
+                return
+            }
+            setError("Enter a valid date")
         } else {
-            const hour = String(val.hour || 0).padStart(2, '0');
-            const minute = String(val.minute || 0).padStart(2, '0');
-            const second = String(val.second || 0).padStart(2, '0');
-            onChange(`${year}-${month}-${day}T${hour}:${minute}:${second}`);
+            setError(undefined)
         }
-    };
+    }
 
-    // Helper to parse ISO strings or date strings into ZonedDateTime for bounds
-    const parseBound = (bound?: any): ZonedDateTime | undefined => {
-        if (!bound) return undefined;
-        if (typeof bound === 'string') {
-            try {
-                const dateStr = bound.replace('Z', '').replace(/\+.*$/, '');
-                const fullStr = dateStr.includes('T') ? dateStr : `${dateStr}T00:00:00`;
-                return parseZonedDateTime(`${fullStr}[Asia/Kolkata]`);
-            } catch (e) {
-                console.warn("CompactDatePicker: parse bound error", e);
-                return undefined;
-            }
-        }
-        return bound;
-    };
-
-    // Default min value is NOW if not provided
-    const rawMin = disableMinValueDefault ? minValue : (minValue || now(getLocalTimeZone()));
-    const effectiveMinValue = parseBound(rawMin);
-    const effectiveMaxValue = parseBound(maxValue);
+    const minDate = isoToDate(minValue)
+    const maxDate = isoToDate(maxValue)
+    const calendar = (
+        <CustomCalendar
+            value={selectedDate ?? new Date()}
+            onChange={commitFromPicker}
+            disablePast={disablePast}
+            minDate={minDate}
+            maxDate={maxDate}
+        />
+    )
 
     return (
-        <div className="relative group">
-            {/* Color Indicator Line */}
-            {color && (
-                <div
-                    className="absolute left-0 top-8 bottom-0 w-1 rounded-l-xl z-20 pointer-events-none transition-opacity"
-                    style={{ backgroundColor: color, opacity: value ? 1 : 0.3 }}
-                />
-            )}
-
-            {/* en-IN locale guarantees dd/mm/yyyy segment order regardless of browser locale */}
-            <I18nProvider locale="en-IN">
-                <DatePicker
-                    label={label}
-                    value={getPickerValue()}
-                    onChange={handleChange}
-                    minValue={effectiveMinValue}
-                    maxValue={effectiveMaxValue}
-                    isRequired={isRequired}
-                    errorMessage={errorMessage}
-                    isInvalid={!!errorMessage}
-
-                    // Core Settings
-                    hideTimeZone
-                    hourCycle={12}
-                    granularity={hideTime ? "day" : "minute"}
-                    shouldForceLeadingZeros
-                    showMonthAndYearPickers
-
-                    // Appearance
-                    variant="bordered"
-                    labelPlacement="outside"
-
-                    // Popover styling
-                    popoverProps={{
-                        placement: "bottom",
-                        shouldFlip: false,
-                        classNames: {
-                            base: "z-[9999]"
+        <div className={cn("relative", className)}>
+            <Label>{label}{isRequired && <span className="text-destructive"> *</span>}</Label>
+            <div className="relative mt-1">
+                <input
+                    value={text}
+                    onChange={(e) => handleText(e.target.value)}
+                    onBlur={() => {
+                        const digits = text.replace(/\D/g, "")
+                        if (digits.length > 0 && digits.length < 8) {
+                            setError("Enter a complete date (dd/mm/yyyy)")
                         }
                     }}
-
-                    // Calendar styling
-                    calendarProps={{
-                        classNames: {
-                            base: "bg-white shadow-xl rounded-xl border border-slate-200",
-                            headerWrapper: "pt-4 bg-white",
-                            header: "text-slate-700 font-semibold",
-                            prevButton: "text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-full",
-                            nextButton: "text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-full",
-                            gridWrapper: "pb-4",
-                            gridHeader: "bg-slate-50/50",
-                            gridHeaderCell: "text-slate-500 text-xs font-semibold",
-                            cellButton: [
-                                "hover:bg-slate-100 rounded-full",
-                                "data-[selected=true]:bg-primary-600 data-[selected=true]:text-white data-[selected=true]:shadow-md",
-                            ].join(" "),
-                        }
-                    }}
-
-                    // Styling for the picker - similar to CompactDateRangePicker
-                    classNames={{
-                        base: cn("w-full max-w-lg", className),
-                        label: "text-slate-700 font-semibold text-sm",
-                        inputWrapper: cn(
-                            "bg-white shadow-sm rounded-xl h-12 border-slate-200",
-                            "hover:border-slate-300 focus-within:border-primary-500",
-                            errorMessage && "border-red-300",
-                            color && "pl-3"
-                        ),
-                        // Editable segments: typed digits flow across dd/mm/yyyy
-                        segment: "text-sm font-medium text-slate-700 data-[placeholder=true]:text-slate-400 data-[editable=true]:text-slate-700",
-                        // Time input styling
-                        timeInputLabel: "text-slate-600 font-medium text-xs uppercase tracking-wide mb-1",
-                    }}
+                    placeholder="dd/mm/yyyy"
+                    inputMode="numeric"
+                    className={cn(
+                        "w-full rounded-xl bg-muted/40 px-4 py-3 pr-11 text-sm font-medium outline-none transition hover:bg-muted focus:bg-muted",
+                        (error || errorMessage) && "ring-1 ring-destructive"
+                    )}
                 />
-            </I18nProvider>
+                {isMobile ? (
+                    <Sheet open={open} onOpenChange={setOpen}>
+                        <SheetTrigger asChild>
+                            <button
+                                type="button"
+                                aria-label="Open calendar"
+                                className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                            >
+                                <CalendarDays className="h-4 w-4" />
+                            </button>
+                        </SheetTrigger>
+                        <SheetContent
+                            side="bottom"
+                            hideClose
+                            className="flex max-h-[85vh] flex-col gap-0 rounded-t-3xl border-t border-border bg-surface p-0"
+                        >
+                            <div className="flex items-center justify-between border-b border-border px-5 py-4">
+                                <SheetTitle className="text-base font-bold text-text">{label}</SheetTitle>
+                                <button
+                                    onClick={() => setOpen(false)}
+                                    className={cn("flex items-center justify-center rounded-full text-textSecondary hover:bg-black/5 dark:hover:bg-white/10", TOUCH_TARGET_CLASS)}
+                                    aria-label="Close"
+                                >
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
+                            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 pb-[max(env(safe-area-inset-bottom),1rem)]">
+                                {calendar}
+                            </div>
+                        </SheetContent>
+                    </Sheet>
+                ) : (
+                    <Popover open={open} onOpenChange={setOpen}>
+                        <PopoverTrigger asChild>
+                            <button
+                                type="button"
+                                aria-label="Open calendar"
+                                className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                            >
+                                <CalendarDays className="h-4 w-4" />
+                            </button>
+                        </PopoverTrigger>
+                        <PopoverContent
+                            className="w-[320px] max-w-[calc(100vw-2rem)] rounded-xl p-4"
+                            align="start"
+                            collisionPadding={16}
+                        >
+                            {calendar}
+                        </PopoverContent>
+                    </Popover>
+                )}
+            </div>
+            {(error || errorMessage) && <p className="mt-1 text-xs font-medium text-destructive">{error || errorMessage}</p>}
         </div>
-    );
+    )
 }

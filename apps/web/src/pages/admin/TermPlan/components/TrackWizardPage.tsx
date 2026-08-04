@@ -14,7 +14,7 @@ import { FieldLimitsStep } from './wizard/FieldLimitsStep';
 import { PanelConfigStep } from './wizard/PanelConfigStep';
 import { ProjectIdPatternStep } from './wizard/ProjectIdPatternStep';
 import { ReviewStep } from './wizard/ReviewStep';
-import { Dom, GroupRules, Visibility, FieldLimit, PanelConfig, TermTrackDTO } from '../types';
+import { Dom, GroupRules, Visibility, FieldLimit, PanelConfig, projectTypeLabel } from '../types';
 
 const STEPS: WizardStepDef[] = [
   { id: 'dom', label: 'Assessment DOM' },
@@ -25,12 +25,6 @@ const STEPS: WizardStepDef[] = [
   { id: 'project-id', label: 'Project ID pattern' },
   { id: 'review', label: 'Review & finalize' },
 ];
-
-function projectTypeLabel(track: TermTrackDTO): string {
-  const pt = track.projectTypeId;
-  if (typeof pt === 'string') return pt;
-  return `${pt.code} — ${pt.label}`;
-}
 
 interface TrackWizardPageProps {
   /** Forces the entire wizard read-only, e.g. when browsing an archived term. */
@@ -48,15 +42,26 @@ export function TrackWizardPage({ forceReadOnly }: TrackWizardPageProps) {
 
   const track = useMemo(() => term?.tracks.find((t) => t._id === trackId), [term, trackId]);
 
+  // Bug fix: this used to stop at "Term Plan" (or "Past terms"), skipping the
+  // term itself — so a track's breadcrumb read Dashboard > Term Plan > [Track
+  // Name], silently dropping the [Term Name] level the user actually
+  // navigated through to get here. `term` isn't available yet on first
+  // render (still loading), so this crumb is added conditionally.
+  const termCrumb = term
+    ? { label: `${term.academicYear} — ${term.name}`, path: isArchiveMount ? `${TERM_PLAN_BASE_PATH}/archive/${term._id}` : `${TERM_PLAN_BASE_PATH}/${term._id}` }
+    : null;
+
   const parentCrumbs = isArchiveMount
     ? [
         { label: 'Dashboard', path: '/dashboard' },
         { label: 'Term Plan', path: TERM_PLAN_BASE_PATH },
         { label: 'Past terms', path: `${TERM_PLAN_BASE_PATH}/archive` },
+        ...(termCrumb ? [termCrumb] : []),
       ]
     : [
         { label: 'Dashboard', path: '/dashboard' },
         { label: 'Term Plan', path: TERM_PLAN_BASE_PATH },
+        ...(termCrumb ? [termCrumb] : []),
       ];
 
   if (loading || !term || !track) {
@@ -103,8 +108,28 @@ export function TrackWizardPage({ forceReadOnly }: TrackWizardPageProps) {
         title={projectTypeLabel(track)}
         description={`${term.academicYear} — ${term.name}`}
         breadcrumbItems={[...parentCrumbs, { label: projectTypeLabel(track) }]}
+        // The status pill + "DOM locked" note used to live in `actions` only,
+        // which PageHeader always stacks below the title on mobile — wrapped
+        // under a track title that can itself run to 2 lines, reading as
+        // orphaned. `mobileAction` keeps a compact version (icon instead of
+        // the "DOM locked" text, same convention as Master Control's search-
+        // icon collapse) inline with the title row on mobile; the full
+        // version stays in `actions`, hidden below `md:` so it isn't shown
+        // twice.
+        mobileAction={
+          <div className="flex items-center gap-2">
+            <Badge variant={track.status === 'finalized' ? 'success' : track.status === 'archived' ? 'secondary' : 'default'}>
+              {track.status}
+            </Badge>
+            {track.domLocked && (
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-surfaceAlt text-textSecondary" aria-label="DOM locked">
+                <Lock className="w-3 h-3" />
+              </span>
+            )}
+          </div>
+        }
         actions={
-          <>
+          <div className="hidden md:flex items-center gap-2">
             <Badge variant={track.status === 'finalized' ? 'success' : track.status === 'archived' ? 'secondary' : 'default'}>
               {track.status}
             </Badge>
@@ -113,7 +138,7 @@ export function TrackWizardPage({ forceReadOnly }: TrackWizardPageProps) {
                 <Lock className="w-3 h-3" /> DOM locked
               </span>
             )}
-          </>
+          </div>
         }
       />
 

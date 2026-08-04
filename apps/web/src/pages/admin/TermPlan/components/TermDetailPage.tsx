@@ -12,7 +12,7 @@ import { EmptyState } from '../../../../components/ui/EmptyState';
 import { PageHeader } from '../../../../components/layout/PageHeader';
 import { useTermDetail } from '../hooks/useTermDetail';
 import { useTerms } from '../hooks/useTerms';
-import { TermTrackDTO, ProjectTypeDTO } from '../types';
+import { TermTrackDTO, projectTypeLabel } from '../types';
 import { AddTrackModal } from './AddTrackModal';
 import { TERM_PLAN_BASE_PATH } from '../termPlanPaths';
 
@@ -21,12 +21,6 @@ const trackStatusVariant: Record<TermTrackDTO['status'], 'default' | 'success' |
   finalized: 'success',
   archived: 'secondary',
 };
-
-function projectTypeLabel(track: TermTrackDTO): string {
-  const pt = track.projectTypeId;
-  if (typeof pt === 'string') return pt;
-  return `${pt.code} — ${pt.label}`;
-}
 
 export function TermDetailPage() {
   const { termId } = useParams<{ termId: string }>();
@@ -67,8 +61,50 @@ export function TermDetailPage() {
           { label: 'Term Plan', path: TERM_PLAN_BASE_PATH },
           { label: `${term.academicYear} — ${term.name}` },
         ]}
+        // Badge + Activate/Archive + Add track used to live in `actions`
+        // only, which stacks below the title on mobile/portrait-tablet —
+        // three elements wrapping under the title read as a cluttered second
+        // row. `mobileAction` carries icon-only versions inline with the
+        // title on mobile (same convention as the track wizard's status
+        // pill); the full labeled versions stay in `actions`, hidden below
+        // `md:` so nothing renders twice.
+        mobileAction={
+          <div className="flex items-center gap-1.5">
+            <Badge variant={term.status === 'active' ? 'success' : term.status === 'archived' ? 'secondary' : 'default'}>
+              {term.status}
+            </Badge>
+            {term.status === 'draft' && (
+              <Button
+                variant="success"
+                size="icon"
+                aria-label="Activate term"
+                onClick={async () => {
+                  try {
+                    await activateTerm(term._id);
+                    toast.success('Term activated');
+                    await refresh();
+                  } catch (err: any) {
+                    toast.error(err.message || 'Failed to activate term');
+                  }
+                }}
+              >
+                <PlayCircle className="w-4 h-4" />
+              </Button>
+            )}
+            {term.status === 'active' && (
+              <Button variant="error" size="icon" aria-label="Archive term" onClick={() => setConfirmArchiveTerm(true)}>
+                <ArchiveIcon className="w-4 h-4" />
+              </Button>
+            )}
+            {term.status !== 'archived' && (
+              <Button variant="primary" size="icon" aria-label="Add track" onClick={() => setAddTrackOpen(true)}>
+                <Plus className="w-4 h-4" />
+              </Button>
+            )}
+          </div>
+        }
         actions={
-          <>
+          <div className="hidden md:flex items-center gap-2">
             <Badge variant={term.status === 'active' ? 'success' : term.status === 'archived' ? 'secondary' : 'default'}>
               {term.status}
             </Badge>
@@ -101,7 +137,7 @@ export function TermDetailPage() {
                 Add track
               </Button>
             )}
-          </>
+          </div>
         }
       />
 
@@ -119,24 +155,24 @@ export function TermDetailPage() {
           {term.tracks.map((track) => (
             <motion.div key={track._id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
               <GlassCard
-                className="p-5 flex items-center justify-between gap-4"
+                className="p-4 md:p-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 md:gap-4"
                 onClick={() => navigate(`/dashboard/admin/terms/${term._id}/tracks/${track._id}`)}
               >
-                <div>
-                  <div className="flex items-center gap-3">
-                    <h2 className="text-lg font-semibold text-text">{projectTypeLabel(track)}</h2>
-                    <Badge variant={trackStatusVariant[track.status]}>{track.status}</Badge>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 md:gap-3">
+                    <h2 className="text-base md:text-lg font-semibold text-text truncate max-w-[220px] sm:max-w-none">{projectTypeLabel(track)}</h2>
+                    <Badge variant={trackStatusVariant[track.status]} className="shrink-0">{track.status}</Badge>
                     {track.domLocked && (
-                      <span className="inline-flex items-center gap-1 text-xs text-textSecondary">
+                      <span className="inline-flex items-center gap-1 text-xs text-textSecondary shrink-0">
                         <Lock className="w-3 h-3" /> DOM locked
                       </span>
                     )}
                   </div>
-                  <p className="text-sm text-textSecondary mt-1">
+                  <p className="text-xs md:text-sm text-textSecondary mt-1">
                     {track.dom.components.length} DOM component{track.dom.components.length === 1 ? '' : 's'} · {track.dom.gradingMode}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0 ml-auto">
                   <FileEdit className="w-4 h-4 text-textSecondary" />
                   <ChevronRight className="w-5 h-5 text-textSecondary" />
                 </div>

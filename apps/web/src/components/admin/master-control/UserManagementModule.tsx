@@ -10,9 +10,8 @@ import {
     Loader2,
     Trash2,
     Filter,
-    UserPlus
+    ChevronRight
 } from 'lucide-react';
-import AddUserDrawer from './AddUserDrawer';
 import { apiClient } from '@/utils/api';
 import { useApiQuery, useApiMutation } from '@/hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '@/lib/queryKeys';
@@ -33,7 +32,6 @@ import {
     DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -52,6 +50,9 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
+import { MobileFilterSheet } from '@/components/ui/MobileFilterSheet';
+import { StickyModuleHeader } from './StickyModuleHeader';
+import { MobileDetailSheet } from '@/components/ui/MobileDetailSheet';
 
 interface UserData {
     _id: string;
@@ -65,9 +66,10 @@ interface UserData {
 
 interface UserManagementModuleProps {
     searchQuery: string;
+    stickyOffset: number;
 }
 
-const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
+const UserManagementModule = ({ searchQuery, stickyOffset }: UserManagementModuleProps) => {
     const [localSearch, setLocalSearch] = useState('');
     const [selectedRole, setSelectedRole] = useState<string>('all');
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -75,7 +77,8 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
     const [newRole, setNewRole] = useState('');
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const [userToDelete, setUserToDelete] = useState<string | null>(null);
-    const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
+    const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+    const [detailUser, setDetailUser] = useState<UserData | null>(null);
 
     // P9A.7: shared with MasterControlPage's stats/global-search and
     // ProjectRegistryModule's faculty-name enrichment — one fetch of the full
@@ -187,53 +190,84 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row justify-between gap-4">
-                <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-2">
+            <StickyModuleHeader offset={stickyOffset}>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-2 flex-shrink-0">
                         <h2 className="text-xl font-bold text-text">System Users</h2>
-                        <Badge variant="secondary" className="bg-surfaceAlt text-textSecondary">
-                            {filteredUsers.length} Total
-                        </Badge>
+                        <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold">
+                            {filteredUsers.length}
+                        </span>
                     </div>
-                    <Button
-                        onClick={() => setIsAddDrawerOpen(true)}
-                        className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold h-9 px-4 rounded-xl flex items-center gap-1.5 shadow-sm text-xs"
-                    >
-                        <UserPlus className="w-3.5 h-3.5" />
-                        Add User
-                    </Button>
-                </div>
 
-                <div className="flex items-center gap-3">
-                    <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
-                        <Input
-                            placeholder="Filter list..."
-                            value={localSearch}
-                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLocalSearch(e.target.value)}
-                            className="pl-9 w-64 h-10 bg-surface"
-                        />
+                    <div className="flex items-center gap-3">
+                        <div className="relative flex-1 min-w-0 xl:flex-initial">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
+                            <Input
+                                placeholder="Filter list..."
+                                value={localSearch}
+                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLocalSearch(e.target.value)}
+                                className="pl-9 w-full xl:w-64 h-10 bg-surface"
+                            />
+                        </div>
+                        <Select value={selectedRole} onValueChange={setSelectedRole}>
+                            <SelectTrigger className="hidden xl:flex w-[160px] h-10 bg-surface flex-shrink-0">
+                                <div className="flex items-center gap-2">
+                                    <Filter className="w-4 h-4 text-textSecondary" />
+                                    <SelectValue placeholder="Role" />
+                                </div>
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">All Roles</SelectItem>
+                                <SelectItem value="student">Student</SelectItem>
+                                <SelectItem value="faculty">Faculty</SelectItem>
+                                <SelectItem value="coordinator">Coordinator</SelectItem>
+                                <SelectItem value="admin">Admin</SelectItem>
+                                <SelectItem value="view-only">View-only</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <Button
+                            variant="outline"
+                            className="xl:hidden h-10 px-3 flex-shrink-0 relative"
+                            onClick={() => setMobileFiltersOpen(true)}
+                            aria-label="Open filters"
+                        >
+                            <Filter className="w-4 h-4" />
+                            {selectedRole !== 'all' && (
+                                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
+                                    1
+                                </span>
+                            )}
+                        </Button>
                     </div>
-                    <Select value={selectedRole} onValueChange={setSelectedRole}>
-                        <SelectTrigger className="w-[160px] h-10 bg-surface">
-                            <div className="flex items-center gap-2">
-                                <Filter className="w-4 h-4 text-textSecondary" />
-                                <SelectValue placeholder="Role" />
-                            </div>
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">All Roles</SelectItem>
-                            <SelectItem value="student">Student</SelectItem>
-                            <SelectItem value="faculty">Faculty</SelectItem>
-                            <SelectItem value="coordinator">Coordinator</SelectItem>
-                            <SelectItem value="admin">Admin</SelectItem>
-                            <SelectItem value="view-only">View-only</SelectItem>
-                        </SelectContent>
-                    </Select>
                 </div>
-            </div>
+            </StickyModuleHeader>
 
-            <div className="rounded-xl border border-border bg-surface overflow-hidden shadow-sm">
+            <MobileFilterSheet
+                open={mobileFiltersOpen}
+                onOpenChange={setMobileFiltersOpen}
+                title="Filter Users"
+                onApply={() => setMobileFiltersOpen(false)}
+                onClear={() => setSelectedRole('all')}
+                categories={[
+                    {
+                        id: 'role',
+                        label: 'Role',
+                        type: 'radio',
+                        value: selectedRole,
+                        onChange: setSelectedRole,
+                        options: [
+                            { value: 'all', label: 'All Roles' },
+                            { value: 'student', label: 'Student' },
+                            { value: 'faculty', label: 'Faculty' },
+                            { value: 'coordinator', label: 'Coordinator' },
+                            { value: 'admin', label: 'Admin' },
+                            { value: 'view-only', label: 'View-only' },
+                        ],
+                    },
+                ]}
+            />
+
+            <div className="hidden md:block rounded-xl border border-border bg-surface overflow-hidden shadow-sm">
                 <Table>
                     <TableHeader className="bg-surfaceAlt/50">
                         <TableRow>
@@ -335,6 +369,127 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                 </Table>
             </div>
 
+            <div className="md:hidden space-y-3">
+                {loading ? (
+                    <div className="h-32 flex items-center justify-center gap-2 text-textSecondary">
+                        <Loader2 className="w-5 h-5 animate-spin text-primary" /> Loading users...
+                    </div>
+                ) : usersQuery.isError ? (
+                    <EmptyState variant="error" size="sm" title="Couldn't load users"
+                        description="Something went wrong while fetching the user list."
+                        action={<Button size="sm" onClick={() => usersQuery.refetch()}>Retry</Button>} />
+                ) : filteredUsers.length === 0 ? (
+                    <EmptyState variant={searchQuery || localSearch || selectedRole !== 'all' ? 'filtered-out' : 'empty'} size="sm"
+                        title="No users found" description="No users match your current filters." />
+                ) : (
+                    filteredUsers.map((user) => (
+                        // Tapping the row opens the full-detail sheet (D9) — the "..."
+                        // menu's actions live in that sheet's footer instead of being
+                        // duplicated here, so there's one tap target per row, not two
+                        // overlapping ones.
+                        <button
+                            key={user._id}
+                            onClick={() => setDetailUser(user)}
+                            className="w-full text-left rounded-xl border border-border bg-surface p-4 shadow-sm active:bg-surfaceAlt/50 transition-colors"
+                        >
+                            {/* Compact = identity only (D9) — role, verified status, and
+                                onboarding date are all in the detail sheet; showing them
+                                here too just made the row noisy for information already
+                                one tap away. */}
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="w-10 h-10 rounded-full bg-surfaceAlt flex items-center justify-center text-textSecondary font-bold text-sm flex-shrink-0">
+                                        {user.name?.charAt(0) || <User className="w-5 h-5" />}
+                                    </div>
+                                    <div className="min-w-0">
+                                        <div className="font-bold text-text truncate">{user.name || 'Unknown User'}</div>
+                                        <div className="text-xs text-textSecondary flex items-center gap-1.5 truncate">
+                                            <Mail className="w-3 h-3 flex-shrink-0" /> <span className="truncate">{user.email}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <ChevronRight className="w-4 h-4 text-textSecondary flex-shrink-0" />
+                            </div>
+                        </button>
+                    ))
+                )}
+            </div>
+
+            <MobileDetailSheet
+                open={!!detailUser}
+                onOpenChange={(o) => !o && setDetailUser(null)}
+                title="User Details"
+                footer={detailUser && (
+                    <>
+                        <Button
+                            variant="outline"
+                            className="w-full justify-start gap-2 h-11"
+                            onClick={() => { setCurrentUser(detailUser); setNewRole(detailUser.role); setIsEditModalOpen(true); setDetailUser(null); }}
+                        >
+                            <Shield className="w-4 h-4" /> Manage Role
+                        </Button>
+                        <Button
+                            variant="outline"
+                            className="w-full justify-start gap-2 h-11"
+                            onClick={() => navigator.clipboard.writeText(detailUser.email)}
+                        >
+                            <Mail className="w-4 h-4" /> Copy Email
+                        </Button>
+                        <Button
+                            variant="outline"
+                            className="w-full justify-start gap-2 h-11 text-error border-error/30 hover:bg-error/10"
+                            onClick={() => { handleDeleteUserClick(detailUser._id); setDetailUser(null); }}
+                        >
+                            <Trash2 className="w-4 h-4" /> Delete User
+                        </Button>
+                    </>
+                )}
+            >
+                {detailUser && (
+                    <div className="space-y-5">
+                        {/* Email moved to its own full-width row (D9 fix) — squeezed next
+                            to a 64px avatar in the same line as the name, a long email
+                            only had ~half the sheet's width to wrap into, reading cramped. */}
+                        <div className="flex items-center gap-4">
+                            <div className="w-14 h-14 rounded-full bg-surfaceAlt flex items-center justify-center text-textSecondary font-bold text-xl flex-shrink-0">
+                                {detailUser.name?.charAt(0) || <User className="w-7 h-7" />}
+                            </div>
+                            <div className="min-w-0 font-bold text-text text-lg break-words">{detailUser.name || 'Unknown User'}</div>
+                        </div>
+                        <div className="rounded-xl border border-border p-3 flex items-center gap-2.5">
+                            <Mail className="w-4 h-4 text-textSecondary flex-shrink-0" />
+                            <span className="text-sm text-text break-all">{detailUser.email}</span>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="rounded-xl border border-border p-3">
+                                <div className="text-[10px] font-bold text-textSecondary uppercase tracking-wider mb-1.5">Role</div>
+                                <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${getRoleColor(detailUser)} capitalize shadow-sm inline-block`}>
+                                    {getDisplayRole(detailUser)}
+                                </span>
+                            </div>
+                            <div className="rounded-xl border border-border p-3">
+                                <div className="text-[10px] font-bold text-textSecondary uppercase tracking-wider mb-1.5">Email Status</div>
+                                <div className="flex items-center gap-1.5 text-xs font-medium text-success bg-success/10 px-2 py-1 rounded-md border border-success/20 w-fit">
+                                    <Check className="w-3.5 h-3.5" /> Verified
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="rounded-xl border border-border p-3">
+                            <div className="text-[10px] font-bold text-textSecondary uppercase tracking-wider mb-1.5">Onboarding Date</div>
+                            <div className="text-sm text-text">
+                                {detailUser.name ? (
+                                    detailUser.createdAt ? new Date(detailUser.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : 'N/A'
+                                ) : (
+                                    <span className="text-warning italic">Yet to finish onboarding</span>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </MobileDetailSheet>
+
             {/* Delete Confirmation */}
             <ConfirmDialog
                 open={isDeleteDialogOpen}
@@ -383,13 +538,6 @@ const UserManagementModule = ({ searchQuery }: UserManagementModuleProps) => {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
-
-            {/* Add User Drawer */}
-            <AddUserDrawer
-                open={isAddDrawerOpen}
-                onClose={() => setIsAddDrawerOpen(false)}
-                existingUsers={users.map(u => ({ email: u.email, role: u.role, isCoordinator: u.isCoordinator }))}
-            />
         </div>
     );
 };

@@ -237,6 +237,19 @@
   @apply bg-border rounded-full hover:bg-textSecondary transition-colors;
 }
 
+/* .scrollbar-hide (D9): referenced by several components (carousel tab nav,
+   TimeScroller, onboarding modal) that expect scroll-snap/swipe interaction
+   without a visible scrollbar — was never actually defined until now, so it
+   was a silent no-op everywhere it was used. */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
 /* Custom Button 89 */
 .button-89 {
   --b: 3px;

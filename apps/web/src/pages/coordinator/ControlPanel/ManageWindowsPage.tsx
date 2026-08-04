@@ -1,11 +1,12 @@
 import { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Calendar, ChevronDown, AlertTriangle, AlertCircle } from 'lucide-react';
+import { Plus, Calendar, ChevronDown, AlertTriangle, AlertCircle, Trash2, X } from 'lucide-react';
 
 // Components
 import { WindowsList } from './components/WindowManagement/WindowsList';
 import { WindowCreationModal } from './components/WindowManagement/WindowCreationModal';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { Button } from '../../../components/ui/Button';
 import { formatDateForDisplay } from './utils/dateTimeUtils';
 
 // Hooks
@@ -148,8 +149,51 @@ export function ManageWindowsPage() {
                     { label: rootLabel, path: basePath },
                     { label: 'Manage Windows' },
                 ]}
+                // On mobile: a compact icon-only cluster inline with the title (same
+                // convention used across D9). The desktop split-CTA + selection pill
+                // don't have a natural collapse — a labeled "Create Window" button plus
+                // a dropdown chevron plus a "N Selected / Delete All / Cancel" pill all
+                // stacking below the title reads as clutter. `mobileAction` swaps to
+                // either a compact selection bar (count badge + delete/cancel icons) or
+                // a single "+" icon button opening the same two-option menu, both
+                // options still reachable, no functionality lost.
+                mobileAction={
+                    selectedWindowIds.length > 0 ? (
+                        <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-info bg-info/10 border border-info/20 rounded-full px-2 py-1">
+                                {selectedWindowIds.length}
+                            </span>
+                            <Button variant="error" size="icon" aria-label="Delete selected windows" onClick={() => setShowDeleteModal(true)}>
+                                <Trash2 className="w-4 h-4" />
+                            </Button>
+                            <Button variant="outline" size="icon" aria-label="Cancel selection" onClick={() => setSelectedWindowIds([])}>
+                                <X className="w-4 h-4" />
+                            </Button>
+                        </div>
+                    ) : (
+                        <div className="relative group">
+                            <Button variant="primary" size="icon" aria-label="Create window" id="create-dropdown-trigger-mobile">
+                                <Plus className="w-4 h-4" />
+                            </Button>
+                            <div className="absolute right-0 top-full mt-1 w-48 bg-surface rounded-md shadow-lg border border-border py-1 hidden group-focus-within:block z-50">
+                                <button
+                                    onClick={() => navigate('../individual')}
+                                    className="w-full text-left px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                                >
+                                    Create Window
+                                </button>
+                                <button
+                                    onClick={() => navigate('../wizard')}
+                                    className="w-full text-left px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                                >
+                                    Create Semester Plan
+                                </button>
+                            </div>
+                        </div>
+                    )
+                }
                 actions={
-                    <div className="flex items-center gap-3 w-full md:w-auto">
+                    <div className="hidden md:flex items-center gap-3">
                         {/* Selection Actions */}
                         {selectedWindowIds.length > 0 && (
                             <motion.div

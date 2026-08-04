@@ -13,6 +13,7 @@ import { PageHeader } from '../../../../components/layout/PageHeader';
 import { useTerms } from '../hooks/useTerms';
 import { TermDTO } from '../types';
 import { CreateTermModal } from './CreateTermModal';
+import { useInstituteInfo } from '../../../legal/useInstituteInfo';
 
 const statusVariant: Record<TermDTO['status'], 'default' | 'success' | 'secondary'> = {
   draft: 'default',
@@ -25,6 +26,7 @@ export function TermListPage() {
   const { terms, loading, createTerm, activateTerm, archiveTerm } = useTerms();
   const [createOpen, setCreateOpen] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<TermDTO | null>(null);
+  const { instituteName } = useInstituteInfo();
 
   const visibleTerms = terms.filter((t) => t.status !== 'archived');
 
@@ -47,7 +49,7 @@ export function TermListPage() {
     <>
       <PageHeader
         title="Term Plan"
-        description="Create terms, configure tracks, and manage the assessment DOM"
+        description={`Create terms, configure tracks, and manage the assessment DOM for ${instituteName}`}
         icon={<CalendarRange className="w-6 h-6" />}
         actions={
           <>
@@ -79,17 +81,17 @@ export function TermListPage() {
             .sort((a, b) => (a.academicYear === b.academicYear ? a.sequence - b.sequence : b.academicYear.localeCompare(a.academicYear)))
             .map((term) => (
               <motion.div key={term._id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                <GlassCard className="p-5 flex items-center justify-between gap-4" onClick={() => navigate(`/dashboard/admin/terms/${term._id}`)}>
-                  <div>
-                    <div className="flex items-center gap-3">
-                      <h2 className="text-lg font-semibold text-text">{term.academicYear} — {term.name}</h2>
-                      <Badge variant={statusVariant[term.status]}>{term.status}</Badge>
+                <GlassCard className="p-4 md:p-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 md:gap-4" onClick={() => navigate(`/dashboard/admin/terms/${term._id}`)}>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 md:gap-3">
+                      <h2 className="text-base md:text-lg font-semibold text-text truncate max-w-[220px] sm:max-w-none">{term.academicYear} — {term.name}</h2>
+                      <Badge variant={statusVariant[term.status]} className="shrink-0">{term.status}</Badge>
                     </div>
-                    <p className="text-sm text-textSecondary mt-1">
+                    <p className="text-xs md:text-sm text-textSecondary mt-1">
                       Sequence {term.sequence} · {new Date(term.startDate).toLocaleDateString()} – {new Date(term.endDate).toLocaleDateString()}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-2 shrink-0 ml-auto" onClick={(e) => e.stopPropagation()}>
                     {term.status === 'draft' && (
                       <Button
                         variant="success"

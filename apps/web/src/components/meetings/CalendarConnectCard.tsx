@@ -52,12 +52,12 @@ export function CalendarConnectCard() {
 
   return (
     <Card>
-      <CardContent className="p-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="p-3 bg-cyan-50 text-cyan-600 rounded-xl border border-cyan-100">
+      <CardContent className="p-4 md:p-6 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="p-3 bg-cyan-50 text-cyan-600 rounded-xl border border-cyan-100 shrink-0">
             <CalendarDays className="w-6 h-6" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h3 className="font-semibold text-slate-900 dark:text-slate-100">Google Calendar</h3>
             <p className="text-sm text-slate-500">
               {calendarConnected === null ? 'Checking status...' : calendarConnected
@@ -67,11 +67,11 @@ export function CalendarConnectCard() {
           </div>
         </div>
         {calendarConnected ? (
-          <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => disconnectCalendar.mutate()}>
+          <Button variant="outline" className="shrink-0 ml-auto text-red-600 border-red-200 hover:bg-red-50" onClick={() => disconnectCalendar.mutate()}>
             <Unlink className="w-4 h-4 mr-2" /> Disconnect
           </Button>
         ) : (
-          <Button className="bg-cyan-600 hover:bg-cyan-700 text-white" onClick={() => connectCalendar.mutate()} disabled={connectCalendar.isPending || calendarConnected === null}>
+          <Button className="shrink-0 ml-auto bg-cyan-600 hover:bg-cyan-700 text-white" onClick={() => connectCalendar.mutate()} disabled={connectCalendar.isPending || calendarConnected === null}>
             {connectCalendar.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-2" />}
             Connect
           </Button>

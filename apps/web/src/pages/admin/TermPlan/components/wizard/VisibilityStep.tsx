@@ -31,8 +31,8 @@ export function VisibilityStep({ visibility, readOnly, saving, onSave, onNext, o
       onNext={readOnly ? onNext : handleSave}
       saving={saving}
     >
-      <div className="flex items-center justify-between border border-border rounded-xl p-4">
-        <div>
+      <div className="flex items-center justify-between gap-3 border border-border rounded-xl p-3 md:p-4">
+        <div className="min-w-0">
           <Label>Internal marks visible to students</Label>
           <p className="text-xs text-textSecondary">If off, students only see external/final marks, not the internal component breakdown.</p>
         </div>
@@ -40,6 +40,7 @@ export function VisibilityStep({ visibility, readOnly, saving, onSave, onNext, o
           checked={form.internalMarksVisibleToStudents}
           disabled={readOnly}
           onCheckedChange={(v) => setForm({ internalMarksVisibleToStudents: v })}
+          className="shrink-0"
         />
       </div>
     </StepShell>

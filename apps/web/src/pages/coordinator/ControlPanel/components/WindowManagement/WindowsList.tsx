@@ -61,32 +61,34 @@ export function WindowsList({
 
   return (
     <div className="space-y-6">
-      {/* Show/Hide Inactive Windows Toggle */}
+      {/* Show/Hide Inactive Windows Toggle — this is one control (a label +
+          a switch), not a form section, so it doesn't need the "Window
+          Display Options:" category heading or 3-row `flex-col` stack that
+          made it a tall, mostly-empty card on mobile. One row at every
+          width; the count shrinks to "N/M" instead of the fuller desktop
+          phrase, which doesn't fit next to the label + switch at 320–375px. */}
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 bg-surface/50 border border-border rounded-lg"
+        className="flex items-center justify-between gap-3 px-4 py-2.5 bg-surface/50 border border-border rounded-lg"
       >
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full sm:w-auto">
-          <span className="text-sm font-medium text-text">Window Display Options:</span>
-          <div className="flex items-center space-x-3">
-            <span className="text-sm text-textSecondary">Show inactive windows</span>
-            {/* Toggle Switch */}
-            <button
-              onClick={() => onShowInactiveToggle(!showInactiveWindows)}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${showInactiveWindows ? 'bg-primary' : 'bg-border'
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="text-sm text-text whitespace-nowrap">Show inactive windows</span>
+          {/* Toggle Switch */}
+          <button
+            onClick={() => onShowInactiveToggle(!showInactiveWindows)}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none ${showInactiveWindows ? 'bg-primary' : 'bg-border'
+              }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${showInactiveWindows ? 'translate-x-6' : 'translate-x-1'
                 }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${showInactiveWindows ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-              />
-            </button>
-          </div>
+            />
+          </button>
         </div>
-        <div className="text-xs text-textSecondary self-end sm:self-auto">
-          {windowsLoading ? 'Loading...' : `${filteredWindows.length} of ${windows.length} windows shown`}
-        </div>
+        <span className="text-xs text-textSecondary shrink-0">
+          {windowsLoading ? 'Loading…' : `${filteredWindows.length}/${windows.length} shown`}
+        </span>
       </motion.div>
 
       {/* Windows organized by track */}
@@ -139,14 +141,14 @@ export function WindowsList({
                       />
                     </div>
                   )}
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
                     {isCollapsed ? (
-                      <ChevronRight className="w-5 h-5 text-textSecondary group-hover/header:text-primary transition-colors" />
+                      <ChevronRight className="w-5 h-5 text-textSecondary group-hover/header:text-primary transition-colors shrink-0" />
                     ) : (
-                      <ChevronDown className="w-5 h-5 text-textSecondary group-hover/header:text-primary transition-colors" />
+                      <ChevronDown className="w-5 h-5 text-textSecondary group-hover/header:text-primary transition-colors shrink-0" />
                     )}
                     <h2 className="text-xl font-bold text-text">{option.label}</h2>
-                    <span className="px-2 py-1 text-xs bg-surface border border-border text-textSecondary rounded-full">
+                    <span className="px-2 py-1 text-xs bg-surface border border-border text-textSecondary rounded-full shrink-0">
                       {trackWindows.length} window{trackWindows.length !== 1 ? 's' : ''}
                     </span>
                   </div>
@@ -164,7 +166,11 @@ export function WindowsList({
                       Deselect {trackWindows.filter(w => selectedIds.includes(w._id)).length} windows
                     </button>
                   ) : null}
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-textSecondary opacity-0 group-hover/header:opacity-100 transition-opacity">
+                  {/* Hover-only affordance (`opacity-0` until `:hover`) is meaningless
+                      on touch, but without `hidden` below `sm:` it still reserved its
+                      own layout width unconditionally — squeezing the title+badge on
+                      mobile into wrapping onto 3 lines for no visible benefit. */}
+                  <span className="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider text-textSecondary opacity-0 group-hover/header:opacity-100 transition-opacity">
                     {isCollapsed ? 'Expand' : 'Collapse'}
                   </span>
                 </div>

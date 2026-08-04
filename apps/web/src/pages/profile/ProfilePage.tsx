@@ -74,13 +74,13 @@ function CgpaCard({ user, updateUser }: { user: User | null; updateUser: (u: Par
 
   return (
     <GlassCard className="p-5">
-      <div className="flex items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="font-semibold">Academic details</h2>
           <p className="text-xs text-muted-foreground">Used to pre-fill your project applications.</p>
         </div>
         {!editing && (
-          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+          <Button size="sm" variant="outline" onClick={() => setEditing(true)} className="shrink-0">
             <Pencil className="mr-1 h-3.5 w-3.5" /> {user?.cgpa != null ? 'Edit' : 'Add CGPA'}
           </Button>
         )}
@@ -89,7 +89,7 @@ function CgpaCard({ user, updateUser }: { user: User | null; updateUser: (u: Par
       <div className="mt-4 max-w-xs">
         <Label htmlFor="profile-cgpa">CGPA</Label>
         {editing ? (
-          <div className="mt-1 flex items-center gap-2">
+          <div className="mt-1 flex flex-wrap items-center gap-2">
             <Input
               id="profile-cgpa"
               type="number"
@@ -100,9 +100,10 @@ function CgpaCard({ user, updateUser }: { user: User | null; updateUser: (u: Par
               onChange={e => setValue(e.target.value)}
               placeholder="8.50"
               autoFocus
+              className="flex-1 min-w-[100px]"
             />
-            <Button size="sm" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
-            <Button size="sm" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
+            <Button size="sm" onClick={save} disabled={saving} className="shrink-0">{saving ? 'Saving…' : 'Save'}</Button>
+            <Button size="sm" variant="outline" onClick={() => setEditing(false)} className="shrink-0">Cancel</Button>
           </div>
         ) : (
           <p className="mt-1 text-sm">
@@ -187,10 +188,10 @@ function DetailsCard({ user, updateUser, isStudent, isAdmin, supportEmail }: {
 
   return (
     <GlassCard className="p-5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-semibold">Your details</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold min-w-0">Your details</h2>
         {isAdmin && !editing && (
-          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+          <Button size="sm" variant="outline" onClick={() => setEditing(true)} className="shrink-0">
             <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
           </Button>
         )}

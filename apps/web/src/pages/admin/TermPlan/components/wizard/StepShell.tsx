@@ -29,9 +29,9 @@ export function StepShell({
   hideFooter,
 }: StepShellProps) {
   return (
-    <GlassCard className="p-6 space-y-5" hoverEffect={false}>
+    <GlassCard className="p-4 md:p-6 space-y-4 md:space-y-5" hoverEffect={false}>
       <div>
-        <h3 className="text-lg font-bold text-text">{title}</h3>
+        <h3 className="text-base md:text-lg font-bold text-text">{title}</h3>
         {description && <p className="text-sm text-textSecondary mt-1">{description}</p>}
         {readOnly && (
           <div className="mt-3 inline-flex items-center gap-2 text-xs font-medium text-textSecondary bg-surfaceAlt border border-border rounded-full px-3 py-1">

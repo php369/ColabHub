@@ -7,6 +7,7 @@ import { GlassCard } from '../../components/ui';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { TOUCH_TARGET_CLASS } from '../../components/ui/responsive';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { apiClient } from '../../utils/api';
@@ -486,18 +487,18 @@ export function EligibilityUpload() {
                             )}
                         </div>
 
-                        <div className={`mx-6 relative border-2 border-dashed rounded-[32px] p-10 transition-all duration-700 group ${dragActive ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-border bg-surfaceAlt/30 hover:border-primary/30 hover:bg-surface'}`}
+                        <div className={`mx-3 md:mx-6 relative border-2 border-dashed rounded-[24px] md:rounded-[32px] p-5 md:p-10 transition-all duration-700 group ${dragActive ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-border bg-surfaceAlt/30 hover:border-primary/30 hover:bg-surface'}`}
                             onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}>
                             <input ref={fileInputRef} type="file" accept=".csv" onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} className="hidden" />
-                            <div className="flex flex-col items-center gap-5">
-                                <motion.div animate={dragActive ? { rotate: [0, -10, 10, 0], scale: 1.05 } : {}} className={`p-6 rounded-[24px] transition-all duration-500 ${dragActive ? 'bg-primary text-primary-foreground' : 'bg-surface text-textSecondary shadow-sm group-hover:text-primary'}`}>
-                                    <UploadCloud className="w-12 h-12" />
+                            <div className="flex flex-col items-center gap-4 md:gap-5">
+                                <motion.div animate={dragActive ? { rotate: [0, -10, 10, 0], scale: 1.05 } : {}} className={`p-4 md:p-6 rounded-[20px] md:rounded-[24px] transition-all duration-500 ${dragActive ? 'bg-primary text-primary-foreground' : 'bg-surface text-textSecondary shadow-sm group-hover:text-primary'}`}>
+                                    <UploadCloud className="w-9 h-9 md:w-12 md:h-12" />
                                 </motion.div>
                                 <div className="text-center">
-                                    <p className="text-lg font-bold text-text">Drop file here or click to browse</p>
+                                    <p className="text-base md:text-lg font-bold text-text">Drop file here or click to browse</p>
                                     <p className="text-sm text-textSecondary mt-1 font-medium italic">Standard CSV format required</p>
                                 </div>
-                                <div className="flex flex-col sm:flex-row gap-4 w-full justify-center px-8">
+                                <div className="flex flex-col sm:flex-row gap-3 md:gap-4 w-full justify-center">
                                     <Button
                                         onClick={() => fileInputRef.current?.click()}
                                         className="flex-1 rounded-2xl h-12 text-base font-bold shadow-lg bg-primary hover:bg-primary/90 text-primary-foreground transition-all transform hover:scale-[1.02] active:scale-[0.98]"
@@ -522,7 +523,7 @@ export function EligibilityUpload() {
                                     </Button>
                                 </div>
 
-                                <div className="mt-4 px-6 py-4 bg-warning/10 rounded-[20px] border border-warning/20 flex items-center gap-3 max-w-[420px]">
+                                <div className="mt-4 px-4 md:px-6 py-3 md:py-4 bg-warning/10 rounded-[20px] border border-warning/20 flex items-center gap-3 max-w-[420px]">
                                     <AlertCircle className="w-5 h-5 text-warning shrink-0" />
                                     <p className="text-sm text-warning font-semibold leading-relaxed">
                                         {allowedEmailDomains && allowedEmailDomains.length > 0 ? `Emails must end with @${allowedEmailDomains.join(', @')}` : 'Please ensure all emails are valid institution addresses.'}
@@ -537,29 +538,29 @@ export function EligibilityUpload() {
                 return (
                     <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-5 pb-2">
                         {!result ? (
-                            <div className="space-y-6 px-6">
+                            <div className="space-y-6 px-3 md:px-6">
                                 <div className="flex items-center justify-center pb-2 border-b border-border relative">
                                     <h3 className="text-lg font-black text-text tracking-tight">Review & Validate</h3>
-                                    <Button variant="ghost" size="sm" onClick={() => { setCsvFile(null); setValidationResult(null); setCurrentStep(3); }} className="absolute right-0 text-textSecondary hover:text-error hover:bg-error/10 font-bold rounded-[10px] h-9 px-4 transition-all flex items-center gap-1.5 ">
-                                        <X className="w-3.5 h-3.5" /> Change File
+                                    <Button variant="ghost" size="sm" onClick={() => { setCsvFile(null); setValidationResult(null); setCurrentStep(3); }} className="absolute right-0 text-textSecondary hover:text-error hover:bg-error/10 font-bold rounded-[10px] h-9 px-2 md:px-4 transition-all flex items-center gap-1.5 ">
+                                        <X className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Change File</span>
                                     </Button>
                                 </div>
 
-                                <div className="grid grid-cols-4 gap-4">
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
                                     {[{ l: 'Total', v: validationResult?.totalRows, text: 'text-text', bg: 'bg-surfaceAlt' }, { l: 'New', v: validationResult?.validRows, text: 'text-success', bg: 'bg-success/10' }, { l: 'Registered', v: validationResult?.duplicateRows, text: 'text-warning', bg: 'bg-warning/10' }, { l: 'Invalid', v: validationResult?.invalidRows, text: 'text-error', bg: 'bg-error/10' }].map(s => (
-                                        <div key={s.l} className={`p-5 rounded-[24px] ${s.bg} border-2 border-background text-center shadow-sm`}>
-                                            <div className={`text-3xl font-black ${s.text}`}>{s.v}</div>
+                                        <div key={s.l} className={`p-3 md:p-5 rounded-[18px] md:rounded-[24px] ${s.bg} border-2 border-background text-center shadow-sm`}>
+                                            <div className={`text-xl md:text-3xl font-black ${s.text}`}>{s.v}</div>
                                             <div className="text-xs uppercase font-bold tracking-wider text-textSecondary mt-1">{s.l}</div>
                                         </div>
                                     ))}
                                 </div>
 
-                                <div className="rounded-[32px] border border-border overflow-hidden bg-surface shadow-sm">
+                                <div className="rounded-2xl md:rounded-[32px] border border-border overflow-hidden bg-surface shadow-sm">
                                     <div className="p-4 border-b border-border bg-surfaceAlt/30 flex justify-between items-center">
                                         <h4 className="text-sm font-bold text-text uppercase tracking-wider">Data Preview</h4>
                                     </div>
-                                    <div className="h-[280px] overflow-y-auto relative overscroll-contain">
-                                        <table className="w-full caption-bottom text-sm">
+                                    <div className="h-[280px] overflow-auto relative overscroll-contain">
+                                        <table className="w-full min-w-[480px] caption-bottom text-sm">
                                             <thead className="[&_tr]:border-b bg-surfaceAlt sticky top-0">
                                                 <tr className="border-b border-border">
                                                     <th className="h-10 px-6 text-center w-16 font-bold uppercase text-xs text-textSecondary">#</th>
@@ -679,15 +680,15 @@ export function EligibilityUpload() {
                         </div>
 
                         <AnimatePresence mode="wait">
-                            <GlassCard key="main-container" className="border-none shadow-[0_24px_80px_-16px_oklch(0%_0_0/0.08)] rounded-[48px] relative bg-surface" hoverEffect={false}>
+                            <GlassCard key="main-container" className="border-none shadow-[0_24px_80px_-16px_oklch(0%_0_0/0.08)] rounded-[28px] md:rounded-[48px] relative bg-surface" hoverEffect={false}>
                                 <div className="relative min-h-[400px]">
                                     {currentStep > 1 && (
                                         <motion.button initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
-                                            onClick={handleBack} className="absolute left-6 top-6 p-2 rounded-xl bg-surfaceAlt text-textSecondary hover:text-primary hover:bg-primary/5 transition-all z-20">
+                                            onClick={handleBack} className={`absolute left-3 top-3 md:left-6 md:top-6 rounded-xl bg-surfaceAlt text-textSecondary hover:text-primary hover:bg-primary/5 transition-all z-20 flex items-center justify-center ${TOUCH_TARGET_CLASS}`}>
                                             <ArrowLeft className="w-5 h-5" />
                                         </motion.button>
                                     )}
-                                    <div className="p-8 pb-10">{renderStepContent()}</div>
+                                    <div className="p-4 pb-6 md:p-8 md:pb-10">{renderStepContent()}</div>
                                 </div>
                             </GlassCard>
                         </AnimatePresence>
