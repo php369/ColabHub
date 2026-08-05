@@ -31,7 +31,7 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6">
                 <StatTile
                     icon={FileText}
                     label="Pending Applications"
@@ -210,15 +210,15 @@ function StatTile({ icon: Icon, label, value, accent, onClick, delay = 0 }: {
 
     return (
         <GlassCard
-            className="p-5 cursor-pointer hover:shadow-md transition-shadow animate-in fade-in slide-in-from-bottom-1 fill-mode-both"
+            className="p-3 md:p-6 cursor-pointer hover:shadow-md transition-shadow animate-in fade-in slide-in-from-bottom-1 fill-mode-both"
             style={{ animationDelay: `${delay}ms`, animationDuration: '400ms' }}
             onClick={onClick}
         >
-            <div className={`inline-flex p-2 rounded-lg mb-3 ${accentClasses[accent]}`}>
-                <Icon className="w-4 h-4" />
+            <div className={`inline-flex p-2 md:p-3 rounded-lg md:rounded-xl mb-2 md:mb-4 ${accentClasses[accent]}`}>
+                <Icon className="w-4 h-4 md:w-6 md:h-6" />
             </div>
-            <p className="text-2xl font-bold text-text">{value}</p>
-            <p className="text-xs text-textSecondary mt-1">{label}</p>
+            <p className="text-xl md:text-3xl font-black text-text tracking-tight">{value}</p>
+            <p className="text-[10px] md:text-sm font-bold text-textSecondary mt-1 uppercase tracking-wide">{label}</p>
         </GlassCard>
     );
 }
