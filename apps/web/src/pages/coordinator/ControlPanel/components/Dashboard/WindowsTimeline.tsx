@@ -80,7 +80,7 @@ export const WindowsTimeline = ({ stats, loading }: WindowsTimelineProps) => {
                                     <p className="text-xs font-medium text-textSecondary flex items-center gap-1.5">
                                         <Clock className="w-3 h-3 shrink-0" />
                                         {window.status === 'upcoming' ? 'Starts on ' : 'Closes on '}
-                                        {new Date(window.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                                        {new Date(window.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                                     </p>
                                 </div>
 

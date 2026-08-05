@@ -1,9 +1,8 @@
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { format } from 'date-fns';
 import {
     Inbox, Users, User as UserIcon, GraduationCap, MapPin, Award, ArrowRight,
-    Crown, Clock, CheckCircle2, CircleDot, ClipboardList,
+    Crown, ClipboardList,
 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { toast } from 'sonner';
@@ -13,6 +12,7 @@ import { GlassCard } from '../../components/ui/GlassCard';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { DomDistribution } from '../../components/DomDistribution';
+import { WindowStatusRow, type WindowPillItem } from '../../components/common/WindowStatusRow';
 import { StudentPanelCard } from './StudentPanelCard';
 import { cn } from '../../utils/cn';
 
@@ -71,11 +71,6 @@ function windowLabel(w: TrackWindow): string {
     return w.componentName && (w.windowType === 'submission' || w.windowType === 'assessment' || w.windowType === 'grade_release')
         ? `${w.componentName} — ${base}`
         : base;
-}
-
-/** "6 Aug, 11:59 PM" — human-readable date + 12h time, compact enough for a pill. */
-function formatShortDateTime(date: string): string {
-    return format(new Date(date), 'd MMM, h:mm a');
 }
 
 const getLeaderId = (leaderId: any) => {
@@ -397,39 +392,12 @@ function GroupCard({ group, isGroupLeader, onRemoveMember }: {
 }
 
 function WindowsTimeline({ windows }: { windows: TrackWindow[] }) {
-    const stateIcon = { open: CircleDot, upcoming: Clock, closed: CheckCircle2 } as const;
-    const stateColor = {
-        open: 'text-success bg-success/10 border-success/20',
-        upcoming: 'text-warning bg-warning/10 border-warning/20',
-        closed: 'text-muted-foreground bg-surfaceAlt border-border',
-    } as const;
+    const items: WindowPillItem[] = windows.map((w, idx) => ({
+        key: `${w.windowType}-${w.componentKey ?? 'none'}-${idx}`,
+        label: windowLabel(w),
+        state: w.state,
+        date: w.state === 'upcoming' ? w.startDate : w.endDate,
+    }));
 
-    // "What's next": open windows first, then the nearest upcoming, then closed history.
-    const ordered = [
-        ...windows.filter(w => w.state === 'open'),
-        ...windows.filter(w => w.state === 'upcoming'),
-        ...windows.filter(w => w.state === 'closed'),
-    ];
-
-    return (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-            <ClipboardList className="w-4 h-4 text-muted-foreground shrink-0" />
-            {ordered.map((w, idx) => {
-                const Icon = stateIcon[w.state];
-                const dateLabel = w.state === 'upcoming'
-                    ? formatShortDateTime(w.startDate)
-                    : formatShortDateTime(w.endDate);
-                return (
-                    <span
-                        key={`${w.windowType}-${w.componentKey ?? 'none'}-${idx}`}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border shrink-0 ${stateColor[w.state]}`}
-                    >
-                        <Icon className="w-3.5 h-3.5" />
-                        {windowLabel(w)}
-                        <span className="opacity-60">· {w.state === 'upcoming' ? 'opens' : w.state === 'open' ? 'closes' : 'closed'} {dateLabel}</span>
-                    </span>
-                );
-            })}
-        </div>
-    );
+    return <WindowStatusRow items={items} leadingIcon={ClipboardList} />;
 }

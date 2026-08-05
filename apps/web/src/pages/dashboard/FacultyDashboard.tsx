@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import {
     FileText, CalendarClock, Users, ClipboardCheck, Video, RefreshCcw,
-    GraduationCap, ArrowRight, MapPin,
+    GraduationCap, ArrowRight, MapPin, ClipboardList,
 } from 'lucide-react';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { Badge } from '../../components/ui/Badge';
@@ -9,7 +9,12 @@ import { Progress } from '../../components/ui/Progress';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { DomDistribution } from '../../components/DomDistribution';
 import { RubricsViewer } from '../../components/RubricsViewer';
-import type { FacultyDashboardData } from '../../hooks/api/useFacultyDashboard';
+import { WindowStatusRow, type WindowPillItem } from '../../components/common/WindowStatusRow';
+import type { FacultyDashboardData, FacultyDashboardProposalWindow } from '../../hooks/api/useFacultyDashboard';
+
+function proposalWindowLabel(w: FacultyDashboardProposalWindow): string {
+    return `${w.trackLabel || w.trackCode || 'Track'} — Proposal window`;
+}
 
 interface FacultyDashboardProps {
     data: FacultyDashboardData | null;
@@ -29,8 +34,21 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
 
     const hasSupervision = data.tracks.length > 0;
 
+    const proposalWindowItems: WindowPillItem[] = data.proposalWindows.map(w => ({
+        key: w.trackId,
+        label: proposalWindowLabel(w),
+        state: w.state,
+        date: w.state === 'upcoming' ? w.startDate : w.endDate,
+    }));
+
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
+            {proposalWindowItems.length > 0 && (
+                <GlassCard className="p-4">
+                    <WindowStatusRow items={proposalWindowItems} leadingIcon={ClipboardList} />
+                </GlassCard>
+            )}
+
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6">
                 <StatTile
                     icon={FileText}

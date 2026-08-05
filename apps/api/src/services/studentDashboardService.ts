@@ -4,6 +4,7 @@ import { Project } from '../models/Project';
 import { User } from '../models/User';
 import { Window, IWindow } from '../models/Window';
 import { getActiveEnrollments } from './enrollmentService';
+import { classifyWindow, WindowState } from '../utils/windowState';
 
 /**
  * Per-track home-page summary (P9A.4, item 19). A student can hold more than
@@ -15,8 +16,6 @@ import { getActiveEnrollments } from './enrollmentService';
  * methods write `isActive` on every call — a write-on-read this aggregate
  * must not inherit).
  */
-
-type WindowState = 'open' | 'upcoming' | 'closed';
 
 export interface StudentDashboardWindow {
   windowType: IWindow['windowType'];
@@ -60,12 +59,6 @@ export interface StudentDashboardTrack {
   faculty: { _id: string; name: string; email: string; facultyId?: string; cabinLocation?: string } | null;
   project: { _id: string; projectId: string; title: string; brief: string } | null;
   windows: StudentDashboardWindow[];
-}
-
-function classifyWindow(now: Date, start: Date, end: Date): WindowState {
-  if (now < start) return 'upcoming';
-  if (now > end) return 'closed';
-  return 'open';
 }
 
 export async function getStudentDashboardTracks(

@@ -26,6 +26,15 @@ export interface FacultyDashboardGradingComponent {
   total: number;
 }
 
+export interface FacultyDashboardProposalWindow {
+  trackId: string;
+  trackCode?: string;
+  trackLabel?: string;
+  startDate: string;
+  endDate: string;
+  state: 'open' | 'upcoming' | 'closed';
+}
+
 export interface FacultyDashboardMeeting {
   _id: string;
   meetingDate: string;
@@ -37,6 +46,7 @@ export interface FacultyDashboardMeeting {
 
 export interface FacultyDashboardData {
   tracks: FacultyDashboardTrack[];
+  proposalWindows: FacultyDashboardProposalWindow[];
   pendingApplications: { total: number; byTrack: Array<{ trackId: string; count: number }> };
   pendingMomApprovals: { total: number; recent: FacultyDashboardMeeting[] };
   gradingProgress: FacultyDashboardGradingComponent[];

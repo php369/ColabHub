@@ -11,6 +11,8 @@ import { MeetingRequest } from '../models/MeetingRequest';
 import { StudentEvaluation } from '../models/StudentEvaluation';
 import { Panel } from '../models/Panel';
 import { PanelAssignment } from '../models/PanelAssignment';
+import { Window } from '../models/Window';
+import { classifyWindow, WindowState } from '../utils/windowState';
 
 /**
  * Faculty home aggregate (P9A.5, item 20) — one read-only endpoint so the
@@ -47,8 +49,26 @@ export interface FacultyDashboardGradingComponent {
   total: number;
 }
 
+/**
+ * The proposal window state per active track (item, this fix) — faculty need
+ * to know whether they can still submit/edit a project proposal, mirroring
+ * the application-window visibility students already get on their home page.
+ * Computed for EVERY active track, not just `tracks` (which is filtered down
+ * to tracks the faculty already has a project on) — the whole point is to
+ * surface this before a faculty member has proposed anything yet.
+ */
+export interface FacultyDashboardProposalWindow {
+  trackId: string;
+  trackCode?: string;
+  trackLabel?: string;
+  startDate: Date;
+  endDate: Date;
+  state: WindowState;
+}
+
 export interface FacultyDashboardData {
   tracks: FacultyDashboardTrack[];
+  proposalWindows: FacultyDashboardProposalWindow[];
   pendingApplications: { total: number; byTrack: Array<{ trackId: string; count: number }> };
   pendingMomApprovals: {
     total: number;
@@ -88,7 +108,7 @@ export async function getFacultyDashboard(
     projectCountByTrack.set(key, (projectCountByTrack.get(key) ?? 0) + 1);
   });
 
-  const [supervisedGroups, soloEnrollments, pendingAppAgg, momPending, upcomingMeetings, facultyMeetingIds] = await Promise.all([
+  const [supervisedGroups, soloEnrollments, pendingAppAgg, momPending, upcomingMeetings, facultyMeetingIds, proposalWindowDocs] = await Promise.all([
     trackIds.length
       ? Group.find({ assignedFacultyId: facultyId, trackId: { $in: trackIds } })
         .select('_id trackId members assignedProjectId')
@@ -117,6 +137,9 @@ export async function getFacultyDashboard(
       .populate('studentId', 'name')
       .populate('projectId', 'title'),
     MeetingLog.find({ facultyId }).select('_id'),
+    trackIds.length
+      ? Window.find({ trackId: { $in: trackIds }, windowType: 'proposal' }).select('trackId startDate endDate')
+      : [],
   ]);
 
   const [pendingMomTotal, upcomingTotal, pendingReschedule, pendingMeetingRequests, publishedPanels, panelAssignments] = await Promise.all([
@@ -142,6 +165,23 @@ export async function getFacultyDashboard(
   soloEnrollments.forEach(e => {
     const key = String(e.trackId);
     soloCountByTrack.set(key, (soloCountByTrack.get(key) ?? 0) + 1);
+  });
+
+  // Proposal window state per active track — every active track, not just
+  // ones the faculty already has a project on (that's the whole point: a
+  // faculty member needs to see this before they've proposed anything).
+  const now = new Date();
+  const proposalWindows: FacultyDashboardProposalWindow[] = proposalWindowDocs.map((w: any) => {
+    const track = trackById.get(String(w.trackId));
+    const projectType = track?.projectTypeId as any;
+    return {
+      trackId: String(w.trackId),
+      trackCode: projectType?.code,
+      trackLabel: projectType?.label,
+      startDate: w.startDate,
+      endDate: w.endDate,
+      state: classifyWindow(now, w.startDate, w.endDate),
+    };
   });
 
   const dashboardTracks: FacultyDashboardTrack[] = tracks
@@ -213,6 +253,7 @@ export async function getFacultyDashboard(
 
   return {
     tracks: dashboardTracks,
+    proposalWindows,
     pendingApplications: {
       total: pendingAppAgg.reduce((sum: number, r: any) => sum + r.count, 0),
       byTrack: pendingAppAgg.map((r: any) => ({ trackId: String(r._id), count: r.count })),
