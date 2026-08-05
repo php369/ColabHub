@@ -2,13 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Search, CheckCircle, XCircle, GraduationCap,
+  Users, User as UserIcon, Search, CheckCircle, XCircle, GraduationCap,
   FileText, Maximize2, UserPlus, History, Eye, Filter, UserCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
 import { GlassCard } from '../../../components/ui/GlassCard';
-import { Avatar } from '../../../components/ui/Avatar';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -527,7 +526,9 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
             that they move to the card's own footer action bar instead. */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Avatar name={applicantLabel(app)} />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+              {isGroup ? <Users className="h-4 w-4" /> : <UserIcon className="h-4 w-4" />}
+            </div>
             <h3 className="max-w-full truncate text-base font-semibold text-text">{applicantLabel(app)}</h3>
             {isGroup && <Badge variant="secondary" size="sm" className="shrink-0">{app.groupId!.members.length} members</Badge>}
           </div>
