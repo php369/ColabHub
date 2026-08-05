@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Search, MapPin, CalendarPlus, Eye, Check, Filter } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Search, MapPin, CalendarPlus, Eye, Check, Filter, Loader2 } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Avatar } from '../../../components/ui/Avatar';
 import { Button } from '../../../components/ui/Button';
@@ -42,6 +42,10 @@ export function Marketplace({ trackId, state, windowOpen }: {
   const [meetingFaculty, setMeetingFaculty] = useState<MarketplaceFacultyEntry['faculty'] | null>(null);
   const joinRequest = useCreateJoinRequest();
   const { data: outgoingRequests } = useOutgoingJoinRequests(trackId);
+  // Tracks which single project's join request is in flight, so only that
+  // card's button shows the loading state (joinRequest.isPending alone would
+  // be true across every card at once).
+  const [requestingProjectId, setRequestingProjectId] = useState<string | null>(null);
 
   // Projects with an already-pending outgoing join request — the button must
   // grey out (and the request also occupies a quota slot), not stay clickable
@@ -264,9 +268,16 @@ export function Marketplace({ trackId, state, windowOpen }: {
                   selectable={canSelect && project.vacancy.kind === 'open' && entry.groupSlots.remaining > 0}
                   onToggle={() => toggle(project._id)}
                   onRequestJoin={project.vacancy.kind === 'assigned' && (project.vacancy.memberVacancies ?? 0) > 0 && !state.group && project.assignedTo
-                    ? () => joinRequest.mutate({ kind: 'join-group', trackId, targetGroupId: project.assignedTo, targetProjectId: project._id })
+                    ? () => {
+                        setRequestingProjectId(project._id);
+                        joinRequest.mutate(
+                          { kind: 'join-group', trackId, targetGroupId: project.assignedTo, targetProjectId: project._id },
+                          { onSettled: () => setRequestingProjectId(null) }
+                        );
+                      }
                     : undefined}
                   alreadyRequested={pendingJoinProjectIds.has(project._id)}
+                  requesting={requestingProjectId === project._id}
                   quotaRemaining={remaining}
                   trackId={trackId}
                   hasGroup={!!state.group}
@@ -304,7 +315,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
   );
 }
 
-function ProjectCard({ project, facultyName, selected, selectable, onToggle, onRequestJoin, alreadyRequested, quotaRemaining, windowOpen }: {
+function ProjectCard({ project, facultyName, selected, selectable, onToggle, onRequestJoin, alreadyRequested, requesting, quotaRemaining, windowOpen }: {
   project: MarketplaceProject;
   facultyName: string;
   selected: boolean;
@@ -312,6 +323,7 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
   onToggle: () => void;
   onRequestJoin?: () => void;
   alreadyRequested: boolean;
+  requesting: boolean;
   quotaRemaining: number;
   trackId: string;
   hasGroup: boolean;
@@ -319,7 +331,18 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
 }) {
   const [showDetail, setShowDetail] = useState(false);
   const clickable = selectable || !!onRequestJoin;
-  const requestJoinDisabled = !windowOpen || alreadyRequested || quotaRemaining <= 0;
+  const requestJoinDisabled = !windowOpen || alreadyRequested || quotaRemaining <= 0 || requesting;
+  const requestJoinLabel = requesting ? 'Sending…' : alreadyRequested ? 'Request sent' : 'Request to join';
+
+  // The detail dialog's "Request to join" no longer closes on click — that
+  // would hide the loading spinner the instant it appeared. Instead it closes
+  // itself once the request actually settles (the toast already reports the
+  // outcome by then).
+  const wasRequesting = useRef(false);
+  useEffect(() => {
+    if (wasRequesting.current && !requesting) setShowDetail(false);
+    wasRequesting.current = requesting;
+  }, [requesting]);
 
   const vacancyBadge = project.vacancy.kind === 'open'
     ? <Badge variant="success" size="sm">Open</Badge>
@@ -375,7 +398,8 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
           {vacancyBadge}
           {onRequestJoin && (
             <Button size="sm" variant="outline" disabled={requestJoinDisabled} onClick={e => { e.stopPropagation(); onRequestJoin(); }}>
-              {alreadyRequested ? 'Request sent' : 'Request to join'}
+              {requesting && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
+              {requestJoinLabel}
             </Button>
           )}
         </div>
@@ -417,8 +441,9 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
               </Button>
             )}
             {onRequestJoin && (
-              <Button disabled={requestJoinDisabled} onClick={() => { onRequestJoin(); setShowDetail(false); }}>
-                {alreadyRequested ? 'Request sent' : 'Request to join'}
+              <Button disabled={requestJoinDisabled} onClick={() => onRequestJoin()}>
+                {requesting && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+                {requestJoinLabel}
               </Button>
             )}
           </DialogFooter>
