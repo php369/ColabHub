@@ -68,7 +68,7 @@ function DistributionChart({ dist }: { dist: MarkDistribution }) {
       '--az-surface-1': 'var(--color-surface)', '--az-text-primary': 'var(--color-text)', '--az-text-secondary': 'var(--color-textSecondary)',
       '--az-muted': 'var(--color-textSecondary)', '--az-grid': 'var(--color-border)', '--az-series-1': 'var(--chart-1)', '--az-series-2': 'var(--chart-2)',
     }}>
-      <div className="flex items-center gap-4 mb-2 text-xs">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-xs">
         <span className="flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded-sm" style={{ background: SERIES_1 }} /> Actual distribution</span>
         <span className="flex items-center gap-1.5"><span className="inline-block w-3 h-0.5" style={{ background: SERIES_2 }} /> Normal curve</span>
       </div>
@@ -99,7 +99,7 @@ function DistributionChart({ dist }: { dist: MarkDistribution }) {
           </text>
         ))}
       </svg>
-      <div className="flex gap-6 text-xs text-textSecondary mt-1">
+      <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-textSecondary mt-1">
         <span>n = {dist.count}</span>
         <span>mean = {dist.mean}</span>
         <span>std dev = {dist.stddev}</span>

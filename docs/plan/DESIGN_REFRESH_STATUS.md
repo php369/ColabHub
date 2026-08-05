@@ -28,7 +28,7 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | D9.2 | Student surfaces | DONE | 2026-08-05 | (uncommitted) |
 | D9.3 | Faculty surfaces | DONE | 2026-08-05 | (uncommitted) |
 | D9.4 | Coordinator surfaces (Control Panel) | DONE | 2026-08-05 | (uncommitted) |
-| D9.5 | View-only surfaces | PENDING | — | — |
+| D9.5 | View-only surfaces | DONE | 2026-08-05 | (uncommitted) |
 
 **D9 split into sub-phases (2026-08-04):** the plan doc's flat `D9` phase became a poor resume
 point after four live-feedback rounds all landed on Master Control alone — "D9 in progress" no
@@ -50,10 +50,12 @@ card + Details Modal/`MobileDetailSheet`, replacing the inline "Show/Hide group 
 accordion), R47 search+filter collapse added to the same page, plus targeted min-w-0/truncate/
 shrink-0 fixes across Assessment/grading-modal/Home/Meetings — found and fixed a real scroll-hint
 effect bug (stale `scrollRef` from an early skeleton return) along the way, full evidence below.
-D9.5 (View-only) is next — read R27–R50 first, they're the locked spec every remaining sub-phase
-must match, and check the "systemic pattern" note in the Term Plan evidence entry below
-(unprotected `flex justify-between` card rows) before assuming a page is clean — it recurred
-across 5+ files that round alone, and again in D9.2's Marketplace/GroupFormation/GroupCard.
+**D9.5 (View-only) is now DONE** (2026-08-05, `### D9.5 —` heading below), which closes out the
+full D9 mobile-first overhaul across all five roles: View-only's one page (Home) was already mostly
+clean going in — a `flex`-without-`flex-wrap` bug found in the shared `AnalyticsPage.tsx`'s
+distribution-chart stats row (embedded here, also used by Control Panel/D9.4) plus a user-requested
+mobile stat-tile regrouping (`grid-cols-1` → `grid-cols-2` so the 5 overview tiles read as a 2-up
+grid instead of a single stacked column) were the only real changes.
 
 ## Setup already done (this session, before D0)
 
@@ -3530,5 +3532,52 @@ buttons, and restyle the desktop Eye button and "+N more" tag as proper bordered
   desktop breakpoint entirely via `getComputedStyle`/`getBoundingClientRect()` DOM inspection instead
   of a screenshot for this reason — consistent with the DOM-measurement fallback D9.2 already
   documented for a different flavor of the same screenshot-clipping issue.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean; `pnpm --filter web
+  build:check` (tsc + Vite build) clean, 4045 modules.
+
+### D9.5 — View-only surfaces (2026-08-05)
+
+View-only has exactly one page (`ViewOnlyDashboard.tsx`, rendered by the shared `DashboardPage.tsx`
+role-switch shell for `user.role === 'view-only'`) — confirmed via `App.tsx`/`utils/constants.ts`'s
+sidebar nav config, which lists a single `Home` entry for this role, no other routes gated to it.
+This closes out the full D9 mobile-first overhaul (D9.1–D9.5, all five roles).
+
+- **Scope was already mostly clean going in**, unlike a from-scratch pass: `DashboardPage.tsx`'s
+  shared `PageHeader`/greeting header is the exact same code every other role's D9 sub-phase already
+  live-verified; the overview stat-tile grid was already responsive
+  (`grid-cols-1 md:grid-cols-3 xl:grid-cols-5`, `StatCard` already `min-w-0` on its text block, no
+  hardcoded colors — grepped clean); and the page's other major section is `<AnalyticsPage embedded
+  />`, the exact same shared component D9.4 already gave the table-to-card treatment
+  (Faculty/Student Performance) and the responsive Mark Distribution header fix, reused verbatim
+  here with zero View-only-specific overrides to re-audit.
+- **Real bug found in the shared `AnalyticsPage.tsx` (`DistributionChart`'s legend and summary-stats
+  rows) — plain `flex gap-N` with no `flex-wrap`,** the same systemic pattern every D9 sub-phase has
+  been finding, just missed by D9.4's pass since it focused on the two tables and the section header,
+  not this chart sub-component. The stats row (`n = … · mean = … · std dev = … · range = …`, four
+  items) had no wrap protection at all; on real data (larger n/mean/stddev values than the empty-
+  state `0`s this account's test track happened to have) this would force horizontal overflow of the
+  embedding page. Fixed both rows to `flex flex-wrap` with `gap-x-*`/`gap-y-*` in place of the single
+  `gap-N`. **Verified live** via the iframe technique, scrolled to the chart region at 350px: the
+  stats row now visibly wraps (`n = 0 · mean = 0 · std dev = 0` on one line, `range = 0–10` dropping
+  to its own line) instead of the single unbroken row it would have forced before — real proof the
+  wrap logic engages, not just present in markup, even though this account's data happens to be all
+  single-digit/zero values that wouldn't have overflowed anyway on this particular track. Since
+  `AnalyticsPage.tsx` is shared with the Control Panel route (D9.4's actual scope), this fix also
+  benefits that route for free.
+- **User-requested mobile stat-tile regrouping**: the 5 overview tiles (Total Users, Projects,
+  Groups, Active Windows, Evaluations Published) were `grid-cols-1` below `md:`, i.e. a single
+  stacked column on mobile — user flagged this live and asked for a 2-up grid instead. Changed to
+  `grid-cols-2 md:grid-cols-3 xl:grid-cols-5` (the `md:`/`xl:` tiers were already correct and
+  untouched), matching the `SkeletonStatRow` loading-state placeholder's own already-`grid-cols-2`
+  default (`components/ui/skeletons.tsx`) — the fix brings the real content grid in line with a
+  convention the skeleton had already established. **Verified live** at 350px with real seeded data
+  (9 users / 12 projects / 1 group / 1 active window / 0-of-0 evaluations): renders as a clean 2+2+1
+  layout (last tile alone in its own row, standard CSS grid auto-flow for an odd count), no
+  cramping — icon chip + value + label all fit comfortably within each ~155px-wide cell. Re-verified
+  in dark mode (semantic `chart-1`..`chart-5` tokens render correctly) and at 900px (`md:`
+  3-column tier unaffected, confirming the mobile-only change didn't regress tablet/desktop).
+- **Not live-verified against real data**: the Faculty Performance table/card (this test track has 0
+  rows, same "no seed data" caveat as D9.4's original pass over the identical component) — Student
+  Performance had real rows and rendered correctly as mobile cards.
 - **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean; `pnpm --filter web
   build:check` (tsc + Vite build) clean, 4045 modules.

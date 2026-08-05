@@ -66,7 +66,7 @@ export function ViewOnlyDashboard() {
           }
         />
       ) : overview ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
           <StatCard icon={Users} label="Total Users" value={overview.users.total}
             iconClass="bg-chart-1/10 text-chart-1" />
           <StatCard icon={Briefcase} label="Projects" value={overview.projects.total} iconClass="bg-chart-4/10 text-chart-4" />
