@@ -12,7 +12,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
 import { MobileFilterSheet } from '../../../components/ui/MobileFilterSheet';
-import { useMarketplace, useCreateJoinRequest } from './hooks';
+import { useMarketplace, useCreateJoinRequest, useOutgoingJoinRequests } from './hooks';
 import { ApplicationFormDialog } from './ApplicationForm';
 import { MeetingRequestDialog } from './MeetingRequests';
 import { SkeletonListCard } from '../../../components/ui/skeletons';
@@ -41,6 +41,20 @@ export function Marketplace({ trackId, state, windowOpen }: {
   const [applyOpen, setApplyOpen] = useState(false);
   const [meetingFaculty, setMeetingFaculty] = useState<MarketplaceFacultyEntry['faculty'] | null>(null);
   const joinRequest = useCreateJoinRequest();
+  const { data: outgoingRequests } = useOutgoingJoinRequests(trackId);
+
+  // Projects with an already-pending outgoing join request — the button must
+  // grey out (and the request also occupies a quota slot), not stay clickable
+  // and let the student fire off a duplicate.
+  const pendingJoinProjectIds = useMemo(() => {
+    const set = new Set<string>();
+    outgoingRequests?.forEach(r => {
+      if (r.kind === 'join-group' && r.status === 'pending' && r.targetProjectId) {
+        set.add(r.targetProjectId._id);
+      }
+    });
+    return set;
+  }, [outgoingRequests]);
 
   const departments = useMemo(() => {
     const set = new Set<string>();
@@ -252,6 +266,8 @@ export function Marketplace({ trackId, state, windowOpen }: {
                   onRequestJoin={project.vacancy.kind === 'assigned' && (project.vacancy.memberVacancies ?? 0) > 0 && !state.group && project.assignedTo
                     ? () => joinRequest.mutate({ kind: 'join-group', trackId, targetGroupId: project.assignedTo, targetProjectId: project._id })
                     : undefined}
+                  alreadyRequested={pendingJoinProjectIds.has(project._id)}
+                  quotaRemaining={remaining}
                   trackId={trackId}
                   hasGroup={!!state.group}
                   windowOpen={windowOpen}
@@ -288,19 +304,22 @@ export function Marketplace({ trackId, state, windowOpen }: {
   );
 }
 
-function ProjectCard({ project, facultyName, selected, selectable, onToggle, onRequestJoin, windowOpen }: {
+function ProjectCard({ project, facultyName, selected, selectable, onToggle, onRequestJoin, alreadyRequested, quotaRemaining, windowOpen }: {
   project: MarketplaceProject;
   facultyName: string;
   selected: boolean;
   selectable: boolean;
   onToggle: () => void;
   onRequestJoin?: () => void;
+  alreadyRequested: boolean;
+  quotaRemaining: number;
   trackId: string;
   hasGroup: boolean;
   windowOpen: boolean;
 }) {
   const [showDetail, setShowDetail] = useState(false);
   const clickable = selectable || !!onRequestJoin;
+  const requestJoinDisabled = !windowOpen || alreadyRequested || quotaRemaining <= 0;
 
   const vacancyBadge = project.vacancy.kind === 'open'
     ? <Badge variant="success" size="sm">Open</Badge>
@@ -355,8 +374,8 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           {vacancyBadge}
           {onRequestJoin && (
-            <Button size="sm" variant="outline" disabled={!windowOpen} onClick={e => { e.stopPropagation(); onRequestJoin(); }}>
-              Request to join
+            <Button size="sm" variant="outline" disabled={requestJoinDisabled} onClick={e => { e.stopPropagation(); onRequestJoin(); }}>
+              {alreadyRequested ? 'Request sent' : 'Request to join'}
             </Button>
           )}
         </div>
@@ -398,8 +417,8 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
               </Button>
             )}
             {onRequestJoin && (
-              <Button disabled={!windowOpen} onClick={() => { onRequestJoin(); setShowDetail(false); }}>
-                Request to join
+              <Button disabled={requestJoinDisabled} onClick={() => { onRequestJoin(); setShowDetail(false); }}>
+                {alreadyRequested ? 'Request sent' : 'Request to join'}
               </Button>
             )}
           </DialogFooter>

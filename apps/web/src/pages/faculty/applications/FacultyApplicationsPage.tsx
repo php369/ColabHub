@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Users, User as UserIcon, Search, CheckCircle, XCircle, GraduationCap,
-  FileText, Maximize2, UserPlus, History, Eye, Filter,
+  FileText, Maximize2, UserPlus, History, Eye, Filter, UserCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
@@ -27,6 +27,7 @@ import { PageHeader } from '../../../components/layout/PageHeader';
 import { cn } from '../../../lib/utils';
 import { ExtensionRequestsPanel } from './ExtensionRequestsPanel';
 import { CarryForwardPanel } from './CarryForwardPanel';
+import { FacultyJoinRequestsPanel } from './JoinRequestsPanel';
 
 /**
  * P3 faculty triage (item 5, faculty side): search/sort/filter over incoming
@@ -65,9 +66,9 @@ interface FacultyProject {
   trackId: string;
 }
 
-type Tab = 'applications' | 'extensions' | 'carry-forward';
+type Tab = 'applications' | 'join-requests' | 'extensions' | 'carry-forward';
 
-const TABS: Tab[] = ['applications', 'extensions', 'carry-forward'];
+const TABS: Tab[] = ['applications', 'join-requests', 'extensions', 'carry-forward'];
 
 export function FacultyApplicationsPage() {
   const queryClient = useQueryClient();
@@ -138,6 +139,7 @@ export function FacultyApplicationsPage() {
 
   const tabs: Array<{ key: Tab; label: string; icon: any }> = [
     { key: 'applications', label: 'Applications', icon: FileText },
+    { key: 'join-requests', label: 'Join requests', icon: UserCheck },
     { key: 'extensions', label: 'Size extensions', icon: Maximize2 },
     { key: 'carry-forward', label: 'Carry-forward', icon: History },
   ];
@@ -210,6 +212,7 @@ export function FacultyApplicationsPage() {
             )}
           </div>
 
+          {tab === 'join-requests' && <FacultyJoinRequestsPanel />}
           {tab === 'extensions' && <ExtensionRequestsPanel myProjects={myProjects ?? []} />}
           {tab === 'carry-forward' && <CarryForwardPanel />}
 

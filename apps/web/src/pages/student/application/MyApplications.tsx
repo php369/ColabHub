@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Trash2, User as UserIcon, MapPin } from 'lucide-react';
+import { Trash2, User as UserIcon, MapPin, ChevronDown, ChevronRight, Send } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { ProjectLineage } from '../../../components/common/ProjectLineage';
-import { useRevokeApplication } from './hooks';
+import { useRevokeApplication, useOutgoingJoinRequests, useDecideJoinRequest } from './hooks';
 import type { ApplicationInfo, PhaseState } from './types';
 
 const STATUS_VARIANT: Record<ApplicationInfo['status'], 'warning' | 'success' | 'error' | 'secondary'> = {
@@ -21,12 +22,14 @@ const STATUS_VARIANT: Record<ApplicationInfo['status'], 'warning' | 'success' | 
  * rejected/released clutter is hidden behind a toggle. Item 4 — any group
  * member can revoke a pending application (server-enforced consent model).
  */
-export function MyApplications({ state, windowOpen }: {
+export function MyApplications({ trackId, state, windowOpen }: {
   trackId: string;
   state: PhaseState;
   windowOpen: boolean;
 }) {
   const revoke = useRevokeApplication();
+  const { data: outgoing } = useOutgoingJoinRequests(trackId);
+  const decideRequest = useDecideJoinRequest();
   const [revoking, setRevoking] = useState<ApplicationInfo | null>(null);
   const [showHistory, setShowHistory] = useState(false);
 
@@ -36,6 +39,10 @@ export function MyApplications({ state, windowOpen }: {
   // project so the "accepted" view still renders.
   const acceptedProject = acceptedApplication?.projectId ?? state.group?.assignedProjectId ?? null;
   const pending = state.applications.filter(a => a.status === 'pending');
+  // A pending join-group request to an assigned project's group is an open
+  // bid for a project seat too (it counts against the same quota) — surface
+  // it here so the reduced "slots free" count is explained and cancellable.
+  const pendingJoinRequests = (outgoing ?? []).filter(r => r.kind === 'join-group' && r.status === 'pending');
   const history = state.applications.filter(a => a.status === 'rejected' || a.status === 'released');
 
   if (acceptedProject) {
@@ -44,13 +51,39 @@ export function MyApplications({ state, windowOpen }: {
 
   return (
     <div className="space-y-4">
-      {pending.length === 0 && (
+      {pending.length === 0 && pendingJoinRequests.length === 0 && (
         <GlassCard className="p-8 text-center">
           <p className="text-sm text-muted-foreground">
             No pending applications. Browse the marketplace to apply — you have {state.quota.remaining} of {state.quota.max} slots free.
           </p>
         </GlassCard>
       )}
+
+      {pendingJoinRequests.map(r => (
+        <GlassCard key={r._id} className="p-5">
+          <div className="flex items-start gap-2 min-w-0">
+            <h3 className="min-w-0 flex-1 text-sm font-semibold">{r.targetProjectId?.title ?? 'Join request'}</h3>
+            <Badge variant="warning" size="sm" className="shrink-0">pending</Badge>
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            <Send className="mr-1 inline h-3 w-3" />
+            Requested to join {r.targetGroupId?.groupName || r.targetGroupId?.groupCode || 'the group'} — awaiting the faculty's approval
+          </p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Requested {new Date(r.createdAt).toLocaleDateString()}
+          </p>
+          <div className="mt-3 flex justify-end">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!windowOpen || decideRequest.isPending}
+              onClick={() => decideRequest.mutate({ id: r._id, action: 'cancel' })}
+            >
+              <Trash2 className="mr-1 h-4 w-4" /> Cancel request
+            </Button>
+          </div>
+        </GlassCard>
+      ))}
 
       {pending.map(app => (
         <GlassCard key={app._id} className="p-5">
@@ -84,30 +117,46 @@ export function MyApplications({ state, windowOpen }: {
 
       {history.length > 0 && (
         <div>
-          <button
-            type="button"
-            className="text-sm text-muted-foreground underline-offset-2 hover:underline"
+          <div
+            className="flex items-center gap-2 group/header cursor-pointer select-none rounded-lg px-1 py-2 transition-colors hover:bg-black/5 dark:hover:bg-white/5"
             onClick={() => setShowHistory(v => !v)}
           >
-            {showHistory ? 'Hide' : 'Show'} past applications ({history.length})
-          </button>
-          {showHistory && (
-            <div className="mt-3 space-y-2">
-              {history.map(app => (
-                <div key={app._id} className="flex items-start justify-between gap-2 rounded-lg border border-border p-3 opacity-70">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">{app.projectId.title}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {app.status === 'released'
-                        ? 'Released — the project went to another applicant; your slot was freed'
-                        : (app.metadata as any)?.rejectionReason || 'Not accepted'}
-                    </p>
-                  </div>
-                  <Badge variant={STATUS_VARIANT[app.status]} size="sm" className="shrink-0">{app.status}</Badge>
+            {showHistory ? (
+              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover/header:text-primary" />
+            ) : (
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover/header:text-primary" />
+            )}
+            <span className="text-sm font-medium text-muted-foreground group-hover/header:text-text">
+              {showHistory ? 'Hide' : 'Show'} past applications ({history.length})
+            </span>
+          </div>
+          <AnimatePresence initial={false}>
+            {showHistory && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2, ease: 'easeInOut' }}
+                className="overflow-hidden"
+              >
+                <div className="mt-3 space-y-2">
+                  {history.map(app => (
+                    <div key={app._id} className="flex items-start justify-between gap-2 rounded-lg border border-border p-3 opacity-70">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">{app.projectId.title}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {app.status === 'released'
+                            ? 'Released — the project went to another applicant; your slot was freed'
+                            : (app.metadata as any)?.rejectionReason || 'Not accepted'}
+                        </p>
+                      </div>
+                      <Badge variant={STATUS_VARIANT[app.status]} size="sm" className="shrink-0">{app.status}</Badge>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
 
