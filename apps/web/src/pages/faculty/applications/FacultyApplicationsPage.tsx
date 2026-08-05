@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Users, User as UserIcon, Search, CheckCircle, XCircle, GraduationCap,
-  FileText, Maximize2, UserPlus, History,
+  FileText, Maximize2, UserPlus, History, Eye, Filter,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
@@ -17,6 +17,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
+import { Modal } from '../../../components/ui/Modal';
+import { MobileDetailSheet } from '../../../components/ui/MobileDetailSheet';
+import { MobileFilterSheet } from '../../../components/ui/MobileFilterSheet';
+import { TOUCH_TARGET_CLASS } from '../../../components/ui/responsive';
+import { useIsMobile } from '../../../hooks/useIsMobile';
 import { DashboardPageSkeleton } from '../../../components/common/DashboardSkeletons';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { cn } from '../../../lib/utils';
@@ -74,6 +79,7 @@ export function FacultyApplicationsPage() {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState(searchParams.get('status') || 'pending');
   const [projectFilter, setProjectFilter] = useState('');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [decision, setDecision] = useState<{ app: TriageApplication; action: 'accept' | 'reject' } | null>(null);
   const [reason, setReason] = useState('');
   const [pickTarget, setPickTarget] = useState<{ student: { _id: string; name: string }; trackId?: string } | null>(null);
@@ -128,7 +134,7 @@ export function FacultyApplicationsPage() {
       || a.groupId?.members.some(match) || rx.test(a.projectId.title));
   }, [applications, q]);
 
-  if (isLoading) return <DashboardPageSkeleton />;
+  const activeFilterCount = (status !== 'pending' ? 1 : 0) + (projectFilter ? 1 : 0);
 
   const tabs: Array<{ key: Tab; label: string; icon: any }> = [
     { key: 'applications', label: 'Applications', icon: FileText },
@@ -136,26 +142,72 @@ export function FacultyApplicationsPage() {
     { key: 'carry-forward', label: 'Carry-forward', icon: History },
   ];
 
+  // Edge-fade scroll hint for the tab row (same convention as the student
+  // ApplicationWorkspace tab bar) — the row no longer wraps to a second
+  // line, it scrolls, with a gradient hint on whichever edge(s) still have
+  // more tabs to reveal.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+  const updateScrollHints = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+  }, []);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    updateScrollHints();
+    el.addEventListener('scroll', updateScrollHints, { passive: true });
+    window.addEventListener('resize', updateScrollHints);
+    return () => {
+      el.removeEventListener('scroll', updateScrollHints);
+      window.removeEventListener('resize', updateScrollHints);
+    };
+    // isLoading: the tab row (and scrollRef's DOM node) doesn't exist yet
+    // while DashboardPageSkeleton is rendered — this effect must re-run once
+    // loading finishes and the real element actually mounts, not just once
+    // on the component's first (skeleton) render where scrollRef.current is
+    // still null.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [updateScrollHints, isLoading]);
+  const tabButtonRefs = useRef<Partial<Record<Tab, HTMLButtonElement>>>({});
+  useEffect(() => {
+    tabButtonRefs.current[tab]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  }, [tab]);
+
+  if (isLoading) return <DashboardPageSkeleton />;
+
   return (
     <>
       <PageHeader title="Applications" description="Triage applications to your projects." />
 
       <div className="lg:px-6 lg:pb-6">
         <div className="max-w-6xl mx-auto space-y-6">
-          <div className="flex flex-wrap gap-2 border-b border-border pb-2">
-            {tabs.map(t => (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => setTab(t.key)}
-                className={cn(
-                  'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition',
-                  tab === t.key ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'
-                )}
-              >
-                <t.icon className="h-4 w-4" /> {t.label}
-              </button>
-            ))}
+          <div className="relative border-b border-border">
+            <div ref={scrollRef} className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-2">
+              {tabs.map(t => (
+                <button
+                  key={t.key}
+                  ref={el => { if (el) tabButtonRefs.current[t.key] = el; }}
+                  type="button"
+                  onClick={() => setTab(t.key)}
+                  className={cn(
+                    'flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150',
+                    tab === t.key ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'
+                  )}
+                >
+                  <t.icon className="h-4 w-4" /> {t.label}
+                </button>
+              ))}
+            </div>
+            {canScrollLeft && (
+              <div className="pointer-events-none absolute top-0 bottom-2 left-0 w-8 bg-gradient-to-r from-surface to-transparent" />
+            )}
+            {canScrollRight && (
+              <div className="pointer-events-none absolute top-0 bottom-2 right-0 w-8 bg-gradient-to-l from-surface to-transparent" />
+            )}
           </div>
 
           {tab === 'extensions' && <ExtensionRequestsPanel myProjects={myProjects ?? []} />}
@@ -164,34 +216,86 @@ export function FacultyApplicationsPage() {
           {tab === 'applications' && (
             <>
               <GlassCard className="p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative min-w-56 flex-1">
+                <div className="flex items-center gap-3">
+                  <div className="relative min-w-0 flex-1 xl:flex-initial">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input className="pl-9" placeholder="Search applicants or projects…" value={q} onChange={e => setQ(e.target.value)} />
+                    <Input className="pl-9 w-full xl:w-64" placeholder="Search applicants or projects…" value={q} onChange={e => setQ(e.target.value)} />
                   </div>
-                  <Select value={status} onValueChange={setStatus}>
-                    <SelectTrigger className="w-[140px] h-10 bg-background">
-                      <SelectValue placeholder="Status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="pending">Pending</SelectItem>
-                      <SelectItem value="approved">Approved</SelectItem>
-                      <SelectItem value="rejected">Rejected</SelectItem>
-                      <SelectItem value="released">Released</SelectItem>
-                      <SelectItem value="all">All statuses</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Select value={projectFilter} onValueChange={(val) => setProjectFilter(val === 'all' ? '' : val)}>
-                    <SelectTrigger className="w-[200px] h-10 bg-background">
-                      <SelectValue placeholder="All my projects" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All my projects</SelectItem>
-                      {myProjects?.map(p => <SelectItem key={p._id} value={p._id}>{p.title}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+
+                  <div className="hidden xl:flex items-center gap-3">
+                    <Select value={status} onValueChange={setStatus}>
+                      <SelectTrigger className="w-[140px] h-10 bg-background">
+                        <SelectValue placeholder="Status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="pending">Pending</SelectItem>
+                        <SelectItem value="approved">Approved</SelectItem>
+                        <SelectItem value="rejected">Rejected</SelectItem>
+                        <SelectItem value="released">Released</SelectItem>
+                        <SelectItem value="all">All statuses</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Select value={projectFilter || 'all'} onValueChange={(val) => setProjectFilter(val === 'all' ? '' : val)}>
+                      <SelectTrigger className="w-[200px] h-10 bg-background">
+                        <SelectValue placeholder="All my projects" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All my projects</SelectItem>
+                        {myProjects?.map(p => <SelectItem key={p._id} value={p._id}>{p.title}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <Button
+                    variant="outline"
+                    className="xl:hidden h-10 px-3 flex-shrink-0 relative"
+                    onClick={() => setMobileFiltersOpen(true)}
+                    aria-label="Open filters"
+                  >
+                    <Filter className="h-4 w-4" />
+                    {activeFilterCount > 0 && (
+                      <span className="absolute -top-1.5 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+                        {activeFilterCount}
+                      </span>
+                    )}
+                  </Button>
                 </div>
               </GlassCard>
+
+              <MobileFilterSheet
+                open={mobileFiltersOpen}
+                onOpenChange={setMobileFiltersOpen}
+                title="Filter Applications"
+                onApply={() => setMobileFiltersOpen(false)}
+                onClear={() => { setStatus('pending'); setProjectFilter(''); }}
+                categories={[
+                  {
+                    id: 'status',
+                    label: 'Status',
+                    type: 'radio',
+                    value: status,
+                    onChange: setStatus,
+                    options: [
+                      { value: 'pending', label: 'Pending' },
+                      { value: 'approved', label: 'Approved' },
+                      { value: 'rejected', label: 'Rejected' },
+                      { value: 'released', label: 'Released' },
+                      { value: 'all', label: 'All statuses' },
+                    ],
+                  },
+                  {
+                    id: 'project',
+                    label: 'Project',
+                    type: 'radio',
+                    value: projectFilter || 'all',
+                    onChange: (v) => setProjectFilter(v === 'all' ? '' : v),
+                    options: [
+                      { value: 'all', label: 'All my projects' },
+                      ...(myProjects ?? []).map(p => ({ value: p._id, label: p.title })),
+                    ],
+                  },
+                ]}
+              />
 
               {filtered.length === 0 && (
                 <GlassCard className="p-8 text-center">
@@ -199,15 +303,17 @@ export function FacultyApplicationsPage() {
                 </GlassCard>
               )}
 
-              {filtered.map(app => (
-                <ApplicationCard
-                  key={app._id}
-                  app={app}
-                  onAccept={() => setDecision({ app, action: 'accept' })}
-                  onReject={() => setDecision({ app, action: 'reject' })}
-                  onPickStudent={student => setPickTarget({ student })}
-                />
-              ))}
+              <div className="space-y-3">
+                {filtered.map(app => (
+                  <ApplicationCard
+                    key={app._id}
+                    app={app}
+                    onAccept={() => setDecision({ app, action: 'accept' })}
+                    onReject={() => setDecision({ app, action: 'reject' })}
+                    onPickStudent={student => setPickTarget({ student })}
+                  />
+                ))}
+              </div>
             </>
           )}
         </div>
@@ -255,97 +361,253 @@ export function FacultyApplicationsPage() {
   );
 }
 
+function applicantLabel(app: TriageApplication): string {
+  return app.groupId ? (app.groupId.groupName || app.groupId.groupCode) : (app.studentId?.name ?? 'Unknown applicant');
+}
+
+function compactMeta(app: TriageApplication): string {
+  const parts: string[] = [];
+  parts.push(app.specialization ? `${app.department} (${app.specialization})` : app.department);
+  parts.push(`Sem ${app.semester}`);
+  if (app.cgpa !== undefined) parts.push(`CGPA ${app.cgpa}`);
+  parts.push(`Applied ${new Date(app.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`);
+  return parts.join(' · ');
+}
+
+/** Institution-agnostic shortening: reuse an existing trailing "(ACRONYM)" if
+ * the text already has one (e.g. "Internet of things (IoT)" -> "IoT"),
+ * otherwise fall back to initials of the significant words (e.g. "Computer
+ * Science and Engineering" -> "CSE") — never a hardcoded department/track
+ * lookup table, since those aren't allowed to be institution-specific. */
+function abbreviate(text: string): string {
+  const paren = text.match(/\(([^()]{2,12})\)\s*$/);
+  if (paren) return paren[1];
+  const skip = new Set(['and', 'of', 'the', 'in', 'for', 'to', '&']);
+  const initials = text
+    .split(/\s+/)
+    .filter(w => w && !skip.has(w.toLowerCase()))
+    .map(w => w[0]?.toUpperCase() ?? '')
+    .join('');
+  return initials || text;
+}
+
+function compactMetaMobile(app: TriageApplication): string {
+  const deptShort = abbreviate(app.department);
+  const specShort = app.specialization ? abbreviate(app.specialization) : undefined;
+  const parts: string[] = [];
+  parts.push(specShort ? `${deptShort} (${specShort})` : deptShort);
+  parts.push(`Sem ${app.semester}`);
+  if (app.cgpa !== undefined) parts.push(`CGPA ${app.cgpa}`);
+  parts.push(`Applied ${new Date(app.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`);
+  return parts.join(' · ');
+}
+
+/**
+ * D9.3 redesign — the resting-state card only shows identity + status +
+ * actions, project + compact meta, and up to 2 tags ("+N more" opens the
+ * details modal instead of growing the card). Group composition, full
+ * member profiles/CGPA/IDs and per-member "Pick" actions live entirely in
+ * the details modal now — no more inline "Show/Hide group composition"
+ * accordion pushing every other card down the page.
+ */
 function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
   app: TriageApplication;
   onAccept: () => void;
   onReject: () => void;
   onPickStudent: (student: { _id: string; name: string }) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState(false);
+  const isMobile = useIsMobile(1024);
   const isGroup = !!app.groupId;
+  const tags = app.researchAreas ?? [];
+  const visibleTags = tags.slice(0, 2);
+  const hiddenTagCount = tags.length - visibleTags.length;
+  const canPickSolo = !isGroup && !!app.studentId && app.status !== 'approved';
+
+  const stop = (fn: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); fn(); };
+
+  const detailContent = (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-text">{app.projectId.title}</p>
+          <p className="mt-0.5 text-xs text-textSecondary">
+            Applied {new Date(app.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+          </p>
+        </div>
+        <StatusBadge status={app.status} />
+      </div>
+
+      {isGroup ? (
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-textSecondary">
+            Group roster · {app.groupId!.members.length} members
+          </p>
+          <ul className="divide-y divide-border rounded-xl border border-border">
+            {app.groupId!.members.map(m => (
+              <li key={m._id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-text">
+                    <span className="truncate">{m.name}</span>
+                    {app.groupId!.leaderId._id === m._id && <Badge variant="outline" size="sm" className="shrink-0">Leader</Badge>}
+                  </p>
+                  <p className="mt-0.5 break-words text-xs text-textSecondary">
+                    {m.email}{m.studentId ? ` · ${m.studentId}` : ''}
+                  </p>
+                  <p className="mt-0.5 text-xs text-textSecondary">
+                    {m.department ?? '—'}{m.cgpa !== undefined ? ` · CGPA ${m.cgpa}` : ''}
+                  </p>
+                </div>
+                {app.status !== 'approved' && (
+                  <Button size="sm" variant="outline" className="shrink-0" onClick={() => onPickStudent(m)}>
+                    <UserPlus className="mr-1 h-3.5 w-3.5" /> Pick
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-border p-3">
+          <p className="text-sm font-medium text-text">{app.studentId?.name}</p>
+          <p className="mt-1 break-all text-xs text-textSecondary">{app.studentId?.email}</p>
+          <p className="mt-1 text-xs text-textSecondary">
+            {app.studentId?.studentId ? `${app.studentId.studentId} · ` : ''}
+            {app.department}{app.specialization ? ` (${app.specialization})` : ''}
+          </p>
+          <p className="mt-1 text-xs text-textSecondary">
+            Semester {app.semester}{app.cgpa !== undefined ? ` · CGPA ${app.cgpa}` : ''}
+          </p>
+        </div>
+      )}
+
+      {tags.length > 0 && (
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-textSecondary">Domain tags</p>
+          <div className="flex flex-wrap gap-1.5">
+            {tags.map(a => <Badge key={a} variant="outline" size="sm">{a}</Badge>)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const footerActions = (app.status === 'pending' || canPickSolo) && (
+    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+      {canPickSolo && (
+        <Button variant="outline" className="sm:mr-auto" onClick={() => onPickStudent(app.studentId!)}>
+          <UserPlus className="mr-1 h-4 w-4" /> Pick into one of my projects
+        </Button>
+      )}
+      {app.status === 'pending' && (
+        <>
+          <Button variant="outline" onClick={() => { setOpen(false); onReject(); }}>
+            <XCircle className="mr-1 h-4 w-4" /> Reject
+          </Button>
+          <Button variant="primary" onClick={() => { setOpen(false); onAccept(); }}>
+            <CheckCircle className="mr-1 h-4 w-4" /> Accept
+          </Button>
+        </>
+      )}
+    </div>
+  );
 
   return (
-    <GlassCard className="p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            {isGroup ? <Users className="h-4 w-4 text-primary" /> : <UserIcon className="h-4 w-4 text-primary" />}
-            <h3 className="truncate text-sm font-semibold">
-              {isGroup
-                ? `${app.groupId!.groupName || app.groupId!.groupCode} (${app.groupId!.members.length} members)`
-                : app.studentId?.name}
-            </h3>
-            <StatusBadge status={app.status} />
+    <>
+      <GlassCard className="p-5" onClick={() => setOpen(true)}>
+        {/* Identity row: name/group (+ member count) on the left, status pill
+            pinned far right — Accept/Reject/Eye no longer live here at all;
+            below `lg:` they move to the card's own footer action bar, at
+            `lg:`+ they render inline in this same row on the right. */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {isGroup ? <Users className="h-4 w-4 shrink-0 text-primary" /> : <UserIcon className="h-4 w-4 shrink-0 text-primary" />}
+            <h3 className="max-w-full truncate text-sm font-semibold text-text">{applicantLabel(app)}</h3>
+            {isGroup && <Badge variant="secondary" size="sm" className="shrink-0">{app.groupId!.members.length} members</Badge>}
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            → {app.projectId.title}
+
+          <div className="flex shrink-0 items-center gap-2">
+            <StatusBadge status={app.status} />
+            <div className="hidden shrink-0 items-center gap-2 lg:flex">
+              {app.status === 'pending' && (
+                <>
+                  <Button size="sm" variant="primary" onClick={stop(onAccept)}>
+                    <CheckCircle className="mr-1 h-4 w-4" /> Accept
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={stop(onReject)}>
+                    <XCircle className="mr-1 h-4 w-4" /> Reject
+                  </Button>
+                </>
+              )}
+              <Button
+                size="icon"
+                variant="outline"
+                className={cn(TOUCH_TARGET_CLASS, 'rounded-full')}
+                onClick={stop(() => setOpen(true))}
+                aria-label="View Details"
+                title="View Details"
+              >
+                <Eye className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-3 space-y-1.5">
+          <p className="truncate text-sm font-medium text-text">{app.projectId.title}</p>
+          <p className="truncate text-xs text-textSecondary">
+            <span className="lg:hidden">{compactMetaMobile(app)}</span>
+            <span className="hidden lg:inline">{compactMeta(app)}</span>
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {app.department}{app.specialization ? ` · ${app.specialization}` : ''} · Semester {app.semester}
-            {app.cgpa !== undefined ? ` · CGPA ${app.cgpa}` : ''}
-            · Applied {new Date(app.createdAt).toLocaleDateString()}
-          </p>
-          {app.researchAreas && app.researchAreas.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1">
-              {app.researchAreas.map(a => <Badge key={a} variant="outline" size="sm">{a}</Badge>)}
+          {tags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {visibleTags.map(a => <Badge key={a} variant="outline" size="sm">{a}</Badge>)}
+              {hiddenTagCount > 0 && (
+                <button
+                  type="button"
+                  onClick={stop(() => setOpen(true))}
+                  className="rounded-full bg-surfaceAlt px-2.5 py-1 text-xs font-medium text-textSecondary transition-colors hover:bg-border/60"
+                >
+                  +{hiddenTagCount} more
+                </button>
+              )}
             </div>
           )}
         </div>
 
-        {app.status === 'pending' && (
-          <div className="flex shrink-0 gap-2">
-            <Button size="sm" variant="primary" onClick={onAccept}>
-              <CheckCircle className="mr-1 h-4 w-4" /> Accept
-            </Button>
-            <Button size="sm" variant="outline" onClick={onReject}>
-              <XCircle className="mr-1 h-4 w-4" /> Reject
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {isGroup && (
-        <div className="mt-3">
+        {/* Mobile/tablet footer action bar (<lg:) — View Details left, Reject/Accept right. */}
+        <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3 lg:hidden">
           <button
             type="button"
-            className="text-sm text-primary underline-offset-2 hover:underline"
-            onClick={() => setExpanded(v => !v)}
+            onClick={stop(() => setOpen(true))}
+            className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-textSecondary hover:text-text"
           >
-            {expanded ? 'Hide' : 'Show'} group composition
+            <Eye className="h-4 w-4" /> View Details
           </button>
-          {expanded && (
-            <ul className="mt-2 divide-y divide-border rounded-lg border border-border">
-              {app.groupId!.members.map(m => (
-                  <li key={m._id} className="flex items-center justify-between p-3">
-                    <div>
-                      <p className="text-sm font-medium">
-                        {m.name}
-                        {app.groupId!.leaderId._id === m._id && <Badge variant="outline" size="sm" className="ml-2">Leader</Badge>}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {m.email}{m.studentId ? ` · ${m.studentId}` : ''}
-                        {m.department ? ` · ${m.department}` : ''}
-                        {m.cgpa !== undefined ? ` · CGPA ${m.cgpa}` : ''}
-                      </p>
-                    </div>
-                    <Button size="sm" variant="outline" onClick={() => onPickStudent(m)}>
-                      <UserPlus className="mr-1 h-3.5 w-3.5" /> Pick
-                    </Button>
-                  </li>
-              ))}
-            </ul>
+          {app.status === 'pending' && (
+            <div className="flex items-center gap-2">
+              <Button variant="outline" className="min-h-[40px] px-4" onClick={stop(onReject)}>
+                <XCircle className="mr-1 h-4 w-4" /> Reject
+              </Button>
+              <Button variant="primary" className="min-h-[40px] px-4" onClick={stop(onAccept)}>
+                <CheckCircle className="mr-1 h-4 w-4" /> Accept
+              </Button>
+            </div>
           )}
         </div>
-      )}
+      </GlassCard>
 
-      {!isGroup && app.studentId && app.status !== 'approved' && (
-        <div className="mt-3">
-          <Button size="sm" variant="outline" onClick={() => onPickStudent(app.studentId!)}>
-            <UserPlus className="mr-1 h-3.5 w-3.5" /> Pick into one of my projects
-          </Button>
-        </div>
+      {isMobile ? (
+        <MobileDetailSheet open={open} onOpenChange={setOpen} title={applicantLabel(app)} footer={footerActions || undefined}>
+          {detailContent}
+        </MobileDetailSheet>
+      ) : (
+        <Modal isOpen={open} onClose={() => setOpen(false)} title={applicantLabel(app)} size="lg">
+          {detailContent}
+          {footerActions && <div className="mt-6 border-t border-border pt-4">{footerActions}</div>}
+        </Modal>
       )}
-    </GlassCard>
+    </>
   );
 }
 
@@ -353,7 +615,7 @@ function StatusBadge({ status }: { status: TriageApplication['status'] }) {
   const variant = status === 'pending' ? 'warning'
     : status === 'approved' ? 'success'
     : status === 'rejected' ? 'error' : 'secondary';
-  return <Badge variant={variant} size="sm">{status}</Badge>;
+  return <Badge variant={variant} size="sm" className="shrink-0">{status}</Badge>;
 }
 
 /** Item 6 — faculty cherry-pick: invite an individual student into an assigned project. */

@@ -384,13 +384,13 @@ export function FacultyMeetingsPage() {
           </TabsContent>
 
           <TabsContent key="logs" value="logs" className="space-y-6 focus-visible:outline-none">
-            <div className="flex items-center gap-4 border-b border-border pb-4">
-              <div className="flex gap-2">
-                <button onClick={() => setLogsSubTab('pending')} className={cn("px-4 py-2 text-sm font-medium rounded-full transition-all border",
+            <div className="flex items-center gap-4 border-b border-border pb-4 overflow-x-auto">
+              <div className="flex shrink-0 gap-2">
+                <button onClick={() => setLogsSubTab('pending')} className={cn("px-4 py-2 text-sm font-medium rounded-full transition-all border whitespace-nowrap",
                   logsSubTab === 'pending' ? "bg-warning/10 border-warning/20 text-warning" : "bg-transparent border-transparent text-textSecondary hover:text-text")}>
                   Pending Review ({pendingLogs.length})
                 </button>
-                <button onClick={() => setLogsSubTab('approved')} className={cn("px-4 py-2 text-sm font-medium rounded-full transition-all border",
+                <button onClick={() => setLogsSubTab('approved')} className={cn("px-4 py-2 text-sm font-medium rounded-full transition-all border whitespace-nowrap",
                   logsSubTab === 'approved' ? "bg-success/10 border-success/20 text-success" : "bg-transparent border-transparent text-textSecondary hover:text-text")}>
                   Approved History ({approvedLogs.length})
                 </button>

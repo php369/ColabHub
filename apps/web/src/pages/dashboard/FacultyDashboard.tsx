@@ -102,14 +102,14 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                         </div>
                         <div className="space-y-3">
                             {data.tracks.map(t => (
-                                <div key={t.trackId} className="flex items-center justify-between p-3 rounded-lg bg-surfaceAlt border border-border">
-                                    <div>
-                                        <p className="text-sm font-medium text-text">{t.trackLabel || t.trackCode || 'Track'}</p>
+                                <div key={t.trackId} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-surfaceAlt border border-border">
+                                    <div className="min-w-0">
+                                        <p className="truncate text-sm font-medium text-text">{t.trackLabel || t.trackCode || 'Track'}</p>
                                         <p className="text-xs text-textSecondary">
                                             {t.supervisedGroupCount} group{t.supervisedGroupCount === 1 ? '' : 's'} · {t.supervisedSoloCount} solo · {t.projectCount} project{t.projectCount === 1 ? '' : 's'}
                                         </p>
                                     </div>
-                                    <Badge variant="secondary" size="sm">{t.projectCount}</Badge>
+                                    <Badge variant="secondary" size="sm" className="shrink-0">{t.projectCount}</Badge>
                                 </div>
                             ))}
                         </div>

@@ -97,19 +97,19 @@ export const SoloGradingModal = ({
 
                 {/* Header - Sticky */}
                 <div className="p-6 border-b border-border bg-surfaceAlt/50 backdrop-blur-sm">
-                    <div className="flex items-start justify-between">
-                        <div>
-                            <DialogTitle className="text-xl font-bold text-text flex items-center gap-3 pr-12">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
+                            <DialogTitle className="flex items-center gap-3 truncate pr-12 text-xl font-bold text-text">
                                 {student?.student?.name}
                             </DialogTitle>
                             <div className="text-sm text-textSecondary mt-1 flex items-center gap-2">
-                                <Calendar className="w-3.5 h-3.5" />
+                                <Calendar className="w-3.5 h-3.5 shrink-0" />
                                 {submission?.submittedAt
                                     ? `Submitted on ${new Date(submission.submittedAt).toLocaleDateString()}`
                                     : 'Not yet submitted'}
                             </div>
                         </div>
-                        <div className="flex flex-col items-end pr-10">
+                        <div className="flex flex-col items-start sm:items-end sm:pr-10">
                             <Badge className="bg-warning/10 text-warning border-warning/20 mb-1 capitalize">
                                 {componentName} <span className="opacity-60 ml-1">({componentKind})</span>
                             </Badge>

@@ -649,12 +649,12 @@ export function FacultyAssessmentPage() {
                           >
                             <div className="p-5">
                               <div className="flex flex-col md:flex-row md:items-center gap-4 justify-between">
-                                <div className="flex-1 space-y-2">
+                                <div className="min-w-0 flex-1 space-y-2">
                                   <div className="flex items-start justify-between md:justify-start gap-4">
-                                    <div>
+                                    <div className="min-w-0">
                                       <h3 className="text-lg font-bold text-text group-hover:text-warning transition-colors leading-tight flex items-center gap-2">
-                                        {unit.project?.title || 'Untitled Project'}
-                                        {isExpanded ? <ChevronUp className="w-4 h-4 text-textSecondary" /> : <ChevronDown className="w-4 h-4 text-textSecondary" />}
+                                        <span className="truncate">{unit.project?.title || 'Untitled Project'}</span>
+                                        {isExpanded ? <ChevronUp className="w-4 h-4 shrink-0 text-textSecondary" /> : <ChevronDown className="w-4 h-4 shrink-0 text-textSecondary" />}
                                       </h3>
                                       <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                                         <Badge variant={unit.isGroup ? 'secondary' : 'outline'} className="text-[10px] h-5 px-2 bg-warning/10 text-warning border-warning/20">
@@ -814,12 +814,12 @@ export function FacultyAssessmentPage() {
                           <GlassCard key={projectIdKey} className="p-6">
                             <button
                               onClick={() => setSelectedProjectLogs(isExpanded ? null : logs)}
-                              className="w-full flex items-center justify-between text-left"
+                              className="w-full flex flex-wrap items-center justify-between gap-3 text-left"
                             >
-                              <div className="flex-1">
-                                <div className="flex items-center gap-3 mb-1">
-                                  <h3 className="text-lg font-semibold text-text">{projectTitle}</h3>
-                                  <span className="px-3 py-1 bg-warning/10 text-warning text-sm font-bold rounded-xl border border-warning/20">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-3 mb-1">
+                                  <h3 className="truncate text-lg font-semibold text-text">{projectTitle}</h3>
+                                  <span className="shrink-0 px-3 py-1 bg-warning/10 text-warning text-sm font-bold rounded-xl border border-warning/20">
                                     {totalGrade}/{maxGrade} marks
                                   </span>
                                 </div>
@@ -827,7 +827,7 @@ export function FacultyAssessmentPage() {
                                   {logs.length} meeting log{logs.length !== 1 ? 's' : ''}
                                 </p>
                               </div>
-                              <div className="flex items-center gap-2">
+                              <div className="flex shrink-0 items-center gap-2">
                                 <span className="text-sm text-textSecondary">{isExpanded ? 'Hide' : 'Show'}</span>
                                 <ChevronDown className={`w-5 h-5 text-textSecondary transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                               </div>

@@ -154,22 +154,22 @@ export const GroupGradingModal = ({
 
                 {/* Header - Sticky */}
                 <div className="p-6 border-b border-border bg-surfaceAlt/50 backdrop-blur-sm">
-                    <div className="flex items-start justify-between">
-                        <div>
-                            <DialogTitle className="text-xl font-bold text-text flex items-center gap-3 pr-12">
-                                {group ? `Group ${group.groupCode}` : 'Group Submission'}
-                                <Badge variant="secondary" className="font-normal text-xs flex items-center gap-1 bg-surfaceAlt text-textSecondary border-border">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
+                            <DialogTitle className="flex flex-wrap items-center gap-3 pr-12 text-xl font-bold text-text">
+                                <span className="truncate">{group ? `Group ${group.groupCode}` : 'Group Submission'}</span>
+                                <Badge variant="secondary" className="font-normal text-xs flex shrink-0 items-center gap-1 bg-surfaceAlt text-textSecondary border-border">
                                     <Users className="w-3 h-3" /> {members.length} Members
                                 </Badge>
                             </DialogTitle>
                             <div className="text-sm text-textSecondary mt-1 flex items-center gap-2">
-                                <Calendar className="w-3.5 h-3.5" />
+                                <Calendar className="w-3.5 h-3.5 shrink-0" />
                                 {submission?.submittedAt
                                     ? `Submitted on ${new Date(submission.submittedAt).toLocaleDateString()}`
                                     : 'Not yet submitted'}
                             </div>
                         </div>
-                        <div className="flex flex-col items-end pr-10">
+                        <div className="flex flex-col items-start sm:items-end sm:pr-10">
                             <Badge className="bg-chart-4/10 text-chart-4 border-chart-4/20 mb-1 capitalize">
                                 {componentName} <span className="opacity-60 ml-1">({componentKind})</span> - Group Grading
                             </Badge>

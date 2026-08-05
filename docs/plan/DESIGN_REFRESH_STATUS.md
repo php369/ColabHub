@@ -26,7 +26,7 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | D8 | Cross-cutting QA & performance pass | DONE | 2026-08-01 | (uncommitted) |
 | D9.1 | Admin role, all pages (Master Control built first, reference impl) | DONE | 2026-08-04 | (uncommitted) |
 | D9.2 | Student surfaces | DONE | 2026-08-05 | (uncommitted) |
-| D9.3 | Faculty surfaces | PENDING | — | — |
+| D9.3 | Faculty surfaces | DONE | 2026-08-05 | (uncommitted) |
 | D9.4 | Coordinator surfaces (Control Panel) | DONE | 2026-08-05 | (uncommitted) |
 | D9.5 | View-only surfaces | PENDING | — | — |
 
@@ -44,8 +44,14 @@ live-verified, plus one shared-component bug (R50, `Breadcrumb.tsx`) found along
 Assessment/Meetings, most pages already matched the R27–R50 protections going in, plus a user-
 requested Assessment-tab restructure (new `GradingReferenceTrigger.tsx`) and a working-around for
 the `resize_window` viewport limitation via a same-origin `<iframe>` — reuse that technique for
-D9.3/D9.5. D9.3 (Faculty) is next — read R27–R50 first, they're the locked spec every remaining
-sub-phase must match, and check the "systemic pattern" note in the Term Plan evidence entry below
+D9.3/D9.5. **D9.3 (Faculty) is now DONE** (2026-08-05, `### D9.3 —` heading below): user-directed
+`FacultyApplicationsPage.tsx` navbar-wrap fix + full `ApplicationCard` redesign (compact resting
+card + Details Modal/`MobileDetailSheet`, replacing the inline "Show/Hide group composition"
+accordion), R47 search+filter collapse added to the same page, plus targeted min-w-0/truncate/
+shrink-0 fixes across Assessment/grading-modal/Home/Meetings — found and fixed a real scroll-hint
+effect bug (stale `scrollRef` from an early skeleton return) along the way, full evidence below.
+D9.5 (View-only) is next — read R27–R50 first, they're the locked spec every remaining sub-phase
+must match, and check the "systemic pattern" note in the Term Plan evidence entry below
 (unprotected `flex justify-between` card rows) before assuming a page is clean — it recurred
 across 5+ files that round alone, and again in D9.2's Marketplace/GroupFormation/GroupCard.
 
@@ -3332,3 +3338,197 @@ All fixed and re-verified live via the iframe-viewport technique above.
    mechanics, not a guess).
 - **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean; `pnpm --filter web
   build:check` clean, 4048 modules.
+
+### D9.3 — Faculty surfaces (2026-08-05)
+
+Home (`FacultyDashboard.tsx`), Projects (`ProjectsPage.tsx` + `ProjectCard.tsx`/`ProjectForm.tsx`/
+`ProjectDetailsModal.tsx`/`ActiveProposalEmptyState.tsx`), Applications (`FacultyApplicationsPage.tsx`
++ `ExtensionRequestsPanel.tsx`/`CarryForwardPanel.tsx`), Assessment (`AssessmentPage.tsx` +
+`SoloGradingModal.tsx`/`GroupGradingModal.tsx`), Meetings (`MeetingsPage.tsx`), Panel Duties
+(`PanelDutiesPage.tsx`). Two explicit user-directed items drove this round, both on the Applications
+page — read against R27–R50 for everything else.
+
+- **`FacultyApplicationsPage.tsx` internal tab bar — wrapped to a second line, user asked for the
+  student `ApplicationWorkspace.tsx` scroll pattern instead.** Was a bare `flex flex-wrap gap-2
+  border-b pb-2` button row (Applications / Size extensions / Carry-forward). Replaced with the exact
+  `ApplicationWorkspace.tsx` reference implementation: `overflow-x-auto scrollbar-hide` row,
+  `canScrollLeft`/`canScrollRight` state from a scroll-position effect driving left/right
+  `bg-gradient-to-{r,l} from-surface to-transparent` edge-fade hints, and a `tabButtonRefs` map that
+  `scrollIntoView({behavior:'smooth', inline:'nearest'})`s the newly active tab. **Real bug found and
+  fixed along the way**: the scroll-hint effect's `useEffect(() => {...}, [updateScrollHints])` ran
+  once on the component's first render — but `FacultyApplicationsPage` has an `if (isLoading) return
+  <DashboardPageSkeleton />` early return *after* the hooks, so that first render is the skeleton,
+  where `scrollRef.current` is still `null` (the real scroll div doesn't exist in the DOM yet).
+  Because `updateScrollHints` is a stable `useCallback` (`[]` deps), the effect's dependency array
+  never changes once loading finishes, so it never re-ran to attach the listener to the real element
+  once it mounted — `canScrollRight` stayed permanently `false` and the fade hint never appeared,
+  confirmed live via direct DOM inspection (`scrollWidth` 437 vs `clientWidth` 326, zero fade-div
+  children) even after the tab row visibly overflowed. Fixed by adding `isLoading` to the effect's
+  dependency array so it re-runs (and this time finds the mounted element) the moment loading flips
+  to `false`. **Verified live** via a same-origin `<iframe>` at 360px (the D9.2-established technique
+  for this environment's `resize_window` limitation): fresh page load now shows the right-edge fade
+  div in the DOM immediately, `Applications`/`Size extensions` fully visible with `Carry-forward`
+  peeking at the scroll edge.
+- **`ApplicationCard` (inline in `FacultyApplicationsPage.tsx`) — full redesign per an explicit
+  user-supplied spec**, replacing the old always-expanded "Show/Hide group composition" accordion
+  and unbounded research-area tag list that made the list read as cluttered:
+  - **Resting-state card**: header row — icon + applicant/group name (`truncate`) + a small
+    "N members" `Badge` (groups only) + status `Badge` on the left; Accept/Reject (pending only) +
+    an icon-only Eye "view details" button on the right. Stacks to its own row below the identity
+    block at `<sm:` (`flex-col sm:flex-row`) rather than wrapping mid-content — an earlier attempt
+    nesting `flex-wrap` on *both* the outer row and the inner icon+name+badges group produced a
+    visibly broken split (icon+buttons on one line, the name alone on the next), caught live via
+    screenshot at 722px and fixed by removing the inner `flex-wrap` and letting the two blocks
+    (identity, actions) stack as whole units instead of interleaving. Body: project title
+    (`truncate`, no more raw "→" arrow), one compact meta line (`Dept (Specialization) · Sem N ·
+    CGPA X · Applied MMM d`), and a maximum of 2 domain-tag `Badge`s with a "+N more" text button
+    that opens the same details view — never more than 2 tags on the resting card.
+  - **Group composition and per-member CGPA/IDs/"Pick" actions removed from the inline list
+    entirely** — the `expanded`/`useState(false)` toggle and its nested `<ul>` of member rows are
+    gone. All of it now lives in the Details view.
+  - **Details view** (`Modal` at `lg:`+ / `MobileDetailSheet` below it, via `useIsMobile(1024)` —
+    same split `GradingReferenceTrigger.tsx` established in D9.2, never both mounted open at once):
+    project title + applied date + status badge header; for groups, a full roster
+    (`divide-y` list, leader `Badge`, email/reg-id/department/CGPA per member, each with its own
+    "Pick" button gated on `status !== 'approved'`); for solo applicants, a complete profile card
+    (name/email/reg-id/department+specialization/semester/CGPA); the complete untruncated domain-tag
+    list; and a footer with Accept/Reject (pending only) plus "Pick into one of my projects" (solo,
+    non-approved only) — `MobileDetailSheet`'s own sticky `footer` prop on mobile, an appended
+    bordered `<div>` inside the `Modal` on desktop (`Modal` has no dedicated footer slot). The whole
+    resting card is a `GlassCard` with `onClick={() => setOpen(true)}`; Accept/Reject/Eye buttons
+    call `e.stopPropagation()` so accepting/rejecting doesn't also pop the details view open.
+    **Verified live** via the iframe technique at 388px, 900px and 1366px, both themes: mobile sheet
+    correctly renders a solo applicant's full profile and a group's roster with working per-member
+    "Pick" buttons; desktop `Modal` renders the same content with a bordered footer; dark mode
+    confirmed on both the list and both detail-view variants (semantic tokens only, no raw-color
+    regressions).
+  - **R47 search+filter toolbar — same page had the exact "search + 2+ filter dropdowns" anti-pattern
+    already flagged twice this design pass (`FeedbackPage` in D9.1, `Marketplace.tsx` in D9.2).**
+    Status + Project `Select`s were always-inline next to the search box. Rebuilt on the
+    `UserManagementModule.tsx`/`ApplicationsModule.tsx` reference exactly: search stays inline at
+    every width, both `Select`s gain `hidden xl:flex`, and a new `Filter` icon button (`xl:hidden`,
+    badge showing the active-filter count — status away from its `pending` default, or a project
+    picked) opens a `MobileFilterSheet` with Status (radio) and Project (radio, built from the same
+    `myProjects` list the inline select already used) categories. **Verified live** at 900px (below
+    the `xl:` 1280px breakpoint): search input + Filter icon render, tapping it opens the two-column
+    sheet with both categories and the real project list, and selecting a project there is reflected
+    in the same `projectFilter` state the desktop select would have set.
+- **Targeted `min-w-0`/`truncate`/`shrink-0` fixes elsewhere on the role**, same systemic-pattern
+  class D9.1/D9.2 kept finding (`flex`/`flex-1` items with no `min-w-0` inside a row that also needs
+  to wrap or truncate long dynamic text):
+  - `AssessmentPage.tsx`'s grading-unit list card: the project-title `<h3>` sat inside a `flex-1
+    space-y-2` div with no `min-w-0`, and the flex item wrapping it also lacked `min-w-0` — a long
+    project title would force the row wider instead of truncating. Fixed both levels plus `shrink-0`
+    on the expand-state chevron icon.
+  - `AssessmentPage.tsx`'s "Meeting Logs by Project" expandable header row: same gap (project title
+    + marks badge with no `min-w-0`/`shrink-0`/`flex-wrap`) — fixed identically.
+  - `SoloGradingModal.tsx` and `GroupGradingModal.tsx` — both share one hand-rolled header layout
+    (`flex items-start justify-between`, no wrap protection at all) for the student/group name +
+    member-count badge on the left vs. the component-name/max-score block on the right. At phone
+    width this had no stacking fallback, unlike every other header/toolbar row this design pass has
+    touched (`StickyModuleHeader`, `GroupGradingModal`'s own sibling header, etc. all already use
+    `flex-col sm:flex-row`). Fixed both to `flex-col gap-3 sm:flex-row sm:items-start
+    sm:justify-between` with `min-w-0`/`truncate` on the title block and `shrink-0` on the calendar
+    icon; `GroupGradingModal`'s "N Members" badge additionally got `shrink-0` since it sits inline
+    with a `truncate`d group-code span inside the same `DialogTitle`.
+  - `FacultyDashboard.tsx`'s "Supervised This Term" track row (`t.trackLabel` + group/solo/project
+    counts vs. a project-count `Badge`) — added `min-w-0`/`truncate` on the text block and
+    `shrink-0` on the badge, defensively (this test account's track label didn't visibly overflow,
+    but the row had zero protection against a longer institution-configured track name).
+  - `MeetingsPage.tsx`'s "Review MoM" sub-tab row (`Pending Review (N)` / `Approved History (N)`)
+    gained the same `overflow-x-auto` + `whitespace-nowrap` treatment its sibling "Schedule" sub-tab
+    row already had, for consistency — the rest of the file (`upcoming`/`past` meeting rows, the
+    incoming-request inbox cards, the cabin-location settings row) already had full `min-w-0`/
+    `truncate`/`shrink-0` protection throughout, reading as already D9-clean going in (same class of
+    file D9.2 found for `MeetingsPage.tsx`/`SubmissionPage.tsx` on the student side).
+  - **Confirmed already D9-clean, no changes needed:** `ProjectCard.tsx`/`ProjectDetailsModal.tsx`
+    (short fixed-vocabulary badges, no long-text overflow risk), `ProjectForm.tsx` (standard `Dialog`
+    form, already scales via the shared primitive), `PanelDutiesPage.tsx` and its `MarksSheet` (roster
+    rows and the hand-rolled fixed-position modal both already carry `min-w-0`/`truncate`/`shrink-0`
+    and reasonable mobile sizing), `ExtensionRequestsPanel.tsx`/`CarryForwardPanel.tsx` (their
+    `flex flex-wrap items-start justify-between gap-3` card rows already had the wrap protection this
+    round kept finding missing elsewhere).
+- **Verified live** via dev-login (`pnpm --filter @srm-portal/api dev-login --role faculty`, real
+  faculty account with 4 published projects, 2 pending applications — one solo, one group) at 360px/
+  388px/900px/1366px and both themes, using the same-origin `<iframe>` technique (`resize_window`
+  still doesn't affect this tab's actual rendering viewport, consistent with every D-phase since D1).
+  One iframe-testing wrinkle found and worked around: changing an already-loaded iframe's
+  `style.width` via JS does **not** reliably re-trigger the app's `window.addEventListener('resize',
+  ...)` listeners at the exact moment DOM measurements are read — a synthetic `dispatchEvent(new
+  Event('resize'))` fired immediately after the style change measured stale (pre-resize) layout once,
+  self-corrected on a second dispatch after layout settled. A **fresh navigation** (`iframe.src = ...`)
+  at the target width sidesteps this entirely and was used for the width comparisons above; documented
+  here since it's an easy false-negative to chase as a real app bug otherwise (this round's scroll-hint
+  bug above was confirmed real independently, via a fresh-load reproduction, before being fixed).
+- **Not live-verified against real data:** `AssessmentPage.tsx`'s populated grading-unit list,
+  `MeetingsPage.tsx`'s populated meeting/log lists, and `PanelDutiesPage.tsx`'s populated duty
+  list — the dev-login test faculty account has no accepted students/groups or panel assignments yet,
+  so all three rendered their (already-clean) empty states only. High confidence from code review
+  given the fixes applied are structural (`min-w-0`/`flex-wrap` additions), same caveat class as prior
+  D9 sub-phases' empty-test-data rounds.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean throughout (checked after
+  every edit); `pnpm --filter web build:check` (tsc + Vite build) also clean, 4045 modules.
+
+### D9.3 follow-up — application card layout polish (2026-08-05, same day)
+
+User-supplied spec for `ApplicationCard` (`FacultyApplicationsPage.tsx`): move Accept/Reject/Eye off
+the identity row on mobile into a dedicated footer action bar, compact the header to name-left/
+status-pill-right, abbreviate long department/specialization strings on mobile, enforce 40px action
+buttons, and restyle the desktop Eye button and "+N more" tag as proper bordered/pill controls.
+
+- **Identity row simplified** to icon + name (+ member-count badge for groups) on the left and the
+  status pill pinned far right (`justify-between`) — Accept/Reject/Eye no longer render in this row
+  at any width.
+- **New footer action bar, `<lg:` (1024px) only** — a `border-t border-border` row at the bottom of
+  the card: a "View Details" text+icon button on the left, Reject/Accept on the right (only when
+  `status === 'pending'`). The instruction's two named breakpoints (`<640px` mobile, `≥1024px`
+  desktop) leave the 640–1024 tablet range unstated; resolved by treating everything below `lg:`
+  (1024px) as "mobile" for this card — matches this file's own `useIsMobile(1024)` Modal/Sheet split
+  and the app's other 1024px-gated breakpoints (R42 pickers), rather than inventing a third tablet
+  variant nothing in the spec asked for.
+  `Button`'s own size variants (`sm`=32px, `default`=36px) don't reach the required 40px, so all
+  three footer buttons get an explicit `min-h-[40px]` override. **Verified live**: `getBoundingClientRect().height`
+  read exactly `40` for all three footer buttons in a 338px-wide iframe (the two desktop-only
+  buttons in the same query matched `height: 0`, confirming `hidden lg:flex` correctly suppressed
+  them at this width).
+- **Desktop (`lg:`+) action cluster**: Accept/Reject stay inline next to the status pill; the Eye
+  button changed from `variant="ghost"` (borderless) to `variant="outline"` + `rounded-full`, giving
+  it the requested bordered-icon-button look via the shared `Button` primitive's existing `outline`
+  variant (`border border-border ... hover:bg-black/5 dark:hover:bg-white/5`) — semantic tokens only,
+  never the literal `border-gray-200`/`hover:bg-gray-50` the instruction's example used (this repo
+  has no hardcoded-gray convention; the token-based equivalent reads identically). `aria-label` and a
+  `title` tooltip both set to "View Details". **Verified via computed style** at 1298px:
+  `border: 1px solid oklch(0.89 0.008 250)` (the `border` token) and `border-radius: 9999px`.
+- **"+N more" tag — text link converted to a clickable pill.** Was a bare `<button>` styled as a text
+  link; now `rounded-full bg-surfaceAlt ... hover:bg-border/60` (the interactive-pill treatment
+  already used for status/domain badges elsewhere in this file), applied at every width rather than
+  desktop-only since there's no reason mobile should get the plainer treatment. **Verified via
+  computed style**: `background-color: oklch(0.96 0.006 250)` (the `surfaceAlt` token),
+  `border-radius: 9999px`.
+- **Mobile department/specialization abbreviation** — new `abbreviate()` helper, institution-agnostic
+  by construction (no hardcoded department/track lookup table, per the standing "no hardcoded
+  institution specifics" rule): reuses an existing trailing `"(ACRONYM)"` in the source string if
+  present (e.g. `"Internet of things (IoT)"` → `"IoT"`), otherwise builds initials from the
+  significant words, skipping fillers like "and"/"of" (e.g. `"Computer Science and Engineering"` →
+  `"CSE"`). New `compactMetaMobile()` combines these the same way `compactMeta()` already combines
+  the full strings. **Verified live**: real seeded data (`"Computer Science and Engineering"` +
+  `"Internet of things (IoT)"`) rendered as `"CSE (IoT) · Sem 3 · CGPA 9 · Applied Jul 23"` on the
+  mobile card, exactly matching the instruction's own worked example; the `lg:+` card still shows the
+  full untruncated strings via a sibling `hidden lg:inline` span.
+- **Real layout bug caught before shipping, not just accepted from the instruction's ask**: an
+  interim version tried to fit Accept/Reject/Eye plus the identity block into a single `flex-wrap`
+  row at every width (pre-dating this round's footer-bar approach) and produced a visibly broken
+  split (icon+buttons on one line, the applicant name alone on the next) — root-caused to nesting
+  `flex-wrap` on both the outer row and an inner `flex-1` identity group, resolved in this round by
+  moving the actions out of that row entirely rather than by further tuning the wrap behavior.
+- **Screenshot-tooling note**: this environment's physical browser window renders at a fixed ~361px
+  logical width regardless of the `<iframe>` viewport requested (confirmed via
+  `devicePixelRatio`-adjusted screenshot dimensions), so desktop-width (`≥1024px`) iframe screenshots
+  come back clipped to a sidebar-only sliver no matter how the iframe itself is sized — not a real
+  overflow (`document.body.scrollWidth === iframe.contentWindow.innerWidth` confirmed exactly equal
+  at both 338px and 1298px iframe widths, i.e. zero horizontal overflow at either size). Verified the
+  desktop breakpoint entirely via `getComputedStyle`/`getBoundingClientRect()` DOM inspection instead
+  of a screenshot for this reason — consistent with the DOM-measurement fallback D9.2 already
+  documented for a different flavor of the same screenshot-clipping issue.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean; `pnpm --filter web
+  build:check` (tsc + Vite build) clean, 4045 modules.
