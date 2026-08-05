@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Users, User as UserIcon, Search, CheckCircle, XCircle, GraduationCap,
+  Search, CheckCircle, XCircle, GraduationCap,
   FileText, Maximize2, UserPlus, History, Eye, Filter, UserCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
 import { GlassCard } from '../../../components/ui/GlassCard';
+import { Avatar } from '../../../components/ui/Avatar';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -78,7 +79,7 @@ export function FacultyApplicationsPage() {
   const paramTab = searchParams.get('tab');
   const [tab, setTab] = useState<Tab>(paramTab && TABS.includes(paramTab as Tab) ? (paramTab as Tab) : 'applications');
   const [q, setQ] = useState('');
-  const [status, setStatus] = useState(searchParams.get('status') || 'pending');
+  const [status, setStatus] = useState(searchParams.get('status') || 'all');
   const [projectFilter, setProjectFilter] = useState('');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [decision, setDecision] = useState<{ app: TriageApplication; action: 'accept' | 'reject' } | null>(null);
@@ -100,6 +101,17 @@ export function FacultyApplicationsPage() {
     queryKey: ['faculty-projects-list'],
     queryFn: async () => {
       const res = await api.get<FacultyProject[]>('/projects/faculty');
+      return res.success ? (res.data ?? []) : [];
+    },
+  });
+
+  // Same queryKey FacultyJoinRequestsPanel uses — react-query dedupes/shares
+  // the cache, so this just reads the count for the tab badge without a
+  // second network round-trip once that panel has also fetched.
+  const { data: joinRequests } = useQuery({
+    queryKey: ['faculty-join-requests'],
+    queryFn: async () => {
+      const res = await api.get<unknown[]>('/application-phase/join-requests/incoming');
       return res.success ? (res.data ?? []) : [];
     },
   });
@@ -135,11 +147,11 @@ export function FacultyApplicationsPage() {
       || a.groupId?.members.some(match) || rx.test(a.projectId.title));
   }, [applications, q]);
 
-  const activeFilterCount = (status !== 'pending' ? 1 : 0) + (projectFilter ? 1 : 0);
+  const activeFilterCount = (status !== 'all' ? 1 : 0) + (projectFilter ? 1 : 0);
 
-  const tabs: Array<{ key: Tab; label: string; icon: any }> = [
+  const tabs: Array<{ key: Tab; label: string; icon: any; count?: number }> = [
     { key: 'applications', label: 'Applications', icon: FileText },
-    { key: 'join-requests', label: 'Join requests', icon: UserCheck },
+    { key: 'join-requests', label: 'Join requests', icon: UserCheck, count: joinRequests?.length },
     { key: 'extensions', label: 'Size extensions', icon: Maximize2 },
     { key: 'carry-forward', label: 'Carry-forward', icon: History },
   ];
@@ -201,6 +213,7 @@ export function FacultyApplicationsPage() {
                   )}
                 >
                   <t.icon className="h-4 w-4" /> {t.label}
+                  {typeof t.count === 'number' && t.count > 0 && <Badge variant="secondary" size="sm">{t.count}</Badge>}
                 </button>
               ))}
             </div>
@@ -270,7 +283,7 @@ export function FacultyApplicationsPage() {
                 onOpenChange={setMobileFiltersOpen}
                 title="Filter Applications"
                 onApply={() => setMobileFiltersOpen(false)}
-                onClear={() => { setStatus('pending'); setProjectFilter(''); }}
+                onClear={() => { setStatus('all'); setProjectFilter(''); }}
                 categories={[
                   {
                     id: 'status',
@@ -369,12 +382,7 @@ function applicantLabel(app: TriageApplication): string {
 }
 
 function compactMeta(app: TriageApplication): string {
-  const parts: string[] = [];
-  parts.push(app.specialization ? `${app.department} (${app.specialization})` : app.department);
-  parts.push(`Sem ${app.semester}`);
-  if (app.cgpa !== undefined) parts.push(`CGPA ${app.cgpa}`);
-  parts.push(`Applied ${new Date(app.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`);
-  return parts.join(' · ');
+  return app.specialization ? `${app.department} (${app.specialization})` : app.department;
 }
 
 /** Institution-agnostic shortening: reuse an existing trailing "(ACRONYM)" if
@@ -397,12 +405,7 @@ function abbreviate(text: string): string {
 function compactMetaMobile(app: TriageApplication): string {
   const deptShort = abbreviate(app.department);
   const specShort = app.specialization ? abbreviate(app.specialization) : undefined;
-  const parts: string[] = [];
-  parts.push(specShort ? `${deptShort} (${specShort})` : deptShort);
-  parts.push(`Sem ${app.semester}`);
-  if (app.cgpa !== undefined) parts.push(`CGPA ${app.cgpa}`);
-  parts.push(`Applied ${new Date(app.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`);
-  return parts.join(' · ');
+  return specShort ? `${deptShort} (${specShort})` : deptShort;
 }
 
 /**
@@ -486,7 +489,7 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
 
       {tags.length > 0 && (
         <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-textSecondary">Domain tags</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-textSecondary">Interests</p>
           <div className="flex flex-wrap gap-1.5">
             {tags.map(a => <Badge key={a} variant="outline" size="sm">{a}</Badge>)}
           </div>
@@ -519,44 +522,42 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
     <>
       <GlassCard className="p-5" onClick={() => setOpen(true)}>
         {/* Identity row: name/group (+ member count) on the left, status pill
-            pinned far right — Accept/Reject/Eye no longer live here at all;
-            below `lg:` they move to the card's own footer action bar, at
-            `lg:`+ they render inline in this same row on the right. */}
+            + Eye pinned far right — both always share this row at every
+            viewport width. Accept/Reject join them here at `lg:`+; below
+            that they move to the card's own footer action bar instead. */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {isGroup ? <Users className="h-4 w-4 shrink-0 text-primary" /> : <UserIcon className="h-4 w-4 shrink-0 text-primary" />}
-            <h3 className="max-w-full truncate text-sm font-semibold text-text">{applicantLabel(app)}</h3>
+            <Avatar name={applicantLabel(app)} />
+            <h3 className="max-w-full truncate text-base font-semibold text-text">{applicantLabel(app)}</h3>
             {isGroup && <Badge variant="secondary" size="sm" className="shrink-0">{app.groupId!.members.length} members</Badge>}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
             <StatusBadge status={app.status} />
-            <div className="hidden shrink-0 items-center gap-2 lg:flex">
-              {app.status === 'pending' && (
-                <>
-                  <Button size="sm" variant="primary" onClick={stop(onAccept)}>
-                    <CheckCircle className="mr-1 h-4 w-4" /> Accept
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={stop(onReject)}>
-                    <XCircle className="mr-1 h-4 w-4" /> Reject
-                  </Button>
-                </>
-              )}
-              <Button
-                size="icon"
-                variant="outline"
-                className={cn(TOUCH_TARGET_CLASS, 'rounded-full')}
-                onClick={stop(() => setOpen(true))}
-                aria-label="View Details"
-                title="View Details"
-              >
-                <Eye className="h-4 w-4" />
-              </Button>
-            </div>
+            {app.status === 'pending' && (
+              <div className="hidden shrink-0 items-center gap-2 lg:flex">
+                <Button size="sm" variant="primary" onClick={stop(onAccept)}>
+                  <CheckCircle className="mr-1 h-4 w-4" /> Accept
+                </Button>
+                <Button size="sm" variant="outline" onClick={stop(onReject)}>
+                  <XCircle className="mr-1 h-4 w-4" /> Reject
+                </Button>
+              </div>
+            )}
+            <Button
+              size="icon"
+              variant="outline"
+              className={cn(TOUCH_TARGET_CLASS, 'rounded-full')}
+              onClick={stop(() => setOpen(true))}
+              aria-label="View Details"
+              title="View Details"
+            >
+              <Eye className="h-4 w-4" />
+            </Button>
           </div>
         </div>
 
-        <div className="mt-3 space-y-1.5">
+        <div className="mt-1.5 space-y-1.5">
           <p className="truncate text-sm font-medium text-text">{app.projectId.title}</p>
           <p className="truncate text-xs text-textSecondary">
             <span className="lg:hidden">{compactMetaMobile(app)}</span>
@@ -578,26 +579,18 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
           )}
         </div>
 
-        {/* Mobile/tablet footer action bar (<lg:) — View Details left, Reject/Accept right. */}
-        <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3 lg:hidden">
-          <button
-            type="button"
-            onClick={stop(() => setOpen(true))}
-            className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-textSecondary hover:text-text"
-          >
-            <Eye className="h-4 w-4" /> View Details
-          </button>
-          {app.status === 'pending' && (
-            <div className="flex items-center gap-2">
-              <Button variant="outline" className="min-h-[40px] px-4" onClick={stop(onReject)}>
-                <XCircle className="mr-1 h-4 w-4" /> Reject
-              </Button>
-              <Button variant="primary" className="min-h-[40px] px-4" onClick={stop(onAccept)}>
-                <CheckCircle className="mr-1 h-4 w-4" /> Accept
-              </Button>
-            </div>
-          )}
-        </div>
+        {/* Mobile/tablet footer action bar (<lg:) — Eye already lives in the
+            header row above at every width, so this is Accept/Reject only. */}
+        {app.status === 'pending' && (
+          <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-3 lg:hidden">
+            <Button variant="outline" className="min-h-[40px] px-4" onClick={stop(onReject)}>
+              <XCircle className="mr-1 h-4 w-4" /> Reject
+            </Button>
+            <Button variant="primary" className="min-h-[40px] px-4" onClick={stop(onAccept)}>
+              <CheckCircle className="mr-1 h-4 w-4" /> Accept
+            </Button>
+          </div>
+        )}
       </GlassCard>
 
       {isMobile ? (
