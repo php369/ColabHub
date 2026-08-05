@@ -9,13 +9,56 @@
    variable-font file serves all four weights — each @font-face below
    targets the same file with a distinct weight; modern browsers instance
    the variable font's wght axis per declared weight, exactly like Google's
-   own multi-weight response for this family already did. */
+   own multi-weight response for this family already did.
+
+   font-display CORRECTION (post-D7.0): this was shipped as `optional`,
+   which trades the wrong problem away. `optional` gives the font a ~100ms
+   window to arrive before first paint; if it misses that window the browser
+   commits to the fallback face for the ENTIRE lifetime of that document
+   render and never swaps in Manrope later even once it finishes downloading
+   in the background. Because `html { font-family: 'Manrope', ... }` in this
+   file is the sitewide default (not just the landing title D7.0 was
+   diagnosing), a single missed 100ms window on whichever route the user
+   hard-refreshes/cold-loads locks the *entire SPA session* — every route,
+   every role — into the fallback (system-ui, rendered bold/blocky) until
+   the next hard refresh. That is the "different font on this dashboard"
+   bug reported after D7.0 shipped: same root cause, wider blast radius than
+   originally scoped. `swap` has no such cliff: fallback renders immediately
+   if needed, then swaps to Manrope the instant it's ready, however long
+   that takes. With this file self-hosted (same-origin, ~25KB) and
+   preloaded at the very top of <head> (index.html), the swap window in
+   practice is a handful of milliseconds — effectively invisible — but even
+   under a bad network it still eventually shows the right font instead of
+   being stuck wrong for the rest of the session. */
 @font-face {
   font-family: 'Manrope';
   font-style: normal;
   font-weight: 500 800;
-  font-display: optional;
+  font-display: swap;
   src: url('/fonts/manrope-variable.woff2') format('woff2');
+}
+
+/* Self-hosted Geist, weight 700 only (the only weight any `font-geist` usage
+   in the app requests — the "ColabHub" wordmark on Login/Landing/Onboarding,
+   always literal ASCII text, so the latin subset alone is sufficient).
+   Previously loaded from Google Fonts as part of the shared
+   fonts.googleapis.com stylesheet in index.html alongside Inter and
+   JetBrains Mono — both dead weight (Inter never renders, it's listed only
+   as a fallback behind self-hosted Manrope which never fails to register;
+   Tailwind's `fontFamily` has no `mono` key, so every `font-mono` in the
+   app already resolves to Tailwind's default mono stack and JetBrains Mono
+   was downloaded and never applied to anything). That render-blocking
+   cross-origin stylesheet request sat on the critical path of every page
+   load for a family covering four ASCII characters worth of use. Self-
+   hosting removes the request entirely and the same `optional`-cliff risk
+   this whole comment block describes for Manrope. */
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/geist-700-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122;
 }
 
 @layer base {

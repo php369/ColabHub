@@ -64,39 +64,30 @@
        hint, since they're above-the-fold on that route. -->
 
 
-  <!-- Manrope is self-hosted (D7.0 item: landing/title font race fix). It
-       used to load from Google Fonts alongside the other families below,
-       with display=optional — that meant a two-hop chain (fetch this doc's
-       Google Fonts CSS, parse it, THEN discover and fetch the actual
-       gstatic woff2) had to land inside the ~100ms optional budget before
-       first paint, or the fallback (system-ui) rendered permanently for
-       that load. On a cold cache / hard refresh this chain routinely missed
-       the budget, producing the reported "title renders in a different,
-       heavier font on first load / hard refresh, then the real thinner
-       Manrope on subsequent soft reloads (once cached)". Self-hosting +
-       preloading collapses this to a single same-origin request that starts
-       at the very top of <head>, well before the render-blocking Google
-       Fonts stylesheet below is even requested. One variable-font file
-       covers weights 500/600/700/800 (confirmed via the actual Google
-       Fonts response: all four weights already resolved to the same
-       variable woff2, sliced per-weight by the browser at render time —
-       self-hosting just serves that identical file from our own origin). -->
+  <!-- Manrope + Geist are both self-hosted (D7.0 item + post-D7.0
+       correction — see src/index.css's @font-face comments for the full
+       rationale). Both used to load from Google Fonts via the render-
+       blocking cross-origin stylesheet this comment used to sit above:
+       a two-hop chain (fetch this doc's Google Fonts CSS, parse it, THEN
+       discover and fetch the actual gstatic woff2) that had to land inside
+       a ~100ms display:optional budget before first paint, or the fallback
+       (system-ui, bold/blocky) rendered — and with `optional`, stayed
+       rendered for the rest of that document's lifetime, never swapping in
+       even once the real font finished downloading. Self-hosting +
+       preloading collapses each to a single same-origin request that
+       starts at the very top of <head>, before any cross-origin request
+       could even resolve DNS. Both @font-faces now use `font-display:
+       swap`, not `optional`, so even in the rare case the preload doesn't
+       land before first paint, the correct font still swaps in as soon as
+       it arrives instead of being stuck on the fallback for the whole SPA
+       session. Inter and JetBrains Mono (previously bundled into the same
+       Google Fonts request) were dropped entirely: Inter only ever sat
+       behind Manrope as a fallback that never triggers, and Tailwind's
+       config has no `mono` key so JetBrains Mono was never actually applied
+       to any `font-mono` usage in the app — both were downloaded on every
+       page load and used nowhere. -->
   <link rel="preload" as="font" type="font/woff2" href="/fonts/manrope-variable.woff2" crossorigin>
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- display=optional (not swap): the browser gives Manrope a very short
-       window (~100ms) to arrive before first paint; if it's not ready in
-       time, the fallback is used for that paint and the page never swaps
-       fonts mid-render afterwards — swap guarantees a visible flash
-       (fallback rendered, then jarring reflow into Manrope moments later,
-       worse the bolder/wider the fallback metrics differ) on every load
-       where the font isn't already cached, which is what "title font is
-       different for a few seconds on hard refresh" was. optional trades a
-       (rare, sub-second) fallback-only first paint for never flashing. -->
-  <link
-    href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=optional"
-    rel="stylesheet">
+  <link rel="preload" as="font" type="font/woff2" href="/fonts/geist-700-latin.woff2" crossorigin>
 
   <!-- Theme initialization script to prevent FOUC. Colors themselves live in
        src/index.css's :root/.dark blocks (Signal design system) — this only

@@ -1232,6 +1232,32 @@ D7 write-up for the fix-by-fix breakdown; this entry records what was verified.
   a `<link rel=preload>` in `index.html` ahead of everything else in `<head>`, added the
   `@font-face` (weight range `500 800`) in `index.css`, dropped Manrope from the Google Fonts
   request (Geist/Inter/JetBrains Mono unaffected).
+  - **Correction (2026-08-05):** this fix was incomplete. Self-hosting fixed the two-hop-chain
+    latency problem, but the `@font-face` kept `font-display: optional`, which has a separate
+    failure mode the write-up above didn't account for: if the ~100ms block window is missed for
+    any reason, the browser commits to the fallback face for the *entire lifetime of that document
+    render* and never swaps in Manrope even after it finishes downloading. Because `html {
+    font-family: 'Manrope', ... }` in `index.css` is the sitewide default — not scoped to the
+    landing title this item was diagnosing — one missed window on whichever route a user
+    hard-refreshes locks the *entire SPA session* (every route, every role) into the bold/blocky
+    system-ui fallback until the next hard refresh. This is what was reported again on the
+    dashboard ("Welcome back, ...") after this item shipped: same root cause, wider blast radius
+    than scoped. Also live-verified this time (not just static analysis): the old evidence bullet's
+    parenthetical "not live-reproducible ... font-cache-state-dependent" is exactly why this shipped
+    incomplete. Fixed by switching both the Manrope and the also-self-hosted Geist `@font-face`
+    rules to `font-display: swap` (no permanent-fallback cliff — swaps in as soon as the font
+    arrives, however long that takes), and by removing the Google Fonts `<link rel=stylesheet>`
+    from `index.html` entirely: Geist is now self-hosted (`apps/web/public/fonts/geist-700-latin.woff2`,
+    weight 700 only — the sole weight any `font-geist` usage requests, all literal ASCII "ColabHub"
+    wordmark text) and Inter/JetBrains Mono were dead weight (Inter only ever sat behind Manrope as
+    a fallback that never triggers; Tailwind's `fontFamily` config has no `mono` key, so every
+    `font-mono` usage in the app already resolved to Tailwind's default mono stack and JetBrains
+    Mono was downloaded on every page load and applied nowhere). Live-verified via a headless
+    Playwright check against the local dev server (fresh browser context, no cache):
+    `document.fonts.check('700 30px Manrope')` and `document.fonts.check('700 16px Geist')` both
+    `true` after `document.fonts.ready`, both font requests resolving `200` from same-origin
+    `/fonts/*.woff2` with zero `fonts.googleapis.com`/`fonts.gstatic.com` requests remaining, and a
+    screenshot confirming the thin Manrope weight (not the bold fallback) on the landing page.
 - **Item 3 (notification popover):** `NotificationBell.tsx` — added a caret (desktop, anchored
   under the bell), header simplified from `bg-surfaceAlt` block to plain `bg-surface` +
   `border-b`, elevation strengthened to a new documented "popover" shadow pattern
