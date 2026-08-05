@@ -2,7 +2,7 @@
 
 Single-tenant, per-university project management portal. SRM University-AP is the first deployment.
 
-## Visual verification happens on port 5173 only becuase the backend is connected to this port, in terms of google auth and render. If there is already port being used, turn that off and start our server on 5173.
+## For visual verification, it happens on port 5173 only becuase the backend is connected to this port, in terms of google auth and render. If there is already port being used, turn that off and start our server on 5173. But before that, if any api files are edited, then they need to be commited to render before visual verification, so please prompt me to first commit those and then proceed with visual verification.
 
 ## Active refactor — READ THIS FIRST (completed)
 
