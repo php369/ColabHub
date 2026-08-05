@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
+import { format } from 'date-fns';
 import {
     Inbox, Users, User as UserIcon, GraduationCap, MapPin, Award, ArrowRight,
     Crown, Clock, CheckCircle2, CircleDot, ClipboardList,
@@ -13,6 +14,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { DomDistribution } from '../../components/DomDistribution';
 import { StudentPanelCard } from './StudentPanelCard';
+import { cn } from '../../utils/cn';
 
 interface StudentDashboardProps {
     user: any;
@@ -69,6 +71,11 @@ function windowLabel(w: TrackWindow): string {
     return w.componentName && (w.windowType === 'submission' || w.windowType === 'assessment' || w.windowType === 'grade_release')
         ? `${w.componentName} — ${base}`
         : base;
+}
+
+/** "6 Aug, 11:59 PM" — human-readable date + 12h time, compact enough for a pill. */
+function formatShortDateTime(date: string): string {
+    return format(new Date(date), 'd MMM, h:mm a');
 }
 
 const getLeaderId = (leaderId: any) => {
@@ -170,9 +177,9 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                                 className="p-4 rounded-xl bg-surfaceAlt border border-border transition-all duration-200 hover:border-text/20 hover:shadow-sm animate-in fade-in slide-in-from-bottom-1 fill-mode-both"
                                 style={{ animationDelay: `${i * 60}ms`, animationDuration: '350ms' }}
                             >
-                                <div className="flex items-center justify-between mb-2">
-                                    <h4 className="font-medium text-text line-clamp-1">{application.projectId?.title}</h4>
-                                    <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${appStatusColors[application.status as keyof typeof appStatusColors] || appStatusColors.pending}`}>
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                    <h4 className="font-medium text-text line-clamp-1 min-w-0">{application.projectId?.title}</h4>
+                                    <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full shrink-0 ${appStatusColors[application.status as keyof typeof appStatusColors] || appStatusColors.pending}`}>
                                         {application.status}
                                     </span>
                                 </div>
@@ -229,10 +236,10 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
 
     return (
         <div className="space-y-4">
-            <div className="flex items-center gap-2">
-                <h2 className="text-lg font-semibold text-text">{trackName}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-semibold text-text min-w-0 truncate">{trackName}</h2>
                 {track.project && (
-                    <Badge variant="success" size="sm">Project assigned</Badge>
+                    <Badge variant="success" size="sm" className="shrink-0">Project assigned</Badge>
                 )}
             </div>
 
@@ -260,7 +267,11 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
                     </p>
                 </GlassCard>
             ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <>
+                {/* items-start (not the grid default `stretch`): a team card that grows taller
+                    with more members shouldn't force the DOM card to stretch to match — the DOM
+                    card just aligns to the same top edge and ends wherever its own content ends. */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                     {track.group ? (
                         <GroupCard group={track.group} isGroupLeader={!!isGroupLeader} onRemoveMember={onRequestRemoveMember} />
                     ) : (
@@ -275,37 +286,46 @@ function TrackCard({ track, user, onNavigateToApplication, onRequestRemoveMember
                         </GlassCard>
                     )}
 
-                    {track.faculty && (
-                        <GlassCard className="p-6">
-                            <div className="flex items-center gap-2 mb-3">
-                                <GraduationCap className="w-4 h-4 text-primary" />
-                                <h3 className="text-sm font-semibold text-text">Faculty Mentor</h3>
-                            </div>
-                            <p className="text-base font-semibold text-text">{track.faculty.name}</p>
-                            <p className="text-xs text-textSecondary">{track.faculty.email}</p>
-                            {track.faculty.cabinLocation && (
-                                <p className="text-xs text-textSecondary mt-2 flex items-center gap-1.5">
-                                    <MapPin className="w-3.5 h-3.5" /> {track.faculty.cabinLocation}
-                                </p>
-                            )}
-                        </GlassCard>
-                    )}
-
-                    {track.project && (
-                        <GlassCard className="p-6 lg:col-span-2">
-                            <div className="flex items-center gap-2 mb-3">
-                                <Award className="w-4 h-4 text-primary" />
-                                <h3 className="text-sm font-semibold text-text">Project</h3>
-                                <span className="font-mono text-[10px] text-muted-foreground ml-auto">{track.project.projectId}</span>
-                            </div>
-                            <p className="text-base font-semibold text-text">{track.project.title}</p>
-                            <p className="text-sm text-textSecondary mt-1">{track.project.brief}</p>
-                        </GlassCard>
-                    )}
+                    {/* Beside the team/solo card on tablet+ (both compact there) so the row's
+                        space isn't left half-empty; stacks below on mobile via the grid's own
+                        single-column default. */}
+                    <DomDistribution dom={track.dom} compact />
                 </div>
-            )}
 
-            <DomDistribution dom={track.dom} className="pt-2" />
+                {(track.faculty || track.project) && (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        {track.faculty && (
+                            <GlassCard className="p-6">
+                                <div className="flex items-center gap-2 mb-3">
+                                    <GraduationCap className="w-4 h-4 text-primary" />
+                                    <h3 className="text-sm font-semibold text-text">Faculty Mentor</h3>
+                                </div>
+                                <p className="text-base font-semibold text-text">{track.faculty.name}</p>
+                                <p className="text-xs text-textSecondary">{track.faculty.email}</p>
+                                {track.faculty.cabinLocation && (
+                                    <p className="text-xs text-textSecondary mt-2 flex items-center gap-1.5 min-w-0">
+                                        <MapPin className="w-3.5 h-3.5 shrink-0" />
+                                        <span className="truncate">{track.faculty.cabinLocation}</span>
+                                    </p>
+                                )}
+                            </GlassCard>
+                        )}
+
+                        {track.project && (
+                            <GlassCard className={cn('p-6', !track.faculty && 'lg:col-span-2')}>
+                                <div className="flex items-center gap-2 mb-3">
+                                    <Award className="w-4 h-4 text-primary" />
+                                    <h3 className="text-sm font-semibold text-text">Project</h3>
+                                    <span className="font-mono text-[10px] text-muted-foreground ml-auto">{track.project.projectId}</span>
+                                </div>
+                                <p className="text-base font-semibold text-text">{track.project.title}</p>
+                                <p className="text-sm text-textSecondary mt-1">{track.project.brief}</p>
+                            </GlassCard>
+                        )}
+                    </div>
+                )}
+                </>
+            )}
         </div>
     );
 }
@@ -397,8 +417,8 @@ function WindowsTimeline({ windows }: { windows: TrackWindow[] }) {
             {ordered.map((w, idx) => {
                 const Icon = stateIcon[w.state];
                 const dateLabel = w.state === 'upcoming'
-                    ? new Date(w.startDate).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })
-                    : new Date(w.endDate).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+                    ? formatShortDateTime(w.startDate)
+                    : formatShortDateTime(w.endDate);
                 return (
                     <span
                         key={`${w.windowType}-${w.componentKey ?? 'none'}-${idx}`}

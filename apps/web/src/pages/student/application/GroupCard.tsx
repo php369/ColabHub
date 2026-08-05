@@ -99,17 +99,18 @@ export function GroupCard({ trackId, state, windowOpen }: {
           {results.length > 0 && (
             <ul className="mt-3 divide-y divide-border">
               {results.map(r => (
-                <li key={r._id} className="flex items-center justify-between py-2">
-                  <div>
-                    <p className="text-sm">{r.name}</p>
-                    <p className="text-xs text-muted-foreground">{r.email}</p>
+                <li key={r._id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <div className="min-w-0">
+                    <p className="text-sm truncate">{r.name}</p>
+                    <p className="text-xs text-muted-foreground truncate">{r.email}</p>
                   </div>
                   {r.inGroup
-                    ? <span className="text-xs text-muted-foreground">Already in a group</span>
+                    ? <span className="text-xs text-muted-foreground shrink-0">Already in a group</span>
                     : (
                       <Button
                         size="sm"
                         variant="outline"
+                        className="shrink-0"
                         disabled={createRequest.isPending}
                         onClick={() => createRequest.mutate({ kind: 'invite-student', trackId, targetUserId: r._id })}
                       >

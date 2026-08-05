@@ -163,7 +163,7 @@ export const SoloGradingModal = ({
                             )}
 
                             {/* Item 25: rubric reference for the component being graded */}
-                            <RubricsViewer components={domComponents} defaultOpenKey={componentKey} />
+                            <RubricsViewer components={domComponents} />
                         </div>
                     </div>
 

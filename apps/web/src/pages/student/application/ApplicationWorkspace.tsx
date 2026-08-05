@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { LayoutGrid, FileText, Users, CheckCircle } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Badge } from '../../../components/ui/Badge';
@@ -35,6 +35,42 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
     { key: 'applications', label: accepted ? 'My project' : 'My applications', icon: accepted ? CheckCircle : FileText, show: true, count: accepted ? undefined : state.quota.pending },
     { key: 'group', label: 'My group', icon: Users, show: !!state.group },
   ];
+  const visibleTabs = tabs.filter(t => t.show);
+
+  // Edge-fade scroll hint (same convention as NotificationChannelsPage's
+  // table): the tab row no longer wraps to a second line, it scrolls — fades
+  // in a gradient on whichever edge(s) still have more tabs to reveal, and
+  // hides it once fully scrolled that direction.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+  const updateScrollHints = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+  }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    updateScrollHints();
+    el.addEventListener('scroll', updateScrollHints, { passive: true });
+    window.addEventListener('resize', updateScrollHints);
+    return () => {
+      el.removeEventListener('scroll', updateScrollHints);
+      window.removeEventListener('resize', updateScrollHints);
+    };
+  }, [updateScrollHints, visibleTabs.length]);
+
+  // A tab sitting half-off the edge of the scroll row is still tappable, but
+  // leaves it half-hidden after selection unless something brings it fully
+  // into view — smooth-scrolls the newly active tab's button into frame (a
+  // no-op if it's already fully visible, `scrollIntoView`'s own behavior).
+  const tabButtonRefs = useRef<Partial<Record<Tab, HTMLButtonElement>>>({});
+  useEffect(() => {
+    tabButtonRefs.current[tab]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  }, [tab]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
@@ -52,22 +88,31 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
         </GlassCard>
       )}
 
-      <div className="flex flex-wrap gap-2 border-b border-border pb-2">
-        {tabs.filter(t => t.show).map(t => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className={cn(
-              'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150',
-              tab === t.key ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'
-            )}
-          >
-            <t.icon className="h-4 w-4" />
-            {t.label}
-            {typeof t.count === 'number' && t.count > 0 && <Badge variant="secondary" size="sm">{t.count}</Badge>}
-          </button>
-        ))}
+      <div className="relative border-b border-border">
+        <div ref={scrollRef} className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-2">
+          {visibleTabs.map(t => (
+            <button
+              key={t.key}
+              ref={el => { if (el) tabButtonRefs.current[t.key] = el; }}
+              type="button"
+              onClick={() => setTab(t.key)}
+              className={cn(
+                'flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150',
+                tab === t.key ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'
+              )}
+            >
+              <t.icon className="h-4 w-4" />
+              {t.label}
+              {typeof t.count === 'number' && t.count > 0 && <Badge variant="secondary" size="sm">{t.count}</Badge>}
+            </button>
+          ))}
+        </div>
+        {canScrollLeft && (
+          <div className="pointer-events-none absolute top-0 bottom-2 left-0 w-8 bg-gradient-to-r from-surface to-transparent" />
+        )}
+        {canScrollRight && (
+          <div className="pointer-events-none absolute top-0 bottom-2 right-0 w-8 bg-gradient-to-l from-surface to-transparent" />
+        )}
       </div>
 
       <div key={tab} className="animate-in fade-in slide-in-from-bottom-1 duration-200">

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, MapPin, CalendarPlus, Eye, Check } from 'lucide-react';
+import { Search, MapPin, CalendarPlus, Eye, Check, Filter } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Avatar } from '../../../components/ui/Avatar';
 import { Button } from '../../../components/ui/Button';
@@ -11,6 +11,7 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
+import { MobileFilterSheet } from '../../../components/ui/MobileFilterSheet';
 import { useMarketplace, useCreateJoinRequest } from './hooks';
 import { ApplicationFormDialog } from './ApplicationForm';
 import { MeetingRequestDialog } from './MeetingRequests';
@@ -57,14 +58,20 @@ export function Marketplace({ trackId, state, windowOpen }: {
       : prev.length < remaining ? [...prev, projectId] : prev);
   };
 
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const activeFilterCount = (department ? 1 : 0) + (availability ? 1 : 0) + (sort !== 'faculty' ? 1 : 0);
+
   return (
     <div className="space-y-6">
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-56 flex-1">
+        {/* R47: search stays inline at every width; the department/availability/sort
+            dropdowns are visible inline only at xl:+ — below that they collapse into
+            one Filter icon button (badge = active-filter count) opening MobileFilterSheet. */}
+        <div className="flex items-center gap-3">
+          <div className="relative min-w-0 flex-1 xl:flex-initial">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              className="pl-9"
+              className="pl-9 w-full xl:w-64"
               placeholder="Search projects or faculty…"
               value={q}
               onChange={e => setQ(e.target.value)}
@@ -75,7 +82,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
             value={department || ALL_VALUE}
             onValueChange={v => setDepartment(v === ALL_VALUE ? '' : v)}
           >
-            <SelectTrigger className="w-[170px] shrink-0"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="hidden xl:flex w-[170px] shrink-0"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL_VALUE}>All departments</SelectItem>
               {departments.map(d => <SelectItem key={d} value={d}>{d}</SelectItem>)}
@@ -86,7 +93,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
             value={availability || ALL_VALUE}
             onValueChange={v => setAvailability(v === ALL_VALUE ? '' : v)}
           >
-            <SelectTrigger className="w-[190px] shrink-0"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="hidden xl:flex w-[190px] shrink-0"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL_VALUE}>All projects</SelectItem>
               <SelectItem value="open">Open for applications</SelectItem>
@@ -95,36 +102,91 @@ export function Marketplace({ trackId, state, windowOpen }: {
           </Select>
 
           <Select value={sort} onValueChange={setSort}>
-            <SelectTrigger className="w-[190px] shrink-0"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="hidden xl:flex w-[190px] shrink-0"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="faculty">Sort: Faculty A–Z</SelectItem>
               <SelectItem value="recent">Sort: Newest projects</SelectItem>
               <SelectItem value="vacancies">Sort: Most faculty slots</SelectItem>
             </SelectContent>
           </Select>
+
+          <Button
+            variant="outline"
+            className="xl:hidden h-10 px-3 shrink-0 relative"
+            onClick={() => setMobileFiltersOpen(true)}
+            aria-label="Open filters"
+          >
+            <Filter className="w-4 h-4" />
+            {activeFilterCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
+                {activeFilterCount}
+              </span>
+            )}
+          </Button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">
-            {market ? `${market.projectCount} projects across ${market.facultyCount} faculty` : ' '}
-          </p>
-          <div className="flex items-center gap-3">
-            <span className="text-sm">
-              Quota: <b>{remaining - selected.length}</b>/{state.quota.max} left
-              {hasSelection && <span className="text-primary"> · {selected.length} selected</span>}
-              {state.quota.pending > 0 && ` · ${state.quota.pending} awaiting review`}
-            </span>
-            <Button
-              size="sm"
-              disabled={!canSelect || !hasSelection}
-              onClick={() => setApplyOpen(true)}
-              className={cn(
-                hasSelection && canSelect && 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90'
-              )}
-            >
-              Apply to {selected.length || ''} selected
-            </Button>
-          </div>
+        <MobileFilterSheet
+          open={mobileFiltersOpen}
+          onOpenChange={setMobileFiltersOpen}
+          title="Filter Projects"
+          onApply={() => setMobileFiltersOpen(false)}
+          onClear={() => { setDepartment(''); setAvailability(''); setSort('faculty'); }}
+          categories={[
+            {
+              id: 'department',
+              label: 'Department',
+              type: 'radio',
+              value: department || ALL_VALUE,
+              onChange: v => setDepartment(v === ALL_VALUE ? '' : v),
+              options: [
+                { value: ALL_VALUE, label: 'All departments' },
+                ...departments.map(d => ({ value: d, label: d })),
+              ],
+            },
+            {
+              id: 'availability',
+              label: 'Availability',
+              type: 'radio',
+              value: availability || ALL_VALUE,
+              onChange: v => setAvailability(v === ALL_VALUE ? '' : v),
+              options: [
+                { value: ALL_VALUE, label: 'All projects' },
+                { value: 'open', label: 'Open for applications' },
+                { value: 'vacancy', label: 'Assigned with vacancies' },
+              ],
+            },
+            {
+              id: 'sort',
+              label: 'Sort',
+              type: 'radio',
+              value: sort,
+              onChange: setSort,
+              options: [
+                { value: 'faculty', label: 'Faculty A–Z' },
+                { value: 'recent', label: 'Newest projects' },
+                { value: 'vacancies', label: 'Most faculty slots' },
+              ],
+            },
+          ]}
+        />
+
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm text-muted-foreground">
+            Quota: <b className="text-text">{remaining - selected.length}</b>/{state.quota.max} left
+            {hasSelection && <span className="text-primary"> · {selected.length} selected</span>}
+            {state.quota.pending > 0 && ` · ${state.quota.pending} awaiting review`}
+          </span>
+          <Button
+            size="sm"
+            disabled={!canSelect || !hasSelection}
+            onClick={() => setApplyOpen(true)}
+            className={cn(
+              'shrink-0',
+              hasSelection && canSelect && 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90'
+            )}
+          >
+            Apply
+          </Button>
         </div>
       </div>
 
@@ -139,31 +201,43 @@ export function Marketplace({ trackId, state, windowOpen }: {
         {market?.faculty.map(entry => (
           <div key={entry.faculty._id} className="py-5 first:pt-0">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <Avatar name={entry.faculty.name} />
-                <div>
-                  <h3 className="text-base font-semibold">{entry.faculty.name}</h3>
-                  <p className="text-xs text-muted-foreground">
+                <div className="min-w-0">
+                  <h3 className="text-base font-semibold truncate">{entry.faculty.name}</h3>
+                  <p className="text-xs text-muted-foreground truncate">
                     {entry.faculty.designation ? `${entry.faculty.designation} · ` : ''}
                     {entry.faculty.department ?? ''}
-                    {entry.faculty.cabinLocation && (
-                      <span className="ml-2 inline-flex items-center gap-1">
-                        <MapPin className="h-3 w-3" /> {entry.faculty.cabinLocation}
-                      </span>
-                    )}
                   </p>
+                  {entry.faculty.cabinLocation && (
+                    <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground min-w-0">
+                      <MapPin className="h-3 w-3 shrink-0" /> <span className="truncate">{entry.faculty.cabinLocation}</span>
+                    </p>
+                  )}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Badge variant={entry.groupSlots.remaining > 0 ? 'success' : 'error'}>
-                  {entry.groupSlots.remaining > 0
-                    ? `${entry.groupSlots.remaining} of ${entry.groupSlots.max} group slots free`
-                    : 'No group slots left'}
-                </Badge>
-                <Button size="sm" variant="outline" disabled={!windowOpen} onClick={() => setMeetingFaculty(entry.faculty)}>
-                  <CalendarPlus className="mr-1 h-4 w-4" /> Request meeting
-                </Button>
-              </div>
+              {/* Always right-aligned in the header row: icon-only (full-size touch
+                  target, not the cramped inline version) below sm:, full label at
+                  sm:+ where there's room for text. */}
+              <Button
+                size="icon"
+                variant="outline"
+                className="sm:hidden ml-auto shrink-0"
+                disabled={!windowOpen}
+                onClick={() => setMeetingFaculty(entry.faculty)}
+                aria-label="Request meeting"
+              >
+                <CalendarPlus className="h-4 w-4" />
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="hidden sm:flex ml-auto shrink-0"
+                disabled={!windowOpen}
+                onClick={() => setMeetingFaculty(entry.faculty)}
+              >
+                <CalendarPlus className="mr-1 h-4 w-4" /> Request Meeting
+              </Button>
             </div>
 
             <div className="grid gap-3 md:grid-cols-2">
@@ -278,7 +352,7 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
             )}
           </div>
         )}
-        <div className="mt-3 flex items-center justify-between">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           {vacancyBadge}
           {onRequestJoin && (
             <Button size="sm" variant="outline" disabled={!windowOpen} onClick={e => { e.stopPropagation(); onRequestJoin(); }}>

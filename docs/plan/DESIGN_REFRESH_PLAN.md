@@ -528,11 +528,17 @@ calling it done (see R14) — don't assume it's fine because the shell is.
         it is not Admin-specific. Also found and fixed a real missing-scroll-wrapper bug on
         `NotificationChannelsPage`'s event-channel table (unlike `FeedbackPage`'s table right next to
         it, which already had one) — full evidence trail in `DESIGN_REFRESH_STATUS.md`.
-    - **D9.2 — Student surfaces.** Home, Application, Submission, Assessment, Meetings. Apply the
-      R27–R48 spec verbatim (compact-card split, unified nav pattern incl. the R44/R45 scroll/fade
-      fixes, filter-sheet, count badges, sticky layering incl. the R43 border fix, dark mode,
-      picker responsiveness per R42, symmetric mobile padding is already global via R46/`AppLayout`
-      so no per-page action needed there) — do not redesign the pattern, replicate it.
+    - **D9.2 — Student surfaces — DONE (2026-08-05).** Home, Application, Submission, Assessment,
+      Meetings. Most pages already matched R27–R50's protections (`min-w-0`/`shrink-0`/`truncate`,
+      `flex-wrap` headers) going in; real fixes were `Marketplace.tsx`'s R47 search+filter collapse
+      (rebuilt on `UserManagementModule.tsx`'s exact pattern), `TimelineStatus.tsx`'s mobile
+      circle/label overflow, `ApplicationPhasePage.tsx`'s unwrapped header actions, two more
+      unguarded list rows, plus a user-requested (not in R27–R50) Assessment-tab restructure: a new
+      `GradingReferenceTrigger.tsx` compact button (Modal at `lg:`+, `MobileDetailSheet` drawer
+      below it) replacing the always-expanded `RubricsViewer` block, so `TimelineStatus` is now
+      first/centered. Full evidence in `DESIGN_REFRESH_STATUS.md`'s `### D9.2` entry, including a
+      same-origin `<iframe>` technique that works around the `resize_window` viewport limitation
+      recorded since D1 — reuse it for D9.3/D9.5 instead of re-hitting that wall.
     - **D9.3 — Faculty surfaces.** Home, Projects, Applications, Assessment, Meetings, Panel Duties.
       Same replicate-not-redesign treatment as D9.2.
     - **D9.4 — Coordinator surfaces.** Faculty's set (verify only, inherited from D9.3) + Control

@@ -113,17 +113,18 @@ export function GroupFormation({ trackId, state, windowOpen }: {
         {results.length > 0 && (
           <ul className="mt-4 divide-y divide-border">
             {results.map(r => (
-              <li key={r._id} className="flex items-center justify-between py-2">
-                <div>
-                  <p className="text-sm font-medium">{r.name}</p>
-                  <p className="text-xs text-muted-foreground">{r.email}{r.studentId ? ` · ${r.studentId}` : ''}</p>
+              <li key={r._id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium truncate">{r.name}</p>
+                  <p className="text-xs text-muted-foreground truncate">{r.email}{r.studentId ? ` · ${r.studentId}` : ''}</p>
                 </div>
                 {r.inGroup ? (
-                  <span className="text-xs text-muted-foreground">Already in a group</span>
+                  <span className="text-xs text-muted-foreground shrink-0">Already in a group</span>
                 ) : (
                   <Button
                     size="sm"
                     variant="outline"
+                    className="shrink-0"
                     disabled={!windowOpen || createRequest.isPending}
                     onClick={() => createRequest.mutate({ kind: 'team-up', trackId, targetUserId: r._id })}
                   >

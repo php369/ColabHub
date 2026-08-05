@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { CalendarDays, CheckCircle2, Loader2, Unlink } from 'lucide-react';
 import { toast } from 'sonner';
@@ -7,6 +7,7 @@ import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { Button } from '../ui/Button';
 import { Card, CardContent } from '../ui/Card';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 /**
  * Google Calendar connect/disconnect — was the standalone SettingsPage, now
@@ -17,6 +18,7 @@ export function CalendarConnectCard() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const calendarStatusQuery = useApiQuery<{ connected: boolean }>(
     queryKeys.settings.calendarStatus(),
@@ -67,7 +69,7 @@ export function CalendarConnectCard() {
           </div>
         </div>
         {calendarConnected ? (
-          <Button variant="outline" className="shrink-0 ml-auto text-red-600 border-red-200 hover:bg-red-50" onClick={() => disconnectCalendar.mutate()}>
+          <Button variant="outline" className="shrink-0 ml-auto text-red-600 border-red-200 hover:bg-red-50" onClick={() => setConfirmDisconnect(true)}>
             <Unlink className="w-4 h-4 mr-2" /> Disconnect
           </Button>
         ) : (
@@ -77,6 +79,16 @@ export function CalendarConnectCard() {
           </Button>
         )}
       </CardContent>
+
+      <ConfirmDialog
+        open={confirmDisconnect}
+        onOpenChange={setConfirmDisconnect}
+        title="Disconnect Google Calendar?"
+        description="Google Calendar is an integral part of the meetings feature — while disconnected, you won't be able to receive or schedule meetings, either with your group or with your faculty mentor, until you reconnect it."
+        confirmText="Disconnect"
+        destructive
+        onConfirm={() => disconnectCalendar.mutate(undefined, { onSettled: () => setConfirmDisconnect(false) })}
+      />
     </Card>
   );
 }

@@ -59,7 +59,6 @@ export function MeetingsPage() {
   const { isGroupMember: inGroup, isLeader, trackId, faculty, initializing: trackInitializing } = useStudentTrackData();
   const meetingsQuery = useStudentMeetings(!!user);
   const meetings = meetingsQuery.data ?? [];
-  const initializing = trackInitializing || (meetingsQuery.isLoading && !meetingsQuery.data);
 
   const { hasOpened, loading: windowsLoading } = useTrackWindows(trackId);
   const applicationWindowOpen = hasOpened('application');
@@ -73,6 +72,17 @@ export function MeetingsPage() {
   const requests = meetingRequestsQuery.data ?? [];
   const openRequests = requests.filter(r => r.status === 'pending' || r.status === 'counter-proposed');
   const closedRequests = requests.filter(r => r.status === 'declined' || r.status === 'cancelled');
+
+  // Every query that this page's first paint actually depends on (header's
+  // Schedule button + meetingsUnlocked gate + the Faculty section's request
+  // cards) — not just the two originally gated here. Missing windowsLoading/
+  // meetingRequestsQuery meant the skeleton unmounted before those resolved,
+  // so the "locked" empty state (and then the real unlocked content) visibly
+  // popped in a beat after the skeleton, defeating the point of a skeleton.
+  const initializing = trackInitializing
+    || (meetingsQuery.isLoading && !meetingsQuery.data)
+    || windowsLoading
+    || (meetingRequestsQuery.isLoading && !meetingRequestsQuery.data);
 
   const [showInternalModal, setShowInternalModal] = useState(false);
   const [showRequestModal, setShowRequestModal] = useState(false);
@@ -158,11 +168,11 @@ export function MeetingsPage() {
       <PageHeader
         title="Meetings"
         description="Schedule and manage your faculty mentor syncs and internal group meetings."
-        actions={meetingsUnlocked ? (
+        mobileAction={meetingsUnlocked ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button className="bg-primary text-primary-foreground shadow-sm hover:bg-primary/90">
-                <Plus className="w-4 h-4 mr-2" /> Schedule Meeting
+              <Button size="icon" className="bg-primary text-primary-foreground shadow-sm hover:bg-primary/90" aria-label="Schedule meeting">
+                <Plus className="w-4 h-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -174,6 +184,25 @@ export function MeetingsPage() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+        ) : undefined}
+        actions={meetingsUnlocked ? (
+          <div className="hidden md:flex">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button className="bg-primary text-primary-foreground shadow-sm hover:bg-primary/90">
+                  <Plus className="w-4 h-4 mr-2" /> Schedule Meeting
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem disabled={!inGroup} onClick={() => setShowInternalModal(true)}>
+                  <Users className="w-4 h-4 mr-2" /> Internal group meeting
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!faculty} onClick={() => setShowRequestModal(true)}>
+                  <CalendarPlus className="w-4 h-4 mr-2" /> Request faculty meeting
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         ) : undefined}
       />
 
@@ -211,7 +240,13 @@ export function MeetingsPage() {
                 <section className="space-y-3">
                   <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Faculty mentor meetings</h2>
                   {activeSupervisor.length === 0 && openRequests.length === 0 ? (
-                    <EmptyRow text="No faculty meetings scheduled or pending yet." />
+                    <DashedEmptyRow
+                      text="No faculty meetings scheduled or pending yet."
+                      actionLabel="Request Meeting"
+                      actionIcon={CalendarPlus}
+                      onAction={() => setShowRequestModal(true)}
+                      disabled={!faculty}
+                    />
                   ) : (
                     <div className="space-y-3">
                       {openRequests.map(r => (
@@ -239,6 +274,7 @@ export function MeetingsPage() {
                     <DashedEmptyRow
                       text="No active internal group meetings scheduled."
                       actionLabel="Start a Group Meet"
+                      actionIcon={Users}
                       onAction={() => setShowInternalModal(true)}
                       disabled={!inGroup}
                     />
@@ -558,28 +594,15 @@ function InternalMeetingCard({ meeting, canCancel, onCancel, onEnd }: {
   );
 }
 
-function EmptyRow({ text }: { text: string }) {
-  return (
-    <div className="rounded-lg border border-border bg-surfaceAlt/60 px-4 py-6 text-center text-sm text-textSecondary">
-      {text}
-    </div>
-  );
-}
-
-function DashedEmptyRow({ text, actionLabel, onAction, disabled }: {
-  text: string; actionLabel: string; onAction: () => void; disabled?: boolean;
+function DashedEmptyRow({ text, actionLabel, actionIcon: ActionIcon, onAction, disabled }: {
+  text: string; actionLabel: string; actionIcon?: React.ComponentType<{ className?: string }>; onAction: () => void; disabled?: boolean;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-border px-4 py-4 text-sm text-textSecondary">
       <span>{text}</span>
-      <button
-        type="button"
-        onClick={onAction}
-        disabled={disabled}
-        className="font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
-      >
-        {actionLabel} →
-      </button>
+      <Button type="button" size="sm" variant="outline" onClick={onAction} disabled={disabled} className="shrink-0">
+        {ActionIcon && <ActionIcon className="w-3.5 h-3.5 mr-1.5" />} {actionLabel}
+      </Button>
     </div>
   );
 }

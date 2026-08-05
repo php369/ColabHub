@@ -66,8 +66,24 @@ export function ApplicationPhasePage() {
       <PageHeader
         title="Application Phase"
         description={`${trackLabel} · ${termLabelOf(activeEnrollment)}`}
+        mobileAction={
+          <div className="flex items-center gap-1.5">
+            <span
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+              title={windowOpen ? 'Application window open' : 'Application window closed'}
+            >
+              <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', windowOpen ? 'bg-success' : 'bg-warning')} />
+              {windowOpen ? 'Active' : 'Closed'}
+            </span>
+            {state?.enrollment.applicationPath && !isAccepted && (
+              <Button variant="outline" size="sm" className="h-8 px-2" onClick={() => setShowRestart(true)}>
+                <RotateCcw className="mr-1 h-3.5 w-3.5" /> Restart
+              </Button>
+            )}
+          </div>
+        }
         actions={
-          <>
+          <div className="hidden md:flex flex-wrap items-center justify-end gap-2">
             {enrollments.length > 1 && (
               <Select value={trackId} onValueChange={setSelectedTrackId}>
                 <SelectTrigger className="w-[200px] shrink-0"><SelectValue /></SelectTrigger>
@@ -78,16 +94,19 @@ export function ApplicationPhasePage() {
                 </SelectContent>
               </Select>
             )}
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <span className={cn('h-1.5 w-1.5 rounded-full', windowOpen ? 'bg-success' : 'bg-warning')} />
-              {windowOpen ? 'Application window open' : 'Application window closed'}
+            <span
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+              title={windowOpen ? 'Application window open' : 'Application window closed'}
+            >
+              <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', windowOpen ? 'bg-success' : 'bg-warning')} />
+              {windowOpen ? 'Active' : 'Closed'}
             </span>
             {state?.enrollment.applicationPath && !isAccepted && (
               <Button variant="outline" size="sm" onClick={() => setShowRestart(true)}>
-                <RotateCcw className="mr-1 h-4 w-4" /> Restart application
+                <RotateCcw className="mr-1 h-4 w-4" /> Restart
               </Button>
             )}
-          </>
+          </div>
         }
       />
 

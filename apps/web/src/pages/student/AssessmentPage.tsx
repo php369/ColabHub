@@ -6,13 +6,13 @@ import {
 } from 'lucide-react';
 import { TimelineStatus, TimelineStep } from './components/TimelineStatus';
 import { FinalGradeCard } from '../../components/assessment/FinalGradeCard';
+import { GradingReferenceTrigger } from '../../components/assessment/GradingReferenceTrigger';
 import { openPDFModal, downloadFile } from '../../utils/pdfUtils';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
-import { RubricsViewer } from '../../components/RubricsViewer';
 import { DomComponent } from '../../types/track';
 import { useStudentTrackData } from './hooks/useStudentTrackData';
 import { SubmissionRecord, EvaluationComponent, formatDate } from './shared';
@@ -25,6 +25,7 @@ export function AssessmentPage() {
     selectedEnrollmentId,
     setSelectedEnrollmentId,
     activeEnrollment,
+    track,
     components,
     evaluations,
     submissionByComponent,
@@ -108,7 +109,6 @@ export function AssessmentPage() {
 
       <div className="lg:px-6 lg:pb-6">
       <div className="max-w-6xl mx-auto space-y-8">
-      <RubricsViewer components={components} className="max-w-3xl mx-auto" />
 
       {!showHistory && (
         <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="flex justify-center">
@@ -116,6 +116,10 @@ export function AssessmentPage() {
             <TimelineStatus steps={timelineSteps} />
           </div>
         </motion.div>
+      )}
+
+      {!showHistory && track && (
+        <GradingReferenceTrigger components={components} dom={track.dom} />
       )}
 
       {!showHistory && (

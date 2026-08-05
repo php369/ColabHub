@@ -289,7 +289,7 @@ export function SubmissionPage() {
           <ContextInfoRow group={group} isLeader={isLeader} />
         </div>
 
-        <RubricsViewer components={components} defaultOpenKey={selectedComponentKey || undefined} className="max-w-3xl mx-auto" />
+        <RubricsViewer components={components} className="max-w-3xl mx-auto" />
 
         <div className="grid grid-cols-1 lg:grid-cols-[18rem_1fr] gap-8 items-start">
         {/* Component rail */}

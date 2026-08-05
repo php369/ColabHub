@@ -2,6 +2,7 @@ import { Inbox, Send } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
+import { formatMeetingTime } from '../../../utils/meetingFormat';
 import { useIncomingJoinRequests, useOutgoingJoinRequests, useDecideJoinRequest } from './hooks';
 import { KIND_LABELS, type JoinRequestInfo, type PersonRef } from './types';
 
@@ -95,7 +96,7 @@ export function JoinRequestsPanel({ trackId, windowOpen }: { trackId: string; wi
                   {typeof r.targetUserId === 'object' && r.targetUserId ? ` → ${r.targetUserId.name}` : ''}
                   {r.targetGroupId ? ` → ${r.targetGroupId.groupName || r.targetGroupId.groupCode}` : ''}
                 </p>
-                <p className="text-xs text-muted-foreground">{new Date(r.createdAt).toLocaleString()}</p>
+                <p className="text-xs text-muted-foreground">{formatMeetingTime(r.createdAt)}</p>
               </div>
               <div className="flex items-center gap-2">
                 <Badge variant={STATUS_VARIANT[r.status] ?? 'default'}>{r.status}</Badge>

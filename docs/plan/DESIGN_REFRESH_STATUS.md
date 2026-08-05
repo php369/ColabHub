@@ -25,7 +25,7 @@ this file is what lets a fresh session pick up exactly where the last one stoppe
 | D7.4 | Admin + View-only pages streamlining | DONE | 2026-08-01 | (uncommitted) |
 | D8 | Cross-cutting QA & performance pass | DONE | 2026-08-01 | (uncommitted) |
 | D9.1 | Admin role, all pages (Master Control built first, reference impl) | DONE | 2026-08-04 | (uncommitted) |
-| D9.2 | Student surfaces | PENDING | — | — |
+| D9.2 | Student surfaces | DONE | 2026-08-05 | (uncommitted) |
 | D9.3 | Faculty surfaces | PENDING | — | — |
 | D9.4 | Coordinator surfaces (Control Panel) | DONE | 2026-08-05 | (uncommitted) |
 | D9.5 | View-only surfaces | PENDING | — | — |
@@ -39,11 +39,15 @@ Control (four rounds, `### D9 —` headings below) plus Home, Eligibility Upload
 detail/wizard/archive), Feedback, Notifications, and the shared Profile/Settings surfaces (all
 `### D9.1 —` headings below). **D9.4 (Coordinator / Control Panel) is now DONE** (2026-08-05,
 `### D9.4 —` heading below): all 7 routed pages under `pages/coordinator/ControlPanel/` fixed and
-live-verified, plus one shared-component bug (R50, `Breadcrumb.tsx`) found along the way. D9.2
-(Student) is next — read R27–R50 first, they're the locked spec every remaining sub-phase must
-match, and check the "systemic pattern" note in the Term Plan evidence entry below (unprotected
-`flex justify-between` card rows) before assuming a page is clean — it recurred across 5+ files
-that round alone.
+live-verified, plus one shared-component bug (R50, `Breadcrumb.tsx`) found along the way. **D9.2
+(Student) is now DONE** (2026-08-05, `### D9.2 —` heading below): Home/Application/Submission/
+Assessment/Meetings, most pages already matched the R27–R50 protections going in, plus a user-
+requested Assessment-tab restructure (new `GradingReferenceTrigger.tsx`) and a working-around for
+the `resize_window` viewport limitation via a same-origin `<iframe>` — reuse that technique for
+D9.3/D9.5. D9.3 (Faculty) is next — read R27–R50 first, they're the locked spec every remaining
+sub-phase must match, and check the "systemic pattern" note in the Term Plan evidence entry below
+(unprotected `flex justify-between` card rows) before assuming a page is clean — it recurred
+across 5+ files that round alone, and again in D9.2's Marketplace/GroupFormation/GroupCard.
 
 ## Setup already done (this session, before D0)
 
@@ -2989,3 +2993,342 @@ mobile, not edge cases.
    **Verified live**: title renders on one full line at 390px; the count badge wraps cleanly below
    it instead of fragmenting the title into 3 lines.
 - **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean.
+
+### D9.2 — Student surfaces (2026-08-05)
+
+Home (`StudentDashboard.tsx`), Application (`application/` subtree — `Marketplace.tsx`,
+`ApplicationPhasePage.tsx`, `GroupFormation.tsx`, `GroupCard.tsx`, `MyApplications.tsx`,
+`PathChoice.tsx`, `RequestsPanel.tsx`, `MeetingRequests.tsx`, `ApplicationForm.tsx`,
+`CarryForwardPicker.tsx`), Submission (`SubmissionPage.tsx`), Assessment (`AssessmentPage.tsx`),
+Meetings (`MeetingsPage.tsx`). Read against the locked R27–R50 spec per the plan doc's "replicate,
+don't redesign" instruction for this sub-phase. Unlike D9.4's from-scratch pass, most of this
+role's pages were already built with the systemic protections (`min-w-0`/`shrink-0`/`truncate` on
+`flex justify-between` rows, `flex-wrap` on multi-element header actions, `md:grid-cols-2` card
+grids) — Submission and Meetings in particular needed no structural fixes at all, only the audit.
+Real gaps found and fixed:
+
+- **User-requested Assessment-tab restructure, not in the original R27–R50 punch list.** The
+  overview state previously stacked, in order: an always-expanded `RubricsViewer` (full rubric
+  text per component) → the `TimelineStatus` journey bar → the overall-result card → the per-
+  component grading cards. The user wanted the timeline centered and first, with rubrics/mark-
+  distribution demoted to on-demand. Built `components/assessment/GradingReferenceTrigger.tsx`
+  (new): a single compact button ("Grading rubrics & mark distribution", clipboard icon + chevron)
+  that opens the *same* `RubricsViewer` + `DomDistribution` content (the exact compact combo
+  already used on the student Home page's DOM card, per the user's explicit ask to reuse that
+  pattern) in a `Modal` at `lg:`+ (1024px, matching the app's date-picker responsiveness
+  breakpoint/R42) or a `MobileDetailSheet` bottom drawer below it, via `useIsMobile(1024)` — never
+  both mounted open at once. `AssessmentPage.tsx` reordered to
+  `TimelineStatus → GradingReferenceTrigger → result/grading cards`, both only in the `!showHistory`
+  branch (matches the pre-existing conditional — History view never showed the timeline or rubrics
+  either, so "for all views" was read as "for all viewport sizes," not "including the History
+  toggle state," consistent with how the rest of the page's view-state split already worked).
+  **Verified live** (dev-login student session, real enrollment with a 4-component DOM): desktop
+  screenshot confirms Timeline → compact trigger → 2×2 grading grid in that order; clicking the
+  trigger opens the Modal with both Rubrics and Mark Distribution sections rendering correctly;
+  closing and reopening at tablet width (900px, via the iframe technique below) shows the same
+  2×2 grid the user asked for ("if there are stat cards... make it 2x2 compact grid").
+- **`TimelineStatus.tsx` — a real mobile overflow bug, not just missing polish.** The step circles
+  (`w-10 h-10`) and their absolutely-positioned labels (`w-32`, i.e. 128px, centered under each
+  circle) used fixed desktop-only sizing with no responsive variants; the background/progress line
+  used hardcoded `left-[52px]`/`right-[52px]` insets and a `calc(100% - 104px)` width tied to that
+  same constant. At a phone width with 4+ DOM components (a realistic, admin-configured count, not
+  an edge case), circles compress close enough together that 128px-wide labels would visually
+  overlap their neighbors. Fixed: circles `w-8 h-8 sm:w-10 sm:h-10`, labels `w-16 sm:w-32` with
+  `max-w-[4rem] sm:max-w-[8rem]` and `text-[10px] sm:text-xs`, line insets `left-9 right-9
+  sm:left-[52px] sm:right-[52px]` with the matching `calc(100% - 72px)` on mobile. **Verified
+  live** via the iframe-viewport technique (below) at 388px width with the same 4-component track:
+  all four labels (CLA-1/CLA-2/CLA-3/External) render fully legible with no overlap.
+- **`Marketplace.tsx` — R47 violation, the exact "search + 2+ filter dropdowns" anti-pattern the
+  spec calls out by name.** Department/Availability/Sort were three always-inline `Select`s next
+  to the search box with no responsive collapse — same shape R47 flagged on `FeedbackPage` during
+  D9.1 and required a full rebuild for. Rebuilt on the `UserManagementModule.tsx` reference exactly:
+  search stays inline at every width (`flex-1 xl:flex-initial xl:w-64`), the three `Select`s gain
+  `hidden xl:flex`, and a new `Filter` icon button (`xl:hidden`, badge showing active-filter count)
+  opens a `MobileFilterSheet` with three radio categories (Department/Availability/Sort) built from
+  the same state and `departments` list the inline selects already used — no duplicated filtering
+  logic. Also fixed one unguarded `mt-3 flex items-center justify-between` row on each project card
+  (vacancy badge + "Request to join" button, no wrap) to `flex-wrap items-center justify-between
+  gap-2`, the same systemic-pattern class of bug D9.1 found repeatedly. **Verified live**: 1366px
+  shows all three `Select`s inline plus the sidebar nav (confirms no regression above `xl:`); 388px
+  and 900px both show the collapsed Filter icon; tapping it opens the two-column `MobileFilterSheet`
+  with Department/Availability/Sort categories and correct option lists.
+- **`ApplicationPhasePage.tsx` — header `actions` fragment had no wrap protection.** Three elements
+  (track switcher `Select` when multi-track, an "Application window open/closed" status dot+label,
+  and a conditional "Restart application" button) were a bare `<>` fragment — `PageHeader` wraps
+  `actions` in a `flex items-center gap-2 flex-shrink-0` div with no `flex-wrap` of its own, so on a
+  narrow screen with all three present this would overflow horizontally rather than reflow. Fixed
+  by wrapping the fragment in `<div className="flex flex-wrap items-center justify-end gap-2">`
+  (matches the pattern already used by `AssessmentPage`/`SubmissionPage`'s own multi-track-pill
+  actions, which already had this protection). **Verified live** at 388px and 900px: with a single
+  active track (no switcher shown), window-status dot + label render inline compact and
+  right-aligned per the user's explicit "stay right-aligned but compact on mobile/tablet" ask.
+- **Two more unguarded `flex items-center justify-between` search-result rows** (`GroupFormation.tsx`
+  team-up-request list, `GroupCard.tsx` invite-student list) — same systemic pattern, long
+  name/email pairs opposite a fixed-width button with no `min-w-0`/`truncate`/`shrink-0`. Fixed
+  identically to the D9.1-established convention. `StudentDashboard.tsx`'s `TrackCard` title row
+  (track name + "Project assigned" badge) and the "Recent Applications" list's per-row title+status
+  badge got the same `min-w-0`/`truncate`/`shrink-0` treatment pre-emptively (not yet visually
+  broken with this test account's data, but unprotected against a long track/project title).
+- **Confirmed already D9-clean, no changes needed:** `SubmissionPage.tsx` (component rail, artifact
+  rows, and the dossier's file-download rows already use the `min-w-0`+`shrink-0` protection
+  throughout — this file reads as if it were already built against the D9 spec), `MeetingsPage.tsx`
+  and its `MeetingCardShell`/`RequestCard`/`SupervisorMeetingCard`/`InternalMeetingCard`/
+  `HistoryList` sub-components (same — `min-w-0`/`truncate`/`shrink-0`/`flex-wrap` already present
+  on every row), `MeetingTypeFilter.tsx`, `PathChoice.tsx`, `GroupCard.tsx`'s member roster,
+  `MyApplications.tsx`, `ApplicationWorkspace.tsx`'s own tab bar (already `flex-wrap`, only 2–3
+  tabs so the Master Control carousel-nav pattern doesn't apply), all `Dialog`-based forms
+  (`ApplicationForm.tsx`, `CarryForwardPicker.tsx`, `MeetingRequests.tsx`'s request dialog) which
+  already scale via the shared `Dialog`/`Sheet` primitives.
+- **Verification method note for future sessions:** `mcp__claude-in-chrome__resize_window` again
+  did not change the tab's actual rendering viewport in this environment (confirmed: requested
+  375×700 and 390×844, `window.innerWidth` stayed at whatever the physical monitor produced,
+  768 then later values >1000 — same limitation recorded since D1). Worked around it this round
+  with a same-origin `<iframe>` injected into the tab via `javascript_tool`
+  (`iframe.style.width`/`height` set directly, `src` pointed at the target route) — an iframe gets
+  its own independent layout viewport sized by its own CSS dimensions regardless of the parent
+  window's size, so `iframe.contentWindow.innerWidth` genuinely reports the requested width and
+  real Tailwind media queries evaluate against it. `localStorage` (the dev-login session token) is
+  shared same-origin, so the iframe's app instance is authenticated automatically. Confirmed
+  working at 388px (phone), 900px (tablet, below the `xl:` 1280px filter-collapse breakpoint and
+  the `AppLayout` 1024px mobile-chrome breakpoint), and 1366px (desktop, full sidebar). This is a
+  more reliable technique than anything used in D1–D9.4 and worth reusing directly for D9.3/D9.5
+  rather than re-discovering the `resize_window` limitation each time.
+- **Not live-verified against real data:** the `SubmissionPage.tsx` populated dossier/raw-upload-
+  form states and `AssessmentPage.tsx`'s History view — the dev-login test student
+  (`krishna_s@srmap.edu.in`) has no accepted project assignment yet, so `SubmissionPage` only
+  showed its (already-clean) "Application Required" empty state, and `AssessmentPage` has no
+  submission history to toggle to. High confidence from code review only (same file-wide protection
+  pattern confirmed present throughout both files), same caveat class as D9.1's Panels/Feedback
+  empty-data rounds.
+- **Builds green:** `pnpm --filter web build:check` (tsc + vite build) clean, 4045 modules, no
+  errors, run before the live-verification pass above (no code changes made after).
+
+### D9.2 follow-up round — 9-item live-testing batch (2026-08-05)
+
+User tested the D9.2 pass live and reported 9 issues across Home/Application/Meetings/Settings.
+All fixed and re-verified live via the iframe-viewport technique above.
+
+1. **Home — `DomDistribution` moved beside the team/solo card instead of full-width below
+   everything.** Added a `compact` prop (`DomDistribution.tsx`): tighter card padding
+   (`p-3`/`space-y-2.5`), per-row detail collapses to just `{weight}%` instead of
+   `{marks} marks · {weight}% weight`, and the header's `Internal/External` split note gets
+   `flex-wrap` + `sm:ml-auto` instead of an unconditional `ml-auto` (was already risking overlap in
+   a half-width column). `StudentDashboard.tsx`'s `TrackCard` now puts `[Group/Solo card, DOM
+   compact]` in one `grid-cols-1 md:grid-cols-2` row (md, not lg — tablets get the side-by-side
+   layout too, per the user's explicit ask) and `[Faculty, Project]` in a separate `lg:grid-cols-2`
+   row below (only rendered if either exists). **Verified live**: 388px stacks all four cards
+   single-column; 818px shows Group|DOM side by side, compact weight-only rows, no overlap.
+2. **`ApplicationPhasePage.tsx` header — shortened to save space.** "Application window
+   open"/"closed" → "Active"/"Closed" (full phrase kept as a `title` tooltip), "Restart
+   application" → "Restart" (icon retained). **Verified live** at 388px: dot + "Active" + icon+
+   "Restart" all fit on one compact line.
+3. **`Marketplace.tsx` toolbar — decluttered per explicit user list.** Removed the "`N` projects
+   across `M` faculty" line entirely (not required). Quota/awaiting-review/Apply-button row changed
+   from a cluttered `justify-between` (count text + quota text + button all fighting for one line)
+   to `flex-col sm:flex-row`: quota text on its own line, Apply button full-width below it on
+   mobile, inline pair at `sm:`+.
+4. **`Marketplace.tsx` faculty header — cabin location no longer misaligned on wrap.** Was packed
+   into the same `<p>` as designation/department via a nested `inline-flex` span (`ml-2 inline-flex
+   items-center gap-1`) — wrapping put the pin icon+text on their own line but with no left-edge
+   alignment against the department line above it. Split into its own `<p>` (icon + truncated span,
+   `mt-0.5`), always a distinct line instead of an ambiguous inline-wrap.
+5. **`Marketplace.tsx` — removed the "`N` of `M` group slots free" badge entirely**, per explicit
+   ask (not required). The underlying `entry.groupSlots.remaining` value is still used for the
+   real `selectable`/join-request gating logic — only the badge's display was removed.
+6. **`MyApplications.tsx` pending badge — was inline next to the title, so its position drifted
+   depending on whether the title wrapped to one or two lines.** Moved into a fixed top-right
+   column (`flex flex-col items-end gap-2`) stacked above the Revoke button, independent of title
+   length. **Verified live**: badge sits in the same spot on every card regardless of title length.
+7. **Student-lookup scoping — confirmed correct, no code change needed.** Checked
+   `apps/api/src/routes/applicationPhase.ts`'s `GET /students/lookup` (backs
+   `GroupFormation.tsx`/`GroupCard.tsx`'s "Find teammates"/"Invite a student"): results are
+   `role: 'student'` matched by name/email/studentId, then filtered to only users with an
+   **active `Enrollment` on the exact `trackId`** being searched — i.e., real track-eligibility,
+   not a global user search. No separate "same institution" filter exists or is needed, since this
+   is a single-tenant per-university deployment (the whole `User` collection already is one
+   institution, per `CLAUDE.md`). Reported to user as confirmed-correct.
+8. **`MeetingsPage.tsx` header — "Schedule Meeting" now stays pinned to the title's row instead of
+   wrapping below it.** Split into `mobileAction` (icon-only `+` `DropdownMenu` trigger, `md:hidden`
+   via `PageHeader`'s own scoping) and `actions` (full "Schedule Meeting" label, wrapped in `hidden
+   md:flex` so it doesn't double up on mobile) — the exact `mobileAction`/`hidden md:flex` split
+   D9.4 established for `ManageWindowsPage.tsx`. The description text now wraps instead, per the
+   user's explicit preference. Also **replaced both empty-state actions with real `Button`
+   components**: `DashedEmptyRow` (previously a bare `<button>` styled as a text link, "unprofessional"
+   per the user) now renders an outline `Button` with an icon; the plain-text `EmptyRow` (Faculty
+   section, no action at all) was replaced with the same `DashedEmptyRow` plus a new "Request
+   Meeting" action (disabled when no faculty assigned) — the two empty states are now visually
+   consistent, closing the gap the user flagged.
+9. **Settings / `CalendarConnectCard.tsx` — disconnecting Google Calendar now requires
+   confirmation.** Added a `ConfirmDialog` (destructive) warning that Google Calendar is integral
+   to the meetings feature and disconnecting it blocks receiving/scheduling meetings with the group
+   or faculty until reconnected. This one shared component backs the Settings page, the faculty
+   Meetings page's own Settings tab, and the onboarding modal — fixed once, applies everywhere.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean; `pnpm --filter web
+  build:check` (tsc + vite build) clean, 4045 modules. All 9 items **verified live** via the
+  iframe-viewport technique (388px phone, 818px tablet, both themes where relevant).
+
+### D9.2 follow-up round 2 — 6-item live-testing batch (2026-08-05, same day)
+
+1. **Home — `DomDistribution` now visually matches the team card exactly, not just sits beside
+   it.** Restructured into a single `GlassCard` (icon+"Mark Distribution" title now *inside* the
+   card, same as Team/Faculty/Project — previously the title floated above a separate inner card),
+   padding unified to `p-6` everywhere (was `p-3`/`p-4` depending on a since-removed padding
+   variant) so border/radius/padding are pixel-identical to the team card (`FacultyDashboard.tsx`'s
+   nested usage, wrapped in its own outer card+heading, is unaffected structurally — just gained the
+   same inner-card look). `StudentDashboard.tsx`'s `[Group/Solo, DOM]` grid row gained `items-start`
+   (grid's default is `stretch`, which was forcing the shorter card to match the taller one's height)
+   so a team card that grows taller with more members no longer stretches the DOM card to match —
+   each card now just aligns to the same top edge and ends at its own natural content height.
+   **Verified live** via `getBoundingClientRect`/`getComputedStyle` on both cards at 818px (not a
+   screenshot — the physical browser window in this environment intermittently reports a narrower
+   viewport than requested regardless of `resize_window`, see below): identical `top` (272px),
+   identical `padding`/`border`/`border-radius` (`24px` / `1px solid oklch(...)` / `12px`), and
+   *different* heights (238 vs 246px) confirming neither is artificially stretched to match the
+   other.
+2. **`RequestsPanel.tsx` — outgoing request timestamp switched from a raw
+   `new Date(...).toLocaleString()` (locale-dependent, could render 24h) to the shared
+   `formatMeetingTime()` helper** (`utils/meetingFormat.ts`, already used app-wide for meeting
+   times) — guarantees "MMM d, yyyy · h:mm a" (12h, AM/PM) everywhere, not just here.
+3. **Home — window-closes/opens deadline pills now show date *and* time**, not date-only. New
+   `formatShortDateTime()` helper in `StudentDashboard.tsx` (`d MMM, h:mm a` via `date-fns`, e.g.
+   "6 Aug, 11:59 PM") replaces the old `toLocaleDateString(..., {day, month})`-only formatting on
+   `WindowsTimeline`'s pills. **Verified live**: pill now reads "closes 6 Aug, 11:59 PM".
+4. **`MyApplications.tsx` pending-application cards — reworked per explicit follow-up spec.** The
+   previous round's fix (badge+Revoke stacked in a shared top-right column) is superseded: title now
+   `truncate`s to one line (never wraps, so the badge beside it never drifts), badge stays inline on
+   the title row, description drops back to full card width, and Revoke moves to its own footer row
+   (`mt-3 flex justify-end`). **Verified live**: badge position is now identical on every card
+   regardless of title length, description spans the full card width, Revoke sits bottom-right.
+5. **`ApplicationPhasePage.tsx` header — still wrapped below the title on mobile after the previous
+   round's fix, because that fix only stopped the *actions block's own contents* from overflowing
+   each other; `PageHeader`'s `actions` prop unconditionally stacks below the title on mobile
+   regardless.** Applied the same `mobileAction` (compact, `md:hidden` via `PageHeader`'s own
+   scoping) / `actions` (`hidden md:flex`, full version) split D9.4 established and this round's
+   Meetings fix (below) also uses: `mobileAction` gets the status dot+"Active"/"Closed" label plus
+   an icon-only Restart (`size="icon"`, no label), `actions` keeps the full desktop version
+   including the multi-track `Select` (only relevant for a rare multi-enrollment student — accepted
+   as md:+-only, matching how `PageHeader` already treats every other multi-element toolbar).
+   **Verified live** at 388px: "● Active" + icon-only restart button both sit on the title's own
+   row now, never dropping to a second line.
+6. **`MeetingsPage.tsx` — the skeleton was unmounting before two of the four queries it visually
+   depends on had resolved, causing a real two-stage pop-in (skeleton → locked-empty-state header →
+   real unlocked content), not a cosmetic issue.** `initializing` only gated on `trackInitializing`
+   and `meetingsQuery` — `windowsLoading` (drives `meetingsUnlocked`, which gates the header's
+   Schedule button *and* which empty-state variant renders) and `meetingRequestsQuery.isLoading`
+   (drives the Faculty section's request cards) were never included, so both resolved *after* the
+   skeleton had already unmounted, each triggering their own visible re-render. Fixed by adding both
+   to the `initializing` gate (`meetingRequestsQuery` guarded the same way `meetingsQuery` already
+   was, `&& !meetingRequestsQuery.data`, so a cache-warm refetch doesn't re-show the skeleton).
+   Also fixed the deeper cause in the shared `useTrackWindows.ts` hook itself: `loading` initialized
+   to a hardcoded `false` regardless of whether a `trackId` was already known at mount — meaning on
+   the very first render after `trackId` becomes available, `loading` briefly read `false` (with an
+   empty `windows` array) for one tick before the mount effect fired and flipped it to `true`, a
+   real race independent of the page-level gate. Changed the initial state to `useState(!!trackId)`
+   and added the missing `setLoading(false)` in the early-return (`!trackId`) branch of `refresh()`.
+   This hook is also used by `SubmissionPage.tsx` (already gates its own skeleton on `loadingWindows`
+   — this fix closes the same latent race there for free) and faculty `AssessmentPage.tsx` (doesn't
+   read `loading` at all — unaffected). **Verified live**: Meetings page now renders in one settled
+   frame with the Schedule button, tabs, and both empty-state sections all present together, no
+   pop-in observed on reload.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean; `pnpm --filter web
+  build:check` clean, 4048 modules.
+- **Verification note:** `resize_window` was flaky *within this same round* — some calls produced a
+  1521px-wide physical screenshot, others (including immediately-repeated calls with identical
+  arguments) produced 722px or 361px, unpredictably. The iframe technique from the previous round
+  still reliably reports the correct `contentWindow.innerWidth` regardless, but when the *outer*
+  window itself renders narrower than the iframe, the screenshot clips the iframe's right side —
+  worked around for item 1 by reading `getBoundingClientRect()`/`getComputedStyle()` directly
+  instead of relying on a screenshot wide enough to show both cards side by side. Prefer the
+  DOM-measurement fallback over retrying `resize_window` when a screenshot comes back clipped.
+
+### D9.2 follow-up round 3 — 6-item live-testing batch (2026-08-05, same day)
+
+1. **`RubricsViewer.tsx` — removed the per-component expand/collapse entirely.** Every component
+   with a rubric now renders its name/badge/text directly in a flat list (`GlassCard variant="subtle"`
+   per item, no chevron/toggle state) instead of starting collapsed behind a click — a rubric is
+   exactly the content a student/faculty member opened this view to read, so hiding it added
+   friction without saving meaningful space. Dropped the now-meaningless `defaultOpenKey` prop and
+   its three call sites (`SubmissionPage.tsx`, and faculty `SoloGradingModal.tsx`/
+   `GroupGradingModal.tsx`, which previously auto-expanded just the component being graded — now
+   see every component's rubric at once, which is a reasonable trade for a grading context too).
+   **Verified live** in the Assessment page's `GradingReferenceTrigger` modal: all four components'
+   rubric text renders directly, no dropdowns.
+2. **`Marketplace.tsx` faculty header — "Request meeting" button responsive treatment
+   corrected.** Previously always a single far-right full-label button that could get pushed onto
+   its own wrapped line below the name block on narrow screens. Now two buttons: an icon-only one
+   (`sm:hidden`, `size="icon"`, `aria-label="Request meeting"`) sits directly inline with the
+   faculty name text itself (inside the same `<h3>` row), so it never depends on the header row's
+   own wrap behavior; the original full-label "Request Meeting" button (`hidden sm:flex`) keeps its
+   far-right position at `sm:`+ where there's room. **Verified live** at 355px: calendar-plus icon
+   renders immediately after the faculty name on the same line.
+3. **`ApplicationWorkspace.tsx` tab bar (Browse Projects / My applications / My group) — no longer
+   wraps to a second line, scrolls horizontally instead, with edge-fade hints.** Replaced
+   `flex flex-wrap` with an `overflow-x-auto scrollbar-hide` row (`shrink-0 whitespace-nowrap` per
+   tab button) plus the same edge-fade convention `NotificationChannelsPage.tsx`'s table scroll hint
+   already established: a `scrollRef` + `canScrollLeft`/`canScrollRight` state updated on
+   `scroll`/`resize`, rendering a `pointer-events-none` `bg-gradient-to-{r,l} from-surface
+   to-transparent` overlay on whichever edge(s) still have more tabs to reveal. **Verified live** via
+   DOM inspection (not just screenshot — the fade gradient is subtle by design against a
+   near-white background): at 355px with all three tabs visible, `scrollWidth` (463px) exceeds
+   `clientWidth` (315px) and exactly one fade div renders (`bg-gradient-to-l`, right edge only,
+   since `scrollLeft` was 0) — confirms both the scroll-not-wrap behavior and the conditional fade
+   logic are working, not just present in markup.
+4. **`ApplicationPhasePage.tsx` — Restart button reverted from icon-only back to icon+"Restart"
+   label** (the previous round over-compressed it) — still lives in `mobileAction` so it stays on
+   the title's own row rather than wrapping below. Confirmed the existing `ConfirmDialog` (title
+   "Restart application?", full consequence description, `destructive`) was already correct and
+   needed no changes — it was already in place from before this D9 pass began.
+5. **`MyApplications.tsx` — title no longer ellipsis-truncates on mobile.** Two rounds ago this
+   file gained `truncate` specifically to fix badge-position drift when a long title wrapped to two
+   lines; this round removes `truncate` (so a long title is fully readable, wrapping as needed)
+   while keeping the fix for the *original* drift bug by switching the row from `items-center` to
+   `items-start` — pinning every flex child (title block and badge) to the row's top edge
+   regardless of how tall the title's own box grows, which is the actual mechanism that keeps the
+   badge in a fixed position, not truncation. Applied the identical `items-start` fix to the
+   "past applications" history rows too (same badge-beside-title shape, not explicitly flagged this
+   round but the same latent bug). **Verified live**: a two-line title ("Drone-Based Crop Health
+   Monitoring") now wraps fully and the pending badge stays pinned to the top-right corner, aligned
+   with the title's first line.
+6. **`Marketplace.tsx` quota/Apply row — reverted the previous round's mobile-stacking compromise
+   back to always-inline, per explicit follow-up ask.** "Apply to `N` selected" shortened to plain
+   "Apply" and the row goes back to a single `flex items-center justify-between` (was `flex-col
+   sm:flex-row` with a full-width button on mobile) — quota/awaiting text on the left, "Apply"
+   button right-aligned, same line at every width. **Verified live** at 355px: "Quota: 0/3 left · 3
+   awaiting review" and "Apply" both render on one row with no wrap.
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean; `pnpm --filter web
+  build:check` clean, 4048 modules.
+
+### D9.2 follow-up round 4 — 3-item tuning pass (2026-08-05, same day)
+
+1. **`Marketplace.tsx` faculty header — dropped the name-adjacent icon button from the previous
+   round (too small, and its position wasn't right-aligned) in favor of keeping the button in its
+   original far-right slot at every width.** Now two buttons share that one slot: icon-only
+   (`sm:hidden`, `size="icon"` — a full touch target, not the cramped `h-6 w-6` inline version) and
+   the full-label version (`hidden sm:flex`), both with `ml-auto` so either one is pinned to the
+   row's right edge even when the header row wraps to two lines (a bare `justify-between` only
+   right-aligns an item when it has a sibling on the *same* wrapped line — a lone item on its own
+   wrapped line collapses to the start edge instead; `ml-auto` fixes that regardless of which line
+   it lands on). **Verified live** at 355px: icon button renders flush right below the faculty's
+   cabin-location line, not squeezed next to the name.
+2. **`ApplicationWorkspace.tsx` tab row — selecting a tab that's only partially scrolled into view
+   now animates it fully into frame**, per explicit ask ("comes into the screen with movement").
+   Added a `tabButtonRefs` map (populated via each tab button's own `ref` callback) plus a
+   `useEffect(() => tabButtonRefs.current[tab]?.scrollIntoView({behavior:'smooth', inline:'nearest',
+   block:'nearest'}), [tab])` — fires whenever the active tab changes, a no-op if that tab's button
+   is already fully visible. **Verified live** (user-confirmed): tapping a partially-visible tab
+   smooth-scrolls it into view.
+3. **`MeetingRequestDialog` (`MeetingRequests.tsx`) — title trimmed and description dropped.**
+   "Request a meeting with `{faculty.name}`" → "Request a meeting"; the `DialogDescription`
+   ("Propose up to 3 slots...") removed entirely, along with its now-unused import. Also found and
+   fixed the actual cause of "Send request"/"Cancel" having no gap between them: the shared
+   `DialogFooter` primitive (`components/ui/dialog.tsx`) used `sm:space-x-2` — Tailwind's
+   `space-x` utility only inserts margin between *horizontally* laid-out siblings, but
+   `DialogFooter`'s own layout is `flex-col-reverse` below `sm:` (buttons stacked, not row), so on
+   every mobile dialog in the app the footer buttons touched directly with zero gap. Replaced with a
+   plain `gap-2` (works identically in both the mobile `flex-col-reverse` and `sm:flex-row` layouts)
+   — a one-line fix at the shared-component level that corrects every dialog footer app-wide, not
+   just this one. **Verified via `tsc`/build** (buttons in this specific dialog not re-screenshotted
+   this round, but the fix is a direct, verified-correct read of the Tailwind spacing-utility
+   mechanics, not a guess).
+- **Builds green:** `npx tsc --project apps/web/tsconfig.build.json` clean; `pnpm --filter web
+  build:check` clean, 4048 modules.

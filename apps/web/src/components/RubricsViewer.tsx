@@ -1,13 +1,10 @@
-import { useState } from 'react';
-import { FileText, ExternalLink, ChevronDown, ChevronUp, ClipboardList } from 'lucide-react';
+import { FileText, ExternalLink, ClipboardList } from 'lucide-react';
 import { GlassCard, Badge } from './ui';
 import { DomComponent } from '../types/track';
 
 interface RubricsViewerProps {
   /** DOM components to show rubrics for — pass the full track DOM (sorted by order) or a single-item array */
   components: DomComponent[];
-  /** Pre-expand this component's rubric (e.g. the one currently being graded) */
-  defaultOpenKey?: string;
   className?: string;
 }
 
@@ -16,10 +13,13 @@ interface RubricsViewerProps {
  * components the track defines, with their admin-authored rubricText/
  * rubricUrl — no hardcoded component names. Used on the student home page
  * (visible from day one of term) and in the faculty grading modal.
+ *
+ * Every component's rubric is listed out directly (no per-item
+ * expand/collapse) — a rubric is exactly the kind of content a student or
+ * faculty member is here to read, so hiding it behind a click added friction
+ * without saving meaningful space.
  */
-export function RubricsViewer({ components, defaultOpenKey, className }: RubricsViewerProps) {
-  const [openKey, setOpenKey] = useState<string | undefined>(defaultOpenKey);
-
+export function RubricsViewer({ components, className }: RubricsViewerProps) {
   const withRubrics = components
     .slice()
     .sort((a, b) => a.order - b.order)
@@ -35,42 +35,30 @@ export function RubricsViewer({ components, defaultOpenKey, className }: Rubrics
         <ClipboardList className="w-4 h-4 text-muted-foreground" />
         <h3 className="text-sm font-semibold text-text">Grading Rubrics</h3>
       </div>
-      <div className="space-y-2">
-        {withRubrics.map(component => {
-          const isOpen = openKey === component.key;
-          return (
-            <GlassCard key={component.key} variant="subtle" className="p-4" hoverEffect={false}>
-              <button
-                type="button"
-                onClick={() => setOpenKey(isOpen ? undefined : component.key)}
-                className="w-full flex items-center justify-between text-left"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-sm text-text">{component.name}</span>
-                  <Badge className="text-[10px] capitalize">{component.kind}</Badge>
-                </div>
-                {isOpen ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
-              </button>
-              {isOpen && (
-                <div className="mt-3 pt-3 border-t border-border space-y-2">
-                  {component.rubricText?.trim() && (
-                    <p className="text-sm text-textSecondary whitespace-pre-wrap">{component.rubricText}</p>
-                  )}
-                  {component.rubricUrl?.trim() && (
-                    <a
-                      href={component.rubricUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
-                    >
-                      <FileText className="w-3.5 h-3.5" /> View full rubric <ExternalLink className="w-3 h-3 opacity-60" />
-                    </a>
-                  )}
-                </div>
+      <div className="space-y-3">
+        {withRubrics.map(component => (
+          <GlassCard key={component.key} variant="subtle" className="p-4" hoverEffect={false}>
+            <div className="flex items-center gap-2 mb-2">
+              <span className="font-medium text-sm text-text">{component.name}</span>
+              <Badge className="text-[10px] capitalize">{component.kind}</Badge>
+            </div>
+            <div className="space-y-2">
+              {component.rubricText?.trim() && (
+                <p className="text-sm text-textSecondary whitespace-pre-wrap">{component.rubricText}</p>
               )}
-            </GlassCard>
-          );
-        })}
+              {component.rubricUrl?.trim() && (
+                <a
+                  href={component.rubricUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                >
+                  <FileText className="w-3.5 h-3.5" /> View full rubric <ExternalLink className="w-3 h-3 opacity-60" />
+                </a>
+              )}
+            </div>
+          </GlassCard>
+        ))}
       </div>
     </div>
   );

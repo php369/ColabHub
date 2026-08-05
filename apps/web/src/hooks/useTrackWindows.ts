@@ -22,11 +22,18 @@ export interface TrackWindow {
  */
 export function useTrackWindows(trackId: string | undefined) {
   const [windows, setWindows] = useState<TrackWindow[]>([]);
-  const [loading, setLoading] = useState(false);
+  // Starts `true` whenever a trackId is already known, not unconditionally
+  // `false` — otherwise the very first render (before the effect below has
+  // had a chance to run and flip it) reports "not loading" with an empty
+  // `windows` array, which callers gating a loading skeleton on this flag
+  // read as "loaded, and there's nothing" for one tick before it flips back
+  // to `true` — a visible flash of the wrong (locked/empty) state.
+  const [loading, setLoading] = useState(!!trackId);
 
   const refresh = useCallback(async () => {
     if (!trackId) {
       setWindows([]);
+      setLoading(false);
       return;
     }
     setLoading(true);

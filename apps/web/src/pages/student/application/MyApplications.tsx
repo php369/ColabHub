@@ -54,19 +54,22 @@ export function MyApplications({ state, windowOpen }: {
 
       {pending.map(app => (
         <GlassCard key={app._id} className="p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold">{app.projectId.title}</h3>
-                <Badge variant={STATUS_VARIANT[app.status]} size="sm">{app.status}</Badge>
-              </div>
-              <p className="mt-1 text-sm text-muted-foreground">{app.projectId.brief}</p>
-              <p className="mt-2 text-xs text-muted-foreground">
-                <UserIcon className="mr-1 inline h-3 w-3" />
-                {app.projectId.facultyName} · {app.projectId.department}
-                <span className="ml-2">Applied {new Date(app.createdAt).toLocaleDateString()}</span>
-              </p>
-            </div>
+          {/* items-start (not center): the title wraps to as many lines as it
+              needs (no truncate — a long title staying fully readable matters
+              more than a one-line title bar) without dragging the badge down
+              with it, since items-start pins every flex child to the row's
+              top edge regardless of how tall its sibling grows. */}
+          <div className="flex items-start gap-2 min-w-0">
+            <h3 className="min-w-0 flex-1 text-sm font-semibold">{app.projectId.title}</h3>
+            <Badge variant={STATUS_VARIANT[app.status]} size="sm" className="shrink-0">{app.status}</Badge>
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">{app.projectId.brief}</p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            <UserIcon className="mr-1 inline h-3 w-3" />
+            {app.projectId.facultyName} · {app.projectId.department}
+            <span className="ml-2">Applied {new Date(app.createdAt).toLocaleDateString()}</span>
+          </p>
+          <div className="mt-3 flex justify-end">
             <Button
               size="sm"
               variant="outline"
@@ -91,8 +94,8 @@ export function MyApplications({ state, windowOpen }: {
           {showHistory && (
             <div className="mt-3 space-y-2">
               {history.map(app => (
-                <div key={app._id} className="flex items-center justify-between rounded-lg border border-border p-3 opacity-70">
-                  <div>
+                <div key={app._id} className="flex items-start justify-between gap-2 rounded-lg border border-border p-3 opacity-70">
+                  <div className="min-w-0">
                     <p className="text-sm font-medium">{app.projectId.title}</p>
                     <p className="text-xs text-muted-foreground">
                       {app.status === 'released'
@@ -100,7 +103,7 @@ export function MyApplications({ state, windowOpen }: {
                         : (app.metadata as any)?.rejectionReason || 'Not accepted'}
                     </p>
                   </div>
-                  <Badge variant={STATUS_VARIANT[app.status]} size="sm">{app.status}</Badge>
+                  <Badge variant={STATUS_VARIANT[app.status]} size="sm" className="shrink-0">{app.status}</Badge>
                 </div>
               ))}
             </div>

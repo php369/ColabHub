@@ -10,7 +10,7 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { MeetingDateTimePicker } from '../../../components/ui/MeetingDateTimePicker';
 import { DurationInput } from '../../../components/ui/DurationInput';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '../../../components/ui/dialog';
 import { useMyMeetingRequests, useCreateMeetingRequest, useCancelMeetingRequest, useRespondCounterProposal } from './hooks';
 import { useFormGuard } from '../../../contexts/FormGuardContext';
@@ -183,8 +183,7 @@ export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectI
     <Dialog open={open} onOpenChange={v => !v && onClose()}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Request a meeting with {faculty.name}</DialogTitle>
-          <DialogDescription>Propose up to 3 slots and, if you have one, a mode preference — the faculty confirms one of them, or proposes another time.</DialogDescription>
+          <DialogTitle>Request a meeting</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-3">
