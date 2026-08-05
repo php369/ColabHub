@@ -51,10 +51,12 @@ export function effectiveMaxSize(group: { maxSizeOverride?: number }, track: ITe
 }
 
 /**
- * Pending 'join-group' requests targeting an already-assigned project's group
- * are functionally an open bid for a project seat — the same as a pending
- * Application — so they count toward the same per-student quota. Only a
- * groupless student can have one (join-group requires no current group).
+ * Count of a student's pending 'join-group' requests on a track. The only
+ * place these are created (Marketplace's "Request to join") targets a group
+ * whose project is already assigned, so in practice every one of these is an
+ * open bid for a project seat — the same as a pending Application — and
+ * counts toward the same per-student quota. Only a groupless student can have
+ * one (join-group requires no current group).
  */
 export async function pendingJoinGroupCount(
   userId: mongoose.Types.ObjectId | string,
