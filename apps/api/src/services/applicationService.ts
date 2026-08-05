@@ -450,11 +450,40 @@ export async function getFacultyApplications(
       .sort({ createdAt: -1 })
       .lean();
 
+    // Authoritative "already assigned to a project" flag — independent of
+    // THIS application's own status, since a group/solo student can be
+    // assigned via a completely different application (the accept-cascade
+    // releases every other pending one, but a *rejected* one is never
+    // touched by that cascade and can go stale). Groups: the group populate
+    // above has no field-limiting `select`, so `assignedProjectId` is already
+    // on `app.groupId`. Solo: batched Enrollment lookup, since Enrollment is
+    // a separate collection keyed by (userId, trackId).
+    const soloPairs = applications
+      .filter((a: any) => a.studentId && !a.groupId)
+      .map((a: any) => ({ userId: String(a.studentId._id ?? a.studentId), trackId: String(a.trackId) }));
+    const soloUserIds = [...new Set(soloPairs.map(p => p.userId))];
+    const soloTrackIds = [...new Set(soloPairs.map(p => p.trackId))];
+    const soloEnrollments = soloUserIds.length
+      ? await Enrollment.find({
+          userId: { $in: soloUserIds }, trackId: { $in: soloTrackIds }, status: 'active',
+        }).select('userId trackId projectId').lean()
+      : [];
+    const assignedProjectByUserTrack = new Map(
+      soloEnrollments.map((e: any) => [`${String(e.userId)}:${String(e.trackId)}`, e.projectId])
+    );
+
+    const withAssignment = applications.map((a: any) => ({
+      ...a,
+      alreadyAssigned: a.groupId
+        ? !!a.groupId.assignedProjectId
+        : !!assignedProjectByUserTrack.get(`${String(a.studentId?._id ?? a.studentId)}:${String(a.trackId)}`),
+    }));
+
     // Free-text triage search across applicant/member names, emails and reg numbers
     if (filters?.q) {
       const rx = new RegExp(filters.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       const matches = (u: any) => u && (rx.test(u.name ?? '') || rx.test(u.email ?? '') || rx.test(u.studentId ?? ''));
-      return applications.filter((app: any) =>
+      return withAssignment.filter((app: any) =>
         matches(app.studentId)
         || matches(app.groupId?.leaderId)
         || (app.groupId?.members ?? []).some(matches)
@@ -462,7 +491,7 @@ export async function getFacultyApplications(
       ) as any;
     }
 
-    return applications as any;
+    return withAssignment as any;
   } catch (error) {
     logger.error('Error getting faculty applications:', error);
     return [];

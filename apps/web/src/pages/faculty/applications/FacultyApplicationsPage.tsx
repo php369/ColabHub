@@ -56,6 +56,10 @@ interface TriageApplication {
     members: Array<{ _id: string; name: string; email: string; studentId?: string; cgpa?: number; department?: string; specialisation?: string }>;
   };
   projectId: { _id: string; title: string; brief?: string };
+  /** Authoritative "already assigned to a project" — true regardless of THIS
+   * application's own status, since the group/student can be assigned via a
+   * different application entirely (a stale rejected/released card). */
+  alreadyAssigned: boolean;
 }
 
 interface FacultyProject {
@@ -427,7 +431,9 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
   const tags = app.researchAreas ?? [];
   const visibleTags = tags.slice(0, 2);
   const hiddenTagCount = tags.length - visibleTags.length;
-  const canPickSolo = !isGroup && !!app.studentId && app.status !== 'approved';
+  const canPickSolo = !isGroup && !!app.studentId;
+  const pickDisabled = app.status === 'approved' || app.alreadyAssigned;
+  const pickDisabledReason = 'Already assigned to a project';
 
   const stop = (fn: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); fn(); };
 
@@ -463,11 +469,11 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
                     {m.department ?? '—'}{m.cgpa !== undefined ? ` · CGPA ${m.cgpa}` : ''}
                   </p>
                 </div>
-                {app.status !== 'approved' && (
-                  <Button size="sm" variant="outline" className="shrink-0" onClick={() => onPickStudent(m)}>
+                <span className="shrink-0" title={pickDisabled ? pickDisabledReason : undefined}>
+                  <Button size="sm" variant="outline" disabled={pickDisabled} onClick={() => onPickStudent(m)}>
                     <UserPlus className="mr-1 h-3.5 w-3.5" /> Pick
                   </Button>
-                )}
+                </span>
               </li>
             ))}
           </ul>
@@ -500,9 +506,11 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
   const footerActions = (app.status === 'pending' || canPickSolo) && (
     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
       {canPickSolo && (
-        <Button variant="outline" className="sm:mr-auto" onClick={() => onPickStudent(app.studentId!)}>
-          <UserPlus className="mr-1 h-4 w-4" /> Pick into one of my projects
-        </Button>
+        <span className="sm:mr-auto" title={pickDisabled ? pickDisabledReason : undefined}>
+          <Button variant="outline" disabled={pickDisabled} onClick={() => onPickStudent(app.studentId!)}>
+            <UserPlus className="mr-1 h-4 w-4" /> Pick into one of my projects
+          </Button>
+        </span>
       )}
       {app.status === 'pending' && (
         <>
@@ -623,6 +631,7 @@ function CherryPickDialog({ student, myProjects, onClose }: {
 }) {
   const [projectId, setProjectId] = useState('');
   const [message, setMessage] = useState('');
+  const queryClient = useQueryClient();
 
   const send = useMutation({
     mutationFn: async () => {
@@ -642,7 +651,13 @@ function CherryPickDialog({ student, myProjects, onClose }: {
       toast.success(`Invitation sent to ${student.name} — they and the current team must accept`);
       onClose();
     },
-    onError: (e: any) => toast.error(e?.message || 'Failed to send invitation'),
+    onError: (e: any) => {
+      toast.error(e?.message || 'Failed to send invitation');
+      // The most common failure here is the student having been accepted
+      // elsewhere since this list was fetched (TARGET_ASSIGNED/STATE_CHANGED)
+      // — refresh so the card reflects that instead of inviting a retry.
+      queryClient.invalidateQueries({ queryKey: ['faculty-applications'] });
+    },
   });
 
   return (

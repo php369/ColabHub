@@ -66,6 +66,27 @@ export async function pendingJoinGroupCount(
 }
 
 /**
+ * Is this user currently assigned to a project on this track — the
+ * authoritative "already spoken for" check, regardless of which application
+ * or join-request got them there. `Enrollment.projectId` is set on every
+ * acceptance path (solo acceptApplication, group acceptApplication,
+ * join-engine absorbIntoGroup, carry-forward approval) so it alone would
+ * normally be enough — but a solo-accepted student has no Group document at
+ * all (acceptApplication's solo branch never creates one), so a caller that
+ * only checked Group.assignedProjectId would miss them entirely. Checking
+ * both closes that gap without assuming either path is exhaustive.
+ */
+export async function isUserAssignedOnTrack(
+  userId: mongoose.Types.ObjectId | string,
+  trackId: string | mongoose.Types.ObjectId
+): Promise<boolean> {
+  const enrollment = await Enrollment.findOne({ userId, trackId, status: 'active' }).select('projectId');
+  if (enrollment?.projectId) return true;
+  const group = await Group.findOne({ members: userId, trackId }).select('assignedProjectId');
+  return !!group?.assignedProjectId;
+}
+
+/**
  * Lock in the solo/group choice for a student's enrollment on a track.
  * Re-choosing is rejected — the escape hatch is restartApplicationPhase.
  */

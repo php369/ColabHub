@@ -6,7 +6,7 @@ import { Enrollment } from '../models/Enrollment';
 import { Application } from '../models/Application';
 import { User } from '../models/User';
 import { generateGroupCode } from './groupService';
-import { requireTrack, effectiveMaxSize, pendingJoinGroupCount, ApplicationPhaseError } from './applicationPhaseService';
+import { requireTrack, effectiveMaxSize, pendingJoinGroupCount, isUserAssignedOnTrack, ApplicationPhaseError } from './applicationPhaseService';
 import { audit, AuditActor } from './auditService';
 import { sendNotification } from './notifications/notificationService';
 import { logger } from '../utils/logger';
@@ -92,6 +92,15 @@ export async function createJoinRequest(
       if (await findCurrentGroup(input.targetUserId, track._id)) {
         throw new JoinRequestError('TARGET_IN_GROUP', 'That student is already in a group');
       }
+      // findCurrentGroup alone misses a solo-accepted student — acceptApplication's
+      // solo branch never creates a Group, so they'd have no group to be "in"
+      // even though they're already committed to a project.
+      if (await isUserAssignedOnTrack(initiatorId, track._id)) {
+        throw new JoinRequestError('ALREADY_ASSIGNED', 'You are already assigned to a project on this track');
+      }
+      if (await isUserAssignedOnTrack(input.targetUserId, track._id)) {
+        throw new JoinRequestError('TARGET_ASSIGNED', 'That student already belongs to an accepted project');
+      }
       consents.push(consent('target-student', new mongoose.Types.ObjectId(input.targetUserId.toString())));
       break;
     }
@@ -101,6 +110,9 @@ export async function createJoinRequest(
       await requireEnrolled(initiatorId, track._id);
       if (await findCurrentGroup(initiatorId, track._id)) {
         throw new JoinRequestError('ALREADY_IN_GROUP', 'You are already in a group on this track');
+      }
+      if (await isUserAssignedOnTrack(initiatorId, track._id)) {
+        throw new JoinRequestError('ALREADY_ASSIGNED', 'You are already assigned to a project on this track');
       }
       targetGroup = await Group.findById(input.targetGroupId);
       if (!targetGroup || targetGroup.trackId.toString() !== track._id.toString()) {
@@ -154,6 +166,9 @@ export async function createJoinRequest(
       if (await findCurrentGroup(input.targetUserId, track._id)) {
         throw new JoinRequestError('TARGET_IN_GROUP', 'That student is already in a group');
       }
+      if (await isUserAssignedOnTrack(input.targetUserId, track._id)) {
+        throw new JoinRequestError('TARGET_ASSIGNED', 'That student already belongs to an accepted project');
+      }
       assertVacancy(sourceGroup, track, 1);
       consents.push(consent('target-student', new mongoose.Types.ObjectId(input.targetUserId.toString())));
       if (sourceGroup.assignedFacultyId) {
@@ -203,7 +218,9 @@ export async function createJoinRequest(
       }
       await requireEnrolled(input.targetUserId, track._id);
       const targetCurrentGroup = await findCurrentGroup(input.targetUserId, track._id);
-      if (targetCurrentGroup?.assignedProjectId) {
+      // Enrollment-based, not just the target's current group: a solo-accepted
+      // student has no Group document at all, so a Group-only check misses them.
+      if (await isUserAssignedOnTrack(input.targetUserId, track._id)) {
         throw new JoinRequestError('TARGET_ASSIGNED', 'That student already belongs to an accepted project');
       }
 
@@ -420,6 +437,9 @@ async function executeJoin(request: IJoinRequest, actor?: AuditActor): Promise<v
         if (await findCurrentGroup(uid, track._id)) {
           throw new JoinRequestError('STATE_CHANGED', 'One of the students has since joined a group');
         }
+        if (await isUserAssignedOnTrack(uid, track._id)) {
+          throw new JoinRequestError('STATE_CHANGED', 'One of the students has since been accepted elsewhere');
+        }
       }
       const groupCode = await generateGroupCode();
       const group = await Group.create({
@@ -444,6 +464,9 @@ async function executeJoin(request: IJoinRequest, actor?: AuditActor): Promise<v
       if (await findCurrentGroup(joiningUserId, track._id)) {
         throw new JoinRequestError('STATE_CHANGED', 'The student has since joined another group');
       }
+      if (await isUserAssignedOnTrack(joiningUserId, track._id)) {
+        throw new JoinRequestError('STATE_CHANGED', 'The student has since been accepted elsewhere');
+      }
       assertVacancy(group, track, 1);
       group.members.push(new mongoose.Types.ObjectId(joiningUserId.toString()));
       if (group.members.length >= Math.max(track.groupRules.minSize, 2) && group.status === 'forming') {
@@ -459,6 +482,11 @@ async function executeJoin(request: IJoinRequest, actor?: AuditActor): Promise<v
       const targetGroup = await Group.findById(request.targetGroupId);
       if (!sourceGroup || !targetGroup) {
         throw new JoinRequestError('STATE_CHANGED', 'One of the groups no longer exists');
+      }
+      // Mirrors the creation-time SOURCE_ASSIGNED guard — the source group
+      // could have been accepted to a project while this merge sat pending.
+      if (sourceGroup.assignedProjectId) {
+        throw new JoinRequestError('STATE_CHANGED', 'The source group has since been accepted to a project');
       }
       assertVacancy(targetGroup, track, sourceGroup.members.length);
 
@@ -494,7 +522,9 @@ async function executeJoin(request: IJoinRequest, actor?: AuditActor): Promise<v
       }
       const pickedUserId = request.targetUserId!;
       const currentGroup = await findCurrentGroup(pickedUserId, track._id);
-      if (currentGroup?.assignedProjectId) {
+      // Re-checked at execution time too — the request may have sat pending
+      // long enough for the student to be accepted elsewhere in the interim.
+      if (await isUserAssignedOnTrack(pickedUserId, track._id)) {
         throw new JoinRequestError('STATE_CHANGED', 'The student has since been accepted elsewhere');
       }
 
