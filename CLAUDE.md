@@ -1,10 +1,10 @@
-# SRM Project Portal (IDP / UROP / Capstone management)
+# Project Portal
 
 Single-tenant, per-university project management portal. SRM University-AP is the first deployment.
 
 ## Visual verification happens on port 5173 only becuase the backend is connected to this port, in terms of google auth and render. If there is already port being used, turn that off and start our server on 5173.
 
-## Active refactor — READ THIS FIRST
+## Active refactor — READ THIS FIRST (completed)
 
 A 10-phase production refactor is in progress:
 
@@ -15,7 +15,7 @@ A 10-phase production refactor is in progress:
 
 When the user says "execute phase N", follow the protocol at the top of MASTER_PLAN.md.
 
-## Active visual design refresh — separate track, READ THIS TOO
+## Active visual design refresh — separate track, READ THIS TOO (completed)
 
 A full frontend visual restyle (features/content untouched, look-and-feel only) is in progress,
 independent of the phase refactor above:
@@ -68,7 +68,7 @@ Production: web at projects.srmap.poojanhp.com, API at srm-portal-api.onrender.c
 
 ## Model usage policy
 
-Main model is Sonnet 5. Consult the advisor (Fable 5) at these checkpoints, not on routine turns:
+Main model is Sonnet 5. Consult the advisor at these checkpoints, not on routine turns:
 
 - Before starting a new phase from MASTER_PLAN.md — validate the plan for that phase before executing it.
 - Before marking a phase `DONE` in PHASE_STATUS.md — verify evidence bullets actually satisfy the phase's criteria.
