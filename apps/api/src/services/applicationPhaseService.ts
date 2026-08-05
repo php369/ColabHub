@@ -51,6 +51,19 @@ export function effectiveMaxSize(group: { maxSizeOverride?: number }, track: ITe
 }
 
 /**
+ * Pending 'join-group' requests targeting an already-assigned project's group
+ * are functionally an open bid for a project seat — the same as a pending
+ * Application — so they count toward the same per-student quota. Only a
+ * groupless student can have one (join-group requires no current group).
+ */
+export async function pendingJoinGroupCount(
+  userId: mongoose.Types.ObjectId | string,
+  trackId: string | mongoose.Types.ObjectId
+): Promise<number> {
+  return JoinRequest.countDocuments({ kind: 'join-group', initiatorId: userId, trackId, status: 'pending' });
+}
+
+/**
  * Lock in the solo/group choice for a student's enrollment on a track.
  * Re-choosing is rejected — the escape hatch is restartApplicationPhase.
  */
@@ -227,7 +240,10 @@ export async function getPhaseState(
     .populate('projectId', 'projectId title brief facultyName department status')
     .sort({ createdAt: -1 });
 
-  const pendingCount = applications.filter(a => a.status === 'pending').length;
+  // A pending join-group request only exists for a groupless student (the
+  // request itself requires no current group), so it's only ever relevant here.
+  const pendingJoinRequests = group ? 0 : await pendingJoinGroupCount(userId, track._id);
+  const pendingCount = applications.filter(a => a.status === 'pending').length + pendingJoinRequests;
 
   return {
     enrollment,

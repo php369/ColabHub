@@ -5,6 +5,7 @@ import { TermTrack } from '../models/TermTrack';
 import { Enrollment } from '../models/Enrollment';
 import { User, IUser } from '../models/User';
 import { generateProjectId } from './projectIdService';
+import { pendingJoinGroupCount } from './applicationPhaseService';
 import { audit, AuditActor } from './auditService';
 import { sendNotification } from './notifications/notificationService';
 import mongoose from 'mongoose';
@@ -79,7 +80,10 @@ export async function createApplications(data: {
 
     const quotaQuery: any = { trackId: track._id, status: 'pending' };
     if (studentId) quotaQuery.studentId = studentId; else quotaQuery.groupId = groupId;
-    const pendingCount = await Application.countDocuments(quotaQuery);
+    // A pending join-group request to an already-assigned project's group is
+    // functionally an open application too — it counts against the same quota.
+    const pendingJoinRequests = studentId ? await pendingJoinGroupCount(studentId, track._id) : 0;
+    const pendingCount = await Application.countDocuments(quotaQuery) + pendingJoinRequests;
     if (pendingCount + selectedProjects.length > maxApplications) {
       throw new Error(
         `Application quota exceeded: ${pendingCount} pending of a maximum ${maxApplications}. ` +

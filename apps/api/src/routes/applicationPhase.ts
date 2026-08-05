@@ -74,7 +74,7 @@ function handlePhaseError(res: Response, error: unknown, fallbackCode: string): 
   if (error instanceof ApplicationPhaseError) {
     const conflictCodes = [
       'PATH_ALREADY_CHOSEN', 'ALREADY_IN_GROUP', 'TARGET_IN_GROUP', 'GROUP_FULL',
-      'DUPLICATE_REQUEST', 'REQUEST_RESOLVED', 'STATE_CHANGED', 'ALREADY_ASSIGNED',
+      'DUPLICATE_REQUEST', 'REQUEST_RESOLVED', 'STATE_CHANGED', 'ALREADY_ASSIGNED', 'QUOTA_EXCEEDED',
       'SOURCE_ASSIGNED', 'TARGET_ASSIGNED', 'NOT_AN_EXTENSION',
       // P7 — carry-forward
       'PENDING_REQUEST_EXISTS', 'FACULTY_QUOTA_FULL', 'GROUP_TOO_LARGE',

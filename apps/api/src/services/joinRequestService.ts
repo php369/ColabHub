@@ -6,7 +6,7 @@ import { Enrollment } from '../models/Enrollment';
 import { Application } from '../models/Application';
 import { User } from '../models/User';
 import { generateGroupCode } from './groupService';
-import { requireTrack, effectiveMaxSize, ApplicationPhaseError } from './applicationPhaseService';
+import { requireTrack, effectiveMaxSize, pendingJoinGroupCount, ApplicationPhaseError } from './applicationPhaseService';
 import { audit, AuditActor } from './auditService';
 import { sendNotification } from './notifications/notificationService';
 import { logger } from '../utils/logger';
@@ -110,9 +110,35 @@ export async function createJoinRequest(
         throw new JoinRequestError('GROUP_FROZEN', 'This group is frozen');
       }
       assertVacancy(targetGroup, track, 1);
-      consents.push(consent('target-leader', targetGroup.leaderId));
-      if (targetGroup.assignedFacultyId) {
-        consents.push(consent('faculty', targetGroup.assignedFacultyId));
+
+      // Once the group's project is accepted, who joins is the supervising
+      // faculty's call, not the leader's — the leader only decides while the
+      // group is still forming (no project assigned yet).
+      if (targetGroup.assignedProjectId) {
+        const facultyId = targetGroup.assignedFacultyId
+          ?? (await Project.findById(targetGroup.assignedProjectId).select('facultyId'))?.facultyId;
+        if (!facultyId) {
+          throw new JoinRequestError('FACULTY_NOT_FOUND', 'Could not resolve the supervising faculty for this project');
+        }
+        consents.push(consent('faculty', facultyId));
+
+        // Joining an already-assigned project's group is functionally an
+        // application: it competes for the same per-student quota as a
+        // regular application, so it must be checked here too.
+        const maxApplications = track.groupRules.maxApplicationsPerStudent;
+        const pendingApplications = await Application.countDocuments({
+          studentId: initiatorId, trackId: track._id, status: 'pending',
+        });
+        const pendingJoinRequests = await pendingJoinGroupCount(initiatorId, track._id);
+        if (pendingApplications + pendingJoinRequests + 1 > maxApplications) {
+          throw new JoinRequestError(
+            'QUOTA_EXCEEDED',
+            `Application quota exceeded: ${pendingApplications + pendingJoinRequests} pending of a maximum ${maxApplications}. ` +
+            `Cancel a pending application or request before sending another.`
+          );
+        }
+      } else {
+        consents.push(consent('target-leader', targetGroup.leaderId));
       }
       break;
     }
