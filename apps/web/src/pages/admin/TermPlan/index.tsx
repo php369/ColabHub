@@ -2,7 +2,7 @@ import { Routes, Route } from 'react-router-dom';
 import { CalendarRange } from 'lucide-react';
 import { useRouteTransitionLocation } from '../../../contexts/RouteTransitionContext';
 import { PageHeader } from '../../../components/layout/PageHeader';
-import { useInstituteScope } from '../../../hooks/useInstituteScope';
+import { useInstituteScope, InstituteScopeProvider } from '../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { InstitutePickerGrid } from '../../../components/admin/InstitutePickerGrid';
 import { TermListPage } from './components/TermListPage';
@@ -23,8 +23,22 @@ import { TERM_PLAN_BASE_PATH } from './termPlanPaths';
  * G4: `/admin/terms/*` is admin-only, and admin has no institute of its own
  * (GD8) — every term/track view below needs a picked institute before it can
  * render anything, so that gate lives here, above the route switch.
+ *
+ * `InstituteScopeProvider` is mounted here (this component's lifetime is the
+ * whole `/admin/terms/*` route, not any one sub-page) so the pick is
+ * page-scoped: leaving Term Plan for another admin page unmounts this
+ * provider and the next visit asks again, while navigating between Term
+ * Plan's own sub-routes (list → detail → track wizard) keeps it.
  */
 export function AdminTermPlan() {
+  return (
+    <InstituteScopeProvider>
+      <AdminTermPlanRoutes />
+    </InstituteScopeProvider>
+  );
+}
+
+function AdminTermPlanRoutes() {
   const location = useRouteTransitionLocation((pathname) => pathname.includes(TERM_PLAN_BASE_PATH));
   const { instituteId, setInstituteId } = useInstituteScope();
   const { institutes, loading } = useActiveInstitutes();

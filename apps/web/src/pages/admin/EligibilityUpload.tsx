@@ -11,7 +11,7 @@ import { TOUCH_TARGET_CLASS } from '../../components/ui/responsive';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { apiClient } from '../../utils/api';
-import { useInstituteScope } from '../../hooks/useInstituteScope';
+import { useInstituteScope, InstituteScopeProvider } from '../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../hooks/useActiveInstitutes';
 import { InstitutePickerGrid } from '../../components/admin/InstitutePickerGrid';
 import { useTerms } from './TermPlan/hooks/useTerms';
@@ -62,7 +62,18 @@ function formatRoleDisplayName(role?: string): string {
     }
 }
 
+// G4/G5: the institute pick is page-scoped, not global (see useInstituteScope's
+// file header) — this provider's lifetime is the whole /admin/eligibility route,
+// so navigating away and back always asks again.
 export function EligibilityUpload() {
+    return (
+        <InstituteScopeProvider>
+            <EligibilityUploadInner />
+        </InstituteScopeProvider>
+    );
+}
+
+function EligibilityUploadInner() {
     // State
     const navigate = useNavigate();
     const [currentStep, setCurrentStep] = useState(1);
