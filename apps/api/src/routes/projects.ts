@@ -332,7 +332,7 @@ router.post('/', authenticate, facultyGuard(), requireProposalWindow, async (req
     // Research areas must come from the admin-configured catalogue (P3)
     if (validatedData.researchAreas?.length) {
       const { getEffectiveSystemConfig } = await import('../services/systemConfigService');
-      const allowed = (await getEffectiveSystemConfig()).researchAreas;
+      const allowed = (await getEffectiveSystemConfig(req.user?.instituteId)).researchAreas;
       const invalid = validatedData.researchAreas.filter(a => !allowed.includes(a));
       if (invalid.length > 0) {
         return res.status(400).json({

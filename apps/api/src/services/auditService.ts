@@ -58,6 +58,8 @@ export async function audit(params: AuditParams): Promise<void> {
       entityId: params.entityId?.toString(),
       before: params.before,
       after: params.after,
+      // Best-effort, no extra query — audit() must stay fire-and-forget (G1).
+      instituteId: req?.user?.instituteId,
       termId: params.termId,
       requestId: req?.header('x-request-id') ?? undefined,
       ip: req?.ip,

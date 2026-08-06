@@ -18,6 +18,8 @@ export interface IAuditLog extends Document {
   entityId?: string;
   before?: unknown;    // snapshot or partial diff before the mutation
   after?: unknown;     // snapshot or partial diff after the mutation
+  /** Best-effort from the acting user's session (G1) — never a DB lookup, since audit() must stay fire-and-forget. Absent for system actions and pre-G1 rows. */
+  instituteId?: mongoose.Types.ObjectId;
   termId?: mongoose.Types.ObjectId;
   requestId?: string;
   ip?: string;
@@ -36,6 +38,7 @@ const AuditLogSchema = new Schema<IAuditLog>({
   entityId: { type: String, trim: true, maxlength: 100 },
   before: { type: Schema.Types.Mixed },
   after: { type: Schema.Types.Mixed },
+  instituteId: { type: Schema.Types.ObjectId, ref: 'Institute' },
   termId: { type: Schema.Types.ObjectId, ref: 'Term' },
   requestId: { type: String, trim: true, maxlength: 100 },
   ip: { type: String, trim: true, maxlength: 64 },
@@ -53,6 +56,7 @@ const AuditLogSchema = new Schema<IAuditLog>({
 AuditLogSchema.index({ entity: 1, entityId: 1, createdAt: -1 });
 AuditLogSchema.index({ 'actor.userId': 1, createdAt: -1 });
 AuditLogSchema.index({ termId: 1, createdAt: -1 });
+AuditLogSchema.index({ instituteId: 1, createdAt: -1 });
 AuditLogSchema.index({ createdAt: -1 });
 
 export const AuditLog = mongoose.model<IAuditLog>('AuditLog', AuditLogSchema);

@@ -6,6 +6,8 @@ import mongoose, { Document, Schema } from 'mongoose';
  */
 export interface ITerm extends Document {
   _id: mongoose.Types.ObjectId;
+  /** Tenant (G1). Required — Term Plan admin flow resolves it (sole institute today; G4 adds a real picker for multi-institute). */
+  instituteId: mongoose.Types.ObjectId;
   /** e.g. "2026-27" */
   academicYear: string;
   /** e.g. "Odd Semester" */
@@ -20,6 +22,11 @@ export interface ITerm extends Document {
 }
 
 const TermSchema = new Schema<ITerm>({
+  instituteId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Institute',
+    required: true,
+  },
   academicYear: {
     type: String,
     required: true,
@@ -72,8 +79,28 @@ TermSchema.pre('save', function (next) {
   next();
 });
 
-TermSchema.index({ academicYear: 1, name: 1 }, { unique: true });
+// G1: self-heals instituteId the same way termPlanService.createTerm does, for
+// any write path that creates a Term directly against the model instead of
+// through that service (tests, scripts) — falls back to the sole provisioned
+// institute. Once a second institute exists this stops guessing and the
+// `required` validation below surfaces a clear error instead.
+TermSchema.pre('validate', async function (next) {
+  if (this.instituteId) return next();
+  try {
+    const { getSoleInstitute } = await import('../services/instituteService');
+    const sole = await getSoleInstitute();
+    if (sole) this.instituteId = sole._id;
+    next();
+  } catch (error) {
+    next(error as Error);
+  }
+});
+
+// G1: was global {academicYear,name} unique — now scoped per institute so two
+// institutes may each have a "2026-27 Odd Semester" without collision.
+TermSchema.index({ instituteId: 1, academicYear: 1, name: 1 }, { unique: true });
 TermSchema.index({ status: 1 });
+TermSchema.index({ instituteId: 1 });
 
 export const Term = mongoose.model<ITerm>('Term', TermSchema);
 export default Term;

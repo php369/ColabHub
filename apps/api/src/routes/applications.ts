@@ -113,7 +113,7 @@ router.post('/', authenticate, authorize('student'), requireApplicationWindow, a
     // Validate researchAreas against the admin-configured catalogue (D1 — no
     // hardcoded institution specifics; the list lives on SystemConfig).
     const { getEffectiveSystemConfig } = await import('../services/systemConfigService');
-    const ALLOWED_RESEARCH_AREAS = (await getEffectiveSystemConfig()).researchAreas;
+    const ALLOWED_RESEARCH_AREAS = (await getEffectiveSystemConfig(req.user?.instituteId)).researchAreas;
 
     if (!researchAreas || !Array.isArray(researchAreas) || researchAreas.length < 1 || researchAreas.length > 5) {
       res.status(400).json({

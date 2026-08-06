@@ -906,7 +906,7 @@ async function buildCalendarEventContent(meeting: IMeetingLog): Promise<{ summar
     ? `Online${meeting.meetUrl ? ` — ${meeting.meetUrl}` : ''}`
     : `In-person${meeting.location ? ` — ${meeting.location}` : ''}`;
 
-  const { timezone } = await getEffectiveSystemConfig();
+  const { timezone } = await getEffectiveSystemConfig(meeting.instituteId);
   const end = meeting.scheduledEndAt ?? meetingEndDate(meeting.startedAt, meeting.durationMinutes);
   const dateFmt = new Intl.DateTimeFormat('en-US', { timeZone: timezone, weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' });
   const timeFmt = new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit', hour12: true });
@@ -933,7 +933,7 @@ async function syncCreateCalendarEvents(meeting: IMeetingLog): Promise<void> {
   try {
     const end = meeting.scheduledEndAt ?? meetingEndDate(meeting.startedAt, meeting.durationMinutes);
     const { summary, description } = await buildCalendarEventContent(meeting);
-    const { timezone } = await getEffectiveSystemConfig();
+    const { timezone } = await getEffectiveSystemConfig(meeting.instituteId);
     const refs = await createEventForOrganizer(meeting.createdBy, await otherParticipantEmails(meeting), {
       summary,
       description,
@@ -953,7 +953,7 @@ async function syncUpdateCalendarEvents(meeting: IMeetingLog): Promise<void> {
   try {
     const end = meeting.scheduledEndAt ?? meetingEndDate(meeting.startedAt, meeting.durationMinutes);
     const { summary, description } = await buildCalendarEventContent(meeting);
-    const { timezone } = await getEffectiveSystemConfig();
+    const { timezone } = await getEffectiveSystemConfig(meeting.instituteId);
     await updateEventForParticipants(meeting.calendarEventIds as unknown as CalendarEventRef[], {
       summary,
       description,

@@ -14,6 +14,7 @@ export function serializeUserFields(user: IUser) {
     firstName: user.firstName,
     lastName: user.lastName,
     email: user.email,
+    instituteId: user.instituteId?.toString(),
     department: user.department,
     studentId: user.studentId,
     facultyId: user.facultyId,

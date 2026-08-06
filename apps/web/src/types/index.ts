@@ -5,6 +5,8 @@ export interface User {
   email: string;
   role: 'student' | 'faculty' | 'coordinator' | 'admin' | 'view-only';
   avatarUrl?: string;
+  /** Absent for admin — cross-institute by design (GD8). */
+  instituteId?: string;
   department?: string;
   studentId?: string;
   facultyId?: string;

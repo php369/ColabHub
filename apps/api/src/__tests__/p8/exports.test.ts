@@ -56,7 +56,7 @@ describe('P8 Wave B — export framework', () => {
       Group.deleteMany({}), Project.deleteMany({}), StudentEvaluation.deleteMany({}),
     ]);
     invalidateSystemConfigCache();
-    await SystemConfig.create({ instituteName: 'Test University', allowedEmailDomains: ['srmap.edu.in'], allowlistEmails: [] });
+    await SystemConfig.create({ instituteId: process.env.TEST_INSTITUTE_ID, instituteName: 'Test University', allowedEmailDomains: ['srmap.edu.in'], allowlistEmails: [] });
     invalidateSystemConfigCache();
   });
 

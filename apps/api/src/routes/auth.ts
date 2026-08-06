@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { User, IUser } from '../models/User';
 import { authenticate, authorize } from '../middleware/auth';
@@ -237,6 +238,7 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
         role: authResult.role === 'coordinator' ? 'faculty' : authResult.role,
         isCoordinator: authResult.role === 'coordinator',
         department: authResult.user?.department,
+        instituteId: authResult.instituteId,
       });
 
       try {
@@ -253,6 +255,7 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
           user.googleId = googleUser.googleId;
           user.isCoordinator = authResult.role === 'coordinator';
           if (authResult.user?.department) user.department = authResult.user.department;
+          if (!user.instituteId && authResult.instituteId) user.instituteId = new mongoose.Types.ObjectId(authResult.instituteId);
 
           await user.save();
           logger.info(`User already exists (duplicate key), updated existing record: ${user.email}`);
@@ -269,6 +272,12 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
       // Update department if available
       if (authResult.user?.department) {
         user.department = authResult.user.department;
+      }
+
+      // G0: pre-provisioned users (eligibility upload, admin add) may predate
+      // institute resolution — backfill it on first login rather than leaving it unset.
+      if (!user.instituteId && authResult.instituteId) {
+        user.instituteId = new mongoose.Types.ObjectId(authResult.instituteId);
       }
 
       await user.save();
@@ -823,6 +832,7 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
         role: authResult.role === 'coordinator' ? 'faculty' : authResult.role,
         isCoordinator: authResult.role === 'coordinator',
         department: authResult.user?.department,
+        instituteId: authResult.instituteId,
         lastSeen: new Date(),
       });
 
@@ -834,15 +844,16 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
           // Handle race condition: user created by another request
           user = await User.findOne({ email: userEmail }) as IUser;
           if (!user) throw error;
-          
+
           // Apply updates to the recovered user record
           user.name = googleUser.name;
           user.role = authResult.role === 'coordinator' ? 'faculty' : authResult.role;
           user.googleId = googleUser.googleId;
           user.isCoordinator = authResult.role === 'coordinator';
           if (authResult.user?.department) user.department = authResult.user.department;
+          if (!user.instituteId && authResult.instituteId) user.instituteId = new mongoose.Types.ObjectId(authResult.instituteId);
           user.lastSeen = new Date();
-          
+
           await user.save();
           logger.info(`User already exists (duplicate key), updated existing record: ${user.email}`);
         } else {
@@ -859,6 +870,11 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
       // Update department if available
       if (authResult.user?.department) {
         user.department = authResult.user.department;
+      }
+
+      // G0: backfill instituteId for pre-provisioned users on first login.
+      if (!user.instituteId && authResult.instituteId) {
+        user.instituteId = new mongoose.Types.ObjectId(authResult.instituteId);
       }
 
       user.lastSeen = new Date();

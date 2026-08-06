@@ -40,7 +40,7 @@ describe('P8 — notification channel matrix (D19)', () => {
   beforeEach(async () => {
     await Promise.all([User.deleteMany({}), SystemConfig.deleteMany({}), Notification.deleteMany({})]);
     invalidateSystemConfigCache();
-    await SystemConfig.create({ instituteName: 'Test University', allowedEmailDomains: ['srmap.edu.in'], allowlistEmails: [] });
+    await SystemConfig.create({ instituteId: process.env.TEST_INSTITUTE_ID, instituteName: 'Test University', allowedEmailDomains: ['srmap.edu.in'], allowlistEmails: [] });
     invalidateSystemConfigCache();
   });
 
@@ -54,7 +54,7 @@ describe('P8 — notification channel matrix (D19)', () => {
     });
 
     it('narrows to only the matrix-allowed channels when a rule exists', async () => {
-      const doc = await SystemConfig.findOne({ key: 'system' });
+      const doc = await SystemConfig.findOne({ instituteId: process.env.TEST_INSTITUTE_ID });
       doc!.notificationChannels = [{ templateKey: 'system.test', inApp: true, email: false }];
       await doc!.save();
       invalidateSystemConfigCache();
@@ -69,7 +69,7 @@ describe('P8 — notification channel matrix (D19)', () => {
     });
 
     it('never widens: a caller requesting only in-app stays in-app even if the matrix allows email too', async () => {
-      const doc = await SystemConfig.findOne({ key: 'system' });
+      const doc = await SystemConfig.findOne({ instituteId: process.env.TEST_INSTITUTE_ID });
       doc!.notificationChannels = [{ templateKey: 'system.test', inApp: true, email: true }];
       await doc!.save();
       invalidateSystemConfigCache();
@@ -80,7 +80,7 @@ describe('P8 — notification channel matrix (D19)', () => {
     });
 
     it('can suppress a template entirely (both channels disabled)', async () => {
-      const doc = await SystemConfig.findOne({ key: 'system' });
+      const doc = await SystemConfig.findOne({ instituteId: process.env.TEST_INSTITUTE_ID });
       doc!.notificationChannels = [{ templateKey: 'system.test', inApp: false, email: false }];
       await doc!.save();
       invalidateSystemConfigCache();

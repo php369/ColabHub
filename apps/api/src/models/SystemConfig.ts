@@ -1,12 +1,12 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
 /**
- * SystemConfig — singleton document holding all institution-specific settings (D1).
- * Nothing institution-specific may be hardcoded elsewhere; new code reads this config.
- * The singleton is enforced via the fixed `key: 'system'` unique field.
+ * SystemConfig — one document per institute (GD7), holding that institute's
+ * institution-specific settings (D1). Nothing institution-specific may be
+ * hardcoded elsewhere; new code reads this config, scoped by instituteId.
  */
 export interface ISystemConfig extends Document {
-  key: 'system';
+  instituteId: mongoose.Types.ObjectId;
   instituteName: string;
   instituteShortName?: string;
   logoUrl?: string;
@@ -45,12 +45,11 @@ export interface ISystemConfig extends Document {
 }
 
 const SystemConfigSchema = new Schema<ISystemConfig>({
-  key: {
-    type: String,
-    enum: ['system'],
-    default: 'system',
-    unique: true,
+  instituteId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Institute',
     required: true,
+    unique: true,
   },
   instituteName: {
     type: String,

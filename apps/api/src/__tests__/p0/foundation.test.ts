@@ -48,6 +48,7 @@ describe('P0 foundation', () => {
 
     it('allows domain emails and allowlisted emails, rejects others (D2)', async () => {
       await SystemConfig.create({
+        instituteId: process.env.TEST_INSTITUTE_ID,
         instituteName: 'Test University',
         allowedEmailDomains: ['srmap.edu.in'],
         allowlistEmails: ['patelpoojan308@gmail.com'],
@@ -62,6 +63,7 @@ describe('P0 foundation', () => {
 
     it('drives the User email validator', async () => {
       await SystemConfig.create({
+        instituteId: process.env.TEST_INSTITUTE_ID,
         instituteName: 'Test University',
         allowedEmailDomains: ['srmap.edu.in'],
         allowlistEmails: ['patelpoojan308@gmail.com'],
@@ -156,6 +158,7 @@ describe('P0 foundation', () => {
         googleId: 'g-notify',
         email: 'student@srmap.edu.in',
         role: 'student',
+        instituteId: process.env.TEST_INSTITUTE_ID,
       });
 
       const result = await sendNotification({

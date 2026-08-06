@@ -135,6 +135,7 @@ describe('P3 application phase overhaul', () => {
     ]);
     invalidateSystemConfigCache();
     await SystemConfig.create({
+      instituteId: process.env.TEST_INSTITUTE_ID,
       instituteName: 'Test University',
       allowedEmailDomains: ['srmap.edu.in'],
       allowlistEmails: [],

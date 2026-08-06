@@ -3,6 +3,7 @@ import { TermTrack, ITermTrack } from '../models/TermTrack';
 import { ProjectType } from '../models/ProjectType';
 import { getEffectiveSystemConfig } from './systemConfigService';
 import { findUnknownTokens } from './projectIdService';
+import { getSoleInstitute } from './instituteService';
 
 /**
  * Term Plan flow (P1, API-first — the admin UI wizard lands in P2):
@@ -23,14 +24,25 @@ export interface CreateTermInput {
   sequence: number;
   startDate: Date;
   endDate: Date;
+  /** Explicit tenant selection — required once G4's Term Plan institute picker lands. */
+  instituteId?: string;
 }
 
 export async function createTerm(input: CreateTermInput): Promise<ITerm> {
-  const existing = await Term.findOne({ academicYear: input.academicYear, name: input.name });
+  let instituteId = input.instituteId;
+  if (!instituteId) {
+    const sole = await getSoleInstitute();
+    if (!sole) {
+      throw new TermPlanError('INSTITUTE_REQUIRED', 'instituteId must be specified (more than one institute is provisioned)');
+    }
+    instituteId = sole._id.toString();
+  }
+
+  const existing = await Term.findOne({ instituteId, academicYear: input.academicYear, name: input.name });
   if (existing) {
     throw new TermPlanError('TERM_EXISTS', `A term named "${input.name}" already exists for ${input.academicYear}`);
   }
-  return Term.create({ ...input, status: 'draft' });
+  return Term.create({ ...input, instituteId, status: 'draft' });
 }
 
 export async function activateTerm(termId: string): Promise<ITerm> {
@@ -84,7 +96,7 @@ export async function addTrack(termId: string, input: TrackInput): Promise<ITerm
   }
 
   const pattern = input.projectIdPattern
-    ?? (await getEffectiveSystemConfig()).projectIdPatternDefault;
+    ?? (await getEffectiveSystemConfig(term.instituteId)).projectIdPatternDefault;
   const unknown = findUnknownTokens(pattern);
   if (unknown.length > 0) {
     throw new TermPlanError('PATTERN_INVALID', `Unknown project-ID tokens: ${unknown.join(', ')}`);

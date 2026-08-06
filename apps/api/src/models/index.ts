@@ -27,6 +27,7 @@ export { PanelAssignment } from './PanelAssignment';
 export { ExternalMark } from './ExternalMark';
 export { CarryForwardRequest } from './CarryForwardRequest';
 export { SigningCertificate } from './SigningCertificate';
+export { Institute } from './Institute';
 
 // Export types separately
 export type { IUser, UserRole } from './User';
@@ -56,6 +57,7 @@ export type { IPanel, IPanelMember } from './Panel';
 export type { IPanelAssignment, PanelSlot } from './PanelAssignment';
 export type { IExternalMark } from './ExternalMark';
 export type { ICarryForwardRequest, ICarryForwardMemberSnapshot } from './CarryForwardRequest';
+export type { IInstitute, InstituteStatus, IIdFormat } from './Institute';
 
 // Re-export mongoose types for convenience
 export { Types as MongooseTypes } from 'mongoose';

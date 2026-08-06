@@ -1,8 +1,10 @@
+import mongoose from 'mongoose';
 import { User } from '../models/User';
 import { Term } from '../models/Term';
 import { TermTrack } from '../models/TermTrack';
 import { ensureEnrollment } from './enrollmentService';
 import { isEmailAllowed } from './systemConfigService';
+import { resolveInstituteByEmail } from './instituteService';
 import { logger } from '../utils/logger';
 
 /**
@@ -25,7 +27,8 @@ interface UploadResult {
 
 async function upsertUser(
   email: string,
-  role: 'student' | 'faculty' | 'view-only'
+  role: 'student' | 'faculty' | 'view-only',
+  instituteId: mongoose.Types.ObjectId | string
 ): Promise<{ user: any; created: boolean }> {
   const existingUser = await User.findOne({ email });
   if (existingUser) {
@@ -35,6 +38,10 @@ async function upsertUser(
       await existingUser.save();
       logger.info(`Updated user ${email} to role ${role}`);
     }
+    if (!existingUser.instituteId) {
+      existingUser.instituteId = new mongoose.Types.ObjectId(instituteId);
+      await existingUser.save();
+    }
     return { user: existingUser, created: false };
   }
 
@@ -42,6 +49,7 @@ async function upsertUser(
     googleId: `pending-${email}`, // replaced on first Google login
     email,
     role,
+    instituteId,
   });
   logger.info(`Created new user ${email} with role ${role}`);
   return { user, created: true };
@@ -73,13 +81,13 @@ export async function uploadStudentEligibility(
     try {
       const trimmedEmail = email.trim().toLowerCase();
 
-      if (!(await isEmailAllowed(trimmedEmail))) {
+      if (!(await isEmailAllowed(trimmedEmail, term.instituteId))) {
         result.failed++;
         result.errors.push(`Email domain not allowed: ${email}`);
         continue;
       }
 
-      const { user } = await upsertUser(trimmedEmail, 'student');
+      const { user } = await upsertUser(trimmedEmail, 'student', term.instituteId);
       const { created } = await ensureEnrollment(user._id, term._id, track._id);
       if (created) result.enrolled!++;
 
@@ -108,13 +116,14 @@ export async function uploadFacultyEmails(
     try {
       const trimmedEmail = email.trim().toLowerCase();
 
-      if (!(await isEmailAllowed(trimmedEmail))) {
+      const institute = await resolveInstituteByEmail(trimmedEmail);
+      if (!institute || !(await isEmailAllowed(trimmedEmail, institute._id))) {
         result.failed++;
         result.errors.push(`Email domain not allowed: ${email}`);
         continue;
       }
 
-      await upsertUser(trimmedEmail, 'faculty');
+      await upsertUser(trimmedEmail, 'faculty', institute._id);
       result.success++;
     } catch (error: any) {
       result.failed++;
@@ -140,13 +149,14 @@ export async function uploadViewOnlyEmails(
     try {
       const trimmedEmail = email.trim().toLowerCase();
 
-      if (!(await isEmailAllowed(trimmedEmail))) {
+      const institute = await resolveInstituteByEmail(trimmedEmail);
+      if (!institute || !(await isEmailAllowed(trimmedEmail, institute._id))) {
         result.failed++;
         result.errors.push(`Email domain not allowed: ${email}`);
         continue;
       }
 
-      await upsertUser(trimmedEmail, 'view-only');
+      await upsertUser(trimmedEmail, 'view-only', institute._id);
       result.success++;
     } catch (error: any) {
       result.failed++;

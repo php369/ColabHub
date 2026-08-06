@@ -1,18 +1,23 @@
 import { Router, Request, Response } from 'express';
 import { asyncHandler } from '../middleware/errorHandler';
+import { optionalAuth } from '../middleware/auth';
 import { getEffectiveSystemConfig } from '../services/systemConfigService';
 import { getMomVerificationInfo, MeetingError } from '../services/meetingService';
 
 const router: Router = Router();
 
 /**
- * Unauthenticated, institution-branding-only surface for public pages (legal
- * pages, landing page) that must render correctly logged-out (Phase 5L, D1).
- * Deliberately returns only display-safe fields — never allowedEmailDomains,
- * allowlistEmails, or featureToggles.
+ * Institution-branding surface for both public pages (legal, landing —
+ * logged-out, Phase 5L, D1) and in-app chrome (Sidebar, Profile, Eligibility
+ * Upload, onboarding modal — logged-in). `optionalAuth` (G0) resolves the
+ * caller's own institute when a valid session is present, so a logged-in
+ * user of institute B never sees institute A's branding/domains; a logged-out
+ * caller falls back to the sole-institute behavior in getEffectiveSystemConfig.
+ * Deliberately returns only display-safe fields — never allowedEmailDomains'
+ * institute-internal siblings (allowlistEmails, featureToggles).
  */
-router.get('/institute-info', asyncHandler(async (_req: Request, res: Response) => {
-  const config = await getEffectiveSystemConfig();
+router.get('/institute-info', optionalAuth, asyncHandler(async (req: Request, res: Response) => {
+  const config = await getEffectiveSystemConfig(req.user?.instituteId);
   res.json({
     success: true,
     data: {

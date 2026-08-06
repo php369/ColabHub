@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { denormalizeInstituteId } from './plugins/denormalizeInstituteId';
 
 export interface IProject extends Document {
   _id: mongoose.Types.ObjectId;
@@ -6,6 +7,8 @@ export interface IProject extends Document {
   title: string;
   brief: string;
   description?: string;
+  /** Denormalized from termId at save time (G1, GD6) — not required in-schema; a missed write path self-heals via the pre-save hook rather than hard-failing. */
+  instituteId?: mongoose.Types.ObjectId;
   termId: mongoose.Types.ObjectId;
   trackId: mongoose.Types.ObjectId; // TermTrack — resolves the project type via config
   projectTypeId: mongoose.Types.ObjectId; // Denormalized from the track for query convenience
@@ -54,6 +57,11 @@ const ProjectSchema = new Schema<IProject>({
     type: String,
     trim: true,
     maxlength: 2000
+  },
+  instituteId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Institute',
+    index: true,
   },
   termId: {
     type: Schema.Types.ObjectId,
@@ -141,6 +149,8 @@ ProjectSchema.index({ status: 1, createdAt: -1 }); // Recent projects by status
 ProjectSchema.index({ termId: 1, trackId: 1 }); // Projects by term/track
 ProjectSchema.index({ assignedTo: 1 }); // Find project by assigned group/student
 ProjectSchema.index({ parentProjectId: 1 }); // Lineage chain walk (P7)
+
+denormalizeInstituteId(ProjectSchema);
 
 export const Project = mongoose.model<IProject>('Project', ProjectSchema);
 export default Project;

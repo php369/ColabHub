@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { denormalizeInstituteId } from './plugins/denormalizeInstituteId';
 
 /**
  * The canonical meeting entity (P4 rewrite). Two kinds:
@@ -22,6 +23,8 @@ export const DEFAULT_DURATION_MINUTES = 30;
 
 export interface IMeetingLog extends Document {
   _id: mongoose.Types.ObjectId;
+  /** Denormalized from termId at save time (G1, GD6). */
+  instituteId?: mongoose.Types.ObjectId;
   type: MeetingType;
   groupId?: mongoose.Types.ObjectId; // Optional for solo students
   studentId?: mongoose.Types.ObjectId; // For solo students
@@ -70,6 +73,11 @@ export interface IMeetingLog extends Document {
 }
 
 const MeetingLogSchema = new Schema<IMeetingLog>({
+  instituteId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Institute',
+    index: true,
+  },
   type: {
     type: String,
     enum: ['supervisor', 'internal'],
@@ -317,6 +325,8 @@ MeetingLogSchema.index({ 'attendees.studentId': 1, status: 1 });
 MeetingLogSchema.index({ createdBy: 1 });
 MeetingLogSchema.index({ meetingRequestId: 1 });
 MeetingLogSchema.index({ signingCertificateId: 1 }, { sparse: true });
+
+denormalizeInstituteId(MeetingLogSchema);
 
 export const MeetingLog = mongoose.model<IMeetingLog>('MeetingLog', MeetingLogSchema);
 export default MeetingLog;

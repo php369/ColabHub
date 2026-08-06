@@ -154,6 +154,7 @@ describe('P7 carry-forward + project continuity', () => {
     ]);
     invalidateSystemConfigCache();
     await SystemConfig.create({
+      instituteId: process.env.TEST_INSTITUTE_ID,
       instituteName: 'Test University',
       allowedEmailDomains: ['srmap.edu.in'],
       allowlistEmails: [],

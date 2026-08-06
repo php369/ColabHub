@@ -14,6 +14,9 @@ export interface IUser extends Document {
   name?: string;
   email: string;
   role: UserRole;
+  /** Tenant (G0/G1). Optional in the schema — admin is cross-institute by design (GD8) — but
+   * required for every non-admin role via the pre-save check below. */
+  instituteId?: mongoose.Types.ObjectId;
   firstName?: string;
   lastName?: string;
   gender?: 'Male' | 'Female' | 'Other';
@@ -58,13 +61,20 @@ const UserSchema = new Schema<IUser>({
     unique: true,
     lowercase: true,
     validate: {
-      // SystemConfig-driven (D1/D2): allowed domains + explicit allowlist
-      validator: async (email: string): Promise<boolean> => {
+      // SystemConfig-driven (D1/D2), institute-scoped (G0): regular function (not
+      // an arrow fn) so `this` is the document being validated — reads instituteId
+      // off it when set, otherwise isEmailAllowed falls back to domain resolution.
+      validator: async function (this: IUser, email: string): Promise<boolean> {
         const { isEmailAllowed } = await import('../services/systemConfigService');
-        return isEmailAllowed(email);
+        return isEmailAllowed(email, this.instituteId);
       },
       message: 'Email domain is not allowed for this portal'
     }
+  },
+  instituteId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Institute',
+    index: true,
   },
   role: {
     type: String,
@@ -119,15 +129,14 @@ const UserSchema = new Schema<IUser>({
     trim: true
   },
   studentId: {
+    // Uniqueness enforced by the compound index below (instituteId, studentId) —
+    // not a global unique field anymore (G1: two institutes may reuse the same reg. no.).
     type: String,
-    sparse: true,
-    unique: true,
     trim: true
   },
   facultyId: {
+    // Uniqueness enforced by the compound index below (instituteId, facultyId).
     type: String,
-    sparse: true,
-    unique: true,
     trim: true
   },
   department: {
@@ -171,6 +180,37 @@ const UserSchema = new Schema<IUser>({
 UserSchema.index({ role: 1, isCoordinator: 1 });
 UserSchema.index({ department: 1 });
 UserSchema.index({ lastSeen: -1 });
+
+// G1: compound-unique, institute-scoped (was a global sparse-unique single-field
+// index — two institutes may now legitimately reuse the same reg./employee no.).
+// Partial (not sparse): a compound sparse index only excludes docs missing *every*
+// indexed field, which would still collide same-institute users that both lack
+// studentId — a partial filter on studentId's presence is what we actually want.
+UserSchema.index(
+  { instituteId: 1, studentId: 1 },
+  { unique: true, partialFilterExpression: { studentId: { $exists: true } } }
+);
+UserSchema.index(
+  { instituteId: 1, facultyId: 1 },
+  { unique: true, partialFilterExpression: { facultyId: { $exists: true } } }
+);
+
+// G0: instituteId is required for every non-admin role (admin is cross-institute
+// by design, GD8 — checkUserAuthorization grants it via config.ADMIN_EMAIL before
+// any Institute resolution runs, so it can't be forced to carry one). Self-heals
+// via the sole-institute fallback first — same pattern as Term's pre-validate
+// hook — for any write path that creates a user without resolving one explicitly.
+UserSchema.pre('save', async function (next) {
+  if (this.role !== 'admin' && !this.instituteId) {
+    const { getSoleInstitute } = await import('../services/instituteService');
+    const sole = await getSoleInstitute();
+    if (sole) this.instituteId = sole._id;
+  }
+  if (this.role !== 'admin' && !this.instituteId) {
+    return next(new Error('instituteId is required for non-admin users'));
+  }
+  next();
+});
 
 // Any user-doc save may change role/coordinator flags — drop the cached auth
 // context (9B.1) so permission changes take effect immediately, not after 60s.

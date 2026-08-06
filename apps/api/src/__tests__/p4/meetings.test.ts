@@ -177,6 +177,7 @@ describe('P4 meetings & MoM system', () => {
     });
     invalidateSystemConfigCache();
     await SystemConfig.create({
+      instituteId: process.env.TEST_INSTITUTE_ID,
       instituteName: 'Test University',
       allowedEmailDomains: ['srmap.edu.in'],
       allowlistEmails: [],

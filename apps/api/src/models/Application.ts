@@ -1,7 +1,10 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { denormalizeInstituteId } from './plugins/denormalizeInstituteId';
 
 export interface IApplication extends Document {
   _id: mongoose.Types.ObjectId;
+  /** Denormalized from termId at save time (G1, GD6). */
+  instituteId?: mongoose.Types.ObjectId;
   studentId?: mongoose.Types.ObjectId; // For solo applications
   groupId?: mongoose.Types.ObjectId; // For group applications
   termId: mongoose.Types.ObjectId;
@@ -28,6 +31,11 @@ export interface IApplication extends Document {
 }
 
 const ApplicationSchema = new Schema<IApplication>({
+  instituteId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Institute',
+    index: true,
+  },
   studentId: {
     type: Schema.Types.ObjectId,
     ref: 'User'
@@ -174,6 +182,8 @@ ApplicationSchema.pre('save', function (next) {
 
 // Additional indexes for performance
 ApplicationSchema.index({ reviewedBy: 1 });
+
+denormalizeInstituteId(ApplicationSchema);
 
 export const Application = mongoose.model<IApplication>('Application', ApplicationSchema);
 export default Application;

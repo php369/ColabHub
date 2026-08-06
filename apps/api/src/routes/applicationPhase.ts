@@ -122,10 +122,10 @@ const userId = (req: Request) => new mongoose.Types.ObjectId(req.user!.id);
 // ---------------------------------------------------------------------------
 
 /** Admin-configured research-area catalogue for application forms and filters. */
-router.get('/research-areas', authenticate, async (_req, res) => {
+router.get('/research-areas', authenticate, async (req, res) => {
   try {
     const { getEffectiveSystemConfig } = await import('../services/systemConfigService');
-    res.json({ success: true, data: (await getEffectiveSystemConfig()).researchAreas });
+    res.json({ success: true, data: (await getEffectiveSystemConfig(req.user?.instituteId)).researchAreas });
   } catch (error) {
     handlePhaseError(res, error, 'GET_RESEARCH_AREAS_FAILED');
   }

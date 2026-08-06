@@ -54,7 +54,7 @@ describe('P8 Wave C — admin analytics', () => {
       MeetingLog.deleteMany({}),
     ]);
     invalidateSystemConfigCache();
-    await SystemConfig.create({ instituteName: 'Test University', allowedEmailDomains: ['srmap.edu.in'], allowlistEmails: [] });
+    await SystemConfig.create({ instituteId: process.env.TEST_INSTITUTE_ID, instituteName: 'Test University', allowedEmailDomains: ['srmap.edu.in'], allowlistEmails: [] });
     invalidateSystemConfigCache();
   });
 

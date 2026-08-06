@@ -1,6 +1,7 @@
 import { User } from '../models/User';
 import { config } from '../config/environment';
 import { getEffectiveSystemConfig } from './systemConfigService';
+import { resolveInstituteByEmail } from './instituteService';
 import { logger } from '../utils/logger';
 
 /**
@@ -13,6 +14,8 @@ export type EffectiveRole = 'student' | 'faculty' | 'coordinator' | 'admin' | 'v
 export interface AuthResult {
   isAuthorized: boolean;
   role: EffectiveRole;
+  /** Absent for admin — cross-institute by design (GD8). Set for every other role. */
+  instituteId?: string;
   error?: {
     code: string;
     message: string;
@@ -47,21 +50,37 @@ export async function checkUserAuthorization(email: string): Promise<AuthResult>
         role = 'coordinator';
       }
 
+      // G0: resolve institute if the existing doc predates institute provisioning
+      // (pre-migration pending user, or a pre-G1 write path) — the auth.ts caller
+      // persists this back onto the User doc so it's a one-time resolution.
+      let instituteId = user.instituteId?.toString();
+      if (!instituteId && role !== 'admin') {
+        const institute = await resolveInstituteByEmail(email);
+        instituteId = institute?._id.toString();
+      }
+
       logger.info(`Access granted for: ${email} (${role})`);
       return {
         isAuthorized: true,
         role,
+        instituteId,
         user
       };
     }
 
+    // G0: brand-new user — resolve their institute by email domain before
+    // rejecting, so the guidance message and (via the auth.ts caller) the
+    // new User doc both know which tenant this is.
+    const institute = await resolveInstituteByEmail(email);
+
     // User not found - provide guidance sourced from SystemConfig (no hardcoded institution specifics)
-    const guidance = await generateGuidanceMessage(email);
+    const guidance = await generateGuidanceMessage(email, institute?._id.toString());
 
     logger.warn(`Access denied for: ${email} - user not found in database`);
     return {
       isAuthorized: false,
       role: 'student', // Default role for error response
+      instituteId: institute?._id.toString(),
       error: {
         code: 'NOT_ELIGIBLE',
         message: 'Oops... You are not authorized to access this portal',
@@ -85,9 +104,9 @@ export async function checkUserAuthorization(email: string): Promise<AuthResult>
 /**
  * Guidance for unauthorized users. Directs users directly to hello@colabhub.in for access & onboarding.
  */
-async function generateGuidanceMessage(email: string): Promise<string> {
+async function generateGuidanceMessage(email: string, instituteId?: string): Promise<string> {
   try {
-    const systemConfig = await getEffectiveSystemConfig();
+    const systemConfig = await getEffectiveSystemConfig(instituteId);
     const domains = systemConfig.allowedEmailDomains ?? [];
     const emailDomain = email.split('@')[1]?.toLowerCase();
 

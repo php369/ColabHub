@@ -15,6 +15,8 @@ declare global {
         role: EffectiveRole;
         isGroupLeader?: boolean;
         isCoordinator?: boolean;
+        /** Absent for admin — cross-institute by design (GD8). */
+        instituteId?: string;
       };
     }
   }

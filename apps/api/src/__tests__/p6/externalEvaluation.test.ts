@@ -176,6 +176,7 @@ describe('P6 external evaluation engine', () => {
     ]);
     invalidateSystemConfigCache();
     await SystemConfig.create({
+      instituteId: process.env.TEST_INSTITUTE_ID,
       instituteName: 'Test University',
       allowedEmailDomains: ['srmap.edu.in'],
       allowlistEmails: [],

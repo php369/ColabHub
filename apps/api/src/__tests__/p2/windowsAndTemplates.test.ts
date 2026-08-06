@@ -51,6 +51,7 @@ describe('P2 config-driven windows & wizard support', () => {
     ]);
     invalidateSystemConfigCache();
     await SystemConfig.create({
+      instituteId: process.env.TEST_INSTITUTE_ID,
       instituteName: 'Test University',
       allowedEmailDomains: ['srmap.edu.in'],
       allowlistEmails: [],

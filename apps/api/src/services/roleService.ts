@@ -23,7 +23,7 @@ export async function getAuthContext(userId: string): Promise<AuthContext | null
   if (cached) return cached;
 
   const user = await User.findById(userId)
-    .select('email name role isCoordinator')
+    .select('email name role isCoordinator instituteId')
     .lean();
   if (!user) return null;
 
@@ -44,6 +44,7 @@ export async function getAuthContext(userId: string): Promise<AuthContext | null
     role: user.role === 'faculty' && isCoordinatorRole ? 'coordinator' : user.role,
     isGroupLeader: groupLeader,
     isCoordinator: isCoordinatorRole,
+    instituteId: user.instituteId?.toString(),
   };
 
   setCachedAuthContext(userId, ctx);

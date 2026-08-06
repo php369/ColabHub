@@ -65,13 +65,13 @@ describe('P8 Wave F — notification ops', () => {
       Notification.deleteMany({}),
     ]);
     invalidateSystemConfigCache();
-    await SystemConfig.create({ instituteName: 'Test University', allowedEmailDomains: ['srmap.edu.in'], allowlistEmails: [] });
+    await SystemConfig.create({ instituteId: process.env.TEST_INSTITUTE_ID, instituteName: 'Test University', allowedEmailDomains: ['srmap.edu.in'], allowlistEmails: [] });
     invalidateSystemConfigCache();
   });
 
   describe('retention purge', () => {
     it('purges read notifications older than readDays and any notification older than allDays', async () => {
-      const doc = await SystemConfig.findOne({ key: 'system' });
+      const doc = await SystemConfig.findOne({ instituteId: process.env.TEST_INSTITUTE_ID });
       doc!.notificationRetention = { readDays: 10, allDays: 30 };
       await doc!.save();
       invalidateSystemConfigCache();
@@ -99,7 +99,7 @@ describe('P8 Wave F — notification ops', () => {
 
   describe('digest batching', () => {
     it('batches digest-mode notifications into one send and marks them terminal; a re-run is a no-op', async () => {
-      const doc = await SystemConfig.findOne({ key: 'system' });
+      const doc = await SystemConfig.findOne({ instituteId: process.env.TEST_INSTITUTE_ID });
       doc!.notificationChannels = [{ templateKey: 'system.test', inApp: true, email: true, emailMode: 'digest' }];
       await doc!.save();
       invalidateSystemConfigCache();
@@ -134,7 +134,7 @@ describe('P8 Wave F — notification ops', () => {
     });
 
     it('never claims an immediate-mode row mid-dispatch, even if it is transiently "pending" at the same moment a digest row exists (advisor-caught race)', async () => {
-      const doc = await SystemConfig.findOne({ key: 'system' });
+      const doc = await SystemConfig.findOne({ instituteId: process.env.TEST_INSTITUTE_ID });
       doc!.notificationChannels = [{ templateKey: 'system.test', inApp: true, email: true, emailMode: 'digest' }];
       await doc!.save();
       invalidateSystemConfigCache();

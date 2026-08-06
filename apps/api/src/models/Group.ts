@@ -1,8 +1,11 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import { invalidateAuthContext } from '../services/authContextCache';
+import { denormalizeInstituteId } from './plugins/denormalizeInstituteId';
 
 export interface IGroup extends Document {
   _id: mongoose.Types.ObjectId;
+  /** Denormalized from termId at save time (G1, GD6). */
+  instituteId?: mongoose.Types.ObjectId;
   groupId: string; // Unique identifier
   groupNumber?: number; // Sequential group number assigned when approved
   groupCode: string; // 6-char alphanumeric
@@ -35,6 +38,11 @@ export interface IGroup extends Document {
 }
 
 const GroupSchema = new Schema<IGroup>({
+  instituteId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Institute',
+    index: true,
+  },
   groupId: {
     type: String,
     required: true,
@@ -186,6 +194,8 @@ GroupSchema.post('save', function () {
 GroupSchema.post('findOneAndDelete', function (doc: { leaderId?: mongoose.Types.ObjectId } | null) {
   invalidateAuthContext(doc?.leaderId);
 });
+
+denormalizeInstituteId(GroupSchema);
 
 export const Group = mongoose.model<IGroup>('Group', GroupSchema);
 export default Group;

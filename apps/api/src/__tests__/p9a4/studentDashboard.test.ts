@@ -109,6 +109,7 @@ describe('P9A.4 — student dashboard aggregate', () => {
     ]);
     invalidateSystemConfigCache();
     await SystemConfig.create({
+      instituteId: process.env.TEST_INSTITUTE_ID,
       instituteName: 'Test University',
       allowedEmailDomains: ['srmap.edu.in'],
       allowlistEmails: [],

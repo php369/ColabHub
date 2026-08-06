@@ -21,7 +21,26 @@ import {
   getEffectiveSystemConfig,
   invalidateSystemConfigCache,
 } from '../services/systemConfigService';
+import { getSoleInstitute, resolveInstituteByEmail } from '../services/instituteService';
 import { audit } from '../services/auditService';
+
+/**
+ * Admin's SystemConfig editor is cross-institute (GD8: admin has no instituteId
+ * of its own) — until G4/G8's institute pickers land on these specific admin
+ * surfaces, resolve via an explicit `?instituteId=` query param when given,
+ * else the sole provisioned institute. Throws a clear error once a second
+ * institute exists and no explicit id was passed, rather than guessing a tenant.
+ */
+async function resolveAdminInstituteId(req: Request): Promise<string> {
+  const explicit = typeof req.query.instituteId === 'string' ? req.query.instituteId : undefined;
+  if (explicit) return explicit;
+
+  const sole = await getSoleInstitute();
+  if (!sole) {
+    throw new Error('instituteId query param is required (more than one institute is provisioned)');
+  }
+  return sole._id.toString();
+}
 
 const router: Router = Router();
 
@@ -71,14 +90,15 @@ const systemConfigUpdateSchema = z.object({
  * GET /admin/system-config
  * Current system configuration (bootstrap defaults if not yet seeded)
  */
-router.get('/system-config', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
-  const config = await getEffectiveSystemConfig();
+router.get('/system-config', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const instituteId = await resolveAdminInstituteId(req);
+  const config = await getEffectiveSystemConfig(instituteId);
   res.json({ success: true, data: config });
 }));
 
 /**
  * PUT /admin/system-config
- * Partial update of the SystemConfig singleton (creates it on first write)
+ * Partial update of the institute's SystemConfig doc (creates it on first write)
  */
 router.put('/system-config', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
   const parsed = systemConfigUpdateSchema.safeParse(req.body);
@@ -93,13 +113,15 @@ router.put('/system-config', authenticate, authorize('admin'), asyncHandler(asyn
     });
   }
 
-  let doc = await SystemConfig.findOne({ key: 'system' });
+  const instituteId = await resolveAdminInstituteId(req);
+  let doc = await SystemConfig.findOne({ instituteId });
   const before = doc ? doc.toJSON() : null;
 
   if (!doc) {
     // First write: start from effective (bootstrap) values so required fields exist
-    const effective = await getEffectiveSystemConfig();
+    const effective = await getEffectiveSystemConfig(instituteId);
     doc = new SystemConfig({
+      instituteId,
       instituteName: effective.instituteName,
       instituteShortName: effective.instituteShortName,
       allowedEmailDomains: effective.allowedEmailDomains,
@@ -110,7 +132,7 @@ router.put('/system-config', authenticate, authorize('admin'), asyncHandler(asyn
 
   doc.set(parsed.data);
   await doc.save();
-  invalidateSystemConfigCache();
+  invalidateSystemConfigCache(instituteId);
 
   await audit({
     req,
@@ -139,8 +161,9 @@ const notificationChannelsSchema = z.object({
  * absent from SystemConfig defaults to {inApp:true, email:true} — matching
  * sendNotification's own fallback when a template has no matrix entry.
  */
-router.get('/notification-channels', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
-  const config = await getEffectiveSystemConfig();
+router.get('/notification-channels', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const instituteId = await resolveAdminInstituteId(req);
+  const config = await getEffectiveSystemConfig(instituteId);
   const keys = listTemplateKeys();
   const channels = Object.fromEntries(
     keys.map((key) => [key, config.notificationChannels[key] ?? { inApp: true, email: true }])
@@ -175,12 +198,14 @@ router.put('/notification-channels', authenticate, authorize('admin'), asyncHand
     });
   }
 
-  let doc = await SystemConfig.findOne({ key: 'system' });
+  const instituteId = await resolveAdminInstituteId(req);
+  let doc = await SystemConfig.findOne({ instituteId });
   const before = doc ? doc.notificationChannels : null;
 
   if (!doc) {
-    const effective = await getEffectiveSystemConfig();
+    const effective = await getEffectiveSystemConfig(instituteId);
     doc = new SystemConfig({
+      instituteId,
       instituteName: effective.instituteName,
       instituteShortName: effective.instituteShortName,
       allowedEmailDomains: effective.allowedEmailDomains,
@@ -193,7 +218,7 @@ router.put('/notification-channels', authenticate, authorize('admin'), asyncHand
     templateKey, inApp: rule.inApp, email: rule.email, emailMode: rule.emailMode,
   }));
   await doc.save();
-  invalidateSystemConfigCache();
+  invalidateSystemConfigCache(instituteId);
 
   const rowsToRecord = (rows: typeof doc.notificationChannels) =>
     Object.fromEntries(rows.map((r) => [r.templateKey, { inApp: r.inApp, email: r.email, emailMode: r.emailMode }]));
@@ -449,6 +474,10 @@ router.post('/users/add', authenticate, authorize('admin'), asyncHandler(async (
       // Update role of existing user
       existingUser.role = role;
       existingUser.isCoordinator = role === 'faculty' ? (isCoordinator ?? false) : false;
+      if (!existingUser.instituteId && role !== 'admin') {
+        const institute = await resolveInstituteByEmail(normalizedEmail);
+        if (institute) existingUser.instituteId = institute._id;
+      }
       await existingUser.save();
 
       logger.info(`Admin ${adminId} updated existing user ${normalizedEmail} to role ${role}`);
@@ -463,12 +492,26 @@ router.post('/users/add', authenticate, authorize('admin'), asyncHandler(async (
       });
     }
 
+    // G0: resolve tenant by email domain — full institute selection lands in G10's
+    // Add User drawer; until then this only succeeds for a domain an institute already claims.
+    const institute = role === 'admin' ? null : await resolveInstituteByEmail(normalizedEmail);
+    if (role !== 'admin' && !institute) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'INSTITUTE_NOT_RESOLVED',
+          message: 'This email domain is not registered to any approved institute',
+        },
+      });
+    }
+
     // Create new user with minimal data (completes profile on first Google login)
     const newUser = await User.create({
       googleId: `pending-${normalizedEmail}`,
       email: normalizedEmail,
       role,
       isCoordinator: role === 'faculty' ? (isCoordinator ?? false) : false,
+      instituteId: institute?._id,
     });
 
     logger.info(`Admin ${adminId} created new user ${normalizedEmail} with role ${role}`);
