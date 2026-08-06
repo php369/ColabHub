@@ -11,6 +11,8 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Modal } from '../../components/ui/Modal';
 import { Textarea } from '../../components/ui/Textarea';
+import { Input } from '../../components/ui/Input';
+import { Label } from '../../components/ui/label';
 
 interface IdFormat {
   prefix?: string;
@@ -33,6 +35,7 @@ interface InstituteRow {
   studentIdFormat?: IdFormat;
   facultyIdFormat?: IdFormat;
   enrollmentToken?: string;
+  expectedContactEmail?: string;
   submittedAt?: string;
   approvedAt?: string;
   rejectionReason?: string;
@@ -60,11 +63,23 @@ export function InstituteEnrolmentsPage() {
   const [approveTarget, setApproveTarget] = useState<InstituteRow | null>(null);
   const [detailsTarget, setDetailsTarget] = useState<InstituteRow | null>(null);
 
-  const generateLinkMutation = useApiMutation<{ institute: InstituteRow; link: string }, void>(
-    () => api.post('/institutes/admin/generate-link'),
+  // G2 UX fix: a blank "Generate Link" would create an untitled row —
+  // there was no way to tell which outstanding link belonged to which
+  // university. Now the admin names it up front.
+  const [generateFormOpen, setGenerateFormOpen] = useState(false);
+  const [generateName, setGenerateName] = useState('');
+  const [generateContactEmail, setGenerateContactEmail] = useState('');
+
+  const generateLinkMutation = useApiMutation<{ institute: InstituteRow; link: string }, { name: string; expectedContactEmail?: string }>(
+    (payload) => api.post('/institutes/admin/generate-link', payload),
     {
       invalidates: [queryKeys.admin.institutes()],
-      onSuccess: (data) => setGeneratedLink(data.link),
+      onSuccess: (data) => {
+        setGenerateFormOpen(false);
+        setGenerateName('');
+        setGenerateContactEmail('');
+        setGeneratedLink(data.link);
+      },
     }
   );
 
@@ -98,8 +113,8 @@ export function InstituteEnrolmentsPage() {
         title="Institute Enrolments"
         icon={<Building2 className="w-6 h-6" />}
         actions={
-          <Button onClick={() => generateLinkMutation.mutate()} disabled={generateLinkMutation.isPending} className="gap-2">
-            {generateLinkMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <LinkIcon className="w-4 h-4" />}
+          <Button onClick={() => setGenerateFormOpen(true)} className="gap-2">
+            <LinkIcon className="w-4 h-4" />
             Generate Link
           </Button>
         }
@@ -148,6 +163,9 @@ export function InstituteEnrolmentsPage() {
                         {inst.status === 'rejected' && inst.rejectionReason && (
                           <p className="text-xs text-error mt-1">Reason: {inst.rejectionReason}</p>
                         )}
+                        {awaitingSubmission && inst.expectedContactEmail && (
+                          <p className="text-xs text-textSecondary mt-0.5">Sent to {inst.expectedContactEmail}</p>
+                        )}
                         {awaitingSubmission && inst.enrollmentToken && (
                           <button
                             type="button"
@@ -187,6 +205,14 @@ export function InstituteEnrolmentsPage() {
       <Modal isOpen={!!detailsTarget} onClose={() => setDetailsTarget(null)} title={detailsTarget?.name} size="lg">
         {detailsTarget && (
           <dl className="space-y-3 text-sm">
+            {detailsTarget.expectedContactEmail && detailsTarget.pointOfContact?.email &&
+              detailsTarget.expectedContactEmail.toLowerCase() !== detailsTarget.pointOfContact.email.toLowerCase() && (
+              <div className="rounded-lg border border-error/30 bg-error/10 p-3 text-error text-xs font-semibold">
+                Contact mismatch: this link was generated for {detailsTarget.expectedContactEmail}, but the form was
+                submitted with contact email {detailsTarget.pointOfContact.email}. Verify before approving.
+              </div>
+            )}
+            <DetailRow label="Link sent to" value={detailsTarget.expectedContactEmail} />
             <DetailRow label="Short name" value={detailsTarget.shortName} />
             <DetailRow label="Website" value={detailsTarget.website} />
             <DetailRow label="Email domains" value={detailsTarget.emailDomains.join(', ')} />
@@ -206,6 +232,44 @@ export function InstituteEnrolmentsPage() {
             </div>
           </dl>
         )}
+      </Modal>
+
+      <Modal isOpen={generateFormOpen} onClose={() => setGenerateFormOpen(false)} title="Generate enrollment link">
+        <p className="text-sm text-textSecondary mb-3">
+          Name it after the university you're sending this to — that's how you'll tell outstanding links apart later.
+        </p>
+        <div className="space-y-3">
+          <div>
+            <Label className="mb-1 block">University name *</Label>
+            <Input value={generateName} onChange={(e) => setGenerateName(e.target.value)} placeholder="e.g. Stanford University" autoFocus />
+          </div>
+          <div>
+            <Label className="mb-1 block">Sending to (email, optional)</Label>
+            <Input
+              type="email"
+              value={generateContactEmail}
+              onChange={(e) => setGenerateContactEmail(e.target.value)}
+              placeholder="the point of contact's email"
+            />
+            <p className="mt-1 text-xs text-textSecondary">
+              Recorded so you can cross-check it against whoever actually submits the form.
+            </p>
+          </div>
+        </div>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setGenerateFormOpen(false)}>Cancel</Button>
+          <Button
+            disabled={!generateName.trim() || generateLinkMutation.isPending}
+            onClick={() => generateLinkMutation.mutate({
+              name: generateName.trim(),
+              expectedContactEmail: generateContactEmail.trim() || undefined,
+            })}
+            className="gap-2"
+          >
+            {generateLinkMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+            Generate Link
+          </Button>
+        </div>
       </Modal>
 
       <Modal isOpen={!!generatedLink} onClose={() => setGeneratedLink(null)} title="Enrollment link generated">

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Building2, CheckCircle2, Loader2, XCircle } from 'lucide-react';
@@ -70,6 +70,15 @@ export function InstituteOnboardingPage() {
     ['institute-onboarding', token],
     () => api.get(`/institutes/onboarding/${token}`)
   );
+
+  // Prefill from the admin's own entry at generate-link time — lets whoever
+  // opens the link immediately confirm this is the institution they expect,
+  // still editable if the admin's shorthand differs from the official name.
+  useEffect(() => {
+    if (stateQuery.data?.name) {
+      setForm((prev) => (prev.name ? prev : { ...prev, name: stateQuery.data!.name! }));
+    }
+  }, [stateQuery.data]);
 
   const submitMutation = useApiMutation<{ status: string }, Record<string, unknown>>(
     (payload) => api.post(`/institutes/onboarding/${token}/submit`, payload),
@@ -177,7 +186,12 @@ export function InstituteOnboardingPage() {
   return (
     <Shell>
       <h2 className="font-bold text-xl text-text mb-1">Tell us about your institution</h2>
-      <p className="text-sm text-textSecondary mb-6">Every field here shapes how the portal works for your students and faculty — take a moment to get it right.</p>
+      <p className="text-sm text-textSecondary mb-1">Every field here shapes how the portal works for your students and faculty — take a moment to get it right.</p>
+      {state.name && (
+        <p className="text-xs text-textSecondary mb-6">
+          This link was generated for <span className="font-semibold text-text">{state.name}</span> — if that's not you, stop here and contact whoever shared this link with you.
+        </p>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-5">
         <section className="space-y-3">

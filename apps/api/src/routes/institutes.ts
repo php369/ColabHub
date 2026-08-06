@@ -68,11 +68,25 @@ router.get('/admin', authenticate, authorize('admin'), asyncHandler(async (_req:
  * fields are pre-filled: the institute's own point of contact fills in every
  * detail on the public form (task list, G2).
  */
+const generateLinkSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  expectedContactEmail: z.string().trim().email().max(200).optional(),
+}).strict();
+
 router.post('/admin/generate-link', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const parsed = generateLinkSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'A university name is required', details: parsed.error.errors },
+    });
+  }
+
   const token = crypto.randomBytes(24).toString('hex');
 
   const institute = await Institute.create({
-    name: 'Pending enrollment',
+    name: parsed.data.name,
+    expectedContactEmail: parsed.data.expectedContactEmail,
     status: 'pending',
     enrollmentToken: token,
   });
@@ -204,7 +218,11 @@ router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response
     data: {
       status: institute.status,
       submitted: !!institute.submittedAt,
-      name: institute.submittedAt ? institute.name : undefined,
+      // Shown even pre-submission (the admin's own entry at generate-link
+      // time) so whoever opens the link can immediately see which
+      // institution it's meant for — a quick, visible sanity check against
+      // a leaked/misdirected link, not a security boundary by itself.
+      name: institute.name,
       rejectionReason: institute.rejectionReason,
     },
   });

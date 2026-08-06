@@ -37,6 +37,14 @@ export interface IInstitute extends Document {
   facultyIdFormat?: IIdFormat;
   /** Unique unguessable token for the shareable public enrollment-request link (G2). */
   enrollmentToken?: string;
+  /**
+   * Admin-entered at link-generation time (G2): who the admin actually sent
+   * this specific link to, and via which address. Bookkeeping only — not
+   * enforced against the submitted `pointOfContact`, but surfaced side-by-side
+   * on the admin review UI so a mismatch (someone other than the intended
+   * recipient submitted the form) is visible before approval, not silent.
+   */
+  expectedContactEmail?: string;
   submittedAt?: Date;
   approvedAt?: Date;
   approvedBy?: mongoose.Types.ObjectId;
@@ -114,6 +122,12 @@ const InstituteSchema = new Schema<IInstitute>({
   enrollmentToken: {
     type: String,
     trim: true,
+  },
+  expectedContactEmail: {
+    type: String,
+    trim: true,
+    lowercase: true,
+    maxlength: 200,
   },
   submittedAt: { type: Date },
   approvedAt: { type: Date },
