@@ -33,6 +33,24 @@ independent of the phase refactor above:
 When the user says "execute design phase N" (or similarly references the design refresh), follow
 the protocol at the top of `DESIGN_REFRESH_PLAN.md`, not the backend refactor's protocol.
 
+## Platform generalization / multi-tenancy — third track, READ THIS TOO
+
+A third, independent initiative turns the portal from single-tenant (SRM-AP only) into a true
+multi-university platform, plus two grade-visibility/window bug fixes on the existing single-tenant
+code:
+
+- **Plan (canonical):** `docs/plan/GENERALIZATION_PLAN.md` — phases W1–W2 (bug fixes, ship first)
+  then G0–G13 (multi-tenancy build-out), locked decisions GD1–GD11. Uses `W`/`G` phase prefixes and
+  `GD`-numbered decisions to avoid clashing with `MASTER_PLAN.md`'s `D1`–`D29` decisions or
+  `DESIGN_REFRESH_PLAN.md`'s `D0`–`D9` phases.
+- **Execution trace:** `docs/plan/GENERALIZATION_STATUS.md` — same protocol as the other two status
+  files: verify the prerequisite phase is `DONE` before starting the next, spot-check its evidence,
+  update on completion.
+
+When the user says "execute generalization phase N" (or similarly references institute enrollment,
+multi-university, or the grade-visibility fix), follow the protocol at the top of
+`GENERALIZATION_PLAN.md`.
+
 ## Repo layout
 
 pnpm monorepo:
