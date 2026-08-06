@@ -17,10 +17,10 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | G1 | Scoping infrastructure (denormalization + shared frontend context) | DONE | 2026-08-06 | 56e873c |
 | G2 | Institute Enrolment admin flow | DONE | 2026-08-07 | 7f0d64e |
 | G3 | Generalized user onboarding | DONE | 2026-08-07 | 7f0d64e |
-| G4 | Term Plan institute picker | DONE | 2026-08-07 | TBD |
-| G5 | Eligibility Upload institute selector | DONE | 2026-08-07 | TBD |
-| G6 | Admin home: cross-institute fleet view | DONE | 2026-08-07 | TBD |
-| G7 | Feedback page institute filter | DONE | 2026-08-07 | TBD |
+| G4 | Term Plan institute picker | DONE | 2026-08-07 | b3e2705 |
+| G5 | Eligibility Upload institute selector | DONE | 2026-08-07 | b3e2705 |
+| G6 | Admin home: cross-institute fleet view | DONE | 2026-08-07 | b3e2705 |
+| G7 | Feedback page institute filter | DONE | 2026-08-07 | b3e2705 |
 | G8 | Control Panel institute scoping | NOT STARTED | — | — |
 | G9 | Notification Rules institute scoping | NOT STARTED | — | — |
 | G10 | Master Control institute filter + Add User | NOT STARTED | — | — |
