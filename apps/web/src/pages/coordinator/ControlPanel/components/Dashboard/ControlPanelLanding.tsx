@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Maximize2, Download, BarChart3 } from 'lucide-react';
+import { Maximize2, Download, BarChart3, Award } from 'lucide-react';
 import { CalendarIcon, UserCheckIcon, ChevronRightIcon } from '../../../../../components/ui/Icons';
 import { Window } from '../../types';
 
@@ -13,6 +13,8 @@ interface ControlPanelLandingProps {
     onManageExports?: () => void;
     /** P8: performance/mark-distribution/term-comparison analytics */
     onManageAnalytics?: () => void;
+    /** Dedicated Grade Release sub-page — moved off the home page (was an always-visible card up top). */
+    onManageGrades?: () => void;
     windows: Window[];
 }
 
@@ -22,6 +24,7 @@ export function ControlPanelLanding({
     onManageExtensions,
     onManageExports,
     onManageAnalytics,
+    onManageGrades,
     windows
 }: ControlPanelLandingProps) {
 
@@ -205,6 +208,43 @@ export function ControlPanelLanding({
                                     <span className="text-sm font-medium text-text">Download Data</span>
                                 </div>
                                 <div className="p-2 bg-background rounded-full group-hover:bg-chart-3 group-hover:text-white transition-all text-textSecondary">
+                                    <ChevronRightIcon className="w-5 h-5" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Grade Release Card — moved off the home page into its own sub-page */}
+                {onManageGrades && (
+                    <div
+                        onClick={onManageGrades}
+                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-success/30 transition-all duration-200 overflow-hidden isolate"
+                    >
+                        <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
+                            <Award className="w-32 h-32 text-success" />
+                        </div>
+
+                        <div className="relative z-10">
+                            <div className="flex items-center justify-between mb-4">
+                                <div className="p-3 bg-success/10 rounded-lg group-hover:bg-success/15 transition-colors">
+                                    <Award className="w-8 h-8 text-success" />
+                                </div>
+                            </div>
+
+                            <h3 className="text-lg font-semibold text-text mb-2 group-hover:text-success transition-colors">
+                                Grade Release
+                            </h3>
+                            <p className="text-textSecondary text-sm mb-6 max-w-xs">
+                                Release final grades once a track's whole assessment cycle is complete.
+                            </p>
+
+                            <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
+                                <div className="flex flex-col">
+                                    <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
+                                    <span className="text-sm font-medium text-text">Manage Release</span>
+                                </div>
+                                <div className="p-2 bg-background rounded-full group-hover:bg-success group-hover:text-white transition-all text-textSecondary">
                                     <ChevronRightIcon className="w-5 h-5" />
                                 </div>
                             </div>

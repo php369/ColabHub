@@ -12,6 +12,7 @@ import { PanelsPage } from './PanelsPage';
 import { ExtensionApprovalsPage } from './ExtensionApprovalsPage';
 import { ExportsPage } from './ExportsPage';
 import { AnalyticsPage } from './AnalyticsPage';
+import { GradeReleasePage } from './GradeReleasePage';
 
 /**
  * Each sub-page below owns its own `PageHeader` (title/breadcrumb/actions) —
@@ -33,6 +34,7 @@ export function ControlPanel() {
       <Route path="extensions" element={<ExtensionApprovalsPage />} />
       <Route path="exports" element={<ExportsPage />} />
       <Route path="analytics" element={<AnalyticsPage />} />
+      <Route path="grades" element={<GradeReleasePage />} />
     </Routes>
   );
 }

@@ -13,6 +13,8 @@ import { StudentEvaluationService } from '../services/studentEvaluationService';
 import { StudentEvaluation } from '../models/StudentEvaluation';
 import { MeetingLog } from '../models/MeetingLog';
 import { Panel } from '../models/Panel';
+import { getTrackGradeReleaseEligibility } from '../services/gradeReleaseEligibilityService';
+import { audit } from '../services/auditService';
 import mongoose from 'mongoose';
 
 const router: Router = Router();
@@ -288,6 +290,43 @@ router.post('/grades/release', authenticate, isCoordinatorOrAdmin, async (req: R
 });
 
 /**
+ * @route   GET /api/v1/control/grades/eligibility
+ * @desc    Whether a track's entire assessment cycle (every DOM component's
+ *          submission + assessment windows, internal and external alike) has
+ *          closed — the gate for /grades/release-final. Drives the Grade
+ *          Release page's UI; the release route itself re-checks this
+ *          server-side rather than trusting a disabled button.
+ * @access  Private (Coordinator, Admin)
+ */
+router.get('/grades/eligibility', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
+  try {
+    const { trackId } = req.query;
+
+    if (!trackId || typeof trackId !== 'string' || !mongoose.Types.ObjectId.isValid(trackId)) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'MISSING_TRACK_ID',
+          message: 'A valid trackId is required'
+        }
+      });
+    }
+
+    const eligibility = await getTrackGradeReleaseEligibility(trackId);
+    res.json({ success: true, data: eligibility });
+  } catch (error: any) {
+    logger.error('Grade release eligibility check failed:', error);
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'ELIGIBILITY_CHECK_FAILED',
+        message: 'Failed to compute grade-release eligibility'
+      }
+    });
+  }
+});
+
+/**
  * @route   POST /api/v1/control/grades/release-final
  * @desc    Release final grades for all students in a project type
  * @access  Private (Coordinator, Admin)
@@ -302,6 +341,24 @@ router.post('/grades/release-final', authenticate, isCoordinatorOrAdmin, async (
         error: {
           code: 'MISSING_TRACK_ID',
           message: 'A valid trackId is required'
+        }
+      });
+    }
+
+    // Server-side enforcement (D-standing rule: server validation is the
+    // source of truth) — the whole assessment cycle must be closed before
+    // grades make sense to release, not just "the DOM is finalized."
+    const eligibility = await getTrackGradeReleaseEligibility(trackId);
+    if (!eligibility.eligible) {
+      const blocking = eligibility.components.filter(
+        c => c.submissionWindowStatus !== 'closed' || c.assessmentWindowStatus !== 'closed'
+      );
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'ASSESSMENT_CYCLE_NOT_COMPLETE',
+          message: 'Final grades cannot be released until every assessment component\'s submission and assessment windows have closed.',
+          details: { components: blocking }
         }
       });
     }
@@ -332,6 +389,14 @@ router.post('/grades/release-final', authenticate, isCoordinatorOrAdmin, async (
     );
 
     const totalReleased = result.modifiedCount + submissionResult.modifiedCount;
+
+    await audit({
+      req,
+      action: 'student-evaluation.release-final',
+      entity: 'StudentEvaluation',
+      entityId: trackId,
+      after: { totalReleased, studentEvaluations: result.modifiedCount, legacySubmissions: submissionResult.modifiedCount },
+    });
 
     res.json({
       success: true,

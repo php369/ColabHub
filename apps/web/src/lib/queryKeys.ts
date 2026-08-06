@@ -108,6 +108,8 @@ export const queryKeys = {
     all: ['evaluations'] as const,
     my: () => ['evaluations', 'my'] as const,
     releasedCount: (trackId: string) => ['evaluations', 'released-count', trackId] as const,
+    /** Grade-release eligibility (every DOM component's windows closed) for a track. */
+    gradeReleaseEligibility: (trackId: string) => ['evaluations', 'grade-release-eligibility', trackId] as const,
   },
 
   /** Notification center (bell + page). List params are part of the key. */

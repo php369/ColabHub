@@ -52,6 +52,40 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
   - **Verified via live DB read (2026-08-06):** the one active-term track has 0 submissions and 0 evaluations recorded — nothing was mid-flight, so this enforcement doesn't freeze in-progress grading. The track's `proposal` and `application` windows have both already elapsed (application closed 2026-08-05); **no `submission`/`assessment` windows exist yet for any of its 4 DOM components** — the coordinator must create those next, before students/faculty can submit or be graded on this track. This was a deliberate, informed decision (confirmed with the user) given the track hasn't reached that phase yet, not an oversight.
 - Both builds green. Full API test suite green except the same one pre-existing unrelated failure noted under W1.
 
+**Addendum (2026-08-06, later same day, explicit user request):** removing the `grade_release`
+window-type gate (bullet above) made `GradeReleaseSection` an always-visible, prominent card at the
+top of Control Panel home with no eligibility check at all — the user flagged this as premature: a
+coordinator could release grades the moment a track's DOM was finalized, regardless of whether any
+assessment had actually happened yet. Fixed:
+
+- **Moved off the home page into its own sub-page** — `GradeReleasePage.tsx`, routed at
+  `control/grades` (6th card in `ControlPanelLanding.tsx`, alongside Manage Windows/Evaluation
+  Panels/Size Extensions/Exports/Analytics). `ControlPanelHome.tsx` no longer imports
+  `useGradeRelease`/`GradeReleaseSection` or owns any release-modal state; `GradeReleaseSection.tsx`
+  deleted (logic absorbed into the new page with an eligibility-aware UI).
+- **New eligibility gate, both client and server**: `apps/api/src/services/gradeReleaseEligibilityService.ts`'s
+  `getTrackGradeReleaseEligibility(trackId)` — a track is release-eligible only once *every* DOM
+  component's `submission` **and** `assessment` `Window` documents have closed (`classifyWindow`
+  against `now`), internal and external components alike; a component with no window at all counts
+  as not-eligible ("missing"), not skipped. New `GET /control/grades/eligibility?trackId=` surfaces
+  this to the UI (per-component status badges: Closed/Open now/Not started/Not scheduled).
+  `POST /control/grades/release-final` now calls the same function **before** mutating anything and
+  returns `400 ASSESSMENT_CYCLE_NOT_COMPLETE` with the blocking components if not eligible — the
+  disabled button is a UI convenience, not the enforcement boundary (verified live: a direct
+  unauthenticated-bypass-style `curl POST` to the endpoint while the track's windows are unscheduled
+  is correctly rejected server-side).
+- **Also added `audit()` to `release-final`** (`entity: 'StudentEvaluation'`, action
+  `student-evaluation.release-final`) — a pre-existing gap against the standing "audit every DB
+  mutation" rule, fixed while already touching this handler.
+- This intentionally **narrows** GD4's "release mechanism stays exactly as-is" for this one route —
+  see GD4's entry in `GENERALIZATION_PLAN.md` for the reconciliation note. The deleted `grade_release`
+  window *type* stays deleted; this is a new, independent gate built on the real `submission`/
+  `assessment` windows that were never removed.
+- Both builds green. Full API test suite green (181/182, same pre-existing unrelated failure).
+  Live-verified against the real DB/deployment: the one real track (UROP, no submission/assessment
+  windows scheduled yet) correctly shows "Cycle in progress" with every component "Not scheduled"
+  and a disabled release button, both in the browser and via direct API call.
+
 ### G0 — Institute model + auth-path institute resolution (2026-08-06)
 
 - New `Institute` model (`apps/api/src/models/Institute.ts`): tenant record with `status`, `emailDomains` (unique via partial index — `partialFilterExpression: {'emailDomains.0': {$exists:true}}`, not `sparse`, so G2's domain-less `pending` rows won't collide), `studentIdFormat`/`facultyIdFormat`, point-of-contact, `enrollmentToken`.

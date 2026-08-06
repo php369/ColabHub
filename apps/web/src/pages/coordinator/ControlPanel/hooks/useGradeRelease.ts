@@ -4,6 +4,22 @@ import { queryKeys, staleTimes } from '../../../../lib/queryKeys';
 import { api } from '../../../../utils/api';
 import { TrackOption } from '../types';
 
+export type WindowStatus = 'open' | 'upcoming' | 'closed' | 'missing';
+
+export interface ComponentEligibility {
+  key: string;
+  name: string;
+  kind: 'internal' | 'external';
+  submissionWindowStatus: WindowStatus;
+  assessmentWindowStatus: WindowStatus;
+}
+
+export interface TrackEligibility {
+  trackId: string;
+  eligible: boolean;
+  components: ComponentEligibility[];
+}
+
 export const useGradeRelease = (trackOptions: TrackOption[]) => {
   const queryClient = useQueryClient();
 
@@ -22,10 +38,29 @@ export const useGradeRelease = (trackOptions: TrackOption[]) => {
     })),
   });
 
+  // Whether the whole assessment cycle (every DOM component's submission +
+  // assessment windows, internal and external) has closed — the actual gate
+  // for release, separate from "already released." Mirrored server-side in
+  // POST /control/grades/release-final, which re-checks this itself.
+  const eligibilityQueries = useQueries({
+    queries: trackOptions.map(({ track }) => ({
+      queryKey: queryKeys.evaluations.gradeReleaseEligibility(track._id),
+      queryFn: async () => {
+        const response = await api.get(`/control/grades/eligibility?trackId=${track._id}`);
+        return response.success && response.data ? (response.data as TrackEligibility) : null;
+      },
+      staleTime: staleTimes.standard,
+    })),
+  });
+
   const releasedGrades: Record<string, boolean> = {};
+  const eligibility: Record<string, TrackEligibility | null | undefined> = {};
   trackOptions.forEach(({ track }, i) => {
     releasedGrades[track._id] = (releasedQueries[i]?.data ?? 0) > 0;
+    eligibility[track._id] = eligibilityQueries[i]?.data;
   });
+
+  const eligibilityLoading = eligibilityQueries.some(q => q.isLoading);
 
   const releaseGradesMutation = useApiMutation<{ message?: string }, string>(
     (trackId) => api.post('/control/grades/release-final', { trackId }),
@@ -49,6 +84,8 @@ export const useGradeRelease = (trackOptions: TrackOption[]) => {
 
   return {
     releasedGrades,
+    eligibility,
+    eligibilityLoading,
     releaseGrades,
   };
 };
