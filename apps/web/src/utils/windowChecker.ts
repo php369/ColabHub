@@ -4,7 +4,7 @@
 
 export interface Window {
   _id: string;
-  windowType: 'proposal' | 'application' | 'submission' | 'assessment' | 'grade_release';
+  windowType: 'proposal' | 'application' | 'submission' | 'assessment';
   projectType: 'IDP' | 'UROP' | 'CAPSTONE';
   assessmentType?: 'CLA-1' | 'CLA-2' | 'CLA-3' | 'External';
   startDate: string | Date;

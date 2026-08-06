@@ -66,9 +66,32 @@ export interface FacultyDashboardProposalWindow {
   state: WindowState;
 }
 
+/**
+ * Application/submission/assessment window state per track the faculty has
+ * an active project on (unlike `proposalWindows`, which is system-wide-active
+ * -tracks scoped — there's no faculty↔track eligibility model to scope these
+ * to before a project exists, so scoping to `projectCountByTrack` is the
+ * moment a faculty would actually care about these windows opening). Carries
+ * `componentKey`/`componentName` since submission/assessment windows are
+ * per-DOM-component, unlike the single application window per track.
+ */
+export interface FacultyDashboardWindow {
+  trackId: string;
+  trackCode?: string;
+  trackLabel?: string;
+  componentKey?: string;
+  componentName?: string;
+  startDate: Date;
+  endDate: Date;
+  state: WindowState;
+}
+
 export interface FacultyDashboardData {
   tracks: FacultyDashboardTrack[];
   proposalWindows: FacultyDashboardProposalWindow[];
+  applicationWindows: FacultyDashboardWindow[];
+  submissionWindows: FacultyDashboardWindow[];
+  assessmentWindows: FacultyDashboardWindow[];
   pendingApplications: { total: number; byTrack: Array<{ trackId: string; count: number }> };
   pendingMomApprovals: {
     total: number;
@@ -108,7 +131,12 @@ export async function getFacultyDashboard(
     projectCountByTrack.set(key, (projectCountByTrack.get(key) ?? 0) + 1);
   });
 
-  const [supervisedGroups, soloEnrollments, pendingAppAgg, momPending, upcomingMeetings, facultyMeetingIds, proposalWindowDocs] = await Promise.all([
+  // Same track set `dashboardTracks` (:187-188) filters to — the faculty
+  // already has at least one project on these, which is the moment
+  // application/submission/assessment windows become operationally relevant.
+  const scopedTrackIds = trackIds.filter(id => (projectCountByTrack.get(String(id)) ?? 0) > 0);
+
+  const [supervisedGroups, soloEnrollments, pendingAppAgg, momPending, upcomingMeetings, facultyMeetingIds, proposalWindowDocs, otherWindowDocs] = await Promise.all([
     trackIds.length
       ? Group.find({ assignedFacultyId: facultyId, trackId: { $in: trackIds } })
         .select('_id trackId members assignedProjectId')
@@ -139,6 +167,10 @@ export async function getFacultyDashboard(
     MeetingLog.find({ facultyId }).select('_id'),
     trackIds.length
       ? Window.find({ trackId: { $in: trackIds }, windowType: 'proposal' }).select('trackId startDate endDate')
+      : [],
+    scopedTrackIds.length
+      ? Window.find({ trackId: { $in: scopedTrackIds }, windowType: { $in: ['application', 'submission', 'assessment'] } })
+        .select('trackId windowType componentKey startDate endDate')
       : [],
   ]);
 
@@ -183,6 +215,31 @@ export async function getFacultyDashboard(
       state: classifyWindow(now, w.startDate, w.endDate),
     };
   });
+
+  // application/submission/assessment windows, scoped per track the faculty
+  // already has a project on. Mirrors proposalWindows' classification, plus
+  // resolves componentKey -> componentName from that track's DOM for
+  // submission/assessment windows (which are per-component, unlike proposal).
+  const mapOtherWindow = (w: any): FacultyDashboardWindow => {
+    const track = trackById.get(String(w.trackId));
+    const projectType = track?.projectTypeId as any;
+    const componentName = w.componentKey
+      ? (track?.dom?.components ?? []).find((c: any) => c.key === w.componentKey)?.name
+      : undefined;
+    return {
+      trackId: String(w.trackId),
+      trackCode: projectType?.code,
+      trackLabel: projectType?.label,
+      componentKey: w.componentKey,
+      componentName,
+      startDate: w.startDate,
+      endDate: w.endDate,
+      state: classifyWindow(now, w.startDate, w.endDate),
+    };
+  };
+  const applicationWindows = otherWindowDocs.filter((w: any) => w.windowType === 'application').map(mapOtherWindow);
+  const submissionWindows = otherWindowDocs.filter((w: any) => w.windowType === 'submission').map(mapOtherWindow);
+  const assessmentWindows = otherWindowDocs.filter((w: any) => w.windowType === 'assessment').map(mapOtherWindow);
 
   const dashboardTracks: FacultyDashboardTrack[] = tracks
     .filter(t => (projectCountByTrack.get(String(t._id)) ?? 0) > 0)
@@ -254,6 +311,9 @@ export async function getFacultyDashboard(
   return {
     tracks: dashboardTracks,
     proposalWindows,
+    applicationWindows,
+    submissionWindows,
+    assessmentWindows,
     pendingApplications: {
       total: pendingAppAgg.reduce((sum: number, r: any) => sum + r.count, 0),
       byTrack: pendingAppAgg.map((r: any) => ({ trackId: String(r._id), count: r.count })),

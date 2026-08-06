@@ -3,6 +3,7 @@ import { Project } from '../models/Project';
 import { Enrollment } from '../models/Enrollment';
 import { authenticate } from '../middleware/auth';
 import { facultyGuard } from '../middleware/rbac';
+import { requireProposalWindow } from '../middleware/windowEnforcement';
 import { getProjectLineageRaw, toLineageNodes } from '../services/carryForwardService';
 import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
@@ -309,7 +310,7 @@ router.get('/departments', async (_req: Request, res: Response) => {
  *       500:
  *         description: Server error
  */
-router.post('/', authenticate, facultyGuard(), async (req: Request, res: Response) => {
+router.post('/', authenticate, facultyGuard(), requireProposalWindow, async (req: Request, res: Response) => {
   try {
     // Validate request body
     const validatedData = createProjectSchema.parse(req.body);

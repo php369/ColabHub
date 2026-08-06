@@ -2,7 +2,7 @@ import { WindowType, Window, DomComponent } from '../types';
 
 /**
  * A single slot in a track's chronological workflow:
- * proposal -> application -> (submission -> assessment) per DOM component, in `order` -> grade_release.
+ * proposal -> application -> (submission -> assessment) per DOM component, in `order`.
  * Replaces the old fixed CLA-1/2/3/External sequence (P2) — the sequence is now derived from
  * the track's own dom.components.
  */
@@ -25,7 +25,6 @@ export const getWorkflowSlots = (components: DomComponent[]): WorkflowSlot[] => 
     slots.push({ windowType: 'assessment', componentKey: component.key, label: `${component.name} Assessment` });
   });
 
-  slots.push({ windowType: 'grade_release', label: 'Grade Release' });
   return slots;
 };
 

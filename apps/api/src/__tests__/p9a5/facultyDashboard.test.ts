@@ -27,6 +27,7 @@ import { MeetingRequest } from '../../models/MeetingRequest';
 import { StudentEvaluation } from '../../models/StudentEvaluation';
 import { Panel } from '../../models/Panel';
 import { PanelAssignment } from '../../models/PanelAssignment';
+import { Window } from '../../models/Window';
 import { AuditLog } from '../../models/AuditLog';
 import { Notification } from '../../models/Notification';
 import { invalidateSystemConfigCache } from '../../services/systemConfigService';
@@ -127,7 +128,7 @@ describe('P9A.5 — faculty dashboard aggregate', () => {
       Group.deleteMany({}), Project.deleteMany({}), Application.deleteMany({}),
       MeetingLog.deleteMany({}), RescheduleRequest.deleteMany({}), MeetingRequest.deleteMany({}),
       StudentEvaluation.deleteMany({}), Panel.deleteMany({}), PanelAssignment.deleteMany({}),
-      AuditLog.deleteMany({}), Notification.deleteMany({}),
+      Window.deleteMany({}), AuditLog.deleteMany({}), Notification.deleteMany({}),
     ]);
     invalidateSystemConfigCache();
     await SystemConfig.create({
@@ -153,6 +154,58 @@ describe('P9A.5 — faculty dashboard aggregate', () => {
     expect(data.pendingMomApprovals.total).toBe(0);
     expect(data.meetings.upcomingCount).toBe(0);
     expect(data.panelDuties.assignmentCount).toBe(0);
+  });
+
+  it('application/submission/assessment windows are scoped to tracks the faculty has a project on; proposal windows are system-wide', async () => {
+    const faculty = await makeFaculty();
+    const trackA = await makeTrack(); // faculty has a project here
+    const trackB = await makeTrack(); // faculty has no project here
+    const { project } = await makeAssignedGroup(faculty, trackA);
+    void project;
+
+    const now = Date.now();
+    await Window.create({
+      windowType: 'proposal', termId: trackA.termId, trackId: trackA._id,
+      startDate: new Date(now - 86400000), endDate: new Date(now + 86400000), createdBy: faculty._id,
+    });
+    await Window.create({
+      windowType: 'proposal', termId: trackB.termId, trackId: trackB._id,
+      startDate: new Date(now - 86400000), endDate: new Date(now + 86400000), createdBy: faculty._id,
+    });
+    await Window.create({
+      windowType: 'application', termId: trackA.termId, trackId: trackA._id,
+      startDate: new Date(now - 86400000), endDate: new Date(now + 86400000), createdBy: faculty._id,
+    });
+    await Window.create({
+      windowType: 'submission', termId: trackA.termId, trackId: trackA._id, componentKey: 'review-1',
+      startDate: new Date(now - 86400000), endDate: new Date(now + 86400000), createdBy: faculty._id,
+    });
+    await Window.create({
+      windowType: 'assessment', termId: trackA.termId, trackId: trackA._id, componentKey: 'review-1',
+      startDate: new Date(now - 86400000), endDate: new Date(now + 86400000), createdBy: faculty._id,
+    });
+    // Should never surface — faculty has no project on trackB.
+    await Window.create({
+      windowType: 'application', termId: trackB.termId, trackId: trackB._id,
+      startDate: new Date(now - 86400000), endDate: new Date(now + 86400000), createdBy: faculty._id,
+    });
+
+    const data = await facultyDashboard(faculty);
+
+    expect(data.proposalWindows.map((w: any) => w.trackId).sort()).toEqual(
+      [String(trackA._id), String(trackB._id)].sort()
+    );
+
+    expect(data.applicationWindows).toHaveLength(1);
+    expect(data.applicationWindows[0].trackId).toBe(String(trackA._id));
+    expect(data.applicationWindows[0].state).toBe('open');
+
+    expect(data.submissionWindows).toHaveLength(1);
+    expect(data.submissionWindows[0].componentKey).toBe('review-1');
+    expect(data.submissionWindows[0].componentName).toBe('Review-1');
+
+    expect(data.assessmentWindows).toHaveLength(1);
+    expect(data.assessmentWindows[0].componentKey).toBe('review-1');
   });
 
   it('counts a pending application on the faculty\'s own project, scoped by track', async () => {

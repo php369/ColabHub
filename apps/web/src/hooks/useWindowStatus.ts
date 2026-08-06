@@ -10,7 +10,6 @@ interface WindowStatus {
   isApplicationOpen: (projectType: string) => boolean;
   isSubmissionOpen: (projectType: string, assessmentType?: string) => boolean;
   isAssessmentOpen: (projectType: string, assessmentType?: string) => boolean;
-  isGradeReleaseOpen: (projectType: string, assessmentType?: string) => boolean;
   refresh: () => Promise<void>;
 }
 
@@ -112,22 +111,6 @@ export function useWindowStatus(): WindowStatus {
     return isActive;
   };
 
-  const isGradeReleaseOpen = (projectType: string, assessmentType?: string): boolean => {
-    const gradeReleaseWindows = windows.filter(
-      w => w.windowType === 'grade_release' &&
-        w.projectType === projectType &&
-        (!assessmentType || w.assessmentType === assessmentType)
-    );
-
-    if (gradeReleaseWindows.length === 0) {
-      return false;
-    }
-
-    const isActive = gradeReleaseWindows.some(w => isWindowActive(w));
-
-    return isActive;
-  };
-
   return {
     windows,
     loading,
@@ -136,7 +119,6 @@ export function useWindowStatus(): WindowStatus {
     isApplicationOpen,
     isSubmissionOpen,
     isAssessmentOpen,
-    isGradeReleaseOpen,
     refresh: fetchWindows,
   };
 }

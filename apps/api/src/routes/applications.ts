@@ -18,6 +18,7 @@ import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import { User } from '../models/User';
+import { Enrollment } from '../models/Enrollment';
 
 const router: Router = express.Router();
 
@@ -27,7 +28,7 @@ const router: Router = express.Router();
  * Accessible by: students only
  * Requires: Active application window
  */
-router.post('/', authenticate, authorize('student'), async (req, res) => {
+router.post('/', authenticate, authorize('student'), requireApplicationWindow, async (req, res) => {
   try {
     let {
       trackId,
@@ -53,6 +54,22 @@ router.post('/', authenticate, authorize('student'), async (req, res) => {
         error: {
           code: 'MISSING_REQUIRED_FIELDS',
           message: 'trackId, selectedProjects, and semester are required',
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // GD3: the client only ever offers tracks the student is actually
+    // enrolled in, but nothing server-side verified that — a crafted
+    // trackId in the request body was accepted unchecked.
+    const enrollment = await Enrollment.findOne({ userId: req.user!.id, trackId, status: 'active' });
+    if (!enrollment) {
+      res.status(403).json({
+        success: false,
+        error: {
+          code: 'NOT_ENROLLED_IN_TRACK',
+          message: 'You do not have an active enrollment in this track',
           timestamp: new Date().toISOString(),
         },
       });

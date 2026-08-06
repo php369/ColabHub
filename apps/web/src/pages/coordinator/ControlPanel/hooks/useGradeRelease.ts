@@ -2,7 +2,7 @@ import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useApiMutation } from '../../../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../../../lib/queryKeys';
 import { api } from '../../../../utils/api';
-import { Window, TrackOption } from '../types';
+import { TrackOption } from '../types';
 
 export const useGradeRelease = (trackOptions: TrackOption[]) => {
   const queryClient = useQueryClient();
@@ -47,19 +47,8 @@ export const useGradeRelease = (trackOptions: TrackOption[]) => {
     }
   };
 
-  // Check if a grade release window is currently active for any track
-  const isGradeReleaseWindowActive = (windows: Window[]) => {
-    const now = new Date();
-    return windows.some(window => {
-      const start = new Date(window.startDate);
-      const end = new Date(window.endDate);
-      return window.windowType === 'grade_release' && now >= start && now <= end;
-    });
-  };
-
   return {
     releasedGrades,
     releaseGrades,
-    isGradeReleaseWindowActive,
   };
 };

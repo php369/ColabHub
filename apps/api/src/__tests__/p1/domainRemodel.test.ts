@@ -15,6 +15,7 @@ import { Enrollment } from '../../models/Enrollment';
 import { Group } from '../../models/Group';
 import { Project } from '../../models/Project';
 import { StudentEvaluation } from '../../models/StudentEvaluation';
+import { Window } from '../../models/Window';
 import { invalidateSystemConfigCache } from '../../services/systemConfigService';
 import {
   createTerm,
@@ -320,6 +321,13 @@ describe('P1 core domain remodel', () => {
         status: 'approved',
         assignedProjectId: project._id, assignedFacultyId: faculty._id,
       });
+      // GD3: updateComponentScore now enforces the assessment window server-side.
+      for (const component of CLASSIC_DOM.components) {
+        await Window.create({
+          windowType: 'assessment', termId: term._id, trackId: track._id, componentKey: component.key,
+          startDate: new Date('2020-01-01'), endDate: new Date('2030-01-01'), createdBy: faculty._id,
+        });
+      }
       return { term, track, faculty, student, project, group };
     }
 

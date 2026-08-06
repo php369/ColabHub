@@ -2,10 +2,10 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 export interface IWindow extends Document {
   _id: mongoose.Types.ObjectId;
-  windowType: 'proposal' | 'application' | 'submission' | 'assessment' | 'grade_release';
+  windowType: 'proposal' | 'application' | 'submission' | 'assessment';
   termId: mongoose.Types.ObjectId;
   trackId: mongoose.Types.ObjectId; // TermTrack the window belongs to
-  /** DOM component key from the track (for submission/assessment/grade_release windows) */
+  /** DOM component key from the track (for submission/assessment windows) */
   componentKey?: string;
   startDate: Date;
   endDate: Date;
@@ -18,7 +18,7 @@ export interface IWindow extends Document {
 const WindowSchema = new Schema<IWindow>({
   windowType: {
     type: String,
-    enum: ['proposal', 'application', 'submission', 'assessment', 'grade_release'],
+    enum: ['proposal', 'application', 'submission', 'assessment'],
     required: true
   },
   termId: {

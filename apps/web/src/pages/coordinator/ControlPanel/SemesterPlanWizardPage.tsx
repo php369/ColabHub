@@ -23,7 +23,6 @@ const PHASE_COLORS = {
     COMPONENT_THEME: 'oklch(51% 0.19 262)',  // chart-1 blue (for step headers)
     COMPONENT_SUBMISSION: 'oklch(51% 0.19 262)', // chart-1 blue
     COMPONENT_ASSESSMENT: 'oklch(65% 0.15 75)',  // chart-3 gold
-    GRADE_RELEASE: 'oklch(58% 0.13 165)',    // chart-2 teal/success
     NEUTRAL: 'oklch(48% 0.015 260)'
 };
 
@@ -44,7 +43,7 @@ const emptyComponentDates = (): ComponentDates => ({ submissionStart: '', submis
 
 interface WizardStepDef {
     id: string;
-    kind: 'track' | 'proposal' | 'application' | 'component' | 'grade-release' | 'preview';
+    kind: 'track' | 'proposal' | 'application' | 'component' | 'preview';
     label: string;
     icon: any;
     description: string;
@@ -55,7 +54,7 @@ interface WizardStepDef {
 
 // Build the dynamic step list from the selected track's DOM components (sorted by `order`).
 // Replaces the old fixed project-type -> proposal -> application -> cla1 -> cla2 -> cla3 -> external
-// -> grade-release -> preview sequence.
+// -> preview sequence.
 const buildSteps = (components: DomComponent[]): WizardStepDef[] => {
     const sorted = [...components].sort((a, b) => a.order - b.order);
     const steps: WizardStepDef[] = [
@@ -77,7 +76,6 @@ const buildSteps = (components: DomComponent[]): WizardStepDef[] => {
         });
     });
 
-    steps.push({ id: 'grade-release', kind: 'grade-release', label: 'Grade Release', icon: Calendar, description: 'Final grade publication', color: PHASE_COLORS.GRADE_RELEASE });
     steps.push({ id: 'preview', kind: 'preview', label: 'Preview Plan', icon: CheckCircle2, description: 'Review and confirm schedule', color: PHASE_COLORS.NEUTRAL });
 
     return steps;
@@ -122,9 +120,7 @@ const generateDefaultSchedule = (components: DomComponent[]) => {
         };
     });
 
-    const gradeRelease = nextPhase();
-
-    return { proposal, application, componentDates, gradeRelease };
+    return { proposal, application, componentDates };
 };
 
 export function SemesterPlanWizardPage() {
@@ -140,7 +136,6 @@ export function SemesterPlanWizardPage() {
     const [proposal, setProposal] = useState<PhaseDates>(emptyPhase());
     const [application, setApplication] = useState<PhaseDates>(emptyPhase());
     const [componentDates, setComponentDates] = useState<Record<string, ComponentDates>>({});
-    const [gradeRelease, setGradeRelease] = useState<PhaseDates>(emptyPhase());
     const [loading, setLoading] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [showConflictModal, setShowConflictModal] = useState(false);
@@ -161,7 +156,6 @@ export function SemesterPlanWizardPage() {
         setProposal(defaults.proposal);
         setApplication(defaults.application);
         setComponentDates(defaults.componentDates);
-        setGradeRelease(defaults.gradeRelease);
         setErrors({});
         setMaxStepReached(0);
         setCurrentStep(0);
@@ -208,14 +202,6 @@ export function SemesterPlanWizardPage() {
             }
 
             return _now;
-        }
-
-        if (step.kind === 'grade-release') {
-            const lastComponentStep = [...steps].reverse().find(s => s.kind === 'component');
-            const lastEnd = lastComponentStep?.componentKey
-                ? componentDates[lastComponentStep.componentKey]?.assessmentEnd
-                : application.endDate;
-            return lastEnd ? buffer(toZoned(lastEnd)) : _now;
         }
 
         return _now;
@@ -282,20 +268,6 @@ export function SemesterPlanWizardPage() {
                     : 'Assessment End must be after Start.';
             } else if (data.submissionEnd && new Date(data.assessmentStart) < new Date(data.submissionEnd)) {
                 newErrors.assessment = 'Assessment must start after Submission ends.';
-            }
-        } else if (step.kind === 'grade-release') {
-            if (!isValidRange(gradeRelease.startDate, gradeRelease.endDate)) {
-                newErrors.gradeRelease = !gradeRelease.startDate || !gradeRelease.endDate
-                    ? 'Grade release dates are required.'
-                    : 'End date must be after start date.';
-            } else {
-                const lastComponentStep = [...steps].reverse().find(s => s.kind === 'component');
-                const lastEnd = lastComponentStep?.componentKey
-                    ? componentDates[lastComponentStep.componentKey]?.assessmentEnd
-                    : application.endDate;
-                if (lastEnd && new Date(gradeRelease.startDate) < new Date(lastEnd)) {
-                    newErrors.gradeRelease = 'Grade Release must start after the final assessment cycle ends.';
-                }
             }
         }
 
@@ -365,8 +337,6 @@ export function SemesterPlanWizardPage() {
                 endDate: convertLocalDateTimeToISO(data.assessmentEnd)
             });
         });
-
-        payloads.push({ windowType: 'grade_release', trackId: selectedTrackId, startDate: convertLocalDateTimeToISO(gradeRelease.startDate), endDate: convertLocalDateTimeToISO(gradeRelease.endDate) });
 
         return payloads;
     };
@@ -517,11 +487,11 @@ export function SemesterPlanWizardPage() {
             );
         }
 
-        // 2. Linear Phases (Proposal, Application, Grade Release)
-        if (step.kind === 'proposal' || step.kind === 'application' || step.kind === 'grade-release') {
-            const settings = step.kind === 'proposal' ? proposal : step.kind === 'application' ? application : gradeRelease;
-            const setSettings = step.kind === 'proposal' ? setProposal : step.kind === 'application' ? setApplication : setGradeRelease;
-            const errorKey = step.kind === 'grade-release' ? 'gradeRelease' : step.kind;
+        // 2. Linear Phases (Proposal, Application)
+        if (step.kind === 'proposal' || step.kind === 'application') {
+            const settings = step.kind === 'proposal' ? proposal : application;
+            const setSettings = step.kind === 'proposal' ? setProposal : setApplication;
+            const errorKey = step.kind;
 
             return (
                 <div className="max-w-xl space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
@@ -618,7 +588,6 @@ export function SemesterPlanWizardPage() {
                                 color={PHASE_COLORS.COMPONENT_THEME}
                             />
                         ))}
-                        <TimelineItem label="Grade Release" dateRange={gradeRelease} color={PHASE_COLORS.GRADE_RELEASE} />
                     </div>
                 </div>
             );

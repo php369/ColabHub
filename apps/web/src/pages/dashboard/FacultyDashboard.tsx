@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import {
     FileText, CalendarClock, Users, ClipboardCheck, Video, RefreshCcw,
-    GraduationCap, ArrowRight, MapPin, ClipboardList,
+    GraduationCap, ArrowRight, MapPin, ClipboardList, Upload,
 } from 'lucide-react';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { Badge } from '../../components/ui/Badge';
@@ -10,10 +10,22 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { DomDistribution } from '../../components/DomDistribution';
 import { RubricsViewer } from '../../components/RubricsViewer';
 import { WindowStatusRow, type WindowPillItem } from '../../components/common/WindowStatusRow';
-import type { FacultyDashboardData, FacultyDashboardProposalWindow } from '../../hooks/api/useFacultyDashboard';
+import type { FacultyDashboardData, FacultyDashboardProposalWindow, FacultyDashboardWindow } from '../../hooks/api/useFacultyDashboard';
 
 function proposalWindowLabel(w: FacultyDashboardProposalWindow): string {
     return `${w.trackLabel || w.trackCode || 'Track'} — Proposal window`;
+}
+
+function applicationWindowLabel(w: FacultyDashboardWindow): string {
+    return `${w.trackLabel || w.trackCode || 'Track'} — Application window`;
+}
+
+function submissionWindowLabel(w: FacultyDashboardWindow): string {
+    return `${w.trackLabel || w.trackCode || 'Track'} — ${w.componentName || 'Submission'} window`;
+}
+
+function assessmentWindowLabel(w: FacultyDashboardWindow): string {
+    return `${w.trackLabel || w.trackCode || 'Track'} — ${w.componentName || 'Assessment'} window`;
 }
 
 interface FacultyDashboardProps {
@@ -41,11 +53,50 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
         date: w.state === 'upcoming' ? w.startDate : w.endDate,
     }));
 
+    const applicationWindowItems: WindowPillItem[] = data.applicationWindows.map(w => ({
+        key: w.trackId,
+        label: applicationWindowLabel(w),
+        state: w.state,
+        date: w.state === 'upcoming' ? w.startDate : w.endDate,
+    }));
+
+    const submissionWindowItems: WindowPillItem[] = data.submissionWindows.map(w => ({
+        key: `${w.trackId}-${w.componentKey ?? 'submission'}`,
+        label: submissionWindowLabel(w),
+        state: w.state,
+        date: w.state === 'upcoming' ? w.startDate : w.endDate,
+    }));
+
+    const assessmentWindowItems: WindowPillItem[] = data.assessmentWindows.map(w => ({
+        key: `${w.trackId}-${w.componentKey ?? 'assessment'}`,
+        label: assessmentWindowLabel(w),
+        state: w.state,
+        date: w.state === 'upcoming' ? w.startDate : w.endDate,
+    }));
+
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
             {proposalWindowItems.length > 0 && (
                 <GlassCard className="p-4">
                     <WindowStatusRow items={proposalWindowItems} leadingIcon={ClipboardList} />
+                </GlassCard>
+            )}
+
+            {applicationWindowItems.length > 0 && (
+                <GlassCard className="p-4">
+                    <WindowStatusRow items={applicationWindowItems} leadingIcon={FileText} />
+                </GlassCard>
+            )}
+
+            {submissionWindowItems.length > 0 && (
+                <GlassCard className="p-4">
+                    <WindowStatusRow items={submissionWindowItems} leadingIcon={Upload} />
+                </GlassCard>
+            )}
+
+            {assessmentWindowItems.length > 0 && (
+                <GlassCard className="p-4">
+                    <WindowStatusRow items={assessmentWindowItems} leadingIcon={ClipboardCheck} />
                 </GlassCard>
             )}
 

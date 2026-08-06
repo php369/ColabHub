@@ -5,7 +5,7 @@
  * into a coordinator-scoped module for a cross-cutting concept.
  */
 
-export type WindowType = 'proposal' | 'application' | 'submission' | 'assessment' | 'grade_release';
+export type WindowType = 'proposal' | 'application' | 'submission' | 'assessment';
 
 /** A DOM assessment component belonging to a TermTrack — replaces the old CLA-1/2/3/External enum. */
 export interface DomComponent {

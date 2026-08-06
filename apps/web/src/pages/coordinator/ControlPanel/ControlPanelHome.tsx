@@ -25,7 +25,6 @@ export function ControlPanelHome() {
     const {
         releasedGrades,
         releaseGrades,
-        isGradeReleaseWindowActive
     } = useGradeRelease(trackOptions);
 
     const [showGradeReleaseModal, setShowGradeReleaseModal] = useState(false);
@@ -69,16 +68,17 @@ export function ControlPanelHome() {
 
             <div className="lg:px-6 lg:pb-6">
                 <div className="max-w-6xl mx-auto space-y-6">
-                    {/* Grade Release Section - Only when active */}
-                    {isGradeReleaseWindowActive(windows) && (
-                        <div className="mb-6">
-                            <GradeReleaseSection
-                                trackOptions={trackOptions}
-                                releasedGrades={releasedGrades}
-                                onReleaseGrades={handleReleaseFinalGrades}
-                            />
-                        </div>
-                    )}
+                    {/* Grade Release Section — no longer gated behind the (now-removed,
+                        GD4) grade-release window type; the section self-manages via
+                        releasedGrades (per-track disabled state, "No finalized tracks"
+                        empty state), so it's always shown. */}
+                    <div className="mb-6">
+                        <GradeReleaseSection
+                            trackOptions={trackOptions}
+                            releasedGrades={releasedGrades}
+                            onReleaseGrades={handleReleaseFinalGrades}
+                        />
+                    </div>
 
                     <ControlPanelLanding
                         windows={windows}

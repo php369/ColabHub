@@ -23,7 +23,7 @@ interface StudentDashboardProps {
 }
 
 interface TrackWindow {
-    windowType: 'proposal' | 'application' | 'submission' | 'assessment' | 'grade_release';
+    windowType: 'proposal' | 'application' | 'submission' | 'assessment';
     componentKey?: string;
     componentName?: string;
     startDate: string;
@@ -63,12 +63,11 @@ const WINDOW_TYPE_LABEL: Record<TrackWindow['windowType'], string> = {
     application: 'Application window',
     submission: 'Submission',
     assessment: 'Assessment',
-    grade_release: 'Grade release',
 };
 
 function windowLabel(w: TrackWindow): string {
     const base = WINDOW_TYPE_LABEL[w.windowType];
-    return w.componentName && (w.windowType === 'submission' || w.windowType === 'assessment' || w.windowType === 'grade_release')
+    return w.componentName && (w.windowType === 'submission' || w.windowType === 'assessment')
         ? `${w.componentName} — ${base}`
         : base;
 }

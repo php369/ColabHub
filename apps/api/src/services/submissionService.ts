@@ -5,6 +5,7 @@ import { TermTrack } from '../models/TermTrack';
 import { Enrollment } from '../models/Enrollment';
 import { Window } from '../models/Window';
 import { Project } from '../models/Project';
+import { isWindowActive } from './windowService';
 import mongoose, { Schema } from 'mongoose';
 import { logger } from '../utils/logger';
 
@@ -24,6 +25,34 @@ const SubmissionIdCounterSchema = new Schema<ISubmissionIdCounter>({
 SubmissionIdCounterSchema.index({ trackId: 1, componentKey: 1 }, { unique: true });
 
 const SubmissionIdCounter = mongoose.model<ISubmissionIdCounter>('SubmissionIdCounter', SubmissionIdCounterSchema);
+
+/**
+ * External grading data is never shown to students, full stop — not gated by
+ * release state, just categorically excluded (GD5, mirrors
+ * studentEvaluationService's equivalent strip). Internal faculty grade/
+ * comments only surface once `isGradeReleased` (the same flag
+ * `/control/grades/release-final` flips) is true — a direct API call must
+ * see the same released/unreleased state the UI already gates rendering on,
+ * not the raw document.
+ */
+function stripExternalGradeFieldsForStudent<T extends {
+  isGradeReleased?: boolean;
+  facultyGrade?: number;
+  externalGrade?: number;
+  finalGrade?: number;
+  facultyComments?: string;
+  externalComments?: string;
+}>(submission: T): T {
+  const released = !!submission.isGradeReleased;
+  return {
+    ...submission,
+    externalGrade: undefined,
+    externalComments: undefined,
+    facultyGrade: released ? submission.facultyGrade : undefined,
+    finalGrade: released ? submission.finalGrade : undefined,
+    facultyComments: released ? submission.facultyComments : undefined,
+  };
+}
 
 export interface CreateSubmissionData {
   groupId?: string; // For group submissions
@@ -116,7 +145,7 @@ export class SubmissionService {
   /**
    * Get submissions for a user (both solo and group submissions)
    */
-  static async getSubmissionsForUser(userId: string): Promise<ISubmission[]> {
+  static async getSubmissionsForUser(userId: string): Promise<any[]> {
     // 1. Find solo submissions where studentId matches the user
     const soloSubmissions = await Submission.find({ studentId: userId })
       .populate('projectId')
@@ -140,7 +169,9 @@ export class SubmissionService {
     const allSubmissions = [...soloSubmissions, ...groupSubmissions];
     allSubmissions.sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
 
-    return allSubmissions;
+    // Student-facing route (GET /submissions/my, rbacGuard('student')) — never
+    // ship raw grade fields; see stripExternalGradeFieldsForStudent.
+    return allSubmissions.map(s => stripExternalGradeFieldsForStudent(s.toObject()));
   }
 
   /**
@@ -326,6 +357,16 @@ export class SubmissionService {
     const component = track.dom.components.find(c => c.key === data.componentKey);
     if (!component) {
       throw new Error(`Unknown assessment component "${data.componentKey}" for this track`);
+    }
+
+    // GD3: enforce the submission window server-side. Checked here (after
+    // trackId is resolved from the group or the student's enrollment) rather
+    // than as route middleware, since the route only carries a bare trackId
+    // for solo submissions — group submissions resolve it from the group,
+    // and duplicating that resolution in middleware risks it disagreeing
+    // with the resolution above.
+    if (!(await isWindowActive('submission', trackId, data.componentKey))) {
+      throw new Error(`The submission window for "${component.name}" is currently closed`);
     }
 
     // Get project and faculty details
@@ -577,9 +618,12 @@ export class SubmissionService {
         .sort({ submittedAt: -1 })
         .lean();
 
-      // Transform solo submissions to consistent format
+      // Transform solo submissions to consistent format. This is the
+      // student-facing method (GET /submissions/student/:studentId, called
+      // for the caller's own id) — strip external grading data the same way
+      // getSubmissionsForUser does; see stripExternalGradeFieldsForStudent.
       soloSubmissions.forEach(submission => {
-        allSubmissions.push({
+        allSubmissions.push(stripExternalGradeFieldsForStudent({
           _id: submission._id,
           submissionType: 'solo',
           componentKey: submission.componentKey,
@@ -599,7 +643,7 @@ export class SubmissionService {
           projectId: submission.projectId,
           facultyId: submission.facultyId,
           comments: submission.comments
-        });
+        }));
       });
 
       // 2. Get group submissions from GroupSubmission model

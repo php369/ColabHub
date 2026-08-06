@@ -5,6 +5,7 @@ import { Enrollment } from '../models/Enrollment';
 import { TermTrack, ITermTrack, IDomComponent } from '../models/TermTrack';
 import { Submission } from '../models/Submission';
 import { GroupSubmission } from '../models/GroupSubmission';
+import { isWindowActive } from './windowService';
 import { logger } from '../utils/logger';
 
 /**
@@ -95,6 +96,17 @@ export class StudentEvaluationService {
     // auto-averaged). Only admin may override them through this path.
     if (component.kind === 'external' && requesterRole !== 'admin') {
       throw new Error('External marks are entered by evaluation panels, not through internal grading');
+    }
+
+    // GD3: enforce the assessment window server-side, after the structural/
+    // role checks above so a wrong-role attempt still gets that error rather
+    // than a misleading "window closed" (checked here — after trackId is
+    // resolved from the group or the student's active enrollment — rather
+    // than as route middleware, since the route only ever receives
+    // studentId/groupId, never a bare trackId, so a pre-route check would
+    // have to duplicate this exact resolution).
+    if (!(await isWindowActive('assessment', trackId, componentKey))) {
+      throw new Error(`The assessment window for "${component.name}" is currently closed`);
     }
 
     // Only the assigned faculty (or coordinator/admin) may grade
@@ -287,7 +299,12 @@ export class StudentEvaluationService {
 
   /**
    * Student's own (published) evaluations, DOM names attached. Internal marks
-   * visibility respects the track's visibility toggle (D3).
+   * visibility respects the track's visibility toggle (D3). External marks/
+   * comments are never shown to students, full stop — not gated by `visible`
+   * or publish state, just categorically excluded (GD5). `total` is
+   * redefined to mean internal-only for the student response (it used to be
+   * `totalInternal + totalExternal`, which leaked the external contribution
+   * by subtraction even though no external component was ever rendered).
    */
   static async getStudentOwnEvaluation(
     studentId: mongoose.Types.ObjectId
@@ -303,7 +320,7 @@ export class StudentEvaluationService {
         const visible = track?.visibility?.internalMarksVisibleToStudents ?? true;
 
         const components = evaluation.components
-          .filter(c => visible || c.kind !== 'internal')
+          .filter(c => c.kind === 'internal' && visible)
           .map(c => {
             const dom = track?.dom.components.find(d => d.key === c.componentKey);
             return {
@@ -327,8 +344,7 @@ export class StudentEvaluationService {
           trackId: evaluation.trackId,
           components,
           totalInternal: visible ? evaluation.totalInternal : undefined,
-          totalExternal: evaluation.totalExternal,
-          total: visible ? evaluation.total : undefined,
+          total: visible ? evaluation.totalInternal : undefined,
           publishedAt: evaluation.publishedAt,
         });
       }

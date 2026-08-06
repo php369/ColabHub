@@ -321,9 +321,7 @@ export function ManageWindowsPage() {
                             <div className="rounded-lg border bg-muted/40 p-3 space-y-2 text-xs">
                                 <div className="flex items-center justify-between border-b pb-2">
                                     <span className="text-sm font-medium text-foreground">
-                                        {windowToDelete.windowType === 'grade_release'
-                                            ? 'Grade Release'
-                                            : windowToDelete.windowType.charAt(0).toUpperCase() + windowToDelete.windowType.slice(1)}
+                                        {windowToDelete.windowType.charAt(0).toUpperCase() + windowToDelete.windowType.slice(1)}
                                         {deleteComponentName && (
                                             <span className="text-muted-foreground ml-1">({deleteComponentName})</span>
                                         )}

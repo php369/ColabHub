@@ -97,9 +97,6 @@ export const requireAssessmentWindow = requireActiveWindow(
   componentKeyFromRequest
 );
 
-/** Grade release window guard — expects trackId */
-export const requireGradeReleaseWindow = requireActiveWindow('grade_release', trackIdFromRequest);
-
 /**
  * Enforce window access for any window type
  */

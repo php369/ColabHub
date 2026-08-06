@@ -26,7 +26,6 @@ const PHASE_COLORS = {
     COMPONENT_THEME: 'oklch(51% 0.19 262)',  // chart-1 blue (for step headers)
     COMPONENT_SUBMISSION: 'oklch(51% 0.19 262)', // chart-1 blue
     COMPONENT_ASSESSMENT: 'oklch(65% 0.15 75)',  // chart-3 gold
-    GRADE_RELEASE: 'oklch(58% 0.13 165)',    // chart-2 teal/success
     NEUTRAL: 'oklch(48% 0.015 260)'
 };
 
@@ -81,7 +80,6 @@ export function IndividualWindowWizardPage() {
         if (!selectedWindowType) return PHASE_COLORS.NEUTRAL;
         if (selectedWindowType === 'proposal') return PHASE_COLORS.PROPOSAL;
         if (selectedWindowType === 'application') return PHASE_COLORS.APPLICATION;
-        if (selectedWindowType === 'grade_release') return PHASE_COLORS.GRADE_RELEASE;
         if (selectedWindowType === 'submission') return PHASE_COLORS.COMPONENT_SUBMISSION;
         if (selectedWindowType === 'assessment') return PHASE_COLORS.COMPONENT_ASSESSMENT;
         return PHASE_COLORS.NEUTRAL;
@@ -426,7 +424,6 @@ export function IndividualWindowWizardPage() {
                 { id: 'application', label: 'Application', icon: Layers },
                 { id: 'submission', label: 'Submission', icon: ClipboardList },
                 { id: 'assessment', label: 'Assessment', icon: ClipboardList },
-                { id: 'grade_release', label: 'Grade Release', icon: CheckCircle2 },
             ];
 
             return (
@@ -564,8 +561,7 @@ export function IndividualWindowWizardPage() {
                                     <label className="text-xs font-semibold text-textSecondary uppercase tracking-wider mb-1 block">Window Type</label>
                                     <div className="flex items-center gap-2">
                                         <p className="font-bold text-text text-lg">
-                                            {selectedWindowType === 'grade_release' ? 'Grade Release' :
-                                                selectedWindowType ? selectedWindowType.charAt(0).toUpperCase() + selectedWindowType.slice(1) : ''}
+                                            {selectedWindowType ? selectedWindowType.charAt(0).toUpperCase() + selectedWindowType.slice(1) : ''}
                                         </p>
                                         {(selectedWindowType === 'submission' || selectedWindowType === 'assessment') && (
                                             <span className="px-2 py-0.5 rounded text-xs font-bold bg-surfaceAlt text-textSecondary border border-border">

@@ -33,6 +33,7 @@ import { createTerm, addTrack, finalizeTrack } from '../../services/termPlanServ
 import { createGroup } from '../../services/groupService';
 import { StudentEvaluationService } from '../../services/studentEvaluationService';
 import { GroupSubmissionService, GroupSubmissionError } from '../../services/groupSubmissionService';
+import { SubmissionService } from '../../services/submissionService';
 import { StorageService } from '../../services/storageService';
 
 jest.mock('../../services/storageService', () => ({
@@ -184,6 +185,17 @@ describe('P5 submissions & grading, DOM-driven', () => {
       groupRules: { allowSolo: true, minSize: 1, maxSize: 4, maxGroupsPerFaculty: 5, maxApplicationsPerStudent: 2 },
     });
     track = await finalizeTrack(draft._id.toString());
+
+    // GD3: submission/assessment are now server-enforced (studentEvaluationService
+    // /submissionService check isWindowActive directly) — open both windows for
+    // every DOM component so existing scenarios aren't incidentally testing the
+    // window gate. The one test that IS about the gate (below) closes/removes
+    // windows deliberately.
+    const wideOpen = { startDate: new Date('2020-01-01'), endDate: new Date('2030-01-01'), createdBy: new mongoose.Types.ObjectId() };
+    for (const component of CUSTOM_DOM.components) {
+      await Window.create({ windowType: 'submission', termId: track.termId, trackId: track._id, componentKey: component.key, ...wideOpen });
+      await Window.create({ windowType: 'assessment', termId: track.termId, trackId: track._id, componentKey: component.key, ...wideOpen });
+    }
   });
 
   // -------------------------------------------------------------------------
@@ -248,7 +260,7 @@ describe('P5 submissions & grading, DOM-driven', () => {
   // Internal-marks visibility toggle (item 16)
   // -------------------------------------------------------------------------
 
-  it('the visibility toggle hides internal totals/components from the student while external stays visible', async () => {
+  it('external marks/comments are never shown to students (GD5); the visibility toggle only gates internal', async () => {
     const faculty = await makeFaculty('Prof C');
     const student = await makeStudent('Student C');
     await makeAssignedSoloProject(faculty, student, track);
@@ -267,18 +279,90 @@ describe('P5 submissions & grading, DOM-driven', () => {
     expect(hidden).toHaveLength(1);
     expect(hidden[0].totalInternal).toBeUndefined();
     expect(hidden[0].total).toBeUndefined();
-    expect(hidden[0].totalExternal).toBe(40); // external still visible: 80*50/100
-    expect(hidden[0].components.map((c: any) => c.componentKey)).toEqual(['panel-review']);
+    expect(hidden[0].totalExternal).toBeUndefined(); // external is never shipped to students, full stop
+    expect(hidden[0].components).toEqual([]); // internal hidden by the toggle, external categorically excluded
 
     await TermTrack.findByIdAndUpdate(track._id, { 'visibility.internalMarksVisibleToStudents': true });
     const visible = await StudentEvaluationService.getStudentOwnEvaluation(student._id);
     expect(visible[0].totalInternal).toBe(10); // 20*10/20
-    expect(visible[0].components.map((c: any) => c.componentKey).sort()).toEqual(['panel-review', 'review-1']);
+    expect(visible[0].total).toBe(10); // redefined to mean internal-only for the student response
+    expect(visible[0].totalExternal).toBeUndefined();
+    expect(visible[0].components.map((c: any) => c.componentKey)).toEqual(['review-1']); // external never surfaces, even when internal is visible
+  });
+
+  it('student-facing submission reads never ship external grading data, and internal grading is gated on isGradeReleased (GD5)', async () => {
+    const faculty = await makeFaculty('Prof E');
+    const student = await makeStudent('Student E');
+    const { project } = await makeAssignedSoloProject(faculty, student, track);
+
+    const externalSubmission = await Submission.create({
+      submissionId: `SUB-${++seq}`, studentId: student._id, projectId: project._id,
+      termId: track.termId, trackId: track._id, componentKey: 'panel-review', componentKind: 'external',
+      githubLink: 'https://github.com/x/y', reportUrl: 'https://mock-storage.test/r.pdf',
+      submittedBy: student._id, facultyId: faculty._id,
+      externalGrade: 90, externalComments: 'External panel remark', isGraded: true, isGradeReleased: true,
+    });
+    const internalUnreleased = await Submission.create({
+      submissionId: `SUB-${++seq}`, studentId: student._id, projectId: project._id,
+      termId: track.termId, trackId: track._id, componentKey: 'review-1', componentKind: 'internal',
+      githubLink: 'https://github.com/x/y', reportUrl: 'https://mock-storage.test/r.pdf',
+      submittedBy: student._id, facultyId: faculty._id,
+      facultyGrade: 18, facultyComments: 'Internal remark (unreleased)', finalGrade: 18, isGraded: true, isGradeReleased: false,
+    });
+
+    const mine = await SubmissionService.getSubmissionsForUser(student._id.toString());
+    const external = mine.find((s: any) => String(s._id) === String(externalSubmission._id));
+    const internal = mine.find((s: any) => String(s._id) === String(internalUnreleased._id));
+
+    // External is categorically excluded — even though this row is graded and released.
+    expect(external.externalGrade).toBeUndefined();
+    expect(external.externalComments).toBeUndefined();
+    expect(external.finalGrade).toBeUndefined();
+    // Internal is release-gated, not shipped raw just because the API was called directly.
+    expect(internal.facultyGrade).toBeUndefined();
+    expect(internal.facultyComments).toBeUndefined();
+    expect(internal.finalGrade).toBeUndefined();
+
+    // Release the internal submission and confirm it now surfaces (but external still never does).
+    internalUnreleased.isGradeReleased = true;
+    await internalUnreleased.save();
+    const mineAfterRelease = await SubmissionService.getSubmissionsForUser(student._id.toString());
+    const internalReleased = mineAfterRelease.find((s: any) => String(s._id) === String(internalUnreleased._id));
+    expect(internalReleased.facultyGrade).toBe(18);
+    expect(internalReleased.facultyComments).toBe('Internal remark (unreleased)');
+    expect(internalReleased.finalGrade).toBe(18);
+
+    // GET /submissions/student/:studentId (getAllStudentSubmissions) applies the same strip.
+    const viaStudentRoute = await SubmissionService.getAllStudentSubmissions(student._id.toString());
+    const externalViaRoute = viaStudentRoute.find((s: any) => String(s._id) === String(externalSubmission._id));
+    expect(externalViaRoute.externalGrade).toBeUndefined();
+    expect(externalViaRoute.externalComments).toBeUndefined();
   });
 
   // -------------------------------------------------------------------------
   // Manual report upload (item 29, D20/Phase 5R) — group, leader-only
   // -------------------------------------------------------------------------
+
+  it('GD3: submission and assessment are rejected outside their window, and succeed once one is open', async () => {
+    const faculty = await makeFaculty('Prof F');
+    const student = await makeStudent('Student F');
+    await makeAssignedSoloProject(faculty, student, track);
+
+    // The shared beforeEach opened wide windows for every component — remove
+    // review-2's to simulate "nothing scheduled yet" for this component.
+    await Window.deleteMany({ trackId: track._id, componentKey: 'review-2' });
+
+    await expect(
+      StudentEvaluationService.updateComponentScore(student._id, null, 'review-2', 20, faculty._id, 'faculty')
+    ).rejects.toThrow('assessment window for "Review-2" is currently closed');
+
+    await Window.create({
+      windowType: 'assessment', termId: track.termId, trackId: track._id, componentKey: 'review-2',
+      startDate: new Date('2020-01-01'), endDate: new Date('2030-01-01'), createdBy: faculty._id,
+    });
+    const evaluation = await StudentEvaluationService.updateComponentScore(student._id, null, 'review-2', 20, faculty._id, 'faculty');
+    expect(evaluation.components.find(c => c.componentKey === 'review-2')?.conduct).toBe(20);
+  });
 
   it('group manual report upload: PDF + remarks are stored on the GroupSubmission, duplicate submission is rejected', async () => {
     const faculty = await makeFaculty('Prof D');

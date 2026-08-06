@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { api } from '../utils/api';
 
-export type WindowType = 'proposal' | 'application' | 'submission' | 'assessment' | 'grade_release';
+export type WindowType = 'proposal' | 'application' | 'submission' | 'assessment';
 
 export interface TrackWindow {
   _id: string;

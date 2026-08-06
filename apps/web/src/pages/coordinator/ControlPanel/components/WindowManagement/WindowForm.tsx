@@ -165,7 +165,6 @@ export function WindowForm({
                   <SelectItem value="application">Application</SelectItem>
                   <SelectItem value="submission">Submission</SelectItem>
                   <SelectItem value="assessment">Assessment</SelectItem>
-                  <SelectItem value="grade_release">Grade Release</SelectItem>
                 </SelectContent>
               </Select>
             </div>

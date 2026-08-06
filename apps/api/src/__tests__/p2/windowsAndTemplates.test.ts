@@ -80,7 +80,7 @@ describe('P2 config-driven windows & wizard support', () => {
     expect(finalized.domLocked).toBe(true);
     expect(finalized.status).toBe('finalized');
     // Windows for this track (P2's wizards) would render exactly one submission+assessment
-    // step per component — i.e. 2 — plus proposal/application/grade_release, no external step.
+    // step per component — i.e. 2 — plus proposal/application, no external step.
     expect(finalized.dom.components.map(c => c.key).sort()).toEqual(['review-1', 'review-2']);
   });
 

@@ -81,6 +81,14 @@ export function AssessmentPage() {
 
   const primaryEvaluation = evaluations[0];
   const hasAnyHistory = components.some(c => !!submissionByComponent[c.key]);
+  // GD5: the API now ships `total` as internal-only (external is never sent
+  // to students, full stop) — the denominator is the sum of internal
+  // components' convertedWeight, not a hardcoded 100 (which only happened to
+  // be correct when internal-external tracks split marks 50/50, and was
+  // never guaranteed even then — convertedWeight isn't required to sum to
+  // the track's internalSplit).
+  const internalMaxScore = components.filter(c => c.kind === 'internal').reduce((sum, c) => sum + c.convertedWeight, 0) || 100;
+  const isInternalExternalTrack = track?.dom.gradingMode === 'internal-external';
 
   return (
     <>
@@ -126,11 +134,13 @@ export function AssessmentPage() {
         <div className="space-y-6">
           {primaryEvaluation && (
             <GlassCard className="p-6 md:p-8 text-center space-y-2 border-warning/20">
-              <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground">Overall Result</h3>
+              <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground">
+                {isInternalExternalTrack ? 'Internal Total' : 'Overall Result'}
+              </h3>
               {primaryEvaluation.total !== undefined ? (
                 <div className="text-5xl font-black text-text">
                   {primaryEvaluation.total}
-                  <span className="text-lg text-muted-foreground font-bold">/100</span>
+                  <span className="text-lg text-muted-foreground font-bold">/{internalMaxScore}</span>
                 </div>
               ) : (
                 <div className="flex items-center justify-center gap-2 text-muted-foreground text-sm font-bold py-4">
@@ -140,7 +150,7 @@ export function AssessmentPage() {
               {primaryEvaluation.publishedAt && (
                 <p className="text-xs text-muted-foreground">Published {formatDate(primaryEvaluation.publishedAt)}</p>
               )}
-              <FinalGradeCard totalScore={primaryEvaluation.total ?? 0} isReleased={primaryEvaluation.total !== undefined} className="mt-4" />
+              <FinalGradeCard totalScore={primaryEvaluation.total ?? 0} maxScore={internalMaxScore} isReleased={primaryEvaluation.total !== undefined} className="mt-4" />
             </GlassCard>
           )}
 
@@ -407,7 +417,7 @@ function SubmissionHistoryCard({
           </div>
         )}
 
-        {(evalComponent?.comments || record.facultyComments) && (
+        {released && (evalComponent?.comments || record.facultyComments) && (
           <div>
             <h4 className="text-lg font-semibold mb-3 text-text flex items-center gap-2">
               <MessageSquare className="w-5 h-5 text-warning" /> Faculty Feedback
