@@ -132,12 +132,37 @@ const UserSchema = new Schema<IUser>({
     // Uniqueness enforced by the compound index below (instituteId, studentId) —
     // not a global unique field anymore (G1: two institutes may reuse the same reg. no.).
     type: String,
-    trim: true
+    trim: true,
+    validate: {
+      // G3: format comes from the resolved institute's own studentIdFormat
+      // (regular function, not arrow, so `this` is the document — same
+      // pattern as the email validator above). No format configured on the
+      // institute = no constraint here; this only covers direct-model saves
+      // (creation, admin add-user, migration scripts) — routes/users.ts's
+      // PATCH /me additionally validates explicitly, since findByIdAndUpdate
+      // doesn't reliably give update validators sibling-field context.
+      validator: async function (this: IUser, value: string): Promise<boolean> {
+        if (!value || !this.instituteId) return true;
+        const { getInstituteById, testIdFormat } = await import('../services/instituteService');
+        const institute = await getInstituteById(this.instituteId.toString());
+        return testIdFormat(value, institute?.studentIdFormat);
+      },
+      message: 'Registration number does not match the institute\'s configured format',
+    },
   },
   facultyId: {
     // Uniqueness enforced by the compound index below (instituteId, facultyId).
     type: String,
-    trim: true
+    trim: true,
+    validate: {
+      validator: async function (this: IUser, value: string): Promise<boolean> {
+        if (!value || !this.instituteId) return true;
+        const { getInstituteById, testIdFormat } = await import('../services/instituteService');
+        const institute = await getInstituteById(this.instituteId.toString());
+        return testIdFormat(value, institute?.facultyIdFormat);
+      },
+      message: 'Employee ID does not match the institute\'s configured format',
+    },
   },
   department: {
     type: String,

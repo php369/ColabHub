@@ -1,0 +1,294 @@
+import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
+import mongoose from 'mongoose';
+import { z } from 'zod';
+import { authenticate, authorize } from '../middleware/auth';
+import { asyncHandler } from '../middleware/errorHandler';
+import { Institute } from '../models/Institute';
+import { SystemConfig } from '../models/SystemConfig';
+import { audit } from '../services/auditService';
+import { logger } from '../utils/logger';
+import { config } from '../config/environment';
+import {
+  invalidateInstituteCache,
+  buildIdFormatPattern,
+} from '../services/instituteService';
+import {
+  invalidateSystemConfigCache,
+  DEFAULT_RESEARCH_AREAS,
+  BOOTSTRAP_DEFAULTS,
+} from '../services/systemConfigService';
+import { getTurnstileVerifier } from '../services/turnstileService';
+
+/**
+ * Institute Enrolment admin flow (G2). Two audiences:
+ *  - /admin/* — authenticated admin: list institutes, generate an
+ *    enrollment-request link, approve/reject a submitted request.
+ *  - /onboarding/:token/* — unauthenticated, reachable by anyone holding the
+ *    shareable link an admin generated (same trust model as /public/verify/:docId).
+ */
+
+const router: Router = Router();
+
+const idFormatInputSchema = z.object({
+  prefix: z.string().trim().max(20).optional(),
+  digitCount: z.number().int().min(1).max(30),
+  example: z.string().trim().min(1).max(50),
+});
+
+const submitSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  shortName: z.string().trim().max(50).optional(),
+  website: z.string().trim().max(500).optional(),
+  emailDomains: z.array(z.string().trim().toLowerCase()).min(1).max(20),
+  expectedStudentCount: z.number().int().min(0).optional(),
+  expectedFacultyCount: z.number().int().min(0).optional(),
+  pointOfContact: z.object({
+    name: z.string().trim().min(1).max(200),
+    email: z.string().trim().email().max(200),
+    phone: z.string().trim().max(30).optional(),
+  }),
+  studentIdFormat: idFormatInputSchema,
+  facultyIdFormat: idFormatInputSchema,
+  timezone: z.string().trim().max(100).optional(),
+  turnstileToken: z.string().optional(),
+}).strict();
+
+/**
+ * GET /institutes/admin — list all institutes (any status), newest first.
+ */
+router.get('/admin', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
+  const institutes = await Institute.find({}).sort({ createdAt: -1 });
+  res.json({ success: true, data: { institutes } });
+}));
+
+/**
+ * POST /institutes/admin/generate-link — creates a pending Institute row with
+ * a fresh unguessable token and returns the shareable public form link. No
+ * fields are pre-filled: the institute's own point of contact fills in every
+ * detail on the public form (task list, G2).
+ */
+router.post('/admin/generate-link', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const token = crypto.randomBytes(24).toString('hex');
+
+  const institute = await Institute.create({
+    name: 'Pending enrollment',
+    status: 'pending',
+    enrollmentToken: token,
+  });
+
+  await audit({
+    req,
+    action: 'institute.generate-link',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { status: institute.status },
+  });
+
+  res.status(201).json({
+    success: true,
+    data: {
+      institute,
+      link: `${config.FRONTEND_URL}/institute-onboarding/${token}`,
+    },
+  });
+}));
+
+/**
+ * POST /institutes/admin/:id/approve — the received request becomes an
+ * active tenant: provisions its SystemConfig from the institute's OWN
+ * submitted values (never BOOTSTRAP_DEFAULTS, which are SRM-AP literals),
+ * then invalidates both caches so the tenant is immediately login-capable
+ * (G0/G1's prerequisite note: no write path called these before G2).
+ */
+router.post('/admin/:id/approve', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const institute = await Institute.findById(req.params.id);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+  if (institute.status !== 'pending' || !institute.submittedAt) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'NOT_YET_SUBMITTED', message: 'This institute has not submitted its enrollment request yet' },
+    });
+  }
+
+  const before = { status: institute.status };
+
+  // SystemConfig is provisioned BEFORE the status flip: if this create threw
+  // after the flip, the institute would already be 'active' (and therefore
+  // resolvable/login-capable) with no config doc, and getEffectiveSystemConfig
+  // would silently serve it BOOTSTRAP_DEFAULTS — i.e. SRM-AP's own branding —
+  // for every request until someone noticed. Failing before any state change
+  // is strictly safer than an active tenant with no config.
+  await SystemConfig.create({
+    instituteId: institute._id,
+    instituteName: institute.name,
+    instituteShortName: institute.shortName,
+    logoUrl: institute.logoUrl,
+    timezone: institute.timezone,
+    supportEmail: institute.pointOfContact?.email,
+    allowedEmailDomains: institute.emailDomains,
+    projectIdPatternDefault: BOOTSTRAP_DEFAULTS.projectIdPatternDefault,
+    researchAreas: DEFAULT_RESEARCH_AREAS,
+  });
+
+  institute.status = 'active';
+  institute.approvedAt = new Date();
+  institute.approvedBy = new mongoose.Types.ObjectId(req.user!.id);
+  await institute.save();
+
+  invalidateInstituteCache();
+  invalidateSystemConfigCache(institute._id);
+
+  await audit({
+    req,
+    action: 'institute.approve',
+    entity: 'Institute',
+    entityId: institute._id,
+    before,
+    after: { status: institute.status },
+  });
+
+  res.json({ success: true, data: { institute } });
+}));
+
+/**
+ * POST /institutes/admin/:id/reject — clears the enrollment token so the
+ * shareable link goes inert (plan: "link deactivates").
+ */
+router.post('/admin/:id/reject', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const schema = z.object({ reason: z.string().trim().min(1).max(1000) });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'A rejection reason is required' } });
+  }
+
+  const institute = await Institute.findById(req.params.id);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+
+  const before = { status: institute.status };
+  institute.status = 'rejected';
+  institute.rejectionReason = parsed.data.reason;
+  institute.enrollmentToken = undefined;
+  await institute.save();
+
+  await audit({
+    req,
+    action: 'institute.reject',
+    entity: 'Institute',
+    entityId: institute._id,
+    before,
+    after: { status: institute.status, rejectionReason: institute.rejectionReason },
+  });
+
+  res.json({ success: true, data: { institute } });
+}));
+
+/**
+ * GET /institutes/onboarding/:token — unauthenticated. Returns only enough
+ * for the public form to render the right state (blank form / already
+ * submitted / rejected) — never leaks other institutes' data since the token
+ * is unguessable (crypto.randomBytes(24)) and scoped to exactly one row.
+ */
+router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response) => {
+  const institute = await Institute.findOne({ enrollmentToken: req.params.token });
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INVALID_TOKEN', message: 'This enrollment link is invalid or has expired' } });
+  }
+
+  res.json({
+    success: true,
+    data: {
+      status: institute.status,
+      submitted: !!institute.submittedAt,
+      name: institute.submittedAt ? institute.name : undefined,
+      rejectionReason: institute.rejectionReason,
+    },
+  });
+}));
+
+/**
+ * POST /institutes/onboarding/:token/submit — the point-of-contact's one-shot
+ * submission. Flips the row to the "received" state (derived: status stays
+ * 'pending', submittedAt gets set — no separate status literal needed, see
+ * task-list note in GENERALIZATION_PLAN.md G2). `studentIdFormat.pattern` /
+ * `facultyIdFormat.pattern` are ALWAYS derived server-side from prefix+
+ * digitCount, never taken from the request body — this endpoint has no auth,
+ * so a client-supplied regex string would be a ReDoS vector.
+ */
+router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: Response) => {
+  const parsed = submitSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'Invalid request data', details: parsed.error.errors },
+    });
+  }
+  const data = parsed.data;
+
+  const institute = await Institute.findOne({ enrollmentToken: req.params.token });
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INVALID_TOKEN', message: 'This enrollment link is invalid or has expired' } });
+  }
+  if (institute.status !== 'pending' || institute.submittedAt) {
+    return res.status(409).json({ success: false, error: { code: 'ALREADY_SUBMITTED', message: 'This enrollment request has already been submitted' } });
+  }
+
+  const verified = await getTurnstileVerifier().verify(data.turnstileToken, req.ip);
+  if (!verified) {
+    return res.status(400).json({ success: false, error: { code: 'TURNSTILE_VERIFICATION_FAILED', message: 'Verification failed. Please try again.' } });
+  }
+
+  institute.name = data.name;
+  institute.shortName = data.shortName;
+  institute.website = data.website;
+  institute.emailDomains = data.emailDomains;
+  institute.expectedStudentCount = data.expectedStudentCount;
+  institute.expectedFacultyCount = data.expectedFacultyCount;
+  // Cast: apps/api's tsconfig.build.json runs with strict/strictNullChecks
+  // off, which makes zod's inferred required-field types read as optional to
+  // TS's structural check here — data.pointOfContact.name/.email are both
+  // runtime-validated non-empty by submitSchema regardless.
+  institute.pointOfContact = data.pointOfContact as { name: string; email: string; phone?: string };
+  institute.studentIdFormat = {
+    prefix: data.studentIdFormat.prefix,
+    digitCount: data.studentIdFormat.digitCount,
+    pattern: buildIdFormatPattern(data.studentIdFormat.prefix, data.studentIdFormat.digitCount),
+    example: data.studentIdFormat.example,
+  };
+  institute.facultyIdFormat = {
+    prefix: data.facultyIdFormat.prefix,
+    digitCount: data.facultyIdFormat.digitCount,
+    pattern: buildIdFormatPattern(data.facultyIdFormat.prefix, data.facultyIdFormat.digitCount),
+    example: data.facultyIdFormat.example,
+  };
+  if (data.timezone) institute.timezone = data.timezone;
+  institute.submittedAt = new Date();
+
+  try {
+    await institute.save();
+  } catch (error: any) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        error: { code: 'DOMAIN_ALREADY_CLAIMED', message: 'One or more of these email domains is already registered to another institute' },
+      });
+    }
+    logger.error('Institute enrollment submission failed:', error);
+    throw error;
+  }
+
+  await audit({
+    action: 'institute.submit-enrollment',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { name: institute.name, emailDomains: institute.emailDomains },
+  });
+
+  res.json({ success: true, data: { status: institute.status, submitted: true } });
+}));
+
+export default router;

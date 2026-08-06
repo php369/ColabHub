@@ -34,6 +34,7 @@ import exportRoutes from './exports';
 import analyticsRoutes from './analytics';
 import viewOnlyRoutes from './viewOnly';
 import notificationRoutes from './notifications';
+import instituteRoutes from './institutes';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -167,6 +168,10 @@ export function setupRoutes(app: Express): void {
 
   // Notification center + SSE stream (P8, D23)
   app.use(`${API_PREFIX}/notifications`, notificationRoutes);
+
+  // Institute Enrolment admin flow (G2) — admin-authenticated management
+  // routes plus the unauthenticated public onboarding-request form
+  app.use(`${API_PREFIX}/institutes`, instituteRoutes);
 
   /**
    * @swagger

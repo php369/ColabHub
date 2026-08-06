@@ -62,6 +62,8 @@ const VerifyDocumentPage = lazy(() => import('./pages/legal/VerifyDocumentPage')
 const MasterControlPage = lazy(() => import('./pages/admin/MasterControlPage').then(m => ({ default: m.MasterControlPage })));
 const FeedbackPage = lazy(() => import('./pages/admin/FeedbackPage').then(m => ({ default: m.FeedbackPage })));
 const NotificationChannelsPage = lazy(() => import('./pages/admin/NotificationChannelsPage').then(m => ({ default: m.NotificationChannelsPage })));
+const InstituteEnrolmentsPage = lazy(() => import('./pages/admin/InstituteEnrolmentsPage').then(m => ({ default: m.InstituteEnrolmentsPage })));
+const InstituteOnboardingPage = lazy(() => import('./pages/public/InstituteOnboardingPage').then(m => ({ default: m.InstituteOnboardingPage })));
 const ProfilePage = lazy(() => import('./pages/profile/ProfilePage').then(m => ({ default: m.ProfilePage })));
 const SettingsPage = lazy(() => import('./pages/profile/SettingsPage').then(m => ({ default: m.SettingsPage })));
 
@@ -217,6 +219,11 @@ function DashboardRoutes() {
           <NotificationChannelsPage />
         </AuthGuard>
       } />
+      <Route path="/admin/institutes" element={
+        <AuthGuard requiredRole="admin">
+          <InstituteEnrolmentsPage />
+        </AuthGuard>
+      } />
 
       {/* Catch all route */}
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
@@ -267,6 +274,11 @@ function App() {
                       <Route path="/verify/:docId" element={
                         <Suspense fallback={<LegalPageSkeleton />}>
                           <VerifyDocumentPage />
+                        </Suspense>
+                      } />
+                      <Route path="/institute-onboarding/:token" element={
+                        <Suspense fallback={<LegalPageSkeleton />}>
+                          <InstituteOnboardingPage />
                         </Suspense>
                       } />
 

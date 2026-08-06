@@ -34,7 +34,8 @@
     "clean": "rm -rf dist",
     "migrate-storage": "tsx src/scripts/migrate-storage-to-r2.ts",
     "delete-grade-release-windows": "tsx src/scripts/delete-grade-release-windows.ts",
-    "migrate-institute-model": "tsx src/scripts/migrate-institute-model.ts"
+    "migrate-institute-model": "tsx src/scripts/migrate-institute-model.ts",
+    "backfill-srm-id-formats": "tsx src/scripts/backfill-srm-id-formats.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1090.0",

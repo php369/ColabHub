@@ -1,4 +1,4 @@
-import { Institute, IInstitute } from '../models/Institute';
+import { Institute, IInstitute, IIdFormat } from '../models/Institute';
 import { logger } from '../utils/logger';
 
 /**
@@ -21,7 +21,13 @@ export function invalidateInstituteCache(): void {
   cachedAt = 0;
 }
 
-async function getResolvableInstitutes(): Promise<IInstitute[]> {
+/**
+ * Approved/active institutes only — exported so systemConfigService's
+ * isEmailAllowed can scan every resolvable institute's allowlist when the
+ * caller has no single resolvable institute (e.g. an allowlisted
+ * non-institutional address, or config.ADMIN_EMAIL, once >1 institute exists).
+ */
+export async function getResolvableInstitutes(): Promise<IInstitute[]> {
   const now = Date.now();
   if (cachedInstitutes && now - cachedAt < CACHE_TTL_MS) {
     return cachedInstitutes;
@@ -60,4 +66,41 @@ export async function getSoleInstitute(): Promise<IInstitute | null> {
 
 export async function getInstituteById(instituteId: string): Promise<IInstitute | null> {
   return Institute.findById(instituteId);
+}
+
+/**
+ * Same lookup, but served from getResolvableInstitutes()'s 60s cache when
+ * possible — a caller's own instituteId is virtually always in that list
+ * (approved/active is a prerequisite for having logged in at all). Falls back
+ * to an uncached read only for the rare case it isn't (a since-suspended
+ * institute, or a status this list deliberately excludes). Use this on
+ * request-hot paths (e.g. /public/institute-info, hit on every page load);
+ * use getInstituteById directly where correctness against the latest write
+ * matters more than avoiding a query (e.g. right after G2's approve).
+ */
+export async function getInstituteByIdCached(instituteId: string): Promise<IInstitute | null> {
+  const cached = (await getResolvableInstitutes()).find(inst => inst._id.toString() === instituteId);
+  if (cached) return cached;
+  return getInstituteById(instituteId);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Derives an anchored ^…$ regex string from an institute's own prefix +
+ * digitCount — never from a client-supplied `pattern` (G2's public form is
+ * unauthenticated; a submitted regex string would be a ReDoS vector). This is
+ * the single source of truth `IIdFormat.pattern` is populated from, both at
+ * G2 submission time and here for runtime validation.
+ */
+export function buildIdFormatPattern(prefix: string | undefined, digitCount: number): string {
+  return `^${prefix ? escapeRegExp(prefix) : ''}\\d{${digitCount}}$`;
+}
+
+/** Tests a value against an institute's configured ID format. No format configured = no constraint (caller decides what that means). */
+export function testIdFormat(value: string, format: IIdFormat | undefined | null): boolean {
+  if (!format) return true;
+  return new RegExp(format.pattern).test(value);
 }

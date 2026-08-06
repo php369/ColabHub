@@ -3,6 +3,7 @@ import { asyncHandler } from '../middleware/errorHandler';
 import { optionalAuth } from '../middleware/auth';
 import { getEffectiveSystemConfig } from '../services/systemConfigService';
 import { getMomVerificationInfo, MeetingError } from '../services/meetingService';
+import { getInstituteByIdCached } from '../services/instituteService';
 
 const router: Router = Router();
 
@@ -18,6 +19,13 @@ const router: Router = Router();
  */
 router.get('/institute-info', optionalAuth, asyncHandler(async (req: Request, res: Response) => {
   const config = await getEffectiveSystemConfig(req.user?.instituteId);
+
+  // G3: studentIdFormat/facultyIdFormat live on Institute, not SystemConfig —
+  // only fetched (and only returned) for an authenticated caller with a
+  // resolved instituteId, since this is consumed by the onboarding modal,
+  // never the logged-out legal pages that share this endpoint.
+  const institute = req.user?.instituteId ? await getInstituteByIdCached(req.user.instituteId) : null;
+
   res.json({
     success: true,
     data: {
@@ -26,6 +34,8 @@ router.get('/institute-info', optionalAuth, asyncHandler(async (req: Request, re
       logoUrl: config.logoUrl,
       supportEmail: config.supportEmail,
       allowedEmailDomains: config.allowedEmailDomains,
+      studentIdFormat: institute?.studentIdFormat,
+      facultyIdFormat: institute?.facultyIdFormat,
     },
   });
 }));

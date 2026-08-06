@@ -30,6 +30,7 @@ import {
   MessageSquareIcon,
   UserCheckIcon,
   BellIcon,
+  Building2Icon,
 } from '../ui/Icons';
 
 // Icon components for navigation
@@ -51,6 +52,7 @@ const IconComponents = {
   MessageSquare: MessageSquareIcon,
   UserCheck: UserCheckIcon,
   Bell: BellIcon,
+  Building2: Building2Icon,
 };
 
 const GlassSurface = ({

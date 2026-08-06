@@ -46,6 +46,7 @@ import exportRoutes from '../../routes/exports';
 import analyticsRoutes from '../../routes/analytics';
 import viewOnlyRoutes from '../../routes/viewOnly';
 import notificationRoutes from '../../routes/notifications';
+import instituteRoutes from '../../routes/institutes';
 
 process.env.RESEND_API_KEY = '';
 
@@ -68,6 +69,7 @@ const MOUNTS: Array<[string, any]> = [
   ['/api/v1/panels', panelRoutes], ['/api/v1/audit', auditRoutes], ['/api/v1/exports', exportRoutes],
   ['/api/v1/analytics', analyticsRoutes], ['/api/v1/view-only', viewOnlyRoutes],
   ['/api/v1/notifications', notificationRoutes],
+  ['/api/v1/institutes', instituteRoutes],
 ];
 
 /**
@@ -110,6 +112,11 @@ function getMountedApiPrefixes(): string[] {
  *    view-only account still goes through the same first-login onboarding
  *    wizard as every other role (name/contact/department on file for future
  *    use), even though the role never writes portal domain data.
+ *  - POST /institutes/onboarding/:token/submit (G2): unauthenticated by
+ *    design, same category as the auth routes above — this is the public
+ *    institute-enrollment form, filled in by a point of contact who has no
+ *    portal account (and no session) at all. The route's own authorization
+ *    is the unguessable crypto.randomBytes token, not a role check.
  *
  *  google-calendar and notifications are deliberately NOT allowlisted —
  *  both routers carry their own view-only role block (router.use, see
@@ -127,6 +134,7 @@ const ALLOWLIST = new Set<string>([
   'POST /api/v1/application-phase/join-requests/:id/cancel',
   'PATCH /api/v1/users/me',
   'PUT /api/v1/users/name',
+  'POST /api/v1/institutes/onboarding/:token/submit',
 ]);
 
 describe('P8 Wave D — view-only zero-write guard', () => {

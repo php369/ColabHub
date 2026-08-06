@@ -31,6 +31,7 @@ import {
 import { cn } from '../../lib/utils';
 import { useForceLightMode } from '../../hooks/useForceLightMode';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
+import { TurnstileWidget } from '../common/TurnstileWidget';
 import { FieldError, FloatingDateField, FloatingInput, FloatingSelect, GroupLabel, PillGroup } from './onboarding/fields';
 import { ClusterHero, ContextBand, DiplomaSigning, JourneyScene } from './onboarding/illustrations';
 
@@ -87,7 +88,8 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const { user, updateUser } = useAuthStore();
     const isStudent = isStudentRole(user?.role);
     const isViewOnly = user?.role === 'view-only';
-    const { instituteName, isLoading: instituteLoading } = useInstituteInfo();
+    const { instituteName, isLoading: instituteLoading, studentIdFormat, facultyIdFormat } = useInstituteInfo();
+    const [turnstileToken, setTurnstileToken] = useState<string | undefined>();
     // R21 groups onboarding with the public/unauthenticated surfaces — strict
     // light-mode only while this full-screen modal is up, regardless of the
     // user's saved dark-mode preference.
@@ -212,12 +214,21 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
             e.specialisationOther = 'Please specify your specialisation';
         }
         if (isStudent) {
-            if (!draft.studentIdSuffix || !/^\d{11}$/.test(draft.studentIdSuffix)) {
-                e.studentId = 'Registration number must be 11 digits after AP';
+            // G3: digit count comes from the resolved institute's studentIdFormat
+            // (falls back to 11 only while that hasn't loaded yet — never a
+            // hardcoded institution literal).
+            const digitCount = studentIdFormat?.digitCount ?? 11;
+            const suffixRegex = new RegExp(`^\\d{${digitCount}}$`);
+            if (!draft.studentIdSuffix || !suffixRegex.test(draft.studentIdSuffix)) {
+                e.studentId = `Registration number must be ${digitCount} digits${studentIdFormat?.prefix ? ` after ${studentIdFormat.prefix}` : ''}`;
             }
         } else {
             if (!draft.designation) e.designation = 'Please pick one';
-            if (!draft.facultyId.trim()) e.facultyId = 'Employee ID is required';
+            if (!draft.facultyId.trim()) {
+                e.facultyId = 'Employee ID is required';
+            } else if (facultyIdFormat && !new RegExp(facultyIdFormat.pattern).test(draft.facultyId.trim())) {
+                e.facultyId = `Employee ID must match the format ${facultyIdFormat.example}`;
+            }
             if (!draft.dateOfJoining) e.dateOfJoining = 'Date of joining is required';
         }
         return e;
@@ -296,10 +307,11 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                 gender: draft.gender,
                 department: draft.department === 'Others' ? draft.departmentOther.trim() : draft.department,
                 specialisation: draft.specialisation === 'Others' ? draft.specialisationOther.trim() : draft.specialisation,
+                turnstileToken,
             };
 
             if (isStudent) {
-                profileData.studentId = `AP${draft.studentIdSuffix}`;
+                profileData.studentId = `${studentIdFormat?.prefix ?? ''}${draft.studentIdSuffix}`;
             } else {
                 profileData.initial = draft.initial;
                 profileData.designation = draft.designation;
@@ -629,13 +641,13 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                     {isStudent ? (
                                                         <FloatingInput
                                                             label="Registration number"
-                                                            prefix="AP"
+                                                            prefix={studentIdFormat?.prefix}
                                                             autoFocus
                                                             inputMode="numeric"
                                                             value={draft.studentIdSuffix}
-                                                            onChange={(e) => set('studentIdSuffix', e.target.value.replace(/\D/g, '').slice(0, 11))}
+                                                            onChange={(e) => set('studentIdSuffix', e.target.value.replace(/\D/g, '').slice(0, studentIdFormat?.digitCount ?? 11))}
                                                             className="font-semibold tracking-widest"
-                                                            error={errors.studentId && !/^\d{11}$/.test(draft.studentIdSuffix) ? errors.studentId : undefined}
+                                                            error={errors.studentId && !new RegExp(`^\\d{${studentIdFormat?.digitCount ?? 11}}$`).test(draft.studentIdSuffix) ? errors.studentId : undefined}
                                                         />
                                                     ) : (
                                                         <>
@@ -796,7 +808,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                         onEdit={() => goToStep('details', -1)}
                                                         rows={[
                                                             ...(isStudent
-                                                                ? ([['Registration no.', `AP${draft.studentIdSuffix}`]] as [string, string][])
+                                                                ? ([['Registration no.', `${studentIdFormat?.prefix ?? ''}${draft.studentIdSuffix}`]] as [string, string][])
                                                                 : ([
                                                                     ['Designation', draft.designation],
                                                                     ['Employee ID', draft.facultyId],
@@ -841,6 +853,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                             </span>
                                                         </div>
                                                         {!isChecked && <FieldError message={errors.agreement} className="ml-8" />}
+                                                    </div>
+
+                                                    <div className="flex justify-center">
+                                                        <TurnstileWidget onVerify={setTurnstileToken} />
                                                     </div>
                                                 </div>
                                             )}
@@ -887,7 +903,15 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                     <button
                                                         type="button"
                                                         onClick={handleNext}
-                                                        disabled={currentStep === 'calendar' && (calendarStatusQuery.isLoading || !calendarConnected)}
+                                                        disabled={
+                                                            (currentStep === 'calendar' && (calendarStatusQuery.isLoading || !calendarConnected)) ||
+                                                            // G3: the registration-number field's validity depends on
+                                                            // studentIdFormat, fetched async via useInstituteInfo (which
+                                                            // fails silently on error) — block Continue past 'details'
+                                                            // rather than let a still-loading fetch fall back to the
+                                                            // generic 11-digit default and reject a valid submission.
+                                                            (currentStep === 'details' && isStudent && instituteLoading)
+                                                        }
                                                         className={cn(ctaClass, 'group flex-1 disabled:opacity-50 disabled:hover:bg-[#B85C38]')}
                                                     >
                                                         Continue

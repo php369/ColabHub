@@ -79,6 +79,10 @@ const envSchema = z.object({
   // RESEND_API_KEY) rather than crashing the whole API on boot.
   MOM_SIGNING_CERT_P12_BASE64: z.string().optional().transform(v => v || undefined),
   MOM_SIGNING_CERT_PASSPHRASE: z.string().optional().transform(v => v || undefined),
+
+  // Cloudflare Turnstile (GD11) — absent secret means the verifier is a
+  // no-op/log-only pass, same "log-only when absent" pattern as RESEND_API_KEY.
+  TURNSTILE_SECRET: z.string().optional().transform(v => v || undefined),
 });
 
 // Validate environment variables
@@ -148,4 +152,5 @@ export const {
   JSON_BODY_LIMIT,
   MOM_SIGNING_CERT_P12_BASE64,
   MOM_SIGNING_CERT_PASSPHRASE,
+  TURNSTILE_SECRET,
 } = config;

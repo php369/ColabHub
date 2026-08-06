@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { SystemConfig, ISystemConfig } from '../models/SystemConfig';
 import { logger } from '../utils/logger';
-import { resolveInstituteByEmail, getSoleInstitute } from './instituteService';
+import { resolveInstituteByEmail, getSoleInstitute, getResolvableInstitutes } from './instituteService';
 
 /**
  * Cached access to per-institute SystemConfig docs (GD7).
@@ -190,7 +190,24 @@ export async function isEmailAllowed(email: string, instituteId?: string | mongo
     // one institute exists, fall back to it rather than rejecting outright.
     const institute = await resolveInstituteByEmail(normalized);
     resolvedId = institute?._id ?? (await getSoleInstitute())?._id;
-    if (!resolvedId) return false;
+
+    // G2 landmine (flagged in GENERALIZATION_STATUS.md's prerequisite note):
+    // once a second institute exists and the address's domain matches none of
+    // them (config.ADMIN_EMAIL on a personal address is the concrete case —
+    // it's on SRM-AP's allowlistEmails today), the two fallbacks above both
+    // come back empty. Scan every resolvable institute's allowlist before
+    // giving up, rather than failing an address that some institute has
+    // explicitly allowlisted just because it's now tenant-ambiguous.
+    if (!resolvedId) {
+      const institutes = await getResolvableInstitutes();
+      for (const inst of institutes) {
+        const cfg = await getEffectiveSystemConfig(inst._id);
+        if (cfg.allowlistEmails.some(e => e.toLowerCase() === normalized)) {
+          return true;
+        }
+      }
+      return false;
+    }
   }
 
   const config = await getEffectiveSystemConfig(resolvedId);

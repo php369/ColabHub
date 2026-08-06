@@ -34,6 +34,9 @@ export const ROUTES = {
   ADMIN_FEEDBACK: '/dashboard/admin/feedback',
   ADMIN_TERMS: '/dashboard/admin/terms',
   MASTER_CONTROL: '/dashboard/admin/system',
+  ADMIN_INSTITUTES: '/dashboard/admin/institutes',
+  /** Public, unauthenticated — the point-of-contact's enrollment-request form (G2) */
+  INSTITUTE_ONBOARDING: '/institute-onboarding/:token',
 } as const;
 
 // Modern SRM Gold Color Palette
@@ -120,6 +123,7 @@ export const ROLE_NAVIGATION = {
     { label: 'Feedback', path: '/dashboard/admin/feedback', icon: 'MessageSquare', color: 'oklch(58% 0.16 300)' },
     { label: 'Control Panel', path: '/dashboard/admin/control', icon: 'Settings', color: 'oklch(50% 0.15 250)' },
     { label: 'Notification Rules', path: '/dashboard/admin/notification-channels', icon: 'Bell', color: 'oklch(60% 0.18 330)' },
+    { label: 'Institute Enrolments', path: ROUTES.ADMIN_INSTITUTES, icon: 'Building2', color: 'oklch(56% 0.16 40)' },
     // Deliberately lower lightness/chroma than the rest of the set — Master
     // Control is the highest-stakes admin surface, so its accent reads as a
     // muted, serious navy rather than another bright category color.

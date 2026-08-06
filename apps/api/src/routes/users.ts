@@ -6,6 +6,8 @@ import { User } from '../models/User';
 import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
 import { serializeUserFields } from '../utils/serializeUser';
+import { getInstituteById, testIdFormat } from '../services/instituteService';
+import { getTurnstileVerifier } from '../services/turnstileService';
 
 const router: Router = Router();
 
@@ -148,9 +150,51 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
         department,
         gender,
         cabinLocation,
-        cgpa
+        cgpa,
+        turnstileToken
     } = req.body;
     let updates: any = {};
+
+    // G3: studentId/facultyId format is institute-specific, not a hardcoded
+    // literal — the User model's own async validator (models/User.ts) covers
+    // direct .save() paths, but findByIdAndUpdate's update validators don't
+    // reliably get sibling-field (instituteId) context, so this route checks
+    // explicitly too. Also gates GD11's Turnstile widget: this is the only
+    // PATCH /me caller that ever sets these fields (the onboarding modal),
+    // so gating on their presence never affects the Profile/Settings/CGPA/
+    // cabin-location-only callers that share this route.
+    if (studentId !== undefined || facultyId !== undefined) {
+        const verified = await getTurnstileVerifier().verify(turnstileToken, req.ip);
+        if (!verified) {
+            return res.status(400).json({
+                success: false,
+                error: {
+                    code: 'TURNSTILE_VERIFICATION_FAILED',
+                    message: 'Verification failed. Please try again.',
+                },
+            });
+        }
+
+        const institute = req.user!.instituteId ? await getInstituteById(req.user!.instituteId) : null;
+        if (studentId !== undefined && !testIdFormat(studentId.trim(), institute?.studentIdFormat)) {
+            return res.status(400).json({
+                success: false,
+                error: {
+                    code: 'INVALID_STUDENT_ID_FORMAT',
+                    message: `Registration number must match the format ${institute?.studentIdFormat?.example ?? ''}`.trim(),
+                },
+            });
+        }
+        if (facultyId !== undefined && !testIdFormat(facultyId.trim(), institute?.facultyIdFormat)) {
+            return res.status(400).json({
+                success: false,
+                error: {
+                    code: 'INVALID_FACULTY_ID_FORMAT',
+                    message: `Employee ID must match the format ${institute?.facultyIdFormat?.example ?? ''}`.trim(),
+                },
+            });
+        }
+    }
 
     // Validate and add name to updates if provided
     if (name !== undefined) {

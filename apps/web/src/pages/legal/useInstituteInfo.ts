@@ -1,11 +1,21 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../utils/api';
 
+export interface IdFormat {
+  prefix?: string;
+  digitCount: number;
+  pattern: string;
+  example: string;
+}
+
 export interface InstituteInfo {
   instituteName: string;
   instituteShortName?: string;
   supportEmail?: string;
   allowedEmailDomains?: string[];
+  /** G3: institute-specific ID formats, only populated for an authenticated caller (see routes/public.ts). */
+  studentIdFormat?: IdFormat;
+  facultyIdFormat?: IdFormat;
 }
 
 export interface InstituteInfoResult extends InstituteInfo {

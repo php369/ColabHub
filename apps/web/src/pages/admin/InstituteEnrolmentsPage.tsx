@@ -1,0 +1,276 @@
+import { useState } from 'react';
+import { Building2, Link as LinkIcon, Copy, Check, X, Loader2, Info } from 'lucide-react';
+import { toast } from 'sonner';
+import { api } from '../../utils/api';
+import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
+import { queryKeys } from '../../lib/queryKeys';
+import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { PageHeader } from '../../components/layout/PageHeader';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { Modal } from '../../components/ui/Modal';
+import { Textarea } from '../../components/ui/Textarea';
+
+interface IdFormat {
+  prefix?: string;
+  digitCount: number;
+  pattern: string;
+  example: string;
+}
+
+interface InstituteRow {
+  _id: string;
+  name: string;
+  shortName?: string;
+  status: 'pending' | 'approved' | 'rejected' | 'active' | 'suspended';
+  emailDomains: string[];
+  website?: string;
+  timezone: string;
+  expectedStudentCount?: number;
+  expectedFacultyCount?: number;
+  pointOfContact?: { name: string; email: string; phone?: string };
+  studentIdFormat?: IdFormat;
+  facultyIdFormat?: IdFormat;
+  enrollmentToken?: string;
+  submittedAt?: string;
+  approvedAt?: string;
+  rejectionReason?: string;
+  createdAt: string;
+}
+
+const STATUS_VARIANT: Record<InstituteRow['status'], 'default' | 'success' | 'warning' | 'error'> = {
+  pending: 'warning',
+  approved: 'success',
+  active: 'success',
+  rejected: 'error',
+  suspended: 'default',
+};
+
+export function InstituteEnrolmentsPage() {
+  const institutesQuery = useApiQuery<{ institutes: InstituteRow[] }>(
+    queryKeys.admin.institutes(),
+    () => api.get('/institutes/admin')
+  );
+  const institutes = institutesQuery.data?.institutes ?? [];
+
+  const [generatedLink, setGeneratedLink] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<InstituteRow | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [approveTarget, setApproveTarget] = useState<InstituteRow | null>(null);
+  const [detailsTarget, setDetailsTarget] = useState<InstituteRow | null>(null);
+
+  const generateLinkMutation = useApiMutation<{ institute: InstituteRow; link: string }, void>(
+    () => api.post('/institutes/admin/generate-link'),
+    {
+      invalidates: [queryKeys.admin.institutes()],
+      onSuccess: (data) => setGeneratedLink(data.link),
+    }
+  );
+
+  const approveMutation = useApiMutation<{ institute: InstituteRow }, string>(
+    (id) => api.post(`/institutes/admin/${id}/approve`),
+    {
+      successMessage: 'Institute approved — it can now sign in',
+      invalidates: [queryKeys.admin.institutes()],
+    }
+  );
+
+  const rejectMutation = useApiMutation<{ institute: InstituteRow }, { id: string; reason: string }>(
+    ({ id, reason }) => api.post(`/institutes/admin/${id}/reject`, { reason }),
+    {
+      successMessage: 'Institute request rejected',
+      invalidates: [queryKeys.admin.institutes()],
+      onSuccess: () => { setRejectTarget(null); setRejectReason(''); },
+    }
+  );
+
+  const copyLink = (link: string) => {
+    navigator.clipboard.writeText(link).then(
+      () => toast.success('Link copied'),
+      () => toast.error('Could not copy — copy it manually')
+    );
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Institute Enrolments"
+        icon={<Building2 className="w-6 h-6" />}
+        actions={
+          <Button onClick={() => generateLinkMutation.mutate()} disabled={generateLinkMutation.isPending} className="gap-2">
+            {generateLinkMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <LinkIcon className="w-4 h-4" />}
+            Generate Link
+          </Button>
+        }
+      />
+
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-6xl mx-auto space-y-4">
+          {institutesQuery.isLoading ? (
+            <div className="py-12 text-center text-textSecondary">Loading...</div>
+          ) : institutesQuery.isError ? (
+            <EmptyState
+              variant="error"
+              title="Couldn't load institutes"
+              description="Something went wrong while fetching institute enrolments."
+              action={<Button onClick={() => institutesQuery.refetch()}>Retry</Button>}
+            />
+          ) : institutes.length === 0 ? (
+            <EmptyState
+              variant="empty"
+              title="No institutes yet"
+              description="Generate a shareable link to start a new institute's enrollment request."
+            />
+          ) : (
+            <div className="space-y-3">
+              {institutes.map((inst) => {
+                const received = inst.status === 'pending' && !!inst.submittedAt;
+                const awaitingSubmission = inst.status === 'pending' && !inst.submittedAt;
+                return (
+                  <div key={inst._id} className="rounded-xl border border-border bg-surface p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="font-bold text-text">{inst.name}</h3>
+                          <Badge variant={STATUS_VARIANT[inst.status]} size="sm">
+                            {received ? 'received' : inst.status}
+                          </Badge>
+                        </div>
+                        {inst.emailDomains.length > 0 && (
+                          <p className="text-xs text-textSecondary mt-1">{inst.emailDomains.join(', ')}</p>
+                        )}
+                        {inst.pointOfContact && (
+                          <p className="text-xs text-textSecondary mt-0.5">
+                            {inst.pointOfContact.name} · {inst.pointOfContact.email}
+                          </p>
+                        )}
+                        {inst.status === 'rejected' && inst.rejectionReason && (
+                          <p className="text-xs text-error mt-1">Reason: {inst.rejectionReason}</p>
+                        )}
+                        {awaitingSubmission && inst.enrollmentToken && (
+                          <button
+                            type="button"
+                            onClick={() => copyLink(`${window.location.origin}/institute-onboarding/${inst.enrollmentToken}`)}
+                            className="mt-1 flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                          >
+                            <Copy className="w-3 h-3" /> Copy enrollment link
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {inst.submittedAt && (
+                          <Button size="sm" variant="ghost" onClick={() => setDetailsTarget(inst)} className="gap-1.5">
+                            <Info className="w-3.5 h-3.5" /> Details
+                          </Button>
+                        )}
+                        {received && (
+                          <>
+                            <Button size="sm" variant="outline" onClick={() => setRejectTarget(inst)} className="gap-1.5">
+                              <X className="w-3.5 h-3.5" /> Reject
+                            </Button>
+                            <Button size="sm" onClick={() => setApproveTarget(inst)} className="gap-1.5">
+                              <Check className="w-3.5 h-3.5" /> Approve
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <Modal isOpen={!!detailsTarget} onClose={() => setDetailsTarget(null)} title={detailsTarget?.name} size="lg">
+        {detailsTarget && (
+          <dl className="space-y-3 text-sm">
+            <DetailRow label="Short name" value={detailsTarget.shortName} />
+            <DetailRow label="Website" value={detailsTarget.website} />
+            <DetailRow label="Email domains" value={detailsTarget.emailDomains.join(', ')} />
+            <div className="grid grid-cols-2 gap-3">
+              <DetailRow label="Timezone" value={detailsTarget.timezone} />
+              <DetailRow label="Expected students" value={detailsTarget.expectedStudentCount?.toLocaleString()} />
+              <DetailRow label="Expected faculty" value={detailsTarget.expectedFacultyCount?.toLocaleString()} />
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border">
+              <DetailRow label="Point of contact" value={detailsTarget.pointOfContact?.name} />
+              <DetailRow label="Contact email" value={detailsTarget.pointOfContact?.email} />
+              <DetailRow label="Contact phone" value={detailsTarget.pointOfContact?.phone} />
+            </div>
+            <div className="pt-2 border-t border-border grid grid-cols-2 gap-3">
+              <IdFormatDetail label="Student registration number" format={detailsTarget.studentIdFormat} />
+              <IdFormatDetail label="Faculty employee ID" format={detailsTarget.facultyIdFormat} />
+            </div>
+          </dl>
+        )}
+      </Modal>
+
+      <Modal isOpen={!!generatedLink} onClose={() => setGeneratedLink(null)} title="Enrollment link generated">
+        <p className="text-sm text-textSecondary mb-3">
+          Share this link with the institute's point of contact. It stays valid until they submit or an admin rejects it.
+        </p>
+        <div className="flex items-center gap-2">
+          <code className="flex-1 truncate rounded-md border border-border bg-surfaceAlt px-3 py-2 text-xs">{generatedLink}</code>
+          <Button size="sm" onClick={() => generatedLink && copyLink(generatedLink)} className="gap-1.5">
+            <Copy className="w-3.5 h-3.5" /> Copy
+          </Button>
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={!!approveTarget}
+        onOpenChange={(open) => !open && setApproveTarget(null)}
+        title="Approve this institute?"
+        description={`${approveTarget?.name} becomes login-capable immediately for ${approveTarget?.emailDomains.join(', ')}.`}
+        confirmText="Approve"
+        onConfirm={() => approveTarget && approveMutation.mutate(approveTarget._id)}
+      />
+
+      <Modal isOpen={!!rejectTarget} onClose={() => { setRejectTarget(null); setRejectReason(''); }} title="Reject this institute?">
+        <p className="text-sm text-textSecondary mb-3">
+          {rejectTarget?.name}'s link will deactivate. Give a reason — it isn't shown to them automatically today, but keeps the record clear.
+        </p>
+        <Textarea
+          value={rejectReason}
+          onChange={(e) => setRejectReason(e.target.value)}
+          placeholder="Reason for rejection"
+          maxLength={1000}
+          rows={3}
+        />
+        <div className="mt-3 flex justify-end gap-2">
+          <Button variant="outline" onClick={() => { setRejectTarget(null); setRejectReason(''); }}>Cancel</Button>
+          <Button
+            variant="destructive"
+            disabled={!rejectReason.trim() || rejectMutation.isPending}
+            onClick={() => rejectTarget && rejectMutation.mutate({ id: rejectTarget._id, reason: rejectReason.trim() })}
+          >
+            Reject
+          </Button>
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value?: string }) {
+  return (
+    <div>
+      <dt className="text-xs font-semibold text-textSecondary">{label}</dt>
+      <dd className="text-text">{value || '—'}</dd>
+    </div>
+  );
+}
+
+function IdFormatDetail({ label, format }: { label: string; format?: IdFormat }) {
+  return (
+    <div>
+      <dt className="text-xs font-semibold text-textSecondary">{label}</dt>
+      <dd className="text-text">
+        {format ? `${format.prefix ?? ''} + ${format.digitCount} digits (e.g. ${format.example})` : '—'}
+      </dd>
+    </div>
+  );
+}

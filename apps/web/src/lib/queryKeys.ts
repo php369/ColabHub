@@ -146,6 +146,7 @@ export const queryKeys = {
     systemConfig: () => ['admin', 'system-config'] as const,
     notificationChannels: () => ['admin', 'notification-channels'] as const,
     emailVolume: () => ['admin', 'email-volume'] as const,
+    institutes: () => ['admin', 'institutes'] as const,
     feedback: (filters?: Record<string, string>) => ['admin', 'feedback', filters ?? {}] as const,
     users: (filters?: Record<string, string>) => ['admin', 'users', filters ?? {}] as const,
     projects: (filters?: Record<string, string>) => ['admin', 'projects', filters ?? {}] as const,
