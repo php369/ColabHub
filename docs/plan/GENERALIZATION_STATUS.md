@@ -13,8 +13,8 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 |-------|-------|--------|-----------|--------|
 | W1 | Faculty window visibility (application/submission/assessment) | DONE | 2026-08-06 | pending commit |
 | W2 | Grade-release fix (window removal + real visibility leak + GD3 enforcement gaps) | DONE | 2026-08-06 | pending commit |
-| G0 | Institute model + auth-path institute resolution | DONE | 2026-08-06 | pending commit |
-| G1 | Scoping infrastructure (denormalization + shared frontend context) | DONE | 2026-08-06 | pending commit |
+| G0 | Institute model + auth-path institute resolution | DONE | 2026-08-06 | 57c6c76 |
+| G1 | Scoping infrastructure (denormalization + shared frontend context) | DONE | 2026-08-06 | 57c6c76 |
 | G2 | Institute Enrolment admin flow | NOT STARTED | — | — |
 | G3 | Generalized user onboarding | NOT STARTED | — | — |
 | G4 | Term Plan institute picker | NOT STARTED | — | — |
