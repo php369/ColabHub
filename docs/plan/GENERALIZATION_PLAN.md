@@ -90,6 +90,7 @@ Recorded here so a cold session doesn't re-litigate them:
 | GD9 | **Add User drawer (Master Control) extends the existing unused `POST /admin/users/add`** (`admin.ts:421-505` — built, zero frontend callers today) rather than a new endpoint. Supports single or bulk (≤5) creation: institute, role, track (if student). |
 | GD10 | **View-only dashboard is redesigned into a dedicated multi-page section**, not left on a single home page — institute-specific stats/analytics/student-performance/faculty-performance/mark-distribution, structurally similar to Master Control's scope but read-only and scoped to one institute (no institute picker for this role — a view-only user belongs to exactly one institute). |
 | GD11 | **Cloudflare Turnstile is added to two public, unauthenticated, bot-exposed forms**: the institute-enrollment request form (**G2**) and the user-onboarding modal (**G3**). Needs a Turnstile site key + secret key from the owner (same-day, free, from the Cloudflare dashboard) before G2/G3 can go live with real verification — build against the interface first, feature-flag off without credentials, same pattern as GD2/D17. |
+| GD12 | **DNS TXT domain-ownership verification (G14) is optional and admin-toggled per enrollment link**, not a global mandatory gate — a checkbox on G2's "Generate Link" form, defaulted **off**. Rationale (2026-08-07 discussion): an institutional email address only proves inbox access, not institutional authority — a student with a real `@university.edu` address could otherwise impersonate a point of contact and get an entire tenant (and its domain's login trust) approved. DNS TXT record control sits with the university's central IT/networking team, not any individual, so requiring it closes that gap — but it adds real onboarding friction (bureaucracy, days-to-weeks for a slow IT department), which the owner explicitly does not want forced on every enrollment while personally vetting each one at low volume. When the toggle is on for a given link, `POST /institutes/admin/:id/approve` is **server-side blocked** (not just UI-disabled) until every domain the point of contact submits has a matching `_colabhub-verify.<domain>` TXT record — this is the actual security boundary, the disabled Approve button is only a convenience, same pattern as G2's grade-release eligibility gate (GD4 addendum). When the toggle is off, G2's original manual-review flow is unchanged. |
 
 ---
 
@@ -535,3 +536,47 @@ provider-agnostic and log-only until real credentials land.
   dev/staging mode explicitly marked as such.
 - Once real Meta credentials are supplied (outside this plan's scope to obtain): a real OTP arrives
   on WhatsApp and gates onboarding completion.
+
+---
+
+### Phase G14 — DNS TXT domain-ownership verification (admin-toggled, per link)
+
+**Objective:** per GD12, an optional but rock-solid check that whoever submits an institute
+enrollment request actually has institutional authority over the domain(s) they claim — not just an
+inbox at that domain. The owner controls whether a given enrollment link requires it, so early/
+low-volume onboarding (manual vetting) stays low-friction while later, higher-volume onboarding can
+require it without a code change.
+
+**Tasks:**
+- `Institute` model: add `requireDnsVerification: boolean` (default `false`, set at generate-link
+  time — not editable after generation, since the token/challenge is generated alongside it),
+  `dnsVerificationToken?: string` (random, generated only when `requireDnsVerification` is true),
+  `dnsVerifiedAt?: Date`, and per-domain verification state (a domain added to `emailDomains` on
+  submission needs its own pass/fail — a POC submitting 3 domains and only proving 1 should not
+  silently trust the other 2).
+- G2's "Generate Link" modal (`InstituteEnrolmentsPage.tsx`) gains a toggle: "Require DNS TXT
+  verification for this institute". Persist the owner's last-used choice as the next link's default
+  (most owners will either always want it on or always off within a given growth phase, not flip
+  per-link) — a per-session/localStorage default, not a hardcoded one.
+- Public onboarding page (`InstituteOnboardingPage.tsx`): once `requireDnsVerification` is true and
+  the form is submitted, show the DNS challenge for each submitted domain (`_colabhub-verify.<domain>
+  TXT <token>`) and a "Verify now" action that re-checks. Domains that already passed stay passed
+  across repeated checks; unverified ones block progress.
+- New route `POST /institutes/onboarding/:token/verify-dns` (public, token-scoped, rate-limited —
+  this triggers real DNS lookups from an unauthenticated endpoint): resolves each unverified domain's
+  TXT record via Node's built-in `dns.resolveTxt` (no third-party service, no cost), compares against
+  `dnsVerificationToken`, updates per-domain state, sets `dnsVerifiedAt` once every domain passes.
+- `POST /institutes/admin/:id/approve`: when `requireDnsVerification` is true, refuse
+  (`400 DNS_VERIFICATION_REQUIRED`) unless `dnsVerifiedAt` is set and covers every domain currently on
+  the institute — the server check is the actual boundary; the admin UI additionally disables the
+  Approve button as a convenience (same pattern as the grade-release eligibility gate, GD4 addendum).
+- Admin's institute list/details view (`InstituteEnrolmentsPage.tsx`) shows DNS verification status
+  per institute: not required / pending / verified, with per-domain detail in the Details modal.
+
+**Verification criteria:**
+- A link generated with the toggle off behaves exactly as G2 shipped it — no DNS step anywhere.
+- A link generated with the toggle on: Approve is refused server-side (not just UI-hidden) with an
+  unverified domain, even via a direct API call; after the TXT record is actually published on a
+  real throwaway domain and `verify-dns` is called, `dnsVerifiedAt` is set and Approve succeeds.
+- A domain that never gets its TXT record added stays permanently unapprovable through this route
+  (no silent timeout-based bypass).

@@ -27,6 +27,7 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | G11 | View-only dashboard redesign | NOT STARTED | — | — |
 | G12 | Cloudflare Turnstile rollout confirmation | NOT STARTED | — | — |
 | G13 | WhatsApp OTP mandatory mobile verification | NOT STARTED | — | — |
+| G14 | DNS TXT domain-ownership verification (admin-toggled, per link) | NOT STARTED | — | — |
 
 ---
 
