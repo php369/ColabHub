@@ -15,8 +15,8 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | W2 | Grade-release fix (window removal + real visibility leak + GD3 enforcement gaps) | DONE | 2026-08-06 | 57c6c76 |
 | G0 | Institute model + auth-path institute resolution | DONE | 2026-08-06 | 56e873c |
 | G1 | Scoping infrastructure (denormalization + shared frontend context) | DONE | 2026-08-06 | 56e873c |
-| G2 | Institute Enrolment admin flow | DONE | 2026-08-07 | (uncommitted) |
-| G3 | Generalized user onboarding | DONE | 2026-08-07 | (uncommitted) |
+| G2 | Institute Enrolment admin flow | DONE | 2026-08-07 | 7f0d64e |
+| G3 | Generalized user onboarding | DONE | 2026-08-07 | 7f0d64e |
 | G4 | Term Plan institute picker | NOT STARTED | — | — |
 | G5 | Eligibility Upload institute selector | NOT STARTED | — | — |
 | G6 | Admin home: cross-institute fleet view | NOT STARTED | — | — |
@@ -144,4 +144,3 @@ Also: `Institute` creation doesn't invalidate `instituteService`'s 60s resolver 
 - Server-side rejection of a malformed ID is real, not just client-side: route test `POST /users/me` with a `studentId` not matching a throwaway institute's configured format → `400 INVALID_STUDENT_ID_FORMAT`; a matching one → `200`. This is G3's third verification criterion, proven over real HTTP through the actual route (not `.validate()` on a bare model instance, which doesn't exercise `routes/users.ts`'s own explicit check).
 - **Verified eligibility upload cannot be broken by the new validator** (a risk flagged in review): `eligibilityUploadService.upsertUser()` only ever writes `email`/`role`/`instituteId` — `studentId` is never set by that path, so the new format validator never fires against roster-import data; it only ever sees values coming from the onboarding modal's own PATCH, which client-validates against the same format first.
 - Both builds green. Full API suite green (same 185/186 state as G2 — same pre-existing `p3` failure, `p6` flake did not reproduce).
-- Changes are **not yet committed**.
