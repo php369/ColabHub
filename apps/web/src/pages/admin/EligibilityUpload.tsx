@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users, GraduationCap, Eye, UploadCloud, AlertCircle, Check, Loader2, Download, ArrowLeft, Layout, ClipboardCheck, FileUp, X } from 'lucide-react';
+import { Users, GraduationCap, Eye, UploadCloud, AlertCircle, Check, Loader2, Download, ArrowLeft, Layout, ClipboardCheck, FileUp, X, Building2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { GlassCard } from '../../components/ui';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -11,7 +11,9 @@ import { TOUCH_TARGET_CLASS } from '../../components/ui/responsive';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { apiClient } from '../../utils/api';
-import { useInstituteInfo } from '../legal/useInstituteInfo';
+import { useInstituteScope } from '../../hooks/useInstituteScope';
+import { useActiveInstitutes } from '../../hooks/useActiveInstitutes';
+import { InstitutePickerGrid } from '../../components/admin/InstitutePickerGrid';
 import { useTerms } from './TermPlan/hooks/useTerms';
 import { useTermDetail } from './TermPlan/hooks/useTermDetail';
 import { TermTrackDTO } from './TermPlan/types';
@@ -73,7 +75,17 @@ export function EligibilityUpload() {
     const [result, setResult] = useState<any>(null);
     const [error, setError] = useState<string | null>(null);
     const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
-    const { allowedEmailDomains } = useInstituteInfo();
+
+    // G5: which institute this upload is for. Admin has no institute of its
+    // own (GD8) and must pick one before anything below can be scoped
+    // correctly — previously this page silently used the admin's own
+    // (generic/empty) institute-info and resolved faculty/view-only rows'
+    // institute from their email domain, which could route a mistyped-domain
+    // row into a different institute than the one being uploaded for.
+    const { instituteId, isAdminScope, setInstituteId } = useInstituteScope();
+    const { institutes, loading: institutesLoading } = useActiveInstitutes();
+    const selectedInstitute = institutes.find((i) => i._id === instituteId) ?? null;
+    const allowedEmailDomains = selectedInstitute?.emailDomains;
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -82,7 +94,7 @@ export function EligibilityUpload() {
     // coordinator's window-management screens (P2). Draft tracks aren't
     // offered: their DOM isn't locked yet, so there's nothing stable to
     // enroll a student against.
-    const { terms, loading: termsLoading } = useTerms();
+    const { terms, loading: termsLoading } = useTerms(instituteId);
     const activeTerm = terms.find(t => t.status === 'active') ?? null;
     const { term: activeTermDetail, loading: tracksLoading } = useTermDetail(activeTerm?._id);
     const finalizedTracks = (activeTermDetail?.tracks ?? []).filter(t => t.status === 'finalized');
@@ -282,6 +294,26 @@ export function EligibilityUpload() {
         if (e.dataTransfer.files?.[0]) processFile(e.dataTransfer.files[0]);
     }, []);
 
+    // G5: gate the whole wizard behind an institute pick, same pattern as G4's
+    // Term Plan — nothing below (duplicate-check list, terms/tracks, domain
+    // validation) is meaningful until we know which institute it's for.
+    if (!instituteId) {
+        return (
+            <>
+                <PageHeader
+                    title="Eligibility Upload"
+                    description="Pick an institute to upload students, faculty, or view-only users for."
+                    icon={<UploadCloud className="w-6 h-6" />}
+                />
+                <div className="lg:px-6 lg:pb-6">
+                    <div className="max-w-6xl mx-auto">
+                        <InstitutePickerGrid institutes={institutes} loading={institutesLoading} onSelect={setInstituteId} />
+                    </div>
+                </div>
+            </>
+        );
+    }
+
     // First-ever load only (isLoading is false once cached data exists): a
     // real skeleton instead of a blank frame — Suspense's fallback above only
     // covers the lazy-chunk load, not this component's own data fetch, so a
@@ -329,13 +361,13 @@ export function EligibilityUpload() {
                     throw new Error('Select a term track before uploading');
                 }
                 endpoint = '/eligibility/upload';
-                payload = { csvData, termId: activeTerm._id, trackId: selectedTrackId };
+                payload = { csvData, termId: activeTerm._id, trackId: selectedTrackId, instituteId };
             } else if (userType === 'faculty') {
                 endpoint = '/eligibility/faculty/upload';
-                payload = { csvData };
+                payload = { csvData, instituteId };
             } else {
                 endpoint = '/eligibility/view-only/upload';
-                payload = { csvData };
+                payload = { csvData, instituteId };
             }
 
             const data = await uploadMutation.mutateAsync({ endpoint, payload });
@@ -656,8 +688,14 @@ export function EligibilityUpload() {
         <>
             <PageHeader
                 title="Eligibility Upload"
-                description="Configure academic eligibility with precision"
+                description={selectedInstitute ? `Configure academic eligibility for ${selectedInstitute.name}` : 'Configure academic eligibility with precision'}
                 icon={<UploadCloud className="w-6 h-6" />}
+                actions={isAdminScope && (
+                    <Button variant="outline" onClick={() => { setInstituteId(null); resetFlow(); }}>
+                        <Building2 className="w-4 h-4 mr-2" />
+                        Switch institute
+                    </Button>
+                )}
             />
 
             <div className="lg:px-6 lg:pb-6">

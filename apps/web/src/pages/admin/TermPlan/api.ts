@@ -20,6 +20,8 @@ export interface CreateTermInput {
   sequence: number;
   startDate: string;
   endDate: string;
+  /** G4: explicit tenant selection, filled in from the admin's picked institute. */
+  instituteId?: string;
 }
 
 export interface TrackInput {
@@ -41,8 +43,11 @@ export const termPlanApi = {
   updateProjectType: (id: string, data: Partial<{ code: string; label: string; active: boolean; order: number }>) =>
     apiClient.patch<ProjectTypeDTO>(`/terms/project-types/${id}`, data),
 
-  listTerms: (status?: 'draft' | 'active' | 'archived') =>
-    apiClient.get<TermDTO[]>('/terms', status ? { status } : undefined),
+  listTerms: (status?: 'draft' | 'active' | 'archived', instituteId?: string) =>
+    apiClient.get<TermDTO[]>('/terms', {
+      ...(status ? { status } : {}),
+      ...(instituteId ? { instituteId } : {}),
+    }),
   getTerm: (id: string) => apiClient.get<TermWithTracksDTO>(`/terms/${id}`),
   createTerm: (data: CreateTermInput) => apiClient.post<TermDTO>('/terms', data),
   activateTerm: (id: string) => apiClient.post<TermDTO>(`/terms/${id}/activate`),

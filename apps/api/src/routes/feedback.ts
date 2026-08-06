@@ -119,6 +119,7 @@ router.post('/', authenticate, async (req: Request, res: Response) => {
       type,
       context,
       user: user?.id,
+      instituteId: user?.instituteId,
     });
 
     await feedback.save();
@@ -160,7 +161,16 @@ router.get('/', authenticate, async (req: Request, res: Response) => {
       return res.status(403).json({ error: 'Not authorized to view feedback' });
     }
 
-    const feedback = await Feedback.find()
+    // G7: a coordinator is tied to exactly one institute (GD8 — admin is the
+    // only cross-institute role) and is auto-scoped here, not just offered a
+    // filter — this was a real cross-tenant leak before this phase (any
+    // coordinator saw every institute's feedback). Admin sees everything and
+    // filters client-side (same pattern as the existing Type/Status/Version
+    // filters), matching the "one more filter into the existing pattern"
+    // premise this phase is scoped to.
+    const query = user.role === 'admin' ? {} : { instituteId: user.instituteId };
+
+    const feedback = await Feedback.find(query)
       .populate('user', 'name email role department')
       .sort({ createdAt: -1 });
 

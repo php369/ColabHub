@@ -1,5 +1,6 @@
 import { useStats } from '../coordinator/ControlPanel/hooks/useStats';
 import { StatsCards } from '../coordinator/ControlPanel/components/Dashboard/StatsCards';
+import { InstituteFleetSection } from './InstituteFleetSection';
 import { SkeletonStatRow } from '../../components/ui/skeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
@@ -34,6 +35,7 @@ export function AdminDashboard() {
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
             <StatsCards stats={stats} />
+            <InstituteFleetSection />
         </div>
     );
 }

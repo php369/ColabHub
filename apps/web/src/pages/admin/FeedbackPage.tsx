@@ -28,6 +28,8 @@ import { Label } from '../../components/ui/label';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { useInstituteScope } from '../../hooks/useInstituteScope';
+import { useActiveInstitutes } from '../../hooks/useActiveInstitutes';
 
 interface IFeedbackContext {
   url: string;
@@ -55,6 +57,7 @@ interface IFeedback {
   type: 'Bug Report' | 'Feature Request' | 'UI/UX Feedback' | 'Performance Issue' | 'General Feedback';
   context: IFeedbackContext;
   user?: IFeedbackUser;
+  instituteId?: string;
   status: 'New' | 'In Review' | 'Planned' | 'Fixed' | 'Closed' | 'Duplicate';
   adminNotes?: string;
   createdAt: string;
@@ -66,8 +69,15 @@ export function FeedbackPage() {
   const [filterType, setFilterType] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterAppVersion, setFilterAppVersion] = useState('all');
+  const [filterInstitute, setFilterInstitute] = useState('all');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'unresolved'>('newest');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  // G7: coordinators are auto-scoped to their own institute server-side
+  // (GET /feedback) — this dropdown only matters for admin, who sees every
+  // institute's feedback and filters client-side, same as Type/Status/Version.
+  const { isAdminScope } = useInstituteScope();
+  const { institutes } = useActiveInstitutes(isAdminScope);
 
   // Sheet Detail State
   const [selectedFeedback, setSelectedFeedback] = useState<IFeedback | null>(null);
@@ -152,8 +162,9 @@ export function FeedbackPage() {
       const matchesType = filterType === 'all' || f.type === filterType;
       const matchesStatus = filterStatus === 'all' || f.status === filterStatus;
       const matchesVersion = filterAppVersion === 'all' || f.context?.appVersion === filterAppVersion;
+      const matchesInstitute = filterInstitute === 'all' || f.instituteId === filterInstitute;
 
-      return matchesSearch && matchesType && matchesStatus && matchesVersion;
+      return matchesSearch && matchesType && matchesStatus && matchesVersion && matchesInstitute;
     })
     .sort((a, b) => {
       if (sortBy === 'newest') {
@@ -177,6 +188,7 @@ export function FeedbackPage() {
     filterType !== 'all',
     filterStatus !== 'all',
     filterAppVersion !== 'all',
+    filterInstitute !== 'all',
     sortBy !== 'newest',
   ].filter(Boolean).length;
 
@@ -299,6 +311,20 @@ export function FeedbackPage() {
               </SelectContent>
             </Select>
 
+            {isAdminScope && (
+              <Select value={filterInstitute} onValueChange={setFilterInstitute}>
+                <SelectTrigger className="hidden xl:flex w-[160px] h-10 border-border rounded-xl bg-surface text-text">
+                  <SelectValue placeholder="All Institutes" />
+                </SelectTrigger>
+                <SelectContent className="z-[200]">
+                  <SelectItem value="all">All Institutes</SelectItem>
+                  {institutes.map(i => (
+                    <SelectItem key={i._id} value={i._id}>{i.shortName || i.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
             <Button
               variant="outline"
               className="xl:hidden h-10 px-3 relative"
@@ -325,6 +351,7 @@ export function FeedbackPage() {
           setFilterType('all');
           setFilterStatus('all');
           setFilterAppVersion('all');
+          setFilterInstitute('all');
           setSortBy('newest');
         }}
         categories={[
@@ -363,6 +390,10 @@ export function FeedbackPage() {
               { value: 'unresolved', label: 'Unresolved first' },
             ],
           },
+          ...(isAdminScope ? [{
+            id: 'institute', label: 'Institute', type: 'radio' as const, value: filterInstitute, onChange: setFilterInstitute,
+            options: [{ value: 'all', label: 'All Institutes' }, ...institutes.map(i => ({ value: i._id, label: i.shortName || i.name }))],
+          }] : []),
         ]}
       />
 

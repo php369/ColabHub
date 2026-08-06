@@ -36,6 +36,8 @@ const createTermSchema = z.object({
   sequence: z.number().int().min(1),
   startDate: z.coerce.date(),
   endDate: z.coerce.date(),
+  /** G4: admin's picked institute — required once more than one institute exists. */
+  instituteId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
 }).strict();
 
 const domComponentSchema = z.object({
@@ -177,13 +179,28 @@ router.patch('/project-types/:id', ...adminOnly, asyncHandler(async (req: Reques
 
 router.get('/', authenticate, asyncHandler(async (req: Request, res: Response) => {
   const status = req.query.status as 'draft' | 'active' | 'archived' | undefined;
-  const terms = await listTerms(status);
+  // G4: admin passes an explicit instituteId selection; every other role is
+  // pinned to their own session institute (GD8 — admin is the only cross-
+  // institute role, so only admin's requests carry this query param).
+  const instituteId = req.user?.role === 'admin'
+    ? (req.query.instituteId as string | undefined)
+    : req.user?.instituteId;
+  const terms = await listTerms(status, instituteId);
   res.json({ success: true, data: terms });
 }));
 
 router.get('/:id', authenticate, asyncHandler(async (req: Request, res: Response) => {
   try {
     const { term, tracks } = await getTermWithTracks(req.params.id);
+    // G4: non-admin roles are pinned to their own institute (GD8 — admin is
+    // deliberately cross-institute) — 404, not 403, so a cross-tenant term ID
+    // doesn't even confirm existence.
+    if (req.user?.role !== 'admin' && req.user?.instituteId && term.instituteId?.toString() !== req.user.instituteId) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'TERM_NOT_FOUND', message: 'Term not found' },
+      });
+    }
     res.json({ success: true, data: { ...term.toJSON(), tracks } });
   } catch (error) {
     if (!handleTermPlanError(res, error)) throw error;

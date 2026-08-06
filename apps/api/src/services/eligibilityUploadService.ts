@@ -4,7 +4,7 @@ import { Term } from '../models/Term';
 import { TermTrack } from '../models/TermTrack';
 import { ensureEnrollment } from './enrollmentService';
 import { isEmailAllowed } from './systemConfigService';
-import { resolveInstituteByEmail } from './instituteService';
+import { getSoleInstitute } from './instituteService';
 import { logger } from '../utils/logger';
 
 /**
@@ -63,13 +63,21 @@ export async function uploadStudentEligibility(
   emails: string[],
   termId: string,
   trackId: string,
-  adminId: string
+  adminId: string,
+  instituteId?: string
 ): Promise<UploadResult> {
   const result: UploadResult = { success: 0, failed: 0, enrolled: 0, errors: [] };
 
   const term = await Term.findById(termId);
   if (!term) throw new Error('Term not found');
   if (term.status === 'archived') throw new Error('Cannot enroll students into an archived term');
+  // G5: the term the wizard offers is already institute-scoped (via G4's
+  // Term Plan picker + EligibilityUpload's own institute selector), but a
+  // crafted request could still pair a mismatched termId/instituteId —
+  // reject it rather than silently enrolling into the wrong institute's term.
+  if (instituteId && term.instituteId.toString() !== instituteId) {
+    throw new Error('Term does not belong to the selected institute');
+  }
 
   const track = await TermTrack.findById(trackId);
   if (!track || track.termId.toString() !== termId) {
@@ -104,26 +112,39 @@ export async function uploadStudentEligibility(
 }
 
 /**
- * Upload faculty emails.
+ * Upload faculty emails, scoped to an explicitly selected institute (G5) —
+ * previously this resolved the institute per-row from the email's own
+ * domain, which meant a row with the wrong domain silently landed under
+ * *some other* institute instead of failing against the one the admin
+ * picked. `isEmailAllowed` still enforces the domain check, just against a
+ * fixed institute rather than "whichever institute this domain matches."
+ *
+ * `instituteId` is optional and falls back to `getSoleInstitute()` — same
+ * idiom as `termPlanService.createTerm` — so a not-yet-redeployed frontend
+ * bundle (posting `{csvData}` alone, pre-G5) keeps working unchanged while
+ * exactly one institute is provisioned, instead of a hard 400 in the deploy
+ * gap. Once a second institute exists, an explicit selection becomes required
+ * in practice (the fallback returns null and every row fails per-email).
  */
 export async function uploadFacultyEmails(
   emails: string[],
-  adminId: string
+  adminId: string,
+  instituteId?: mongoose.Types.ObjectId | string
 ): Promise<UploadResult> {
   const result: UploadResult = { success: 0, failed: 0, errors: [] };
+  const resolvedInstituteId = instituteId ?? (await getSoleInstitute())?._id;
 
   for (const email of emails) {
     try {
       const trimmedEmail = email.trim().toLowerCase();
 
-      const institute = await resolveInstituteByEmail(trimmedEmail);
-      if (!institute || !(await isEmailAllowed(trimmedEmail, institute._id))) {
+      if (!resolvedInstituteId || !(await isEmailAllowed(trimmedEmail, resolvedInstituteId))) {
         result.failed++;
         result.errors.push(`Email domain not allowed: ${email}`);
         continue;
       }
 
-      await upsertUser(trimmedEmail, 'faculty', institute._id);
+      await upsertUser(trimmedEmail, 'faculty', resolvedInstituteId);
       result.success++;
     } catch (error: any) {
       result.failed++;
@@ -137,26 +158,29 @@ export async function uploadFacultyEmails(
 }
 
 /**
- * Upload view-only emails (deans/HODs — institute-wide read-only, D11).
+ * Upload view-only emails (deans/HODs — institute-wide read-only, D11),
+ * scoped to an explicitly selected institute (G5) — see uploadFacultyEmails
+ * for the optional-instituteId/sole-institute-fallback reasoning.
  */
 export async function uploadViewOnlyEmails(
   emails: string[],
-  adminId: string
+  adminId: string,
+  instituteId?: mongoose.Types.ObjectId | string
 ): Promise<UploadResult> {
   const result: UploadResult = { success: 0, failed: 0, errors: [] };
+  const resolvedInstituteId = instituteId ?? (await getSoleInstitute())?._id;
 
   for (const email of emails) {
     try {
       const trimmedEmail = email.trim().toLowerCase();
 
-      const institute = await resolveInstituteByEmail(trimmedEmail);
-      if (!institute || !(await isEmailAllowed(trimmedEmail, institute._id))) {
+      if (!resolvedInstituteId || !(await isEmailAllowed(trimmedEmail, resolvedInstituteId))) {
         result.failed++;
         result.errors.push(`Email domain not allowed: ${email}`);
         continue;
       }
 
-      await upsertUser(trimmedEmail, 'view-only', institute._id);
+      await upsertUser(trimmedEmail, 'view-only', resolvedInstituteId);
       result.success++;
     } catch (error: any) {
       result.failed++;

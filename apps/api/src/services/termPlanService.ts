@@ -189,8 +189,10 @@ export async function getTermWithTracks(termId: string): Promise<{ term: ITerm; 
   return { term, tracks };
 }
 
-export async function listTerms(status?: ITerm['status']): Promise<ITerm[]> {
-  const filter = status ? { status } : {};
+export async function listTerms(status?: ITerm['status'], instituteId?: string): Promise<ITerm[]> {
+  const filter: Record<string, unknown> = {};
+  if (status) filter.status = status;
+  if (instituteId) filter.instituteId = instituteId;
   return Term.find(filter).sort({ startDate: -1 });
 }
 

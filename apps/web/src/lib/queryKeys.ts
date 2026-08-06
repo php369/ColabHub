@@ -25,7 +25,8 @@ export const queryKeys = {
     all: ['terms'] as const,
     active: () => ['terms', 'active'] as const,
     detail: (termId: string) => ['terms', 'detail', termId] as const,
-    list: (status?: string) => ['terms', 'list', status ?? 'any'] as const,
+    list: (status?: string, instituteId?: string | null) =>
+      ['terms', 'list', status ?? 'any', instituteId ?? 'any'] as const,
     projectTypes: () => ['terms', 'project-types'] as const,
     /** Active term + its finalized tracks + project-type labels (useTermTracks). */
     activeTracks: () => ['terms', 'active-tracks'] as const,
@@ -147,6 +148,7 @@ export const queryKeys = {
     notificationChannels: () => ['admin', 'notification-channels'] as const,
     emailVolume: () => ['admin', 'email-volume'] as const,
     institutes: () => ['admin', 'institutes'] as const,
+    instituteFleetStats: () => ['admin', 'institute-fleet-stats'] as const,
     feedback: (filters?: Record<string, string>) => ['admin', 'feedback', filters ?? {}] as const,
     users: (filters?: Record<string, string>) => ['admin', 'users', filters ?? {}] as const,
     projects: (filters?: Record<string, string>) => ['admin', 'projects', filters ?? {}] as const,

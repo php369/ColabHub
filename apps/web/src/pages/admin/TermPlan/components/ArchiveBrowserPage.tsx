@@ -8,10 +8,12 @@ import { EmptyState } from '../../../../components/ui/EmptyState';
 import { PageHeader } from '../../../../components/layout/PageHeader';
 import { TERM_PLAN_BASE_PATH } from '../termPlanPaths';
 import { useTerms } from '../hooks/useTerms';
+import { useInstituteScope } from '../../../../hooks/useInstituteScope';
 
 export function ArchiveBrowserPage() {
   const navigate = useNavigate();
-  const { terms, loading } = useTerms();
+  const { instituteId } = useInstituteScope();
+  const { terms, loading } = useTerms(instituteId);
   const archived = terms.filter((t) => t.status === 'archived');
 
   return (

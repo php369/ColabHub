@@ -266,7 +266,7 @@ describe('P1 core domain remodel', () => {
 
     it('provisions view-only users via the new upload category (D11)', async () => {
       const email = uniqueEmail('hod');
-      const result = await uploadViewOnlyEmails([email], 'admin');
+      const result = await uploadViewOnlyEmails([email], 'admin', process.env.TEST_INSTITUTE_ID as string);
       expect(result.success).toBe(1);
       const user = await User.findOne({ email });
       expect(user!.role).toBe('view-only');

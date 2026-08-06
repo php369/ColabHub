@@ -12,6 +12,7 @@ import { config } from '../config/environment';
 import {
   invalidateInstituteCache,
   buildIdFormatPattern,
+  getInstituteFleetStats,
 } from '../services/instituteService';
 import {
   invalidateSystemConfigCache,
@@ -60,6 +61,16 @@ const submitSchema = z.object({
 router.get('/admin', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
   const institutes = await Institute.find({}).sort({ createdAt: -1 });
   res.json({ success: true, data: { institutes } });
+}));
+
+/**
+ * GET /institutes/admin/fleet-stats — G6's cross-institute breakdown for the
+ * admin home page: per-institute user/term counts, distinct from
+ * /control/stats' single cross-institute total.
+ */
+router.get('/admin/fleet-stats', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
+  const stats = await getInstituteFleetStats();
+  res.json({ success: true, data: { stats } });
 }));
 
 /**

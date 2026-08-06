@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CalendarRange, Plus, Archive, PlayCircle, ChevronRight } from 'lucide-react';
+import { CalendarRange, Plus, Archive, PlayCircle, ChevronRight, Building2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { GlassCard } from '../../../../components/ui/GlassCard';
 import { Button } from '../../../../components/ui/Button';
@@ -13,7 +13,8 @@ import { PageHeader } from '../../../../components/layout/PageHeader';
 import { useTerms } from '../hooks/useTerms';
 import { TermDTO } from '../types';
 import { CreateTermModal } from './CreateTermModal';
-import { useInstituteInfo } from '../../../legal/useInstituteInfo';
+import { useInstituteScope } from '../../../../hooks/useInstituteScope';
+import { useActiveInstitutes } from '../../../../hooks/useActiveInstitutes';
 
 const statusVariant: Record<TermDTO['status'], 'default' | 'success' | 'secondary'> = {
   draft: 'default',
@@ -23,10 +24,12 @@ const statusVariant: Record<TermDTO['status'], 'default' | 'success' | 'secondar
 
 export function TermListPage() {
   const navigate = useNavigate();
-  const { terms, loading, createTerm, activateTerm, archiveTerm } = useTerms();
+  const { instituteId, isAdminScope, setInstituteId } = useInstituteScope();
+  const { terms, loading, createTerm, activateTerm, archiveTerm } = useTerms(instituteId);
+  const { institutes } = useActiveInstitutes();
   const [createOpen, setCreateOpen] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<TermDTO | null>(null);
-  const { instituteName } = useInstituteInfo();
+  const instituteName = institutes.find((i) => i._id === instituteId)?.name ?? 'this institute';
 
   const visibleTerms = terms.filter((t) => t.status !== 'archived');
 
@@ -53,6 +56,12 @@ export function TermListPage() {
         icon={<CalendarRange className="w-6 h-6" />}
         actions={
           <>
+            {isAdminScope && (
+              <Button variant="outline" onClick={() => setInstituteId(null)}>
+                <Building2 className="w-4 h-4 mr-2" />
+                Switch institute
+              </Button>
+            )}
             <Button variant="outline" onClick={() => navigate('/dashboard/admin/terms/archive')}>
               <Archive className="w-4 h-4 mr-2" />
               Past terms

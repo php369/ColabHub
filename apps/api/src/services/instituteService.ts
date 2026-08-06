@@ -1,4 +1,6 @@
 import { Institute, IInstitute, IIdFormat } from '../models/Institute';
+import { User } from '../models/User';
+import { Term } from '../models/Term';
 import { logger } from '../utils/logger';
 
 /**
@@ -103,4 +105,45 @@ export function buildIdFormatPattern(prefix: string | undefined, digitCount: num
 export function testIdFormat(value: string, format: IIdFormat | undefined | null): boolean {
   if (!format) return true;
   return new RegExp(format.pattern).test(value);
+}
+
+export interface InstituteFleetStat {
+  instituteId: string;
+  name: string;
+  shortName?: string;
+  status: IInstitute['status'];
+  userCount: number;
+  activeTermCount: number;
+  /** Users created in the last 7 days — a lightweight "growth" signal (G6). */
+  recentSignups: number;
+}
+
+/**
+ * G6: per-institute breakdown for the admin fleet view — every institute
+ * regardless of status (a `pending` request with no users yet still needs to
+ * show up as 0/0/0, distinct from an `active` institute that's actually
+ * empty). Deliberately separate from `/control/stats`, which stays a single
+ * cross-institute total (unchanged, still useful as a system-wide number) —
+ * this is the breakdown that number doesn't give you.
+ */
+export async function getInstituteFleetStats(): Promise<InstituteFleetStat[]> {
+  const institutes = await Institute.find({}).sort({ createdAt: -1 });
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+  return Promise.all(institutes.map(async (institute) => {
+    const [userCount, activeTermCount, recentSignups] = await Promise.all([
+      User.countDocuments({ instituteId: institute._id }),
+      Term.countDocuments({ instituteId: institute._id, status: 'active' }),
+      User.countDocuments({ instituteId: institute._id, createdAt: { $gte: sevenDaysAgo } }),
+    ]);
+    return {
+      instituteId: institute._id.toString(),
+      name: institute.name,
+      shortName: institute.shortName,
+      status: institute.status,
+      userCount,
+      activeTermCount,
+      recentSignups,
+    };
+  }));
 }

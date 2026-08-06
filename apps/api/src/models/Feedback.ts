@@ -18,6 +18,8 @@ export interface IFeedback extends Document {
   type: 'Bug Report' | 'Feature Request' | 'UI/UX Feedback' | 'Performance Issue' | 'General Feedback';
   context: IFeedbackContext;
   user?: mongoose.Types.ObjectId | IUser;
+  /** G7: denormalized from the submitter's User.instituteId at creation time — coordinators are auto-scoped to their own institute (GET /feedback), admin gets the "Institute" filter. Optional: feedback submitted before this field existed has none. */
+  instituteId?: mongoose.Types.ObjectId;
   status: 'New' | 'In Review' | 'Planned' | 'Fixed' | 'Closed' | 'Duplicate';
   adminNotes?: string;
   createdAt: Date;
@@ -58,6 +60,10 @@ const feedbackSchema = new Schema<IFeedback>(
       type: Schema.Types.ObjectId,
       ref: 'User',
     },
+    instituteId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Institute',
+    },
     status: {
       type: String,
       enum: ['New', 'In Review', 'Planned', 'Fixed', 'Closed', 'Duplicate'],
@@ -78,6 +84,7 @@ feedbackSchema.index({ feedbackId: 1 });
 feedbackSchema.index({ user: 1 });
 feedbackSchema.index({ status: 1 });
 feedbackSchema.index({ type: 1 });
+feedbackSchema.index({ instituteId: 1 });
 
 export const Feedback = mongoose.model<IFeedback>('Feedback', feedbackSchema);
 export default Feedback;

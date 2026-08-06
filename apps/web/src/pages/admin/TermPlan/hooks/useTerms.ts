@@ -3,13 +3,14 @@ import { queryKeys, staleTimes } from '../../../../lib/queryKeys';
 import { termPlanApi, CreateTermInput } from '../api';
 import { TermDTO } from '../types';
 
-export function useTerms() {
+/** G4: `instituteId` scopes the list and gets stamped onto every created term. */
+export function useTerms(instituteId?: string | null) {
   // P9A.7: admin-configured, changes rarely mid-session — config staleTime,
   // refetchOnWindowFocus stays off (global default).
   const query = useApiQuery<TermDTO[]>(
-    queryKeys.terms.list(),
-    () => termPlanApi.listTerms(),
-    { staleTime: staleTimes.config }
+    queryKeys.terms.list(undefined, instituteId),
+    () => termPlanApi.listTerms(undefined, instituteId ?? undefined),
+    { staleTime: staleTimes.config, enabled: instituteId !== null }
   );
 
   // errorToast: false on all three — every call site already wraps these in
@@ -28,7 +29,8 @@ export function useTerms() {
     { invalidates: [queryKeys.terms.all], errorToast: false }
   );
 
-  const createTerm = async (input: CreateTermInput) => createTermMutation.mutateAsync(input);
+  const createTerm = async (input: CreateTermInput) =>
+    createTermMutation.mutateAsync({ ...input, instituteId: instituteId ?? undefined });
   const activateTerm = async (id: string) => { await activateTermMutation.mutateAsync(id); };
   const archiveTerm = async (id: string) => { await archiveTermMutation.mutateAsync(id); };
 

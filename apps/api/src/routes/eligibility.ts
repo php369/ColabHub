@@ -24,10 +24,15 @@ const studentUploadSchema = z.object({
   csvData: z.string().min(1, 'CSV data is required'),
   termId: z.string().regex(/^[a-f\d]{24}$/i, 'A valid termId is required'),
   trackId: z.string().regex(/^[a-f\d]{24}$/i, 'A valid trackId is required'),
+  /** G5: the admin's selected institute — cross-checked against the term's own instituteId. */
+  instituteId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
 });
 
 const rosterUploadSchema = z.object({
-  csvData: z.string().min(1, 'CSV data is required')
+  csvData: z.string().min(1, 'CSV data is required'),
+  /** G5: faculty/view-only rows have no term to derive an institute from. Optional
+   * (falls back to the sole institute while only one exists — see eligibilityUploadService). */
+  instituteId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
 });
 
 /**
@@ -50,7 +55,7 @@ router.post('/upload', authenticate, authorize('admin'), asyncHandler(async (req
     });
   }
 
-  const { csvData, termId, trackId } = validationResult.data;
+  const { csvData, termId, trackId, instituteId } = validationResult.data;
 
   try {
     // Parse CSV to extract emails
@@ -67,7 +72,7 @@ router.post('/upload', authenticate, authorize('admin'), asyncHandler(async (req
     }
 
     // Upload emails → users + enrollments
-    const result = await uploadStudentEligibility(emails, termId, trackId, adminId);
+    const result = await uploadStudentEligibility(emails, termId, trackId, adminId, instituteId);
 
     await audit({
       req,
@@ -91,7 +96,7 @@ router.post('/upload', authenticate, authorize('admin'), asyncHandler(async (req
 
   } catch (error: any) {
     logger.error('Failed to upload student eligibility:', error);
-    const known = ['Term not found', 'Track not found in this term'].some(m => error?.message?.includes(m))
+    const known = ['Term not found', 'Track not found in this term', 'selected institute'].some(m => error?.message?.includes(m))
       || error?.message?.includes('archived');
     res.status(known ? 400 : 500).json({
       success: false,
@@ -123,7 +128,7 @@ router.post('/faculty/upload', authenticate, authorize('admin'), asyncHandler(as
     });
   }
 
-  const { csvData } = validationResult.data;
+  const { csvData, instituteId } = validationResult.data;
 
   try {
     // Parse CSV to extract emails
@@ -140,7 +145,7 @@ router.post('/faculty/upload', authenticate, authorize('admin'), asyncHandler(as
     }
 
     // Upload emails
-    const result = await uploadFacultyEmails(emails, adminId);
+    const result = await uploadFacultyEmails(emails, adminId, instituteId);
 
     await audit({
       req,
@@ -190,7 +195,7 @@ router.post('/view-only/upload', authenticate, authorize('admin'), asyncHandler(
     });
   }
 
-  const { csvData } = validationResult.data;
+  const { csvData, instituteId } = validationResult.data;
 
   try {
     const emails = parseEmailCSV(csvData);
@@ -205,7 +210,7 @@ router.post('/view-only/upload', authenticate, authorize('admin'), asyncHandler(
       });
     }
 
-    const result = await uploadViewOnlyEmails(emails, adminId);
+    const result = await uploadViewOnlyEmails(emails, adminId, instituteId);
 
     await audit({
       req,
