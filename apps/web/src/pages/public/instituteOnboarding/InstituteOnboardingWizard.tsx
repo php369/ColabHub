@@ -9,8 +9,11 @@ import { FieldError, FloatingInput, GroupLabel } from '../../../components/modal
 import { ContextBand } from '../../../components/modals/onboarding/illustrations';
 import { EnrollmentHero } from './illustrations';
 import { TimezoneCombobox } from './TimezoneCombobox';
+import { CountryCodeCombobox } from './CountryCodeCombobox';
 import { MaskBuilderField } from './MaskBuilderField';
 import { buildIdFormatPattern } from '../../../utils/idFormatMask';
+import { DOMAIN_REGEX, EMAIL_REGEX } from '../../../utils/emailValidation';
+import { WEBSITE_REGEX } from '../../../utils/urlValidation';
 import { cn } from '../../../lib/utils';
 
 type StepId = 'welcome' | 'basics' | 'contact' | 'idFormats' | 'review';
@@ -58,7 +61,16 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
   const [form, setForm] = useState<WizardForm>(() => (prefillName ? { ...EMPTY_FORM, name: prefillName } : EMPTY_FORM));
   const [stepIndex, setStepIndex] = useState(0);
   const [direction, setDirection] = useState(1);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  // Errors are always derived live from `form` (see getBasicsErrors() etc.
+  // below) rather than stored — that's what makes a fixed field's error
+  // disappear immediately instead of lingering until the next step change.
+  // `touched`/`attemptedSteps` control *visibility* only: a field's error is
+  // shown once the user has blurred that field, or once they've tried to
+  // leave the step it's on (so clicking "Continue" with several untouched
+  // fields still surfaces all of them at once, as before).
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [attemptedSteps, setAttemptedSteps] = useState<Partial<Record<StepId, boolean>>>({});
+  const touch = (field: string) => setTouched((t) => (t[field] ? t : { ...t, [field]: true }));
   const [turnstileToken, setTurnstileToken] = useState<string | undefined>();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -75,7 +87,7 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
     [form.emailDomains]
   );
   const contactEmailDomain = form.contactEmail.split('@')[1]?.toLowerCase();
-  const contactEmailDomainMatches = !form.contactEmail.includes('@') || domainsList.length === 0
+  const contactEmailDomainMatches = !EMAIL_REGEX.test(form.contactEmail.trim()) || domainsList.length === 0
     ? null
     : domainsList.includes(contactEmailDomain ?? '');
 
@@ -106,7 +118,7 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
 
   const handleSendOtp = async () => {
     if (!/^\d{10}$/.test(form.contactPhone)) {
-      setErrors((e) => ({ ...e, contactPhone: 'Enter a 10-digit mobile number' }));
+      touch('contactPhone');
       return;
     }
     setIsSendingOtp(true);
@@ -131,15 +143,17 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
   const getBasicsErrors = (): Record<string, string> => {
     const e: Record<string, string> = {};
     if (!form.name.trim()) e.name = 'Institution name is required';
+    if (!form.shortName.trim()) e.shortName = 'Short name is required';
+    if (!form.website.trim()) e.website = 'Website is required';
+    else if (!WEBSITE_REGEX.test(form.website.trim())) e.website = 'Enter a full URL, e.g. https://university.edu';
     if (domainsList.length === 0) e.emailDomains = 'At least one email domain is required';
+    else if (domainsList.some((d) => !DOMAIN_REGEX.test(d))) e.emailDomains = 'Enter valid domains, e.g. university.edu (comma-separated)';
     if (!form.timezone) e.timezone = 'Please select a timezone';
-    if (form.mobileCountryCode && !/^\+\d{1,4}$/.test(form.mobileCountryCode.trim())) e.mobileCountryCode = 'Must look like "+91"';
-    const studentRangeFilled = form.expectedStudentMin || form.expectedStudentMax;
-    if (studentRangeFilled && (!form.expectedStudentMin || !form.expectedStudentMax)) e.expectedStudentCount = 'Fill in both min and max, or leave both blank';
-    else if (studentRangeFilled && Number(form.expectedStudentMax) < Number(form.expectedStudentMin)) e.expectedStudentCount = 'Max must be at least min';
-    const facultyRangeFilled = form.expectedFacultyMin || form.expectedFacultyMax;
-    if (facultyRangeFilled && (!form.expectedFacultyMin || !form.expectedFacultyMax)) e.expectedFacultyCount = 'Fill in both min and max, or leave both blank';
-    else if (facultyRangeFilled && Number(form.expectedFacultyMax) < Number(form.expectedFacultyMin)) e.expectedFacultyCount = 'Max must be at least min';
+    if (!form.mobileCountryCode.trim()) e.mobileCountryCode = 'Country code is required';
+    if (!form.expectedStudentMin || !form.expectedStudentMax) e.expectedStudentCount = 'Fill in both min and max';
+    else if (Number(form.expectedStudentMax) < Number(form.expectedStudentMin)) e.expectedStudentCount = 'Max must be at least min';
+    if (!form.expectedFacultyMin || !form.expectedFacultyMax) e.expectedFacultyCount = 'Fill in both min and max';
+    else if (Number(form.expectedFacultyMax) < Number(form.expectedFacultyMin)) e.expectedFacultyCount = 'Max must be at least min';
     return e;
   };
 
@@ -147,6 +161,7 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
     const e: Record<string, string> = {};
     if (!form.contactName.trim()) e.contactName = 'Name is required';
     if (!form.contactEmail.trim()) e.contactEmail = 'Email is required';
+    else if (!EMAIL_REGEX.test(form.contactEmail.trim())) e.contactEmail = 'Enter a valid email address';
     else if (contactEmailDomainMatches === false) e.contactEmail = `Must be on one of your email domains (${domainsList.join(', ')})`;
     if (!/^\d{10}$/.test(form.contactPhone)) e.contactPhone = 'Enter a 10-digit mobile number';
     return e;
@@ -163,27 +178,28 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
     return e;
   };
 
+  const allErrors: Record<string, string> = { ...getBasicsErrors(), ...getContactErrors(), ...getIdFormatErrors() };
+  const shown = (field: string): string | undefined =>
+    (touched[field] || attemptedSteps[currentStep]) ? allErrors[field] : undefined;
+
   const handleNext = () => {
     if (currentStep === 'welcome') { goToStep('basics', 1); return; }
     if (currentStep === 'basics') {
-      const e = getBasicsErrors();
-      setErrors(e);
-      if (Object.keys(e).length > 0) return;
+      setAttemptedSteps((s) => ({ ...s, basics: true }));
+      if (Object.keys(getBasicsErrors()).length > 0) return;
       goToStep('contact', 1);
       return;
     }
     if (currentStep === 'contact') {
-      const e = getContactErrors();
-      setErrors(e);
-      if (Object.keys(e).length > 0) return;
+      setAttemptedSteps((s) => ({ ...s, contact: true }));
+      if (Object.keys(getContactErrors()).length > 0) return;
       if (mobileVerificationEnabled && !phoneVerified) return;
       goToStep('idFormats', 1);
       return;
     }
     if (currentStep === 'idFormats') {
-      const e = getIdFormatErrors();
-      setErrors(e);
-      if (Object.keys(e).length > 0) return;
+      setAttemptedSteps((s) => ({ ...s, idFormats: true }));
+      if (Object.keys(getIdFormatErrors()).length > 0) return;
       goToStep('review', 1);
     }
   };
@@ -197,6 +213,7 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
     const basicsErrors = getBasicsErrors();
     const contactErrors = getContactErrors();
     const idFormatErrors = getIdFormatErrors();
+    setAttemptedSteps((s) => ({ ...s, basics: true, contact: true, idFormats: true }));
     if (Object.keys(basicsErrors).length > 0) { toast.error('Please fix the institution details'); goToStep('basics', -1); return; }
     if (Object.keys(contactErrors).length > 0) { toast.error('Please fix the point-of-contact details'); goToStep('contact', -1); return; }
     if (mobileVerificationEnabled && !phoneVerified) { toast.error('Please verify the contact phone number'); goToStep('contact', -1); return; }
@@ -206,15 +223,11 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
     try {
       await submitMutation.mutateAsync({
         name: form.name.trim(),
-        shortName: form.shortName.trim() || undefined,
-        website: form.website.trim() || undefined,
+        shortName: form.shortName.trim(),
+        website: form.website.trim(),
         emailDomains: domainsList,
-        expectedStudentCount: form.expectedStudentMin
-          ? { min: Number(form.expectedStudentMin), max: Number(form.expectedStudentMax) }
-          : undefined,
-        expectedFacultyCount: form.expectedFacultyMin
-          ? { min: Number(form.expectedFacultyMin), max: Number(form.expectedFacultyMax) }
-          : undefined,
+        expectedStudentCount: { min: Number(form.expectedStudentMin), max: Number(form.expectedStudentMax) },
+        expectedFacultyCount: { min: Number(form.expectedFacultyMin), max: Number(form.expectedFacultyMax) },
         pointOfContact: {
           name: form.contactName.trim(),
           email: form.contactEmail.trim(),
@@ -226,7 +239,7 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
         studentIdFormat: { mask: form.studentMask.trim(), example: form.studentExample.trim() },
         facultyIdFormat: { mask: form.facultyMask.trim(), example: form.facultyExample.trim() },
         timezone: form.timezone,
-        mobileCountryCode: form.mobileCountryCode.trim() || undefined,
+        mobileCountryCode: form.mobileCountryCode.trim(),
         turnstileToken,
       });
     } catch {
@@ -324,53 +337,51 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
                       {currentStep === 'basics' && (
                         <div className="space-y-4">
                           <div className="grid grid-cols-2 gap-3">
-                            <FloatingInput label="Institution name" value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} autoFocus />
-                            <FloatingInput label="Short name" value={form.shortName} onChange={(e) => set('shortName', e.target.value)} />
+                            <FloatingInput label="Institution name" value={form.name} onChange={(e) => set('name', e.target.value)} onBlur={() => touch('name')} error={shown('name')} autoFocus />
+                            <FloatingInput label="Short name" value={form.shortName} onChange={(e) => set('shortName', e.target.value)} onBlur={() => touch('shortName')} error={shown('shortName')} />
                           </div>
-                          <FloatingInput label="Website (https://...)" value={form.website} onChange={(e) => set('website', e.target.value)} />
-                          <TimezoneCombobox label="Timezone" value={form.timezone} onChange={(v) => set('timezone', v)} error={errors.timezone} />
+                          <FloatingInput label="Website (https://...)" value={form.website} onChange={(e) => set('website', e.target.value)} onBlur={() => touch('website')} error={shown('website')} />
+                          <TimezoneCombobox label="Timezone" value={form.timezone} onChange={(v) => { set('timezone', v); touch('timezone'); }} onBlur={() => touch('timezone')} error={shown('timezone')} />
                           <div>
-                            <FloatingInput label="Email domain(s)" value={form.emailDomains} onChange={(e) => set('emailDomains', e.target.value)} error={errors.emailDomains} />
+                            <FloatingInput label="Email domain(s)" value={form.emailDomains} onChange={(e) => set('emailDomains', e.target.value)} onBlur={() => touch('emailDomains')} error={shown('emailDomains')} />
                             <p className="mt-1 pl-1 text-[11px] text-[#A8A094]">Comma-separated — e.g. university.edu, cs.university.edu</p>
                           </div>
-                          <div className="max-w-[160px]">
-                            <FloatingInput label="Country code" value={form.mobileCountryCode} onChange={(e) => set('mobileCountryCode', e.target.value)} error={errors.mobileCountryCode} />
-                            <p className="mt-1 pl-1 text-[11px] text-[#A8A094]">e.g. +91</p>
+                          <CountryCodeCombobox label="WhatsApp OTP country code" value={form.mobileCountryCode} onChange={(v) => { set('mobileCountryCode', v); touch('mobileCountryCode'); }} onBlur={() => touch('mobileCountryCode')} error={shown('mobileCountryCode')} />
+                          <div>
+                            <GroupLabel>Expected students (rough range)</GroupLabel>
+                            <div className="grid grid-cols-2 gap-3">
+                              <FloatingInput label="Min" type="number" min="0" value={form.expectedStudentMin} onChange={(e) => set('expectedStudentMin', e.target.value)} onBlur={() => touch('expectedStudentCount')} />
+                              <FloatingInput label="Max" type="number" min="0" value={form.expectedStudentMax} onChange={(e) => set('expectedStudentMax', e.target.value)} onBlur={() => touch('expectedStudentCount')} />
+                            </div>
+                            <FieldError message={shown('expectedStudentCount')} />
                           </div>
                           <div>
-                            <GroupLabel>Expected students (rough range, optional)</GroupLabel>
+                            <GroupLabel>Expected faculty (rough range)</GroupLabel>
                             <div className="grid grid-cols-2 gap-3">
-                              <FloatingInput label="Min" type="number" min="0" value={form.expectedStudentMin} onChange={(e) => set('expectedStudentMin', e.target.value)} />
-                              <FloatingInput label="Max" type="number" min="0" value={form.expectedStudentMax} onChange={(e) => set('expectedStudentMax', e.target.value)} />
+                              <FloatingInput label="Min" type="number" min="0" value={form.expectedFacultyMin} onChange={(e) => set('expectedFacultyMin', e.target.value)} onBlur={() => touch('expectedFacultyCount')} />
+                              <FloatingInput label="Max" type="number" min="0" value={form.expectedFacultyMax} onChange={(e) => set('expectedFacultyMax', e.target.value)} onBlur={() => touch('expectedFacultyCount')} />
                             </div>
-                            <FieldError message={errors.expectedStudentCount} />
-                          </div>
-                          <div>
-                            <GroupLabel>Expected faculty (rough range, optional)</GroupLabel>
-                            <div className="grid grid-cols-2 gap-3">
-                              <FloatingInput label="Min" type="number" min="0" value={form.expectedFacultyMin} onChange={(e) => set('expectedFacultyMin', e.target.value)} />
-                              <FloatingInput label="Max" type="number" min="0" value={form.expectedFacultyMax} onChange={(e) => set('expectedFacultyMax', e.target.value)} />
-                            </div>
-                            <FieldError message={errors.expectedFacultyCount} />
+                            <FieldError message={shown('expectedFacultyCount')} />
                           </div>
                         </div>
                       )}
 
                       {currentStep === 'contact' && (
                         <div className="space-y-4">
-                          <FloatingInput label="Point of contact name" value={form.contactName} onChange={(e) => set('contactName', e.target.value)} error={errors.contactName} autoFocus />
+                          <FloatingInput label="Point of contact name" value={form.contactName} onChange={(e) => set('contactName', e.target.value)} onBlur={() => touch('contactName')} error={shown('contactName')} autoFocus />
                           <div>
                             <FloatingInput
                               label="Email"
                               type="email"
                               value={form.contactEmail}
                               onChange={(e) => set('contactEmail', e.target.value)}
-                              error={errors.contactEmail}
+                              onBlur={() => touch('contactEmail')}
+                              error={shown('contactEmail')}
                             />
-                            {!errors.contactEmail && contactEmailDomainMatches === true && (
+                            {!shown('contactEmail') && contactEmailDomainMatches === true && (
                               <p className="mt-1 pl-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-700"><ShieldCheck className="h-3 w-3" /> Matches your email domain</p>
                             )}
-                            {!errors.contactEmail && contactEmailDomainMatches === false && (
+                            {!shown('contactEmail') && contactEmailDomainMatches === false && (
                               <p className="mt-1 pl-1 flex items-center gap-1 text-[11px] font-semibold text-[#BE4D3A]"><ShieldAlert className="h-3 w-3" /> Doesn't match {domainsList.join(', ')}</p>
                             )}
                           </div>
@@ -384,7 +395,8 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
                               set('contactPhone', e.target.value.replace(/\D/g, '').slice(0, 10));
                               if (mobileVerificationEnabled) { setOtpStage('idle'); setOtpCode(''); setPhoneVerified(false); }
                             }}
-                            error={errors.contactPhone}
+                            onBlur={() => touch('contactPhone')}
+                            error={shown('contactPhone')}
                           />
                           {mobileVerificationEnabled && (
                             <div className="rounded-xl border border-[#E7E0D4] bg-[#F9F6EF] px-4 py-3.5">
@@ -439,8 +451,10 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
                             example={form.studentExample}
                             onMaskChange={(v) => set('studentMask', v)}
                             onExampleChange={(v) => set('studentExample', v)}
-                            maskError={errors.studentMask}
-                            exampleError={errors.studentExample}
+                            onMaskBlur={() => touch('studentMask')}
+                            onExampleBlur={() => touch('studentExample')}
+                            maskError={shown('studentMask')}
+                            exampleError={shown('studentExample')}
                           />
                           <MaskBuilderField
                             title="Faculty employee ID"
@@ -448,8 +462,10 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
                             example={form.facultyExample}
                             onMaskChange={(v) => set('facultyMask', v)}
                             onExampleChange={(v) => set('facultyExample', v)}
-                            maskError={errors.facultyMask}
-                            exampleError={errors.facultyExample}
+                            onMaskBlur={() => touch('facultyMask')}
+                            onExampleBlur={() => touch('facultyExample')}
+                            maskError={shown('facultyMask')}
+                            exampleError={shown('facultyExample')}
                           />
                         </div>
                       )}

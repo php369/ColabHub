@@ -34,6 +34,15 @@ import { pocOtpSendRateLimiter } from '../middleware/userRateLimit';
 
 const router: Router = Router();
 
+// Standard RFC-1035-style hostname check — used for both a bare domain
+// (emailDomains) and as the domain half of a full email address below.
+// Mirrored client-side in apps/web/src/utils/emailValidation.ts.
+const DOMAIN_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/;
+const EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/;
+// http(s) URL whose host is a valid domain, optional port/path/query/hash.
+// Mirrored client-side in apps/web/src/utils/urlValidation.ts.
+const WEBSITE_REGEX = /^https?:\/\/[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}(?::\d+)?(?:[/?#]\S*)?$/;
+
 // Mask characters: # digit, @ letter, * digit-or-letter, anything else literal (see instituteService.buildIdFormatPattern).
 const idFormatInputSchema = z.object({
   mask: z.string().trim().min(1).max(30).regex(/^\S+$/, 'No spaces allowed'),
@@ -50,23 +59,25 @@ const countRangeSchema = z.object({
 
 const submitSchema = z.object({
   name: z.string().trim().min(1).max(200),
-  shortName: z.string().trim().max(50).optional(),
-  website: z.string().trim().max(500).optional(),
-  emailDomains: z.array(z.string().trim().toLowerCase()).min(1).max(20),
-  expectedStudentCount: countRangeSchema.optional(),
-  expectedFacultyCount: countRangeSchema.optional(),
+  shortName: z.string().trim().min(1).max(50),
+  website: z.string().trim().max(500).regex(WEBSITE_REGEX, 'Enter a full URL, e.g. https://university.edu'),
+  emailDomains: z.array(z.string().trim().toLowerCase().regex(DOMAIN_REGEX, 'Enter a valid domain')).min(1).max(20),
+  expectedStudentCount: countRangeSchema,
+  expectedFacultyCount: countRangeSchema,
   pointOfContact: z.object({
     name: z.string().trim().min(1).max(200),
-    email: z.string().trim().email().max(200),
-    phone: z.string().trim().max(30).optional(),
+    email: z.string().trim().toLowerCase().max(200).regex(EMAIL_REGEX, 'Enter a valid email address'),
+    phone: z.string().trim().min(1).max(30),
   }),
   studentIdFormat: idFormatInputSchema,
   facultyIdFormat: idFormatInputSchema,
-  timezone: z.string().trim().max(100).optional(),
-  // G13: country calling code for WhatsApp OTP delivery — optional (mobile
-  // verification simply stays unusable for this institute until an admin/POC
-  // fills it in later) since it's new to G2's already-shipped form.
-  mobileCountryCode: z.string().trim().regex(/^\+\d{1,4}$/, 'Must look like "+91"').optional(),
+  timezone: z.string().trim().min(1).max(100),
+  // G13: country calling code for WhatsApp OTP delivery.
+  mobileCountryCode: z.string().trim().regex(/^\+\d{1,4}$/, 'Must look like "+91"'),
+  // Not a user-filled field — supplied automatically by the Turnstile widget
+  // in the browser. Stays optional at the schema level so the log-only
+  // verifier (no TURNSTILE_SECRET configured) can still be exercised in
+  // tests, which don't run a real widget.
   turnstileToken: z.string().optional(),
 }).strict();
 
@@ -437,8 +448,8 @@ router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: 
   // Cast: same zod-refine-vs-strictNullChecks-off quirk as pointOfContact below —
   // countRangeSchema's .refine() widens the inferred type's fields to optional
   // even though min/max are both non-optional z.number() at runtime.
-  institute.expectedStudentCount = data.expectedStudentCount as { min: number; max: number } | undefined;
-  institute.expectedFacultyCount = data.expectedFacultyCount as { min: number; max: number } | undefined;
+  institute.expectedStudentCount = data.expectedStudentCount as { min: number; max: number };
+  institute.expectedFacultyCount = data.expectedFacultyCount as { min: number; max: number };
   // Same "compare, don't just overwrite" reasoning as G13's User.mobileVerified
   // reset bug: an earlier step in this same wizard (mobile/verify below) may
   // already have set pointOfContact.phoneVerified on this Institute doc — a
@@ -461,8 +472,8 @@ router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: 
     pattern: buildIdFormatPattern(data.facultyIdFormat.mask),
     example: data.facultyIdFormat.example,
   };
-  if (data.timezone) institute.timezone = data.timezone;
-  if (data.mobileCountryCode) institute.mobileCountryCode = data.mobileCountryCode;
+  institute.timezone = data.timezone;
+  institute.mobileCountryCode = data.mobileCountryCode;
   institute.submittedAt = new Date();
 
   try {

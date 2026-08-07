@@ -18,13 +18,14 @@ interface TimezoneComboboxProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  onBlur?: () => void;
   error?: string;
 }
 
 /** Searchable IANA timezone picker — no full list existed anywhere in the codebase before this,
  * only a short 9-item hardcoded sample elsewhere. Built on the existing Radix Popover (no new
  * dependency) rather than a full combobox library, since filtering a flat list is all this needs. */
-export function TimezoneCombobox({ label, value, onChange, error }: TimezoneComboboxProps) {
+export function TimezoneCombobox({ label, value, onChange, onBlur, error }: TimezoneComboboxProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -36,13 +37,21 @@ export function TimezoneCombobox({ label, value, onChange, error }: TimezoneComb
   return (
     <div>
       <GroupLabel>{label}</GroupLabel>
-      <Popover.Root open={open} onOpenChange={(next) => { setOpen(next); if (next) setQuery(''); }}>
+      <Popover.Root
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) setQuery('');
+          else onBlur?.();
+        }}
+      >
         <Popover.Trigger asChild>
           <button
             type="button"
+            onBlur={() => { if (!open) onBlur?.(); }}
             className={cn(
               'flex h-14 w-full items-center justify-between rounded-xl bg-[#F3EFE8] px-4 text-left text-[15px] font-medium text-[#2E2A26] outline-none transition-colors hover:bg-[#EFE9DF]',
-              error && 'ring-1 ring-[#D26A55]'
+              error && 'ring-1 ring-inset ring-[#D26A55]'
             )}
           >
             <span className="min-w-0 truncate">{value || 'Select a timezone'}</span>

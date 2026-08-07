@@ -114,10 +114,16 @@ describe('Institute enrollment — point-of-contact mobile OTP (log-only)', () =
 
     const submitRes = await request(app).post(`/api/v1/institutes/onboarding/${token}/submit`).send({
       name: 'POC OTP Test University',
+      shortName: 'POCU',
+      website: 'https://pocotp-test.edu',
       emailDomains: ['pocotp-test.edu'],
+      expectedStudentCount: { min: 100, max: 500 },
+      expectedFacultyCount: { min: 10, max: 50 },
       pointOfContact: { name: 'Test Contact', email: 'contact@pocotp-test.edu', phone: '+919876543210' },
       studentIdFormat: { mask: 'AP###', example: 'AP123' },
       facultyIdFormat: { mask: 'FAC###', example: 'FAC123' },
+      timezone: 'Asia/Kolkata',
+      mobileCountryCode: '+91',
     });
     expect(submitRes.status).toBe(200);
     expect(submitRes.body.data.submitted).toBe(true);
