@@ -30,8 +30,7 @@ export function TimezoneCombobox({ label, value, onChange, error }: TimezoneComb
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = q ? ALL_TIMEZONES.filter((tz) => tz.toLowerCase().includes(q)) : ALL_TIMEZONES;
-    return list.slice(0, 60);
+    return q ? ALL_TIMEZONES.filter((tz) => tz.toLowerCase().includes(q)) : ALL_TIMEZONES;
   }, [query]);
 
   return (
@@ -66,7 +65,7 @@ export function TimezoneCombobox({ label, value, onChange, error }: TimezoneComb
                 className="h-6 w-full bg-transparent text-sm outline-none placeholder:text-[#A8A094]"
               />
             </div>
-            <div className="max-h-64 overflow-y-auto py-1">
+            <div data-lenis-prevent className="max-h-64 overflow-y-auto py-1">
               {filtered.length === 0 && (
                 <p className="px-3 py-3 text-sm text-[#A8A094]">No match</p>
               )}

@@ -355,8 +355,8 @@ export function InstituteEnrolmentsPage() {
           Share this link with the institute's point of contact. It stays valid until they submit or an admin rejects it.
         </p>
         <div className="flex items-center gap-2">
-          <code className="flex-1 truncate rounded-md border border-border bg-surfaceAlt px-3 py-2 text-xs">{generatedLink}</code>
-          <Button size="sm" onClick={() => generatedLink && copyLink(generatedLink)} className="gap-1.5">
+          <code className="min-w-0 flex-1 truncate rounded-md border border-border bg-surfaceAlt px-3 py-2 text-xs">{generatedLink}</code>
+          <Button size="sm" onClick={() => generatedLink && copyLink(generatedLink)} className="shrink-0 gap-1.5">
             <Copy className="w-3.5 h-3.5" /> Copy
           </Button>
         </div>

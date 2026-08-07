@@ -28,7 +28,7 @@ export function Modal({ isOpen, onClose, children, title, size = 'md', className
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className={cn(sizeClasses[size], className, "max-h-[90vh] overflow-y-auto")}>
+      <DialogContent className={cn(sizeClasses[size], className, "max-h-[90vh] overflow-x-hidden overflow-y-auto")}>
         {title && (
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>

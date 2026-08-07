@@ -291,7 +291,10 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
                 </div>
               )}
 
-              <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2 sm:px-8 lg:px-0 [scrollbar-color:#D8D2C6_transparent] [scrollbar-gutter:stable] [scrollbar-width:thin]">
+              <div
+                data-lenis-prevent
+                className="min-h-0 flex-1 overflow-y-auto px-5 py-2 sm:px-8 lg:px-0 [scrollbar-color:#D8D2C6_transparent] [scrollbar-gutter:stable] [scrollbar-width:thin]"
+              >
                 <div className={cn('w-full', currentStep === 'welcome' && 'my-auto')}>
                   <AnimatePresence mode="wait" custom={direction}>
                     <motion.div
@@ -330,7 +333,10 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
                             <FloatingInput label="Email domain(s)" value={form.emailDomains} onChange={(e) => set('emailDomains', e.target.value)} error={errors.emailDomains} />
                             <p className="mt-1 pl-1 text-[11px] text-[#A8A094]">Comma-separated — e.g. university.edu, cs.university.edu</p>
                           </div>
-                          <FloatingInput label="Mobile country code (e.g. +91)" value={form.mobileCountryCode} onChange={(e) => set('mobileCountryCode', e.target.value)} className="max-w-[160px]" error={errors.mobileCountryCode} />
+                          <div className="max-w-[160px]">
+                            <FloatingInput label="Country code" value={form.mobileCountryCode} onChange={(e) => set('mobileCountryCode', e.target.value)} error={errors.mobileCountryCode} />
+                            <p className="mt-1 pl-1 text-[11px] text-[#A8A094]">e.g. +91</p>
+                          </div>
                           <div>
                             <GroupLabel>Expected students (rough range, optional)</GroupLabel>
                             <div className="grid grid-cols-2 gap-3">
