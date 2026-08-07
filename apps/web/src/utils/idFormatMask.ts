@@ -51,6 +51,107 @@ export function buildIdFormatPattern(mask: string): string {
   return `^${body}$`;
 }
 
+export type MaskTokenType = 'text' | 'digits' | 'letters' | 'any';
+
+/** One block of a mask: either a literal run of text, or a placeholder run —
+ * a fixed `length`, or a variable `minLength`/`maxLength` pair (mutually
+ * exclusive with `length`). Powers the chip-based ID format builder;
+ * parseMaskToTokens/tokensToMask are inverses of each other (not necessarily
+ * byte-for-byte — see the module doc — but pattern-equivalent). */
+export interface MaskToken {
+  type: MaskTokenType;
+  text?: string;
+  length?: number;
+  minLength?: number;
+  maxLength?: number;
+}
+
+const TOKEN_SYMBOL: Record<Exclude<MaskTokenType, 'text'>, string> = { digits: '#', letters: '@', any: '*' };
+const TOKEN_NOUN: Record<Exclude<MaskTokenType, 'text'>, string> = { digits: 'digit', letters: 'letter', any: 'character' };
+
+/**
+ * Parses a mask string into MaskTokens. Consecutive literal characters merge
+ * into one 'text' token. A placeholder immediately followed by a quantifier
+ * becomes one token carrying that exact range. A *bare* (unquantified)
+ * placeholder instead merges with any following identical bare placeholders
+ * into a single fixed-length token (e.g. "###" -> one 3-digit token) — this
+ * matters for hydrating a hand-typed legacy mask (repeated # characters
+ * instead of a `{n}` quantifier) into tidy chips rather than one chip per
+ * character.
+ */
+export function parseMaskToTokens(mask: string): MaskToken[] {
+  const tokens: MaskToken[] = [];
+  let literal = '';
+  let i = 0;
+  const flushLiteral = () => {
+    if (literal) { tokens.push({ type: 'text', text: literal }); literal = ''; }
+  };
+  const quantifierAt = (pos: number) => mask.slice(pos).match(QUANTIFIER_RE);
+
+  while (i < mask.length) {
+    const ch = mask[i];
+    if (!isPlaceholderChar(ch)) {
+      literal += ch;
+      i++;
+      continue;
+    }
+    flushLiteral();
+    const cls = PLACEHOLDER_CLASS[ch];
+    const type: MaskTokenType = cls === 'digit' ? 'digits' : cls === 'letter' ? 'letters' : 'any';
+
+    const quant = quantifierAt(i + 1);
+    if (quant) {
+      const min = Number(quant[1]);
+      const max = quant[2] !== undefined ? Number(quant[2]) : min;
+      i += 1 + quant[0].length;
+      tokens.push(max > min ? { type, minLength: min, maxLength: max } : { type, length: max });
+      continue;
+    }
+
+    let count = 1;
+    i++;
+    while (i < mask.length && mask[i] === ch && !quantifierAt(i + 1)) {
+      count++;
+      i++;
+    }
+    tokens.push({ type, length: count });
+  }
+  flushLiteral();
+  return tokens;
+}
+
+/** Serializes MaskTokens back into a mask string — the inverse of parseMaskToTokens. */
+export function tokensToMask(tokens: MaskToken[]): string {
+  return tokens
+    .map((t) => {
+      if (t.type === 'text') return t.text ?? '';
+      const symbol = TOKEN_SYMBOL[t.type];
+      if (t.minLength !== undefined && t.maxLength !== undefined && t.maxLength > t.minLength) {
+        return `${symbol}{${t.minLength},${t.maxLength}}`;
+      }
+      const len = t.length ?? t.minLength ?? 1;
+      return len > 1 ? `${symbol}{${len}}` : symbol;
+    })
+    .join('');
+}
+
+/** Plain-English summary of a token list, e.g. `"AP", then 11 digits` — the
+ * chip builder's human-readable preview alongside the compiled regex. */
+export function describeMaskTokens(tokens: MaskToken[]): string {
+  return tokens
+    .map((t) => {
+      if (t.type === 'text') return t.text ? `"${t.text}"` : null;
+      const noun = TOKEN_NOUN[t.type];
+      if (t.minLength !== undefined && t.maxLength !== undefined && t.maxLength > t.minLength) {
+        return `${t.minLength}–${t.maxLength} ${noun}s`;
+      }
+      const len = t.length ?? t.minLength ?? 1;
+      return `${len} ${noun}${len === 1 ? '' : 's'}`;
+    })
+    .filter((s): s is string => !!s)
+    .join(', then ');
+}
+
 /** Splits a mask into its leading literal run (e.g. "AP") and the rest. */
 export function splitMaskPrefix(mask: string): { prefix: string; body: string } {
   let i = 0;
