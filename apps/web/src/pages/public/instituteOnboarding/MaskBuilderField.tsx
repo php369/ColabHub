@@ -17,6 +17,7 @@ const LEGEND: Array<{ symbol: string; meaning: string }> = [
   { symbol: '#', meaning: 'any digit' },
   { symbol: '@', meaning: 'any letter' },
   { symbol: '*', meaning: 'digit or letter' },
+  { symbol: '{6,7}', meaning: 'variable count — put right after #/@/*' },
 ];
 
 /**
@@ -42,7 +43,7 @@ export function MaskBuilderField({ title, mask, example, onMaskChange, onExample
         <div className="mt-2 flex flex-wrap gap-3">
           {LEGEND.map(({ symbol, meaning }) => (
             <span key={symbol} className="inline-flex items-center gap-1.5 rounded-full bg-[#F9F6EF] px-2.5 py-1 text-[11px] font-semibold text-[#7A736A]">
-              <span className="flex h-4 w-4 items-center justify-center rounded bg-[#B85C38]/10 font-mono text-[11px] font-bold text-[#B85C38]">{symbol}</span>
+              <span className="flex h-4 min-w-[16px] items-center justify-center rounded bg-[#B85C38]/10 px-1 font-mono text-[11px] font-bold text-[#B85C38]">{symbol}</span>
               {meaning}
             </span>
           ))}
@@ -74,8 +75,9 @@ export function MaskBuilderField({ title, mask, example, onMaskChange, onExample
       </div>
 
       <p className="text-[11px] text-[#A8A094]">
-        e.g. <span className="font-mono">AP###########</span> for "AP" followed by 11 digits, or{' '}
-        <span className="font-mono">##@@####@</span> for digits, then two letters, then more digits and a letter.
+        e.g. <span className="font-mono">AP###########</span> for "AP" followed by 11 digits,{' '}
+        <span className="font-mono">##@@####@</span> for digits, then two letters, then more digits and a letter, or{' '}
+        <span className="font-mono">AP#{'{8,9}'}</span> for "AP" followed by 8 or 9 digits (not always the same length).
       </p>
     </div>
   );

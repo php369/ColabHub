@@ -798,12 +798,27 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                                 <FieldError message={!draft.designation ? errors.designation : undefined} />
                                                             </div>
                                                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
-                                                                <FloatingInput
-                                                                    label="Employee ID"
-                                                                    value={draft.facultyId}
-                                                                    onChange={(e) => set('facultyId', e.target.value)}
-                                                                    error={errors.facultyId && !draft.facultyId.trim() ? errors.facultyId : undefined}
-                                                                />
+                                                                {facultyIdFormat?.mask ? (
+                                                                    <MaskedIdInput
+                                                                        label="Employee ID"
+                                                                        mask={facultyIdFormat.mask}
+                                                                        value={draft.facultyId}
+                                                                        onChange={(v) => set('facultyId', v)}
+                                                                        error={
+                                                                            errors.facultyId
+                                                                            && !new RegExp(facultyIdFormat.pattern).test(draft.facultyId.trim())
+                                                                                ? errors.facultyId
+                                                                                : undefined
+                                                                        }
+                                                                    />
+                                                                ) : (
+                                                                    <FloatingInput
+                                                                        label="Employee ID"
+                                                                        value={draft.facultyId}
+                                                                        onChange={(e) => set('facultyId', e.target.value)}
+                                                                        error={errors.facultyId && !draft.facultyId.trim() ? errors.facultyId : undefined}
+                                                                    />
+                                                                )}
                                                                 <FloatingDateField
                                                                     label="Date of joining"
                                                                     value={draft.dateOfJoining}

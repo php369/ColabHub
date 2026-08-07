@@ -59,4 +59,31 @@ describe('buildIdFormatPattern / testIdFormat — mask language', () => {
     expect(testIdFormat('anything at all', undefined)).toBe(true);
     expect(testIdFormat('anything at all', null)).toBe(true);
   });
+
+  it('a trailing {min,max} quantifier allows a variable-length run (e.g. 8 or 9 digits)', () => {
+    const pattern = buildIdFormatPattern('AP#{8,9}');
+    expect(pattern).toBe('^AP\\d{8,9}$');
+    expect(testIdFormat('AP12345678', { mask: 'AP#{8,9}', pattern, example: 'AP12345678' })).toBe(true); // 8 digits
+    expect(testIdFormat('AP123456789', { mask: 'AP#{8,9}', pattern, example: 'AP12345678' })).toBe(true); // 9 digits
+    expect(testIdFormat('AP1234567', { mask: 'AP#{8,9}', pattern, example: 'AP12345678' })).toBe(false); // 7 digits, too short
+    expect(testIdFormat('AP1234567890', { mask: 'AP#{8,9}', pattern, example: 'AP12345678' })).toBe(false); // 10 digits, too long
+  });
+
+  it('an exact-count {n} quantifier matches the same values as repeating the placeholder n times', () => {
+    // The two forms derive textually different (but equivalent) regexes —
+    // "\d{11}" vs eleven "\d"s — so this checks matching behavior, not string equality.
+    const quantifierPattern = buildIdFormatPattern('AP#{11}');
+    const repeatedPattern = buildIdFormatPattern('AP###########');
+    expect(testIdFormat('AP12345678901', { mask: 'AP#{11}', pattern: quantifierPattern, example: 'AP12345678901' }))
+      .toBe(testIdFormat('AP12345678901', { mask: 'AP###########', pattern: repeatedPattern, example: 'AP12345678901' }));
+    expect(testIdFormat('AP1234567890', { mask: 'AP#{11}', pattern: quantifierPattern, example: 'AP12345678901' }))
+      .toBe(false); // one digit short, same as the repeated form
+  });
+
+  it('a quantifier can appear on any placeholder, not just at the mask end (full mask language is unrestricted — only the client UI\'s live-masked-input widget restricts quantifiers to the last token)', () => {
+    const pattern = buildIdFormatPattern('@{2,3}-####');
+    expect(testIdFormat('CS-2024', { mask: '@{2,3}-####', pattern, example: 'CS-2024' })).toBe(true);
+    expect(testIdFormat('CSE-2024', { mask: '@{2,3}-####', pattern, example: 'CS-2024' })).toBe(true);
+    expect(testIdFormat('C-2024', { mask: '@{2,3}-####', pattern, example: 'CS-2024' })).toBe(false); // only 1 letter, needs 2-3
+  });
 });

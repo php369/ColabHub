@@ -98,18 +98,46 @@ const MASK_PLACEHOLDERS: Record<string, string> = {
 };
 
 /**
+ * A placeholder may be immediately followed by a `{min,max}` (or exact
+ * `{n}`) quantifier to express a variable-length run — registration/employee
+ * IDs aren't always a fixed length (e.g. "AP#{8,9}" for "AP" then 8 or 9
+ * digits). A bounded quantifier on a single character class is not a ReDoS
+ * vector (no nested/ambiguous repetition), so this is safe to derive
+ * straight from unauthenticated input same as the rest of the mask.
+ */
+const QUANTIFIER_RE = /^\{(\d+)(?:,(\d+))?\}/;
+
+/**
  * Derives an anchored ^…$ regex string from an institute's own ID mask —
  * never from a client-supplied `pattern` (G2's public form is unauthenticated;
  * a submitted regex string would be a ReDoS vector). This is the single
  * source of truth `IIdFormat.pattern` is populated from, both at G2
  * submission time and here for runtime validation. Mask characters other
  * than the three placeholders above are literal and escaped, so a mask can
- * express a prefix, suffix, interleaved letters/digits, or a fixed separator
- * (e.g. "AP###########", "##@@####@", "2024/CS-###") — not just a leading
- * literal prefix followed by N digits.
+ * express a prefix, suffix, interleaved letters/digits, a fixed separator
+ * (e.g. "AP###########", "##@@####@", "2024/CS-###"), or a variable-length
+ * run via a trailing `{min,max}` quantifier on any placeholder.
  */
 export function buildIdFormatPattern(mask: string): string {
-  const body = [...mask].map((ch) => MASK_PLACEHOLDERS[ch] ?? escapeRegExp(ch)).join('');
+  let body = '';
+  let i = 0;
+  while (i < mask.length) {
+    const ch = mask[i];
+    const cls = MASK_PLACEHOLDERS[ch];
+    if (cls) {
+      i++;
+      const match = mask.slice(i).match(QUANTIFIER_RE);
+      if (match) {
+        body += cls + match[0];
+        i += match[0].length;
+      } else {
+        body += cls;
+      }
+    } else {
+      body += escapeRegExp(ch);
+      i++;
+    }
+  }
   return `^${body}$`;
 }
 
