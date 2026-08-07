@@ -142,6 +142,14 @@ export function InstituteEnrolmentsPage() {
     );
   };
 
+  const [linkJustCopied, setLinkJustCopied] = useState(false);
+  const copyGeneratedLink = () => {
+    if (!generatedLink) return;
+    copyLink(generatedLink);
+    setLinkJustCopied(true);
+    setTimeout(() => setLinkJustCopied(false), 2000);
+  };
+
   return (
     <>
       <PageHeader
@@ -350,14 +358,22 @@ export function InstituteEnrolmentsPage() {
         </div>
       </Modal>
 
-      <Modal isOpen={!!generatedLink} onClose={() => setGeneratedLink(null)} title="Enrollment link generated">
-        <p className="text-sm text-textSecondary mb-3">
-          Share this link with the institute's point of contact. It stays valid until they submit or an admin rejects it.
-        </p>
-        <div className="flex items-center gap-2">
-          <code className="min-w-0 flex-1 truncate rounded-md border border-border bg-surfaceAlt px-3 py-2 text-xs">{generatedLink}</code>
-          <Button size="sm" onClick={() => generatedLink && copyLink(generatedLink)} className="shrink-0 gap-1.5">
-            <Copy className="w-3.5 h-3.5" /> Copy
+      <Modal
+        isOpen={!!generatedLink}
+        onClose={() => { setGeneratedLink(null); setLinkJustCopied(false); }}
+        title="Enrollment link generated"
+        size="sm"
+      >
+        <div className="flex flex-col items-center gap-4 py-2 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <LinkIcon className="w-6 h-6" />
+          </div>
+          <p className="text-sm text-textSecondary">
+            Share this link with the institute's point of contact. It stays valid until they submit or an admin rejects it.
+          </p>
+          <Button onClick={copyGeneratedLink} size="lg" className="w-full gap-2">
+            {linkJustCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+            {linkJustCopied ? 'Copied to clipboard' : 'Copy enrollment link'}
           </Button>
         </div>
       </Modal>

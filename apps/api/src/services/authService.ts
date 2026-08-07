@@ -3,6 +3,7 @@ import { config } from '../config/environment';
 import { getEffectiveSystemConfig } from './systemConfigService';
 import { resolveInstituteByEmail } from './instituteService';
 import { logger } from '../utils/logger';
+import { matchesAnyDomain } from '../utils/emailDomain';
 
 /**
  * Effective roles (P1): base User.role plus 'coordinator', which is a faculty
@@ -110,7 +111,7 @@ async function generateGuidanceMessage(email: string, instituteId?: string): Pro
     const domains = systemConfig.allowedEmailDomains ?? [];
     const emailDomain = email.split('@')[1]?.toLowerCase();
 
-    if (domains.length > 0 && emailDomain && !domains.includes(emailDomain)) {
+    if (domains.length > 0 && emailDomain && !matchesAnyDomain(emailDomain, domains)) {
       return `Please make sure you are signing in with an authorized institutional email account. If you're looking to bring this platform to your university or campus, reach out to me directly at hello@colabhub.in.`;
     }
 

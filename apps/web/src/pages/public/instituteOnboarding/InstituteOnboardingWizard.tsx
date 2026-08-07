@@ -12,7 +12,7 @@ import { TimezoneCombobox } from './TimezoneCombobox';
 import { CountryCodeCombobox } from './CountryCodeCombobox';
 import { MaskBuilderField } from './MaskBuilderField';
 import { buildIdFormatPattern } from '../../../utils/idFormatMask';
-import { DOMAIN_REGEX, EMAIL_REGEX } from '../../../utils/emailValidation';
+import { DOMAIN_REGEX, EMAIL_REGEX, matchesAnyDomain } from '../../../utils/emailValidation';
 import { WEBSITE_REGEX } from '../../../utils/urlValidation';
 import { cn } from '../../../lib/utils';
 
@@ -89,7 +89,7 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
   const contactEmailDomain = form.contactEmail.split('@')[1]?.toLowerCase();
   const contactEmailDomainMatches = !EMAIL_REGEX.test(form.contactEmail.trim()) || domainsList.length === 0
     ? null
-    : domainsList.includes(contactEmailDomain ?? '');
+    : matchesAnyDomain(contactEmailDomain ?? '', domainsList);
 
   const goToStep = (id: StepId, dir: number) => {
     setDirection(dir);

@@ -2,6 +2,7 @@ import { Institute, IInstitute, IIdFormat } from '../models/Institute';
 import { User } from '../models/User';
 import { Term } from '../models/Term';
 import { logger } from '../utils/logger';
+import { matchesAnyDomain } from '../utils/emailDomain';
 
 /**
  * Institute (tenant) resolution — GD7's hardest mechanism: figuring out which
@@ -51,7 +52,7 @@ export async function resolveInstituteByEmail(email: string): Promise<IInstitute
   if (!domain) return null;
 
   const institutes = await getResolvableInstitutes();
-  return institutes.find(inst => inst.emailDomains.includes(domain)) ?? null;
+  return institutes.find(inst => matchesAnyDomain(domain, inst.emailDomains)) ?? null;
 }
 
 /**

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { SystemConfig, ISystemConfig } from '../models/SystemConfig';
 import { logger } from '../utils/logger';
 import { resolveInstituteByEmail, getSoleInstitute, getResolvableInstitutes } from './instituteService';
+import { matchesAnyDomain } from '../utils/emailDomain';
 
 /**
  * Cached access to per-institute SystemConfig docs (GD7).
@@ -218,5 +219,5 @@ export async function isEmailAllowed(email: string, instituteId?: string | mongo
 
   const domain = normalized.split('@')[1];
   if (!domain) return false;
-  return config.allowedEmailDomains.some(d => d.toLowerCase() === domain);
+  return matchesAnyDomain(domain, config.allowedEmailDomains);
 }

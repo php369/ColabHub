@@ -17,6 +17,7 @@ import { InstitutePickerGrid } from '../../components/admin/InstitutePickerGrid'
 import { useTerms } from './TermPlan/hooks/useTerms';
 import { useTermDetail } from './TermPlan/hooks/useTermDetail';
 import { TermTrackDTO } from './TermPlan/types';
+import { matchesAnyDomain } from '../../utils/emailValidation';
 
 type UserType = 'student' | 'faculty' | 'view-only';
 
@@ -217,7 +218,7 @@ function EligibilityUploadInner() {
                 rowErrors.push('Invalid email format');
             } else if (allowedEmailDomains && allowedEmailDomains.length > 0) {
                 const domainStr = email.split('@').pop()?.toLowerCase() || '';
-                if (!allowedEmailDomains.some(d => d.toLowerCase() === domainStr)) {
+                if (!matchesAnyDomain(domainStr, allowedEmailDomains)) {
                     rowErrors.push(`Email domain must be one of: ${allowedEmailDomains.join(', ')}`);
                 }
             }
