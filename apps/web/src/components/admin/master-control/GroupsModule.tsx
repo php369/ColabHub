@@ -61,7 +61,8 @@ interface OverviewResponse {
 }
 
 interface GroupsModuleProps {
-    searchQuery: string;
+    /** G10: Master Control's institute filter — undefined = every institute. */
+    instituteId?: string;
     stickyOffset: number;
 }
 
@@ -74,7 +75,7 @@ function getStatusColor(status: string) {
     }
 }
 
-const GroupsModule = ({ searchQuery, stickyOffset }: GroupsModuleProps) => {
+const GroupsModule = ({ instituteId, stickyOffset }: GroupsModuleProps) => {
     const [localSearch, setLocalSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -83,17 +84,22 @@ const GroupsModule = ({ searchQuery, stickyOffset }: GroupsModuleProps) => {
     // No single "all groups" endpoint exists — /groups is scoped to one
     // trackId at a time. Reuses the same active-term/track lookup the
     // view-only dashboard already relies on, then fans out one /groups
-    // fetch per active track and merges the results client-side.
+    // fetch per active track and merges the results client-side. Unlike
+    // the other Master Control tabs, there is no cross-institute "union"
+    // for this: /view-only/overview picks one arbitrary active term when
+    // instituteId is unset, so an "All institutes" selection would silently
+    // show one institute's groups mislabeled as everyone's. Instead this
+    // tab requires an institute to be picked (enabled: !!instituteId below).
     const overviewQuery = useApiQuery<OverviewResponse>(
-        queryKeys.viewOnly.overview(),
-        () => apiClient.get('/view-only/overview'),
-        { staleTime: staleTimes.standard }
+        queryKeys.viewOnly.overview(instituteId),
+        () => apiClient.get('/view-only/overview', instituteId ? { instituteId } : undefined),
+        { staleTime: staleTimes.standard, enabled: !!instituteId }
     );
     const tracks = overviewQuery.data?.activeTerm?.tracks ?? [];
     const trackIds = useMemo(() => tracks.map((t) => t.trackId), [tracks]);
 
     const groupsQuery = useApiQuery<GroupRecord[]>(
-        queryKeys.admin.groups(trackIds),
+        queryKeys.admin.groups(trackIds, instituteId),
         async () => {
             const results = await Promise.all(
                 trackIds.map((trackId) => apiClient.get<GroupRecord[]>('/groups', { trackId }))
@@ -109,14 +115,14 @@ const GroupsModule = ({ searchQuery, stickyOffset }: GroupsModuleProps) => {
     const memberName = (m: MemberRef | string | undefined) => (m && typeof m === 'object' ? (m.name || m.email || 'Unknown') : undefined);
 
     const filteredGroups = useMemo(() => groups.filter((g) => {
-        const query = (searchQuery || localSearch).toLowerCase();
+        const query = localSearch.toLowerCase();
         const matchesSearch = !query
             || (g.groupName || '').toLowerCase().includes(query)
             || g.groupCode.toLowerCase().includes(query)
             || (memberName(g.leaderId) || '').toLowerCase().includes(query);
         const matchesStatus = statusFilter === 'all' || g.status === statusFilter;
         return matchesSearch && matchesStatus;
-    }), [groups, searchQuery, localSearch, statusFilter]);
+    }), [groups, localSearch, statusFilter]);
 
     const hasActiveTerm = !!overviewQuery.data?.activeTerm;
 
@@ -177,7 +183,10 @@ const GroupsModule = ({ searchQuery, stickyOffset }: GroupsModuleProps) => {
                 </div>
             </StickyModuleHeader>
 
-            {!overviewQuery.isLoading && !hasActiveTerm ? (
+            {!instituteId ? (
+                <EmptyState variant="not-yet-open" title="Select an institute"
+                    description="Choose an institute from the filter above to view its groups." />
+            ) : !overviewQuery.isLoading && !hasActiveTerm ? (
                 <EmptyState variant="not-yet-open" title="No active term"
                     description="There's no active term to show groups for yet." />
             ) : (
@@ -233,7 +242,7 @@ const GroupsModule = ({ searchQuery, stickyOffset }: GroupsModuleProps) => {
                                 ) : filteredGroups.length === 0 ? (
                                     <TableRow>
                                         <TableCell colSpan={4}>
-                                            <EmptyState variant={searchQuery || localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
+                                            <EmptyState variant={localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
                                                 title="No groups found" description="No groups match your current filters." />
                                         </TableCell>
                                     </TableRow>
@@ -266,7 +275,7 @@ const GroupsModule = ({ searchQuery, stickyOffset }: GroupsModuleProps) => {
                                 description="Something went wrong while fetching groups."
                                 action={<Button size="sm" onClick={() => groupsQuery.refetch()}>Retry</Button>} />
                         ) : filteredGroups.length === 0 ? (
-                            <EmptyState variant={searchQuery || localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
+                            <EmptyState variant={localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
                                 title="No groups found" description="No groups match your current filters." />
                         ) : (
                             filteredGroups.map((g) => (

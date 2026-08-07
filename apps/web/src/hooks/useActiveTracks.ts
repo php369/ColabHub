@@ -34,9 +34,9 @@ interface TermDTO {
   tracks?: TermTrackDTO[];
 }
 
-async function fetchActiveTrackOptions(): Promise<ActiveTrackOption[]> {
+async function fetchActiveTrackOptions(instituteId?: string | null): Promise<ActiveTrackOption[]> {
   const [termsRes, typesRes] = await Promise.all([
-    api.get<TermDTO[]>('/terms?status=active'),
+    api.get<TermDTO[]>('/terms', { status: 'active', ...(instituteId ? { instituteId } : {}) }),
     api.get<ProjectTypeDTO[]>('/terms/project-types'),
   ]);
 
@@ -65,10 +65,16 @@ async function fetchActiveTrackOptions(): Promise<ActiveTrackOption[]> {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-export function useActiveTracks() {
+/**
+ * `instituteId` is only ever meaningful for admin (G10's Add User drawer,
+ * cross-institute per GD8) — every other caller's `GET /terms?status=active`
+ * derives its own session institute server-side regardless, so existing
+ * callers (faculty project proposals) are unaffected by leaving it unset.
+ */
+export function useActiveTracks(instituteId?: string | null) {
   const query = useQuery({
-    queryKey: queryKeys.terms.finalizedTrackOptions(),
-    queryFn: fetchActiveTrackOptions,
+    queryKey: queryKeys.terms.finalizedTrackOptions(instituteId),
+    queryFn: () => fetchActiveTrackOptions(instituteId),
     staleTime: staleTimes.config,
   });
 

@@ -876,12 +876,14 @@ export async function getAllApplications(filters?: {
   trackId?: mongoose.Types.ObjectId | string;
   status?: IApplication['status'];
   semester?: number;
+  instituteId?: string;
 }): Promise<IApplication[]> {
   try {
     const query: any = {};
     if (filters?.trackId) query.trackId = filters.trackId;
     if (filters?.status) query.status = filters.status;
     if (filters?.semester) query.semester = filters.semester;
+    if (filters?.instituteId) query.instituteId = filters.instituteId;
 
     return await Application.find(query)
       .populate('studentId', 'name email studentId department')

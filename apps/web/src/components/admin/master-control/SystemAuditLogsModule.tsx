@@ -46,7 +46,8 @@ interface AuditLogEntry {
 }
 
 interface AuditLogsProps {
-    searchQuery: string;
+    /** G10: Master Control's institute filter — undefined = every institute. */
+    instituteId?: string;
     stickyOffset: number;
 }
 
@@ -59,16 +60,17 @@ const getActionIcon = (action: string) => {
     return <Database className="w-4 h-4 text-success" />;
 };
 
-const SystemAuditLogsModule = ({ searchQuery, stickyOffset }: AuditLogsProps) => {
+const SystemAuditLogsModule = ({ instituteId, stickyOffset }: AuditLogsProps) => {
     const [skip, setSkip] = useState(0);
     const [expandedId, setExpandedId] = useState<string | null>(null);
 
+    const [actorEmailFilter, setActorEmailFilter] = useState('');
     const [entityFilter, setEntityFilter] = useState('');
     const [actionFilter, setActionFilter] = useState('');
     const [dateFrom, setDateFrom] = useState('');
     const [dateTo, setDateTo] = useState('');
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-    const activeFilterCount = (entityFilter ? 1 : 0) + (dateFrom || dateTo ? 1 : 0);
+    const activeFilterCount = (entityFilter ? 1 : 0) + (dateFrom || dateTo ? 1 : 0) + (actorEmailFilter ? 1 : 0);
     const [detailLog, setDetailLog] = useState<AuditLogEntry | null>(null);
 
     const facetsQuery = useApiQuery<{ entities: string[]; actions: string[] }>(
@@ -78,11 +80,14 @@ const SystemAuditLogsModule = ({ searchQuery, stickyOffset }: AuditLogsProps) =>
     );
     const facets = facetsQuery.data ?? { entities: [], actions: [] };
 
-    // Filters (incl. skip) are part of the query key (P9A.1 convention) —
-    // paging/filtering renders instantly from cache on a revisit instead of
-    // refetching into a blank table.
+    // Filters (incl. skip, instituteId) are part of the query key (P9A.1
+    // convention) — paging/filtering renders instantly from cache on a
+    // revisit instead of refetching into a blank table. G10: `instituteId`
+    // deliberately EXCLUDES rows with no `instituteId` when filtering to one
+    // institute (only ~41 of 456 pre-G1 rows were backfilled) — "All"
+    // (instituteId unset) is unaffected and still shows everything.
     const filterParams = {
-        actorEmail: searchQuery || '',
+        actorEmail: actorEmailFilter || '',
         entity: entityFilter || '',
         action: actionFilter || '',
         dateFrom: dateFrom || '',
@@ -90,13 +95,14 @@ const SystemAuditLogsModule = ({ searchQuery, stickyOffset }: AuditLogsProps) =>
         skip: String(skip),
     };
     const logsQuery = useApiQuery<{ logs: AuditLogEntry[]; total: number }>(
-        queryKeys.admin.audit(filterParams),
+        queryKeys.admin.audit(filterParams, instituteId),
         () => apiClient.get('/audit', {
-            actorEmail: searchQuery || undefined,
+            actorEmail: actorEmailFilter || undefined,
             entity: entityFilter || undefined,
             action: actionFilter || undefined,
             dateFrom: dateFrom || undefined,
             dateTo: dateTo || undefined,
+            instituteId: instituteId || undefined,
             limit: PAGE_SIZE,
             skip,
         }),
@@ -107,14 +113,16 @@ const SystemAuditLogsModule = ({ searchQuery, stickyOffset }: AuditLogsProps) =>
     const loading = logsQuery.isLoading;
 
     // Filter changes reset paging back to page 1 — a plain handler update
-    // (not an effect) since it's a direct response to user input. The one
-    // exception is `searchQuery`, which comes from the parent's global search
-    // box, so it still needs an effect to catch that external change.
+    // (not an effect) since it's a direct response to user input. The
+    // exceptions are `actorEmailFilter` (debounced-feeling free text — an
+    // effect keeps this consistent with the others without re-deriving the
+    // reset on every keystroke handler) and `instituteId`, which comes from
+    // the parent's picker, so it needs an effect to catch that external change.
     const updateFilter = (setter: (v: string) => void) => (value: string) => {
         setter(value);
         setSkip(0);
     };
-    useEffect(() => { setSkip(0); }, [searchQuery]);
+    useEffect(() => { setSkip(0); }, [actorEmailFilter, instituteId]);
 
     // D9 fix: reuses the same date-range picker as window/term creation
     // (`showTime={false}` — audit-log filtering means "these calendar days,"
@@ -130,11 +138,12 @@ const SystemAuditLogsModule = ({ searchQuery, stickyOffset }: AuditLogsProps) =>
     // with nothing to cache, same justified exception as ExportsPage.tsx.
     const exportCsv = () => {
         const params = new URLSearchParams();
-        if (searchQuery) params.set('actorEmail', searchQuery);
+        if (actorEmailFilter) params.set('actorEmail', actorEmailFilter);
         if (entityFilter) params.set('entity', entityFilter);
         if (actionFilter) params.set('action', actionFilter);
         if (dateFrom) params.set('dateFrom', dateFrom);
         if (dateTo) params.set('dateTo', dateTo);
+        if (instituteId) params.set('instituteId', instituteId);
         apiClient.get<Response>(`/audit/export.csv?${params.toString()}`).then(async (res) => {
             const blob = await (res.data as unknown as Response).blob();
             const url = URL.createObjectURL(blob);
@@ -172,6 +181,19 @@ const SystemAuditLogsModule = ({ searchQuery, stickyOffset }: AuditLogsProps) =>
                                 placeholder="Action contains..."
                                 value={actionFilter}
                                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateFilter(setActionFilter)(e.target.value)}
+                                className="pl-9 w-full xl:w-56 h-10 bg-surface"
+                            />
+                        </div>
+
+                        {/* Actor email — the old "global search" box doubled as this filter
+                            (silently, no visible field of its own); now that global search is
+                            gone (G10), it gets a real input like every other module's local search. */}
+                        <div className="hidden sm:block relative flex-1 min-w-0 xl:flex-initial">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
+                            <Input
+                                placeholder="Actor email..."
+                                value={actorEmailFilter}
+                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateFilter(setActorEmailFilter)(e.target.value)}
                                 className="pl-9 w-full xl:w-56 h-10 bg-surface"
                             />
                         </div>
@@ -230,8 +252,21 @@ const SystemAuditLogsModule = ({ searchQuery, stickyOffset }: AuditLogsProps) =>
                 onOpenChange={setMobileFiltersOpen}
                 title="Filter Audit Logs"
                 onApply={() => setMobileFiltersOpen(false)}
-                onClear={() => { updateFilter(setEntityFilter)(''); updateFilter(setDateFrom)(''); updateFilter(setDateTo)(''); }}
+                onClear={() => { updateFilter(setEntityFilter)(''); updateFilter(setDateFrom)(''); updateFilter(setDateTo)(''); updateFilter(setActorEmailFilter)(''); }}
                 categories={[
+                    {
+                        id: 'actorEmail',
+                        label: 'Actor Email',
+                        type: 'custom',
+                        render: () => (
+                            <Input
+                                placeholder="Actor email..."
+                                value={actorEmailFilter}
+                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateFilter(setActorEmailFilter)(e.target.value)}
+                                className="w-full h-10 bg-surface"
+                            />
+                        ),
+                    },
                     {
                         id: 'entity',
                         label: 'Entity',
@@ -288,7 +323,7 @@ const SystemAuditLogsModule = ({ searchQuery, stickyOffset }: AuditLogsProps) =>
                             <TableRow>
                                 <TableCell colSpan={5}>
                                     <EmptyState
-                                        variant={searchQuery || entityFilter || actionFilter || dateFrom || dateTo ? 'filtered-out' : 'empty'}
+                                        variant={actorEmailFilter || entityFilter || actionFilter || dateFrom || dateTo ? 'filtered-out' : 'empty'}
                                         size="sm" title="No logs found" description="No audit events match your current filters." />
                                 </TableCell>
                             </TableRow>
@@ -367,7 +402,7 @@ const SystemAuditLogsModule = ({ searchQuery, stickyOffset }: AuditLogsProps) =>
                         action={<Button size="sm" onClick={() => logsQuery.refetch()}>Retry</Button>} />
                 ) : logs.length === 0 ? (
                     <EmptyState
-                        variant={searchQuery || entityFilter || actionFilter || dateFrom || dateTo ? 'filtered-out' : 'empty'}
+                        variant={actorEmailFilter || entityFilter || actionFilter || dateFrom || dateTo ? 'filtered-out' : 'empty'}
                         size="sm" title="No logs found" description="No audit events match your current filters." />
                 ) : (
                     logs.map((log) => (

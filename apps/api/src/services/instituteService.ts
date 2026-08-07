@@ -15,7 +15,15 @@ import { matchesAnyDomain } from '../utils/emailDomain';
  */
 
 const CACHE_TTL_MS = 60_000;
-const RESOLVABLE_STATUSES = ['approved', 'active'] as const;
+/**
+ * Exported so callers doing their own direct (uncached) Institute lookup —
+ * e.g. admin.ts's POST /users/add validating an explicitly-selected
+ * instituteId — can apply the same resolvability gate as every cached path
+ * here, instead of accepting a `pending` institute that has no SystemConfig
+ * yet (created at G2 approve time), which would silently no-op the domain
+ * check the caller thinks it's enforcing.
+ */
+export const RESOLVABLE_STATUSES = ['approved', 'active'] as const;
 
 let cachedInstitutes: IInstitute[] | null = null;
 let cachedAt = 0;

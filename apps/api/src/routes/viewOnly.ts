@@ -12,8 +12,15 @@ import { getViewOnlyOverview } from '../services/viewOnlyOverviewService';
  */
 const router: express.Router = express.Router();
 
-router.get('/overview', authenticate, rbacGuard('view-only', 'admin'), asyncHandler(async (_req: Request, res: Response) => {
-  const data = await getViewOnlyOverview();
+router.get('/overview', authenticate, rbacGuard('view-only', 'admin'), asyncHandler(async (req: Request, res: Response) => {
+  // G10/G11: view-only is hard-pinned to its own institute (a view-only
+  // account belongs to exactly one, no picker); admin passes an explicit
+  // `?instituteId=` selection (its ControlPanel/Master Control picker) or
+  // none at all (cross-institute, GD8 — matches G6's "stays global" precedent).
+  const instituteId = req.user!.role === 'admin'
+    ? (req.query.instituteId as string | undefined)
+    : req.user!.instituteId;
+  const data = await getViewOnlyOverview(instituteId);
   res.json({ success: true, data });
 }));
 

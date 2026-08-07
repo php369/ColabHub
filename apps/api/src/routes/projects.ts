@@ -57,7 +57,7 @@ const updateProjectSchema = createProjectSchema.partial();
  */
 router.get('/', authenticate, async (req: Request, res: Response) => {
   try {
-    const { status, trackId } = req.query;
+    const { status, trackId, instituteId } = req.query;
     const userRole = req.user!.role;
     const userId = req.user!.id;
 
@@ -71,8 +71,11 @@ router.get('/', authenticate, async (req: Request, res: Response) => {
       // Students can see published projects
       query.status = 'published';
     } else if (userRole === 'admin') {
-      // Admin can see all projects
-      // No additional query restrictions
+      // G10: Master Control's optional institute filter — cross-institute
+      // (GD8) when no instituteId is given, matching every other admin list.
+      if (instituteId && typeof instituteId === 'string') {
+        query.instituteId = instituteId;
+      }
     }
 
     // Apply filters

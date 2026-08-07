@@ -80,6 +80,14 @@ export interface AuditLogFilters {
   dateTo?: string;
   limit?: number;
   skip?: number;
+  /**
+   * G10: only ~41 of 456 pre-G1 rows were backfilled with `instituteId`
+   * (G1's own migration note) — filtering to one institute deliberately
+   * EXCLUDES every `instituteId`-less row rather than guessing they belong
+   * to whichever institute is selected. "All" (this field omitted) is
+   * unaffected and still shows everything, backfilled or not.
+   */
+  instituteId?: string;
 }
 
 function escapeRegExp(value: string): string {
@@ -93,6 +101,7 @@ function buildAuditQuery(filters: AuditLogFilters): Record<string, unknown> {
   if (filters.entity) query.entity = filters.entity;
   if (filters.action) query.action = new RegExp(escapeRegExp(filters.action), 'i');
   if (filters.termId) query.termId = filters.termId;
+  if (filters.instituteId) query.instituteId = filters.instituteId;
   if (filters.dateFrom || filters.dateTo) {
     const range: Record<string, Date> = {};
     if (filters.dateFrom) range.$gte = new Date(filters.dateFrom);

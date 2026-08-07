@@ -14,6 +14,7 @@ import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import Group from '../models/Group';
 import { User } from '../models/User';
+import { requireTrackInInstitute } from '../middleware/instituteScopeGuard';
 
 const router: Router = express.Router();
 
@@ -775,7 +776,9 @@ router.get('/code/:code', authenticate, authorize('student'), async (req, res) =
  * Get all groups (filtered by project type)
  * Accessible by: faculty, coordinator, admin
  */
-router.get('/', authenticate, authorize('faculty', 'coordinator', 'admin', 'view-only'), async (req, res) => {
+router.get('/', authenticate, authorize('faculty', 'coordinator', 'admin', 'view-only'),
+  requireTrackInInstitute((req) => (typeof req.query.trackId === 'string' ? req.query.trackId : undefined)),
+  async (req, res) => {
   try {
     const { trackId } = req.query;
 

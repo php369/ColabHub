@@ -1,31 +1,29 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     Users,
     Database,
     ShieldAlert,
     Activity,
-    Search,
     FileText,
     Briefcase,
     Layers,
     UserCog,
-    Loader2,
     Shield,
-    X
+    Building2
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
-import { TOUCH_TARGET_CLASS } from '@/components/ui/responsive';
 import { apiClient } from '@/utils/api';
 import { useApiQuery } from '@/hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '@/lib/queryKeys';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DashboardPageSkeleton } from '@/components/common/DashboardSkeletons';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useActiveInstitutes } from '@/hooks/useActiveInstitutes';
 import UserManagementModule from '@/components/admin/master-control/UserManagementModule';
 import ProjectRegistryModule from '@/components/admin/master-control/ProjectRegistryModule';
 import SystemAuditLogsModule from '@/components/admin/master-control/SystemAuditLogsModule';
@@ -298,9 +296,16 @@ const moduleTabs: ModuleTab[] = [
 
 export function MasterControlPage() {
     const [activeTab, setActiveTab] = useState('users');
-    const [globalSearch, setGlobalSearch] = useState('');
-    const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-    const mobileSearchInputRef = useRef<HTMLInputElement>(null);
+    // G10: replaces the old global-search-with-results-overlay — every tab
+    // module now filters to one institute (or 'all', the default) instead.
+    // Plain useState, not useInstituteScope()'s admin-selection context: that
+    // hook's selection is deliberately page-scoped-and-reset (built for
+    // gates like ControlPanel/TermPlan where "no selection" blocks the page);
+    // this is a same-page *filter* with a real "All" state, closer to
+    // FeedbackPage's own local institute filter than to a picker gate.
+    const [instituteFilter, setInstituteFilter] = useState<string>('all');
+    const { institutes } = useActiveInstitutes();
+    const selectedInstituteId = instituteFilter === 'all' ? undefined : instituteFilter;
     // D9 sticky-scroll layering (R32, corrected again): page order is
     // unchanged (header, stat cards, nav, card). Only the header and each
     // module's own title+toolbar (inside its own card) are sticky — the nav
@@ -311,25 +316,17 @@ export function MasterControlPage() {
     const [headerRef, headerHeight] = useElementHeight();
     const moduleStickyOffset = headerHeight;
 
-    // Toggling the wrapper from `hidden` to visible doesn't remount the
-    // input, so the `autoFocus` prop (which only fires on initial mount)
-    // silently does nothing here — an explicit focus() after the class
-    // change is committed is what actually opens the keyboard on tap.
-    useEffect(() => {
-        if (mobileSearchOpen) mobileSearchInputRef.current?.focus();
-    }, [mobileSearchOpen]);
-
     // P9A.7: shared with UserManagementModule/ProjectRegistryModule — same
-    // cache keys, so stats/search read from whatever's already cached instead
-    // of running their own parallel fetches of the same two lists.
+    // cache keys, so stats read from whatever's already cached instead of
+    // running its own parallel fetch of the same list.
     const usersQuery = useApiQuery<{ users: any[] }>(
-        queryKeys.admin.users(),
-        () => apiClient.get('/users'),
+        queryKeys.admin.users(selectedInstituteId ? { instituteId: selectedInstituteId } : undefined),
+        () => apiClient.get('/users', selectedInstituteId ? { instituteId: selectedInstituteId } : undefined),
         { staleTime: staleTimes.standard }
     );
     const projectsQuery = useApiQuery<{ projects: any[] } | any[]>(
-        queryKeys.admin.projects(),
-        () => apiClient.get('/projects'),
+        queryKeys.admin.projects(selectedInstituteId ? { instituteId: selectedInstituteId } : undefined),
+        () => apiClient.get('/projects', selectedInstituteId ? { instituteId: selectedInstituteId } : undefined),
         { staleTime: staleTimes.standard }
     );
     const allUsers = usersQuery.data?.users ?? [];
@@ -343,19 +340,6 @@ export function MasterControlPage() {
         applications: 0, // Placeholder — no endpoint confirmed yet (pre-existing)
         systemHealth: 100,
     };
-
-    const isSearching = globalSearch.length > 0 && (usersQuery.isLoading || projectsQuery.isLoading);
-    const searchResults = useMemo(() => {
-        if (!globalSearch) return { users: [], projects: [] };
-        const query = globalSearch.toLowerCase();
-        return {
-            users: allUsers.filter((u: any) =>
-                u.name?.toLowerCase().includes(query) || u.email?.toLowerCase().includes(query)
-            ).slice(0, 5),
-            projects: allProjects.filter((p: any) => p.title?.toLowerCase().includes(query)).slice(0, 5),
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [globalSearch, allUsers, allProjects]);
 
     // First-ever load only (isLoading is false once cached data exists).
     if (usersQuery.isLoading || projectsQuery.isLoading) {
@@ -382,55 +366,25 @@ export function MasterControlPage() {
                 title="Master Control"
                 description="System-wide Administration & Database Control"
                 icon={<Shield className="w-6 h-6" />}
-                mobileAction={
-                    // Stays inline with the title row on mobile (D9) — previously this
-                    // rendered inside `actions`, which PageHeader always stacks below the
-                    // title on mobile, so the icon showed up floating under the
-                    // description instead of level with "Master Control".
-                    !mobileSearchOpen && (
-                        <button
-                            onClick={() => setMobileSearchOpen(true)}
-                            className={cn('flex items-center justify-center rounded-full border border-border bg-surface/80 text-textSecondary', TOUCH_TARGET_CLASS)}
-                            aria-label="Open search"
-                        >
-                            <Search className="h-5 w-5" />
-                        </button>
-                    )
-                }
-                actionsGrow
                 actions={
-                    // md:flex-1 + min/max width (D9 fix): a fixed md:w-96 was too wide the
-                    // instant the title+search didn't both fit at that exact width, tripping
-                    // PageHeader's md:flex-wrap fallback and dropping search to its own line
-                    // below the title. Letting it flex-shrink down to 180px first means it
-                    // very rarely needs to wrap at all between md: and the point it collapses
-                    // to the icon-only mobileAction treatment.
-                    <div className={cn('w-full md:w-auto md:flex-1 md:min-w-[180px] md:max-w-sm', !mobileSearchOpen && 'hidden md:block')}>
-                        <div className="relative group flex">
-                            <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
-                                <Search className="h-5 w-5 text-textSecondary group-focus-within:text-primary transition-colors" />
+                    // G10: replaces the removed global-search box — one compact
+                    // select fits the same header slot at every breakpoint (no
+                    // separate mobile-open/mobile-collapsed states needed, unlike
+                    // the search input it replaces).
+                    <Select value={instituteFilter} onValueChange={setInstituteFilter}>
+                        <SelectTrigger className="w-full sm:w-[220px] h-10 bg-surface">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <Building2 className="w-4 h-4 text-textSecondary flex-shrink-0" />
+                                <SelectValue placeholder="Institute" />
                             </div>
-                            <Input
-                                ref={mobileSearchInputRef}
-                                value={globalSearch}
-                                onChange={(e) => setGlobalSearch(e.target.value)}
-                                placeholder="Global Search (Users, Projects)..."
-                                className="w-full pl-12 pr-12 md:pr-3 h-12 bg-surface/80 backdrop-blur-xl border-border focus:border-primary rounded-2xl shadow-sm text-base transition-all hover:bg-surface"
-                            />
-                            <button
-                                onClick={() => { setMobileSearchOpen(false); setGlobalSearch(''); }}
-                                className={cn('md:hidden absolute inset-y-0 right-2 flex items-center justify-center text-textSecondary', TOUCH_TARGET_CLASS)}
-                                aria-label="Close search"
-                            >
-                                <X className="h-4 w-4" />
-                            </button>
-                            <div className="hidden md:flex absolute inset-y-0 right-3 items-center">
-                                <kbd className="hidden sm:inline-flex h-6 items-center gap-1 rounded border border-border bg-surfaceAlt px-2 font-mono text-[10px] font-medium text-textSecondary">
-                                    <span className="text-xs">⌘</span>K
-                                </kbd>
-                            </div>
-                        </div>
-                    </div>
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All institutes</SelectItem>
+                            {institutes.map((inst) => (
+                                <SelectItem key={inst._id} value={inst._id}>{inst.shortName || inst.name}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 }
             />
 
@@ -438,14 +392,9 @@ export function MasterControlPage() {
             <div className="max-w-6xl mx-auto space-y-8">
             {/* Quick Stats Grid — 2x2 on mobile at reduced density (D9): four
                 full-width stacked cards were eating ~90% of the first mobile
-                screen before any real content showed. Hidden entirely while
-                the mobile search is expanded (mobileSearchOpen) to give the
-                results room instead of scrolling past dead stat cards. Scrolls
-                normally (not sticky) and disappears behind the sticky header above it. */}
-            <div className={cn(
-                mobileSearchOpen ? 'hidden md:grid' : 'grid',
-                'grid-cols-2 md:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-4'
-            )}>
+                screen before any real content showed. Scrolls normally (not
+                sticky) and disappears behind the sticky header above it. */}
+            <div className="grid grid-cols-2 md:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-4">
                 {[
                     { label: 'Total Users', value: stats.users, icon: Users, iconClass: 'bg-primary/10 text-primary' },
                     { label: 'Active Projects', value: stats.projects, icon: Briefcase, iconClass: 'bg-info/10 text-info' },
@@ -472,12 +421,10 @@ export function MasterControlPage() {
                     {/* Nav bar (D9 fix round 2): NOT sticky — scrolls away with the stat
                         cards above it, same as before D9 touched this page. Once scrolled,
                         the module card's own sticky title+toolbar (below) sits directly
-                        under the header with nothing in between. Hidden during global search. */}
-                    {!globalSearch && (
-                        <div className="py-2 flex items-center">
-                            <TabNav tabs={moduleTabs} activeTab={activeTab} onSelect={setActiveTab} />
-                        </div>
-                    )}
+                        under the header with nothing in between. */}
+                    <div className="py-2 flex items-center">
+                        <TabNav tabs={moduleTabs} activeTab={activeTab} onSelect={setActiveTab} />
+                    </div>
 
                     {/* min-h-0 on mobile (D9): the fixed 600px min-height forced a scroll
                         on every mobile tab regardless of content — empty-state tabs in
@@ -487,104 +434,29 @@ export function MasterControlPage() {
                         of that radius downward, preventing its square side border from cutting
                         through the header's curved corner. */}
                     <GlassCard hoverEffect={false} className="relative min-h-0 md:min-h-[600px] p-4 md:p-8 rounded-t-none border-x-0 border-t-0 border-b border-border/40 bg-surface/80 backdrop-blur-xl shadow-xl shadow-border/50 before:pointer-events-none before:absolute before:top-3 before:bottom-0 before:left-0 before:w-px before:bg-border/40 after:pointer-events-none after:absolute after:top-3 after:bottom-0 after:right-0 after:w-px after:bg-border/40">
+                        <TabsContent value="users" className="mt-0 h-full focus-visible:outline-none">
+                            <UserManagementModule instituteId={selectedInstituteId} stickyOffset={moduleStickyOffset} />
+                        </TabsContent>
 
-                        {/* Global Search Overlay View */}
-                        {globalSearch ? (
-                            <div className="space-y-8">
-                                <div className="flex items-center gap-2 mb-6">
-                                    {isSearching ? (
-                                        <Loader2 className="w-6 h-6 text-primary animate-spin" />
-                                    ) : (
-                                        <Search className="w-6 h-6 text-textSecondary" />
-                                    )}
-                                    <h2 className="text-xl font-bold text-text">
-                                        {isSearching ? 'Searching...' : 'Search Results'}
-                                    </h2>
-                                    {!isSearching && <span className="text-textSecondary font-medium">for "{globalSearch}"</span>}
-                                </div>
+                        <TabsContent value="projects" className="mt-0 h-full focus-visible:outline-none">
+                            <ProjectRegistryModule instituteId={selectedInstituteId} stickyOffset={moduleStickyOffset} />
+                        </TabsContent>
 
-                                {isSearching ? (
-                                    <div className="flex flex-col items-center justify-center h-64 text-textSecondary">
-                                        <Loader2 className="w-10 h-10 animate-spin mb-4 text-primary/50" />
-                                        <p>Searching database...</p>
-                                    </div>
-                                ) : (
-                                    <>
-                                        {/* User Results */}
-                                        <div className="space-y-4">
-                                            <h3 className="text-sm font-bold text-textSecondary uppercase tracking-wider flex items-center gap-2">
-                                                <Users className="w-4 h-4" /> Users Found ({searchResults.users.length})
-                                            </h3>
-                                            {searchResults.users.length > 0 ? (
-                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                                    {searchResults.users.map((user: any) => (
-                                                        <div key={user._id} className="p-4 bg-surface border border-border rounded-xl shadow-sm hover:shadow-md transition-all flex items-center justify-between">
-                                                            <div>
-                                                                 <div className="font-bold text-text">{user.name}</div>
-                                                                 <div className="text-xs text-textSecondary">{user.email}</div>
-                                                            </div>
-                                                            <span className="text-xs font-bold px-2 py-1 bg-surfaceAlt text-textSecondary rounded-md capitalize">{user.role}</span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            ) : (
-                                                <p className="text-textSecondary text-sm italic">No users found.</p>
-                                            )}
-                                        </div>
+                        <TabsContent value="applications" className="mt-0 h-full focus-visible:outline-none">
+                            <ApplicationsModule instituteId={selectedInstituteId} stickyOffset={moduleStickyOffset} />
+                        </TabsContent>
 
-                                        <div className="border-t border-border my-6" />
+                        <TabsContent value="groups" className="mt-0 h-full focus-visible:outline-none">
+                            <GroupsModule instituteId={selectedInstituteId} stickyOffset={moduleStickyOffset} />
+                        </TabsContent>
 
-                                        {/* Project Results */}
-                                        <div className="space-y-4">
-                                            <h3 className="text-sm font-bold text-textSecondary uppercase tracking-wider flex items-center gap-2">
-                                                <Database className="w-4 h-4" /> Projects Found ({searchResults.projects.length})
-                                            </h3>
-                                            {searchResults.projects.length > 0 ? (
-                                                <div className="grid grid-cols-1 gap-3">
-                                                    {searchResults.projects.map((project: any) => (
-                                                        <div key={project._id} className="p-4 bg-surface border border-border rounded-xl shadow-sm hover:shadow-md transition-all flex items-center justify-between">
-                                                            <div>
-                                                                 <div className="font-bold text-text">{project.title}</div>
-                                                                 <div className="text-xs text-textSecondary line-clamp-1">{project.description}</div>
-                                                            </div>
-                                                            <span className="text-xs font-bold px-2 py-1 bg-info/10 text-info rounded-md">{project.status}</span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            ) : (
-                                                <p className="text-textSecondary text-sm italic">No projects found.</p>
-                                            )}
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        ) : (
-                            <>
-                                <TabsContent value="users" className="mt-0 h-full focus-visible:outline-none">
-                                    <UserManagementModule searchQuery={globalSearch} stickyOffset={moduleStickyOffset} />
-                                </TabsContent>
+                        <TabsContent value="meetings" className="mt-0 h-full focus-visible:outline-none">
+                            <MeetingsModule instituteId={selectedInstituteId} stickyOffset={moduleStickyOffset} />
+                        </TabsContent>
 
-                                <TabsContent value="projects" className="mt-0 h-full focus-visible:outline-none">
-                                    <ProjectRegistryModule searchQuery={globalSearch} stickyOffset={moduleStickyOffset} />
-                                </TabsContent>
-
-                                <TabsContent value="applications" className="mt-0 h-full focus-visible:outline-none">
-                                    <ApplicationsModule searchQuery={globalSearch} stickyOffset={moduleStickyOffset} />
-                                </TabsContent>
-
-                                <TabsContent value="groups" className="mt-0 h-full focus-visible:outline-none">
-                                    <GroupsModule searchQuery={globalSearch} stickyOffset={moduleStickyOffset} />
-                                </TabsContent>
-
-                                <TabsContent value="meetings" className="mt-0 h-full focus-visible:outline-none">
-                                    <MeetingsModule searchQuery={globalSearch} stickyOffset={moduleStickyOffset} />
-                                </TabsContent>
-
-                                <TabsContent value="audit" className="mt-0 h-full focus-visible:outline-none">
-                                    <SystemAuditLogsModule searchQuery={globalSearch} stickyOffset={moduleStickyOffset} />
-                                </TabsContent>
-                            </>
-                        )}
+                        <TabsContent value="audit" className="mt-0 h-full focus-visible:outline-none">
+                            <SystemAuditLogsModule instituteId={selectedInstituteId} stickyOffset={moduleStickyOffset} />
+                        </TabsContent>
                     </GlassCard>
                 </div>
             </div>

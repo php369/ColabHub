@@ -13,13 +13,14 @@ import { buildCsv } from '../utils/csv';
 const router: express.Router = express.Router();
 
 function parseFilters(req: Request) {
-  const { actorUserId, actorEmail, entity, action, termId, dateFrom, dateTo, limit, skip } = req.query;
+  const { actorUserId, actorEmail, entity, action, termId, instituteId, dateFrom, dateTo, limit, skip } = req.query;
   return {
     actorUserId: typeof actorUserId === 'string' ? actorUserId : undefined,
     actorEmail: typeof actorEmail === 'string' ? actorEmail : undefined,
     entity: typeof entity === 'string' ? entity : undefined,
     action: typeof action === 'string' ? action : undefined,
     termId: typeof termId === 'string' ? termId : undefined,
+    instituteId: typeof instituteId === 'string' ? instituteId : undefined,
     dateFrom: typeof dateFrom === 'string' ? dateFrom : undefined,
     dateTo: typeof dateTo === 'string' ? dateTo : undefined,
     limit: limit ? parseInt(limit as string, 10) : undefined,

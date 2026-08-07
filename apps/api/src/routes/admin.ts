@@ -21,8 +21,13 @@ import {
   getEffectiveSystemConfig,
   invalidateSystemConfigCache,
 } from '../services/systemConfigService';
-import { getSoleInstitute, resolveInstituteByEmail } from '../services/instituteService';
+import { getSoleInstitute, resolveInstituteByEmail, RESOLVABLE_STATUSES } from '../services/instituteService';
 import { audit } from '../services/auditService';
+import { Institute } from '../models/Institute';
+import { TermTrack } from '../models/TermTrack';
+import { Term } from '../models/Term';
+import { isEmailAllowed } from '../services/systemConfigService';
+import { ensureEnrollment } from '../services/enrollmentService';
 
 /**
  * Admin's SystemConfig editor is cross-institute (GD8: admin has no instituteId
@@ -441,17 +446,28 @@ router.delete('/users/:userId', authenticate, authorize('admin'), asyncHandler(a
 
 /**
  * POST /admin/users/add
- * Manually add a single user by email with a specified role
+ * G10 (GD9): manually add 1-5 users at once to an explicitly selected
+ * institute, one shared role/track for the whole batch (the drawer's own
+ * fields — institute, role, track-if-student — describe one submission, not
+ * per-row overrides). Supersedes the pre-G10 single-user/email-domain-only
+ * version (never wired to any UI — grepped zero frontend callers — so no
+ * backward-compat shape is needed): that version could only provision a user
+ * whose email domain an institute already claimed; this one takes the
+ * institute as an explicit selection instead, per GD9.
  */
 router.post('/users/add', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
-  // Email domain rules come from SystemConfig via the User model validator (D1/D2)
-  const addUserSchema = z.object({
-    email: z.string().email('Invalid email format'),
-    role: z.enum(['student', 'faculty', 'admin', 'view-only']),
+  const addUsersSchema = z.object({
+    instituteId: z.string().min(1),
+    role: z.enum(['student', 'faculty', 'view-only']),
     isCoordinator: z.boolean().optional().default(false),
+    trackId: z.string().optional(),
+    emails: z.array(z.string().email('Invalid email format')).min(1, 'At least one email is required').max(5, 'Add at most 5 users at once'),
+  }).refine((data) => data.role !== 'student' || !!data.trackId, {
+    message: 'trackId is required when role is student',
+    path: ['trackId'],
   });
 
-  const validationResult = addUserSchema.safeParse(req.body);
+  const validationResult = addUsersSchema.safeParse(req.body);
   if (!validationResult.success) {
     return res.status(400).json({
       success: false,
@@ -463,88 +479,95 @@ router.post('/users/add', authenticate, authorize('admin'), asyncHandler(async (
     });
   }
 
-  const { email, role, isCoordinator } = validationResult.data;
-  const normalizedEmail = email.trim().toLowerCase();
+  const { instituteId, role, isCoordinator, trackId, emails } = validationResult.data;
   const adminId = req.user!.id;
 
-  try {
-    const existingUser = await User.findOne({ email: normalizedEmail });
-
-    if (existingUser) {
-      // Update role of existing user
-      existingUser.role = role;
-      existingUser.isCoordinator = role === 'faculty' ? (isCoordinator ?? false) : false;
-      if (!existingUser.instituteId && role !== 'admin') {
-        const institute = await resolveInstituteByEmail(normalizedEmail);
-        if (institute) existingUser.instituteId = institute._id;
-      }
-      await existingUser.save();
-
-      logger.info(`Admin ${adminId} updated existing user ${normalizedEmail} to role ${role}`);
-
-      return res.json({
-        success: true,
-        data: {
-          user: existingUser,
-          created: false,
-          message: `Existing user updated to ${role}`,
-        },
-      });
-    }
-
-    // G0: resolve tenant by email domain — full institute selection lands in G10's
-    // Add User drawer; until then this only succeeds for a domain an institute already claims.
-    const institute = role === 'admin' ? null : await resolveInstituteByEmail(normalizedEmail);
-    if (role !== 'admin' && !institute) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'INSTITUTE_NOT_RESOLVED',
-          message: 'This email domain is not registered to any approved institute',
-        },
-      });
-    }
-
-    // Create new user with minimal data (completes profile on first Google login)
-    const newUser = await User.create({
-      googleId: `pending-${normalizedEmail}`,
-      email: normalizedEmail,
-      role,
-      isCoordinator: role === 'faculty' ? (isCoordinator ?? false) : false,
-      instituteId: institute?._id,
-    });
-
-    logger.info(`Admin ${adminId} created new user ${normalizedEmail} with role ${role}`);
-
-    res.status(201).json({
-      success: true,
-      data: {
-        user: newUser,
-        created: true,
-        message: `User created with role ${role}`,
-      },
-    });
-  } catch (error: any) {
-    logger.error(`Failed to add user ${normalizedEmail}:`, error);
-
-    if (error.code === 11000) {
-      return res.status(409).json({
-        success: false,
-        error: {
-          code: 'DUPLICATE_USER',
-          message: 'A user with this email already exists',
-        },
-      });
-    }
-
-    res.status(500).json({
+  const institute = await Institute.findById(instituteId);
+  if (!institute || !(RESOLVABLE_STATUSES as readonly string[]).includes(institute.status)) {
+    return res.status(404).json({
       success: false,
-      error: {
-        code: 'USER_CREATE_FAILED',
-        message: 'Failed to add user',
-      },
+      error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' },
     });
   }
+
+  // Resolved once, reused for every row in the batch — a track belongs to
+  // exactly one term, so this also gives us the termId ensureEnrollment needs.
+  let track: InstanceType<typeof TermTrack> | null = null;
+  if (role === 'student' && trackId) {
+    track = await TermTrack.findById(trackId);
+    if (!track) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'TRACK_NOT_FOUND', message: 'Track not found' },
+      });
+    }
+    const owningTerm = await Term.findById(track.termId).select('instituteId').lean();
+    if (!owningTerm || owningTerm.instituteId?.toString() !== instituteId) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'TRACK_INSTITUTE_MISMATCH', message: 'Track does not belong to the selected institute' },
+      });
+    }
+  }
+
+  const results: Array<{ email: string; status: 'created' | 'updated' | 'failed'; message: string }> = [];
+
+  for (const rawEmail of emails) {
+    const email = rawEmail.trim().toLowerCase();
+    try {
+      if (!(await isEmailAllowed(email, instituteId))) {
+        results.push({ email, status: 'failed', message: 'Email domain not allowed for the selected institute' });
+        continue;
+      }
+
+      let user = await User.findOne({ email });
+      let created = false;
+      if (user) {
+        if (user.role === 'admin') {
+          results.push({ email, status: 'failed', message: 'Cannot change role of an existing admin via this flow' });
+          continue;
+        }
+        user.role = role;
+        user.isCoordinator = role === 'faculty' ? isCoordinator : false;
+        if (!user.instituteId) user.instituteId = institute._id;
+        await user.save();
+      } else {
+        user = await User.create({
+          googleId: `pending-${email}`,
+          email,
+          role,
+          isCoordinator: role === 'faculty' ? isCoordinator : false,
+          instituteId: institute._id,
+        });
+        created = true;
+      }
+
+      if (role === 'student' && track) {
+        await ensureEnrollment(user._id, track.termId, track._id);
+      }
+
+      await audit({
+        req,
+        action: created ? 'admin.user-add-created' : 'admin.user-add-updated',
+        entity: 'User',
+        entityId: user._id,
+        after: { email, role, instituteId, trackId: role === 'student' ? trackId : undefined },
+      });
+
+      results.push({ email, status: created ? 'created' : 'updated', message: created ? 'User created' : 'Existing user updated' });
+    } catch (error: any) {
+      logger.error(`Failed to add user ${email}:`, error);
+      results.push({ email, status: 'failed', message: error.code === 11000 ? 'A user with this email already exists' : 'Failed to add user' });
+    }
+  }
+
+  const successCount = results.filter((r) => r.status !== 'failed').length;
+  logger.info(`Admin ${adminId} bulk-added users: ${successCount}/${results.length} succeeded (institute ${instituteId}, role ${role})`);
+
+  res.status(successCount > 0 ? 201 : 400).json({
+    success: successCount > 0,
+    data: { results, successCount, failedCount: results.length - successCount },
+  });
 }));
 
 /**

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
     MoreHorizontal,
@@ -10,11 +10,15 @@ import {
     Loader2,
     Trash2,
     Filter,
-    ChevronRight
+    ChevronRight,
+    UserPlus,
+    Plus,
+    X
 } from 'lucide-react';
 import { apiClient } from '@/utils/api';
 import { useApiQuery, useApiMutation } from '@/hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '@/lib/queryKeys';
+import { cn } from '@/lib/utils';
 import {
     Table,
     TableBody,
@@ -33,6 +37,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Checkbox } from '@/components/ui/checkbox';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import {
@@ -53,6 +58,8 @@ import {
 import { MobileFilterSheet } from '@/components/ui/MobileFilterSheet';
 import { StickyModuleHeader } from './StickyModuleHeader';
 import { MobileDetailSheet } from '@/components/ui/MobileDetailSheet';
+import { useActiveInstitutes } from '@/hooks/useActiveInstitutes';
+import { useActiveTracks } from '@/hooks/useActiveTracks';
 
 interface UserData {
     _id: string;
@@ -65,11 +72,12 @@ interface UserData {
 }
 
 interface UserManagementModuleProps {
-    searchQuery: string;
+    /** G10: Master Control's institute filter — undefined = every institute. */
+    instituteId?: string;
     stickyOffset: number;
 }
 
-const UserManagementModule = ({ searchQuery, stickyOffset }: UserManagementModuleProps) => {
+const UserManagementModule = ({ instituteId, stickyOffset }: UserManagementModuleProps) => {
     const [localSearch, setLocalSearch] = useState('');
     const [selectedRole, setSelectedRole] = useState<string>('all');
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -79,13 +87,14 @@ const UserManagementModule = ({ searchQuery, stickyOffset }: UserManagementModul
     const [userToDelete, setUserToDelete] = useState<string | null>(null);
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
     const [detailUser, setDetailUser] = useState<UserData | null>(null);
+    const [isAddUserOpen, setIsAddUserOpen] = useState(false);
 
-    // P9A.7: shared with MasterControlPage's stats/global-search and
+    // P9A.7: shared with MasterControlPage's stats and
     // ProjectRegistryModule's faculty-name enrichment — one fetch of the full
     // user list serves all three via the same cache key.
     const usersQuery = useApiQuery<{ users: UserData[] }>(
-        queryKeys.admin.users(),
-        () => apiClient.get('/users'),
+        queryKeys.admin.users(instituteId ? { instituteId } : undefined),
+        () => apiClient.get('/users', instituteId ? { instituteId } : undefined),
         { staleTime: staleTimes.standard }
     );
     const users: UserData[] = Array.isArray(usersQuery.data?.users)
@@ -132,7 +141,7 @@ const UserManagementModule = ({ searchQuery, stickyOffset }: UserManagementModul
     };
 
     const filteredUsers = users.filter(user => {
-        const query = searchQuery || localSearch;
+        const query = localSearch;
         const matchesSearch =
             user.name?.toLowerCase().includes(query.toLowerCase()) ||
             user.email.toLowerCase().includes(query.toLowerCase());
@@ -238,6 +247,9 @@ const UserManagementModule = ({ searchQuery, stickyOffset }: UserManagementModul
                                 </span>
                             )}
                         </Button>
+                        <Button className="h-10 px-3 sm:px-4 flex-shrink-0 gap-2" onClick={() => setIsAddUserOpen(true)}>
+                            <UserPlus className="w-4 h-4" /> <span className="hidden sm:inline">Add User</span>
+                        </Button>
                     </div>
                 </div>
             </StickyModuleHeader>
@@ -299,7 +311,7 @@ const UserManagementModule = ({ searchQuery, stickyOffset }: UserManagementModul
                         ) : filteredUsers.length === 0 ? (
                             <TableRow>
                                 <TableCell colSpan={5}>
-                                    <EmptyState variant={searchQuery || localSearch || selectedRole !== 'all' ? 'filtered-out' : 'empty'} size="sm"
+                                    <EmptyState variant={localSearch || selectedRole !== 'all' ? 'filtered-out' : 'empty'} size="sm"
                                         title="No users found" description="No users match your current filters." />
                                 </TableCell>
                             </TableRow>
@@ -379,7 +391,7 @@ const UserManagementModule = ({ searchQuery, stickyOffset }: UserManagementModul
                         description="Something went wrong while fetching the user list."
                         action={<Button size="sm" onClick={() => usersQuery.refetch()}>Retry</Button>} />
                 ) : filteredUsers.length === 0 ? (
-                    <EmptyState variant={searchQuery || localSearch || selectedRole !== 'all' ? 'filtered-out' : 'empty'} size="sm"
+                    <EmptyState variant={localSearch || selectedRole !== 'all' ? 'filtered-out' : 'empty'} size="sm"
                         title="No users found" description="No users match your current filters." />
                 ) : (
                     filteredUsers.map((user) => (
@@ -538,8 +550,204 @@ const UserManagementModule = ({ searchQuery, stickyOffset }: UserManagementModul
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* Add User(s) — G10/GD9: 1-5 at once, one institute/role/track per batch */}
+            <AddUserDialog
+                open={isAddUserOpen}
+                onOpenChange={setIsAddUserOpen}
+                defaultInstituteId={instituteId}
+            />
         </div>
     );
 };
+
+interface AddUserResult {
+    email: string;
+    status: 'created' | 'updated' | 'failed';
+    message: string;
+}
+
+function AddUserDialog({ open, onOpenChange, defaultInstituteId }: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    defaultInstituteId?: string;
+}) {
+    const { institutes } = useActiveInstitutes();
+    const [instituteId, setInstituteId] = useState('');
+    const [role, setRole] = useState<'student' | 'faculty' | 'view-only'>('student');
+    const [isCoordinator, setIsCoordinator] = useState(false);
+    const [trackId, setTrackId] = useState('');
+    const [emails, setEmails] = useState<string[]>(['']);
+    const [results, setResults] = useState<AddUserResult[] | null>(null);
+
+    const { tracks, loading: tracksLoading } = useActiveTracks(instituteId || undefined);
+
+    // Fresh form every time the drawer opens, seeded from Master Control's
+    // own institute filter if one is set (the common case: filtered to
+    // institute A, adding more institute-A users).
+    useEffect(() => {
+        if (!open) return;
+        setInstituteId(defaultInstituteId ?? '');
+        setRole('student');
+        setIsCoordinator(false);
+        setTrackId('');
+        setEmails(['']);
+        setResults(null);
+    }, [open, defaultInstituteId]);
+
+    // A track only ever belongs to one institute — switching institute (or
+    // away from 'student') invalidates whatever was picked.
+    useEffect(() => {
+        setTrackId('');
+    }, [instituteId, role]);
+
+    const addUsersMutation = useApiMutation<{ results: AddUserResult[] }, void>(
+        () => apiClient.post('/admin/users/add', {
+            instituteId,
+            role,
+            isCoordinator: role === 'faculty' ? isCoordinator : undefined,
+            trackId: role === 'student' ? trackId : undefined,
+            emails: emails.map((e) => e.trim()).filter(Boolean),
+        }),
+        {
+            invalidates: [queryKeys.admin.users()],
+            onSuccess: (data) => setResults(data?.results ?? []),
+        }
+    );
+
+    const validEmails = emails.map((e) => e.trim()).filter(Boolean);
+    const canSubmit = !!instituteId && validEmails.length > 0 && validEmails.length <= 5
+        && (role !== 'student' || !!trackId) && !addUsersMutation.isPending;
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>Add users</DialogTitle>
+                    <DialogDescription>Provision up to 5 users at once — one institute, role, and track (for students) per batch.</DialogDescription>
+                </DialogHeader>
+
+                {results ? (
+                    <div className="space-y-2 py-2 max-h-80 overflow-y-auto">
+                        {results.map((r, idx) => (
+                            <div
+                                key={`${r.email}-${idx}`}
+                                className={cn(
+                                    'flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm',
+                                    r.status === 'failed' ? 'border-error/30 bg-error/5 text-error' : 'border-success/30 bg-success/5 text-success'
+                                )}
+                            >
+                                <span className="font-medium truncate">{r.email}</span>
+                                <span className="text-xs text-right">{r.message}</span>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <div className="space-y-4 py-2">
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium text-text">Institute</label>
+                            <Select value={instituteId} onValueChange={setInstituteId}>
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Select institute" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {institutes.map((inst) => (
+                                        <SelectItem key={inst._id} value={inst._id}>{inst.shortName || inst.name}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium text-text">Role</label>
+                            <Select value={role} onValueChange={(v) => setRole(v as typeof role)}>
+                                <SelectTrigger>
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="student">Student</SelectItem>
+                                    <SelectItem value="faculty">Faculty</SelectItem>
+                                    <SelectItem value="view-only">View-only</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        {role === 'faculty' && (
+                            <label className="flex items-center gap-2.5 text-sm font-medium text-text cursor-pointer">
+                                <Checkbox checked={isCoordinator} onCheckedChange={(v) => setIsCoordinator(!!v)} />
+                                Coordinator
+                            </label>
+                        )}
+
+                        {role === 'student' && (
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium text-text">Track</label>
+                                <Select value={trackId} onValueChange={setTrackId} disabled={!instituteId || tracksLoading}>
+                                    <SelectTrigger>
+                                        <SelectValue placeholder={!instituteId ? 'Pick an institute first' : tracksLoading ? 'Loading tracks…' : 'Select track'} />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {tracks.map((t) => (
+                                            <SelectItem key={t.trackId} value={t.trackId}>{t.label}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                {instituteId && !tracksLoading && tracks.length === 0 && (
+                                    <p className="text-xs text-warning">No finalized tracks in this institute's active term.</p>
+                                )}
+                            </div>
+                        )}
+
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium text-text">Email{emails.length > 1 ? 's' : ''} ({validEmails.length}/5)</label>
+                            <div className="space-y-2">
+                                {emails.map((email, idx) => (
+                                    <div key={idx} className="flex items-center gap-2">
+                                        <Input
+                                            type="email"
+                                            value={email}
+                                            placeholder="name@institute.edu"
+                                            onChange={(e) => setEmails((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))}
+                                        />
+                                        {emails.length > 1 && (
+                                            <Button
+                                                variant="ghost"
+                                                className="h-9 w-9 p-0 flex-shrink-0"
+                                                onClick={() => setEmails((prev) => prev.filter((_, i) => i !== idx))}
+                                                aria-label="Remove email"
+                                            >
+                                                <X className="w-4 h-4" />
+                                            </Button>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                            {emails.length < 5 && (
+                                <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setEmails((prev) => [...prev, ''])}>
+                                    <Plus className="w-3.5 h-3.5" /> Add another
+                                </Button>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                <DialogFooter>
+                    {results ? (
+                        <Button onClick={() => onOpenChange(false)}>Done</Button>
+                    ) : (
+                        <>
+                            <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+                            <Button onClick={() => addUsersMutation.mutate()} disabled={!canSubmit}>
+                                {addUsersMutation.isPending
+                                    ? 'Adding…'
+                                    : `Add ${validEmails.length || ''} user${validEmails.length === 1 ? '' : 's'}`}
+                            </Button>
+                        </>
+                    )}
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
 
 export default UserManagementModule;

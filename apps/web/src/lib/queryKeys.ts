@@ -30,8 +30,8 @@ export const queryKeys = {
     projectTypes: () => ['terms', 'project-types'] as const,
     /** Active term + its finalized tracks + project-type labels (useTermTracks). instituteId: admin's ControlPanel picker selection (G8); undefined for every other role, which the server pins to its own session institute regardless. */
     activeTracks: (instituteId?: string | null) => ['terms', 'active-tracks', instituteId ?? 'own'] as const,
-    /** Lean track-option list for non-coordinator consumers (useActiveTracks). */
-    finalizedTrackOptions: () => ['terms', 'finalized-track-options'] as const,
+    /** Lean track-option list for non-coordinator consumers (useActiveTracks). instituteId: G10's Add User drawer (admin only); undefined for every other caller. */
+    finalizedTrackOptions: (instituteId?: string | null) => ['terms', 'finalized-track-options', instituteId ?? 'own'] as const,
   },
 
   /** Assessment/application/etc. windows. */
@@ -142,7 +142,9 @@ export const queryKeys = {
   /** Admin/coordinator: audit viewer, analytics, exports, system config. */
   admin: {
     all: ['admin'] as const,
-    audit: (filters?: Record<string, string>) => ['admin', 'audit', filters ?? {}] as const,
+    /** G10: Master Control's Audit tab — instituteId is the picker's selection ('all' when unset). */
+    audit: (filters: Record<string, unknown> | undefined, instituteId?: string | null) =>
+      ['admin', 'audit', filters ?? {}, instituteId ?? 'all'] as const,
     auditFacets: () => ['admin', 'audit-facets'] as const,
     analytics: (kind: string, params?: Record<string, string>) =>
       ['admin', 'analytics', kind, params ?? {}] as const,
@@ -154,15 +156,16 @@ export const queryKeys = {
     institutes: () => ['admin', 'institutes'] as const,
     instituteFleetStats: () => ['admin', 'institute-fleet-stats'] as const,
     feedback: (filters?: Record<string, string>) => ['admin', 'feedback', filters ?? {}] as const,
+    /** G10: Master Control's institute filter threads through every tab's own query key below. */
     users: (filters?: Record<string, string>) => ['admin', 'users', filters ?? {}] as const,
     projects: (filters?: Record<string, string>) => ['admin', 'projects', filters ?? {}] as const,
     eligibility: (filters?: Record<string, string>) => ['admin', 'eligibility', filters ?? {}] as const,
-    /** Master Control's Applications tab (D9) — GET /applications, admin-accessible, no required params. */
-    applications: () => ['admin', 'applications'] as const,
-    /** Master Control's Groups tab (D9) — one /groups?trackId= fetch per active track, merged client-side. */
-    groups: (trackIds: string[]) => ['admin', 'groups', trackIds] as const,
-    /** Master Control's Meetings tab (D9) — GET /meetings/admin, admin-only, no scoping. */
-    meetings: () => ['admin', 'meetings'] as const,
+    /** Master Control's Applications tab (D9; G10 added instituteId) — GET /applications. */
+    applications: (instituteId?: string | null) => ['admin', 'applications', instituteId ?? 'all'] as const,
+    /** Master Control's Groups tab (D9; G10 added instituteId) — one /groups?trackId= fetch per active track, merged client-side. */
+    groups: (trackIds: string[], instituteId?: string | null) => ['admin', 'groups', trackIds, instituteId ?? 'all'] as const,
+    /** Master Control's Meetings tab (D9; G10 added instituteId) — GET /meetings/admin. */
+    meetings: (instituteId?: string | null) => ['admin', 'meetings', instituteId ?? 'all'] as const,
   },
 
   /** Coordinator ControlPanel aggregates not covered by another domain. */
@@ -178,7 +181,8 @@ export const queryKeys = {
   /** Institution-wide, read-only view for the D11 view-only role. */
   viewOnly: {
     all: ['view-only'] as const,
-    overview: () => ['view-only', 'overview'] as const,
+    /** instituteId: admin's picker selection (G10) or the view-only user's own institute (G11); undefined = every institute. */
+    overview: (instituteId?: string | null) => ['view-only', 'overview', instituteId ?? 'all'] as const,
   },
 
   /** Public, unauthenticated data (institute info for legal/landing pages). */

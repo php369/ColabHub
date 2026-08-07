@@ -89,29 +89,29 @@ function typeLabel(project: Project): string {
 }
 
 interface ProjectRegistryProps {
-    searchQuery: string;
+    /** G10: Master Control's institute filter — undefined = every institute. */
+    instituteId?: string;
     stickyOffset: number;
 }
 
-const ProjectRegistryModule = ({ searchQuery, stickyOffset }: ProjectRegistryProps) => {
+const ProjectRegistryModule = ({ instituteId, stickyOffset }: ProjectRegistryProps) => {
     const [localSearch, setLocalSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [typeFilter, setTypeFilter] = useState('all');
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
     const activeFilterCount = (statusFilter !== 'all' ? 1 : 0) + (typeFilter !== 'all' ? 1 : 0);
 
-    // Raw list, unenriched — /projects with a /projects/public fallback
-    // preserved from before this phase (some deployments restrict /projects).
+    // Raw list, unenriched. (G10: dropped a /projects/public fallback here —
+    // apiClient throws on any non-2xx response rather than returning
+    // `success: false`, so that branch could never actually run, and it had
+    // no instituteId filter to thread through anyway.)
     const projectsQuery = useApiQuery<Project[]>(
-        queryKeys.admin.projects(),
+        queryKeys.admin.projects(instituteId ? { instituteId } : undefined),
         async () => {
-            const res = await apiClient.get<{ projects: Project[] } | Project[]>('/projects');
-            if (res.success) {
-                const data = res.data as any;
-                const list: Project[] = Array.isArray(data) ? data : (data?.projects ?? []);
-                return { success: true, data: list };
-            }
-            return apiClient.get<Project[]>('/projects/public');
+            const res = await apiClient.get<{ projects: Project[] } | Project[]>('/projects', instituteId ? { instituteId } : undefined);
+            const data = res.data as any;
+            const list: Project[] = Array.isArray(data) ? data : (data?.projects ?? []);
+            return { success: true, data: list };
         },
         { staleTime: staleTimes.standard }
     );
@@ -120,8 +120,8 @@ const ProjectRegistryModule = ({ searchQuery, stickyOffset }: ProjectRegistryPro
     // cache key means this only fires its own fetch when neither of those is
     // already mounted with fresh data.
     const usersQuery = useApiQuery<{ users: any[] }>(
-        queryKeys.admin.users(),
-        () => apiClient.get('/users'),
+        queryKeys.admin.users(instituteId ? { instituteId } : undefined),
+        () => apiClient.get('/users', instituteId ? { instituteId } : undefined),
         { staleTime: staleTimes.standard }
     );
 
@@ -167,7 +167,7 @@ const ProjectRegistryModule = ({ searchQuery, stickyOffset }: ProjectRegistryPro
     }, [projects]);
 
     const filteredProjects = projects.filter(project => {
-        const query = searchQuery || localSearch;
+        const query = localSearch;
         const matchesSearch =
             project.title.toLowerCase().includes(query.toLowerCase()) ||
             project.faculty?.name?.toLowerCase().includes(query.toLowerCase());
@@ -405,7 +405,7 @@ const ProjectRegistryModule = ({ searchQuery, stickyOffset }: ProjectRegistryPro
                         ) : filteredProjects.length === 0 ? (
                             <TableRow>
                                 <TableCell colSpan={5}>
-                                    <EmptyState variant={searchQuery || localSearch || statusFilter !== 'all' || typeFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
+                                    <EmptyState variant={localSearch || statusFilter !== 'all' || typeFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
                                         title="No projects found" description="No projects match your current filters." />
                                 </TableCell>
                             </TableRow>
@@ -479,7 +479,7 @@ const ProjectRegistryModule = ({ searchQuery, stickyOffset }: ProjectRegistryPro
                         description="Something went wrong while fetching the project registry."
                         action={<Button size="sm" onClick={() => projectsQuery.refetch()}>Retry</Button>} />
                 ) : filteredProjects.length === 0 ? (
-                    <EmptyState variant={searchQuery || localSearch || statusFilter !== 'all' || typeFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
+                    <EmptyState variant={localSearch || statusFilter !== 'all' || typeFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
                         title="No projects found" description="No projects match your current filters." />
                 ) : (
                     filteredProjects.map((project) => (

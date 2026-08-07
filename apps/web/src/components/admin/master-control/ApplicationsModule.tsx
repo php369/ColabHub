@@ -67,7 +67,8 @@ interface Application {
 }
 
 interface ApplicationsModuleProps {
-    searchQuery: string;
+    /** G10: Master Control's institute filter — undefined = every institute. */
+    instituteId?: string;
     stickyOffset: number;
 }
 
@@ -92,29 +93,29 @@ function getStatusColor(status: string) {
     }
 }
 
-const ApplicationsModule = ({ searchQuery, stickyOffset }: ApplicationsModuleProps) => {
+const ApplicationsModule = ({ instituteId, stickyOffset }: ApplicationsModuleProps) => {
     const [localSearch, setLocalSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
     const [detailApp, setDetailApp] = useState<Application | null>(null);
 
     const applicationsQuery = useApiQuery<Application[]>(
-        queryKeys.admin.applications(),
-        () => apiClient.get('/applications'),
+        queryKeys.admin.applications(instituteId),
+        () => apiClient.get('/applications', instituteId ? { instituteId } : undefined),
         { staleTime: staleTimes.standard }
     );
     const applications: Application[] = applicationsQuery.data ?? [];
     const loading = applicationsQuery.isLoading;
 
     const filteredApplications = useMemo(() => applications.filter((app) => {
-        const query = (searchQuery || localSearch).toLowerCase();
+        const query = localSearch.toLowerCase();
         const matchesSearch = !query
             || applicantLabel(app).toLowerCase().includes(query)
             || projectLabel(app).toLowerCase().includes(query)
             || app.department?.toLowerCase().includes(query);
         const matchesStatus = statusFilter === 'all' || app.status === statusFilter;
         return matchesSearch && matchesStatus;
-    }), [applications, searchQuery, localSearch, statusFilter]);
+    }), [applications, localSearch, statusFilter]);
 
     return (
         <div className="space-y-6">
@@ -221,7 +222,7 @@ const ApplicationsModule = ({ searchQuery, stickyOffset }: ApplicationsModulePro
                         ) : filteredApplications.length === 0 ? (
                             <TableRow>
                                 <TableCell colSpan={5}>
-                                    <EmptyState variant={searchQuery || localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
+                                    <EmptyState variant={localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
                                         title="No applications found" description="No applications match your current filters." />
                                 </TableCell>
                             </TableRow>
@@ -264,7 +265,7 @@ const ApplicationsModule = ({ searchQuery, stickyOffset }: ApplicationsModulePro
                         description="Something went wrong while fetching applications."
                         action={<Button size="sm" onClick={() => applicationsQuery.refetch()}>Retry</Button>} />
                 ) : filteredApplications.length === 0 ? (
-                    <EmptyState variant={searchQuery || localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
+                    <EmptyState variant={localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
                         title="No applications found" description="No applications match your current filters." />
                 ) : (
                     filteredApplications.map((app) => (

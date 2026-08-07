@@ -64,7 +64,8 @@ interface Meeting {
 }
 
 interface MeetingsModuleProps {
-    searchQuery: string;
+    /** G10: Master Control's institute filter — undefined = every institute. */
+    instituteId?: string;
     stickyOffset: number;
 }
 
@@ -94,7 +95,7 @@ function getStatusColor(status: string) {
     }
 }
 
-const MeetingsModule = ({ searchQuery, stickyOffset }: MeetingsModuleProps) => {
+const MeetingsModule = ({ instituteId, stickyOffset }: MeetingsModuleProps) => {
     const [localSearch, setLocalSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [typeFilter, setTypeFilter] = useState('all');
@@ -102,15 +103,15 @@ const MeetingsModule = ({ searchQuery, stickyOffset }: MeetingsModuleProps) => {
     const [detailMeeting, setDetailMeeting] = useState<Meeting | null>(null);
 
     const meetingsQuery = useApiQuery<Meeting[]>(
-        queryKeys.admin.meetings(),
-        () => apiClient.get('/meetings/admin'),
+        queryKeys.admin.meetings(instituteId),
+        () => apiClient.get('/meetings/admin', instituteId ? { instituteId } : undefined),
         { staleTime: staleTimes.standard }
     );
     const meetings: Meeting[] = meetingsQuery.data ?? [];
     const loading = meetingsQuery.isLoading;
 
     const filteredMeetings = useMemo(() => meetings.filter((m) => {
-        const query = (searchQuery || localSearch).toLowerCase();
+        const query = localSearch.toLowerCase();
         const matchesSearch = !query
             || participantLabel(m).toLowerCase().includes(query)
             || facultyLabel(m).toLowerCase().includes(query)
@@ -118,7 +119,7 @@ const MeetingsModule = ({ searchQuery, stickyOffset }: MeetingsModuleProps) => {
         const matchesStatus = statusFilter === 'all' || m.status === statusFilter;
         const matchesType = typeFilter === 'all' || m.type === typeFilter;
         return matchesSearch && matchesStatus && matchesType;
-    }), [meetings, searchQuery, localSearch, statusFilter, typeFilter]);
+    }), [meetings, localSearch, statusFilter, typeFilter]);
 
     const activeFilterCount = (statusFilter !== 'all' ? 1 : 0) + (typeFilter !== 'all' ? 1 : 0);
 
@@ -253,7 +254,7 @@ const MeetingsModule = ({ searchQuery, stickyOffset }: MeetingsModuleProps) => {
                         ) : filteredMeetings.length === 0 ? (
                             <TableRow>
                                 <TableCell colSpan={5}>
-                                    <EmptyState variant={searchQuery || localSearch || activeFilterCount > 0 ? 'filtered-out' : 'empty'} size="sm"
+                                    <EmptyState variant={localSearch || activeFilterCount > 0 ? 'filtered-out' : 'empty'} size="sm"
                                         title="No meetings found" description="No meetings match your current filters." />
                                 </TableCell>
                             </TableRow>
@@ -291,7 +292,7 @@ const MeetingsModule = ({ searchQuery, stickyOffset }: MeetingsModuleProps) => {
                         description="Something went wrong while fetching meetings."
                         action={<Button size="sm" onClick={() => meetingsQuery.refetch()}>Retry</Button>} />
                 ) : filteredMeetings.length === 0 ? (
-                    <EmptyState variant={searchQuery || localSearch || activeFilterCount > 0 ? 'filtered-out' : 'empty'} size="sm"
+                    <EmptyState variant={localSearch || activeFilterCount > 0 ? 'filtered-out' : 'empty'} size="sm"
                         title="No meetings found" description="No meetings match your current filters." />
                 ) : (
                     filteredMeetings.map((m) => (

@@ -680,10 +680,18 @@ router.get('/', authenticate, authorize('coordinator', 'admin'), async (req, res
   try {
     const { trackId, status, semester } = req.query;
 
+    // G10: admin passes an optional `?instituteId=` (Master Control's
+    // picker); a coordinator is hard-scoped to their own institute
+    // regardless of any query param, same pattern as G8's `GET /users`.
+    const instituteId = req.user!.role === 'admin'
+      ? (req.query.instituteId as string | undefined)
+      : req.user!.instituteId;
+
     const applications = await getAllApplications({
       trackId: trackId as string | undefined,
       status: status as any,
-      semester: semester ? parseInt(semester as string) : undefined
+      semester: semester ? parseInt(semester as string) : undefined,
+      instituteId,
     });
 
     res.json({

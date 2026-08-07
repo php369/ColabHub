@@ -990,8 +990,9 @@ export async function listMeetingsForFaculty(facultyId: mongoose.Types.ObjectId)
 }
 
 /** Admin-wide, read-only meeting list (D9 Master Control tab) — no scoping, all meetings. */
-export async function listMeetingsForAdmin() {
-  return MeetingLog.find({})
+export async function listMeetingsForAdmin(instituteId?: string) {
+  const query = instituteId ? { instituteId } : {};
+  return MeetingLog.find(query)
     .populate('facultyId', 'name email')
     .populate('groupId', 'groupCode groupName members')
     .populate('studentId', 'name email studentId')
