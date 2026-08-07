@@ -15,6 +15,7 @@ import { queryKeys, staleTimes } from '../../../lib/queryKeys';
 import { PanelsSkeleton } from './components/LoadingSkeletons';
 import { useTermTracks } from './hooks/useTermTracks';
 import { useControlPanelBase } from './useControlPanelBase';
+import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { TrackOption } from './types';
 import { PageHeader } from '../../../components/layout/PageHeader';
 
@@ -71,8 +72,9 @@ function formatDate(iso: string): string {
 
 export function PanelsPage() {
   const { basePath, rootLabel } = useControlPanelBase();
+  const { instituteId } = useInstituteScope();
   // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
-  const { trackOptions, loading: tracksLoading } = useTermTracks();
+  const { trackOptions, loading: tracksLoading } = useTermTracks(instituteId);
   const queryClient = useQueryClient();
   const [selectedTrackId, setSelectedTrackId] = useState<string>('');
 
@@ -587,10 +589,11 @@ function SwapModal({ target, onClose, onDone }: {
 }) {
   const [replacementId, setReplacementId] = useState('');
   const [saving, setSaving] = useState(false);
+  const { instituteId } = useInstituteScope();
 
   const facultyPoolQuery = useApiQuery<{ users: (FacultyOption & { role?: string })[] }>(
-    queryKeys.control.facultyPool(),
-    () => api.get('/users'),
+    queryKeys.control.facultyPool(instituteId),
+    () => api.get('/users', instituteId ? { instituteId } : undefined),
     { staleTime: staleTimes.standard }
   );
   const memberIds = useMemo(

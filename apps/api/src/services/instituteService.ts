@@ -1,6 +1,7 @@
 import { Institute, IInstitute, IIdFormat } from '../models/Institute';
 import { User } from '../models/User';
 import { Term } from '../models/Term';
+import { TermTrack } from '../models/TermTrack';
 import { logger } from '../utils/logger';
 import { matchesAnyDomain } from '../utils/emailDomain';
 
@@ -146,6 +147,34 @@ export function buildIdFormatPattern(mask: string): string {
 export function testIdFormat(value: string, format: IIdFormat | undefined | null): boolean {
   if (!format) return true;
   return new RegExp(format.pattern).test(value);
+}
+
+/**
+ * G8: every `termId`-keyed collection's institute-scope join point — `Term`
+ * is the one place `instituteId` is authoritative, so scoping `Window`/
+ * `Panel`/`StudentEvaluation`/etc (none of which carry `instituteId`
+ * themselves, unlike the G1-denormalized `Project`/`Group`/`Application`/
+ * `MeetingLog`) means resolving "this institute's term ids" first, then an
+ * `$in` filter. No caching (deliberately, per G1's cache-staleness incident)
+ * — one indexed query, cheap enough to pay per request.
+ */
+export async function getTermIdsForInstitute(instituteId: string): Promise<string[]> {
+  const ids = await Term.find({ instituteId }).distinct('_id');
+  return ids.map(id => id.toString());
+}
+
+/**
+ * G8: resolves a `TermTrack` id to its owning institute via `termId` — the
+ * join point for validating a route param (`:trackId`) belongs to the
+ * caller's institute, since `TermTrack` itself carries no `instituteId`.
+ * Null when the track or its term doesn't exist (caller should treat that
+ * the same as "not this caller's").
+ */
+export async function getInstituteIdForTrack(trackId: string): Promise<string | null> {
+  const track = await TermTrack.findById(trackId).select('termId').lean();
+  if (!track) return null;
+  const term = await Term.findById(track.termId).select('instituteId').lean();
+  return term?.instituteId ? term.instituteId.toString() : null;
 }
 
 export interface InstituteFleetStat {

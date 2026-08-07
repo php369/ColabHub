@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { authenticate } from '../middleware/auth';
 import { rbacGuard } from '../middleware/rbac';
 import { asyncHandler } from '../middleware/errorHandler';
+import { requireTrackInInstitute } from '../middleware/instituteScopeGuard';
 import {
   buildRosterRows, ROSTER_COLUMNS,
   buildMarksExport,
@@ -37,20 +38,22 @@ function sendXlsx(res: Response, filename: string, buffer: Buffer) {
   res.send(buffer);
 }
 
-router.get('/roster/:trackId/csv', authenticate, rbacGuard('coordinator', 'admin'), asyncHandler(async (req: Request, res: Response) => {
+const trackIdFromParams = (req: Request) => req.params.trackId;
+
+router.get('/roster/:trackId/csv', authenticate, rbacGuard('coordinator', 'admin'), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   const rows = await buildRosterRows(req.params.trackId);
   sendCsv(res, `roster-${req.params.trackId}.csv`, rowsToCsv(ROSTER_COLUMNS, rows));
 }));
 
-router.get('/roster/:trackId/xlsx', authenticate, rbacGuard('coordinator', 'admin'), asyncHandler(async (req: Request, res: Response) => {
+router.get('/roster/:trackId/xlsx', authenticate, rbacGuard('coordinator', 'admin'), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   const rows = await buildRosterRows(req.params.trackId);
   const buffer = await rowsToXlsx('Roster', ROSTER_COLUMNS, rows);
   sendXlsx(res, `roster-${req.params.trackId}.xlsx`, buffer);
 }));
 
-router.get('/marks/:trackId/csv', authenticate, rbacGuard('coordinator', 'admin'), asyncHandler(async (req: Request, res: Response) => {
+router.get('/marks/:trackId/csv', authenticate, rbacGuard('coordinator', 'admin'), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   try {
     const { columns, rows } = await buildMarksExport(req.params.trackId);
@@ -63,7 +66,7 @@ router.get('/marks/:trackId/csv', authenticate, rbacGuard('coordinator', 'admin'
   }
 }));
 
-router.get('/marks/:trackId/xlsx', authenticate, rbacGuard('coordinator', 'admin'), asyncHandler(async (req: Request, res: Response) => {
+router.get('/marks/:trackId/xlsx', authenticate, rbacGuard('coordinator', 'admin'), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   try {
     const { columns, rows } = await buildMarksExport(req.params.trackId);

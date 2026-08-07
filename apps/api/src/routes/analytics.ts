@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { authenticate } from '../middleware/auth';
 import { rbacGuard } from '../middleware/rbac';
 import { asyncHandler } from '../middleware/errorHandler';
+import { requireTrackInInstitute } from '../middleware/instituteScopeGuard';
 import {
   getFacultyPerformance,
   getStudentPerformance,
@@ -32,7 +33,9 @@ function handleError(res: Response, error: unknown) {
   throw error;
 }
 
-router.get('/tracks/:trackId/faculty-performance', authenticate, rbacGuard('coordinator', 'admin', 'view-only'), asyncHandler(async (req: Request, res: Response) => {
+const trackIdFromParams = (req: Request) => req.params.trackId;
+
+router.get('/tracks/:trackId/faculty-performance', authenticate, rbacGuard('coordinator', 'admin', 'view-only'), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   try {
     const data = await getFacultyPerformance(req.params.trackId);
@@ -42,13 +45,13 @@ router.get('/tracks/:trackId/faculty-performance', authenticate, rbacGuard('coor
   }
 }));
 
-router.get('/tracks/:trackId/student-performance', authenticate, rbacGuard('coordinator', 'admin', 'view-only'), asyncHandler(async (req: Request, res: Response) => {
+router.get('/tracks/:trackId/student-performance', authenticate, rbacGuard('coordinator', 'admin', 'view-only'), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   const data = await getStudentPerformance(req.params.trackId);
   res.json({ success: true, data });
 }));
 
-router.get('/tracks/:trackId/mark-distribution', authenticate, rbacGuard('coordinator', 'admin', 'view-only'), asyncHandler(async (req: Request, res: Response) => {
+router.get('/tracks/:trackId/mark-distribution', authenticate, rbacGuard('coordinator', 'admin', 'view-only'), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   const { componentKey, facultyId } = req.query;
   if (typeof componentKey !== 'string' || !componentKey) {

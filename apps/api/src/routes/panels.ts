@@ -4,6 +4,7 @@ import Joi from 'joi';
 import { authenticate } from '../middleware/auth';
 import { rbacGuard } from '../middleware/rbac';
 import { validateRequest } from '../middleware/validation';
+import { requireTrackInInstitute } from '../middleware/instituteScopeGuard';
 import { PanelService, PanelServiceError } from '../services/panelService';
 import { logger } from '../utils/logger';
 
@@ -27,6 +28,7 @@ function actorContext(req: express.Request) {
   return {
     actor: { userId: req.user!.id, email: req.user!.email, role: req.user!.role },
     role: req.user!.role,
+    instituteId: req.user!.instituteId,
     req,
   };
 }
@@ -64,6 +66,9 @@ const trackIdParam = Joi.object({
   trackId: Joi.string().required().custom(objectIdValidator),
 });
 
+/** G8: shared trackId extractor for `requireTrackInInstitute` across every `/tracks/:trackId*` route below. */
+const trackIdFromParams = (req: express.Request) => req.params.trackId;
+
 // ---------------------------------------------------------------------------
 // Coordinator / admin — formation, assignment, publish, tooling, export
 // ---------------------------------------------------------------------------
@@ -73,6 +78,7 @@ router.post(
   '/tracks/:trackId/form',
   authenticate,
   rbacGuard('coordinator', 'admin'),
+  requireTrackInInstitute(trackIdFromParams),
   validateRequest(Joi.object({ force: Joi.boolean().optional() })),
   async (req, res) => {
     try {
@@ -98,6 +104,7 @@ router.post(
   '/tracks/:trackId/assign',
   authenticate,
   rbacGuard('coordinator', 'admin'),
+  requireTrackInInstitute(trackIdFromParams),
   validateRequest(Joi.object({
     dates: Joi.array().items(Joi.date().iso()).min(1).max(30).required(),
     minutesPerUnit: Joi.number().integer().min(5).max(120).optional(),
@@ -129,6 +136,7 @@ router.get(
   '/tracks/:trackId',
   authenticate,
   rbacGuard('coordinator', 'admin'),
+  requireTrackInInstitute(trackIdFromParams),
   async (req, res) => {
     try {
       const { error } = trackIdParam.validate(req.params);
@@ -147,6 +155,7 @@ router.get(
   '/tracks/:trackId/conflicts',
   authenticate,
   rbacGuard('coordinator', 'admin'),
+  requireTrackInInstitute(trackIdFromParams),
   async (req, res) => {
     try {
       const conflicts = await PanelService.findSelfEvaluationConflicts(req.params.trackId);
@@ -162,6 +171,7 @@ router.post(
   '/tracks/:trackId/publish',
   authenticate,
   rbacGuard('coordinator', 'admin'),
+  requireTrackInInstitute(trackIdFromParams),
   async (req, res) => {
     try {
       const { error } = trackIdParam.validate(req.params);
@@ -242,6 +252,7 @@ router.get(
   '/tracks/:trackId/export',
   authenticate,
   rbacGuard('coordinator', 'admin'),
+  requireTrackInInstitute(trackIdFromParams),
   async (req, res) => {
     try {
       const kind = req.query.kind === 'panels' ? 'panels' : 'assignments';

@@ -14,6 +14,7 @@ import { ISTClock } from '../../../components/ui/ISTClock';
 import { withAlpha } from '../../../utils/color';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { useControlPanelBase } from './useControlPanelBase';
+import { useInstituteScope } from '../../../hooks/useInstituteScope';
 
 // Color Palette — Signal chart-hue family (see docs/design/SIGNAL_DESIGN_SYSTEM.md);
 // Application's purple matches the app-wide locked Application Phase nav accent.
@@ -126,9 +127,10 @@ const generateDefaultSchedule = (components: DomComponent[]) => {
 export function SemesterPlanWizardPage() {
     const navigate = useNavigate();
     const { basePath, rootLabel } = useControlPanelBase();
-    const { createWindowsBulk } = useWindowManagement();
+    const { instituteId } = useInstituteScope();
+    const { createWindowsBulk } = useWindowManagement(instituteId);
     // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
-    const { trackOptions, loading: tracksLoading } = useTermTracks();
+    const { trackOptions, loading: tracksLoading } = useTermTracks(instituteId);
 
     const [currentStep, setCurrentStep] = useState(0);
     const [maxStepReached, setMaxStepReached] = useState(0);

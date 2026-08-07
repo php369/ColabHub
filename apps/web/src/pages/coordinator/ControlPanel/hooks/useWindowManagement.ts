@@ -23,13 +23,19 @@ export interface WindowPayload {
  * `useMutation` and invalidates the key on settle; the list refetches in the
  * background while stale data stays on screen.
  */
-export const useWindowManagement = () => {
+/**
+ * G8: `instituteId` is the admin ControlPanel picker's selection — every
+ * other role's `GET /control/windows` is hard-pinned server-side to its own
+ * institute regardless of what's passed, so this stays `undefined` for
+ * coordinator callers.
+ */
+export const useWindowManagement = (instituteId?: string | null) => {
   const queryClient = useQueryClient();
 
   const windowsQuery = useQuery({
-    queryKey: queryKeys.windows.control(),
+    queryKey: queryKeys.windows.control(instituteId),
     queryFn: async (): Promise<Window[]> => {
-      const response = await api.get('/control/windows');
+      const response = await api.get('/control/windows', instituteId ? { instituteId } : undefined);
       if (response.success && response.data) {
         return Array.isArray(response.data) ? response.data : [];
       }

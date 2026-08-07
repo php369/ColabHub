@@ -5,6 +5,7 @@ import { api } from '../../../utils/api';
 import { useApiQuery, useApiMutation } from '../../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../../lib/queryKeys';
 import { useControlPanelBase } from './useControlPanelBase';
+import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Badge } from '../../../components/ui/Badge';
@@ -38,15 +39,19 @@ interface ExtensionRequest {
  */
 export function ExtensionApprovalsPage() {
   const { basePath, rootLabel } = useControlPanelBase();
+  const { instituteId } = useInstituteScope();
   const [statusFilter, setStatusFilter] = useState('pending');
   const [deciding, setDeciding] = useState<{ request: ExtensionRequest; action: 'approve' | 'reject' } | null>(null);
   const [note, setNote] = useState('');
 
   const { data: requests, isLoading, isError, refetch } = useApiQuery<ExtensionRequest[]>(
-    queryKeys.extensions.list(statusFilter),
+    queryKeys.extensions.list(statusFilter, instituteId),
     () => api.get<ExtensionRequest[]>(
       '/application-phase/extension-requests',
-      statusFilter && statusFilter !== 'all' ? { status: statusFilter } : undefined
+      {
+        ...(statusFilter && statusFilter !== 'all' ? { status: statusFilter } : {}),
+        ...(instituteId ? { instituteId } : {}),
+      }
     ),
     { staleTime: staleTimes.standard }
   );

@@ -15,6 +15,7 @@ import { MeetingLog } from '../models/MeetingLog';
 import { Panel } from '../models/Panel';
 import { getTrackGradeReleaseEligibility } from '../services/gradeReleaseEligibilityService';
 import { audit } from '../services/auditService';
+import { getTermIdsForInstitute, getInstituteIdForTrack } from '../services/instituteService';
 import mongoose from 'mongoose';
 
 const router: Router = Router();
@@ -43,6 +44,20 @@ const isCoordinatorAdminOrViewOnly = (req: Request, res: Response, next: Functio
 };
 
 /**
+ * G8: resolves an institute filter for `Window`-family queries. Admin passes
+ * an explicit `?instituteId=` (their ControlPanel picker selection) or none
+ * at all (cross-institute, matching G6's "stays global" precedent for the
+ * admin home dashboard); every other role is hard-pinned to their own
+ * session institute regardless of what the client sends.
+ */
+async function resolveWindowScopeInstituteId(req: Request): Promise<string | undefined> {
+  if (req.user?.role === 'admin') {
+    return req.query.instituteId as string | undefined;
+  }
+  return req.user?.instituteId;
+}
+
+/**
  * @route   GET /api/v1/control/windows
  * @desc    Get all windows
  * @access  Private (Coordinator, Admin)
@@ -59,6 +74,29 @@ router.get('/windows', authenticate, isCoordinatorOrAdmin, async (req: Request, 
     if (termId) query.termId = termId;
     if (windowType) query.windowType = windowType;
     if (isActive !== undefined) query.isActive = isActive === 'true';
+
+    // G8: a caller pinned to one institute (or an admin who picked one) never
+    // sees another institute's windows — trackId/termId alone don't imply
+    // ownership, so this is scoped independently of whichever filter above
+    // is (or isn't) present.
+    const scopeInstituteId = await resolveWindowScopeInstituteId(req);
+    if (scopeInstituteId) {
+      if (trackId) {
+        const owningInstituteId = await getInstituteIdForTrack(trackId as string);
+        if (owningInstituteId !== scopeInstituteId) {
+          return res.json({ success: true, data: [] });
+        }
+      } else {
+        const termIds = await getTermIdsForInstitute(scopeInstituteId);
+        if (termId) {
+          if (!termIds.includes(termId as string)) {
+            return res.json({ success: true, data: [] });
+          }
+        } else {
+          query.termId = { $in: termIds };
+        }
+      }
+    }
 
     const windows = await Window.find(query)
       .populate('createdBy', 'name email')
@@ -119,6 +157,17 @@ router.post('/windows', authenticate, isCoordinatorOrAdmin, async (req: Request,
         success: false,
         error: { code: 'TRACK_NOT_FOUND', message: 'Track not found' }
       });
+    }
+    // G8: a coordinator (or view-only-adjacent isCoordinator caller) can only
+    // create windows on their own institute's tracks — admin is cross-institute.
+    if (req.user!.role !== 'admin') {
+      const owningInstituteId = await getInstituteIdForTrack(trackId);
+      if (!owningInstituteId || owningInstituteId !== req.user!.instituteId) {
+        return res.status(404).json({
+          success: false,
+          error: { code: 'TRACK_NOT_FOUND', message: 'Track not found' }
+        });
+      }
     }
     if (componentKey && !track.dom.components.some(c => c.key === componentKey)) {
       return res.status(400).json({
@@ -210,6 +259,17 @@ router.put('/windows/:id', authenticate, isCoordinatorOrAdmin, async (req: Reque
           message: 'Window not found'
         }
       });
+    }
+
+    // G8: same cross-institute gate as creation, resolved via the window's own trackId.
+    if (req.user!.role !== 'admin') {
+      const owningInstituteId = await getInstituteIdForTrack(window.trackId.toString());
+      if (!owningInstituteId || owningInstituteId !== req.user!.instituteId) {
+        return res.status(404).json({
+          success: false,
+          error: { code: 'WINDOW_NOT_FOUND', message: 'Window not found' }
+        });
+      }
     }
 
     // Validate dates if provided
@@ -484,6 +544,47 @@ router.get('/stats', authenticate, isCoordinatorAdminOrViewOnly, async (req: Req
     const { trackId } = req.query;
     const query: any = trackId ? { trackId } : {};
 
+    // G8: admin's own dashboard home deliberately keeps this endpoint
+    // cross-institute when no scope is picked (G6 precedent) — every other
+    // role (coordinator, view-only) is hard-pinned to its own institute
+    // regardless of what the client sends. `Project`/`Group`/`Application`/
+    // `MeetingLog` carry a denormalized `instituteId` (G1); `Window`/
+    // `StudentEvaluation`/`Submission` don't, so those are scoped via their
+    // `termId` against the institute's own terms instead.
+    const scopeInstituteId = req.user!.role === 'admin'
+      ? (req.query.instituteId as string | undefined)
+      : req.user!.instituteId;
+
+    let institutePart: any = {};
+    let termScopedPart: any = {};
+    let meetingLogInstitutePart: any = {};
+    if (scopeInstituteId) {
+      if (trackId) {
+        const owningInstituteId = await getInstituteIdForTrack(trackId as string);
+        if (owningInstituteId !== scopeInstituteId) {
+          return res.status(404).json({
+            success: false,
+            error: { code: 'TRACK_NOT_FOUND', message: 'Track not found' }
+          });
+        }
+        // trackId already proves institute ownership — no extra filter needed.
+      } else {
+        institutePart = { instituteId: scopeInstituteId };
+        meetingLogInstitutePart = { instituteId: scopeInstituteId };
+        const termIds = await getTermIdsForInstitute(scopeInstituteId);
+        termScopedPart = { termId: { $in: termIds } };
+      }
+    }
+
+    const scopedProjectQuery = { ...query, ...institutePart };
+    const scopedGroupQuery = { ...query, ...institutePart };
+    const scopedApplicationQuery = { ...query, ...institutePart };
+    const scopedWindowQuery = { ...query, ...termScopedPart };
+    const scopedEvaluationQuery = { ...query, ...termScopedPart };
+    const meetingLogQuery = query.trackId
+      ? { trackId: query.trackId }
+      : meetingLogInstitutePart;
+
     // Get counts
     const [
       totalProjects,
@@ -499,23 +600,23 @@ router.get('/stats', authenticate, isCoordinatorAdminOrViewOnly, async (req: Req
       completedMeetingsCount,
       upcomingWindows
     ] = await Promise.all([
-      Project.countDocuments(query),
-      Group.countDocuments(query),
-      Application.countDocuments(query),
-      Application.countDocuments({ ...query, status: 'pending' }),
-      Window.countDocuments({ ...query, isActive: true }),
+      Project.countDocuments(scopedProjectQuery),
+      Group.countDocuments(scopedGroupQuery),
+      Application.countDocuments(scopedApplicationQuery),
+      Application.countDocuments({ ...scopedApplicationQuery, status: 'pending' }),
+      Window.countDocuments({ ...scopedWindowQuery, isActive: true }),
       // Fetch groups to calculate average size (only need members array length)
-      Group.find(query).select('members'),
+      Group.find(scopedGroupQuery).select('members'),
       // Evaluation stats
-      StudentEvaluation.countDocuments(query),
-      StudentEvaluation.countDocuments({ ...query, isPublished: true }),
+      StudentEvaluation.countDocuments(scopedEvaluationQuery),
+      StudentEvaluation.countDocuments({ ...scopedEvaluationQuery, isPublished: true }),
       // Meeting stats
-      query.trackId ? MeetingLog.countDocuments({ trackId: query.trackId }) : MeetingLog.countDocuments({}),
+      MeetingLog.countDocuments(meetingLogQuery),
       // P4 status machine: 'ended'/'mom-submitted'/'approved'/'rejected' all mean the meeting took place
-      query.trackId ? MeetingLog.countDocuments({ trackId: query.trackId, status: { $in: ['ended', 'mom-submitted', 'approved', 'rejected'] } }) : MeetingLog.countDocuments({ status: { $in: ['ended', 'mom-submitted', 'approved', 'rejected'] } }),
+      MeetingLog.countDocuments({ ...meetingLogQuery, status: { $in: ['ended', 'mom-submitted', 'approved', 'rejected'] } }),
       // Upcoming deadlines (next 14 days)
       Window.find({
-        ...query,
+        ...scopedWindowQuery,
         $or: [
           { isActive: true },
           { startDate: { $lte: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) } }
@@ -565,6 +666,7 @@ router.get('/stats', authenticate, isCoordinatorAdminOrViewOnly, async (req: Req
     // Resolves the projectType's own code/label rather than exposing the raw
     // ObjectId grouping key to the frontend.
     const projectsByType = await Project.aggregate([
+      { $match: scopedProjectQuery },
       { $group: { _id: '$projectTypeId', count: { $sum: 1 } } },
       {
         $lookup: {
@@ -587,11 +689,15 @@ router.get('/stats', authenticate, isCoordinatorAdminOrViewOnly, async (req: Req
 
     // Get application breakdown
     const applicationsByStatus = await Application.aggregate([
+      { $match: scopedApplicationQuery },
       { $group: { _id: '$status', count: { $sum: 1 } } }
     ]);
 
-    // Get submission breakdown (by DOM component)
+    // Get submission breakdown (by DOM component) — Submission has no
+    // denormalized instituteId, so it's scoped the same termId-$in way as
+    // Window/StudentEvaluation above.
     const submissionsByAssessment = await Submission.aggregate([
+      { $match: query.trackId ? { trackId: query.trackId } : termScopedPart },
       { $group: { _id: '$componentKey', count: { $sum: 1 } } }
     ]);
 

@@ -6,6 +6,7 @@ import { TermTrack } from '../models/TermTrack';
 import { effectiveMaxSize, ApplicationPhaseError } from './applicationPhaseService';
 import { audit, AuditActor } from './auditService';
 import { sendNotification } from './notifications/notificationService';
+import { getTermIdsForInstitute } from './instituteService';
 
 /**
  * Group-size extension requests (P3 item 6): the supervising faculty asks the
@@ -80,10 +81,18 @@ export async function decideExtensionRequest(
   deciderId: mongoose.Types.ObjectId,
   decision: 'approved' | 'rejected',
   note?: string,
-  actor?: AuditActor
+  actor?: AuditActor,
+  /** G8: non-admin decider's own institute — undefined (admin) skips the check, GD8. */
+  deciderInstituteId?: string
 ): Promise<IGroupSizeExtensionRequest> {
   const request = await GroupSizeExtensionRequest.findById(requestId);
   if (!request) throw new ExtensionRequestError('REQUEST_NOT_FOUND', 'Extension request not found');
+  if (deciderInstituteId) {
+    const termIds = await getTermIdsForInstitute(deciderInstituteId);
+    if (!termIds.includes(request.termId.toString())) {
+      throw new ExtensionRequestError('REQUEST_NOT_FOUND', 'Extension request not found');
+    }
+  }
   if (request.status !== 'pending') {
     throw new ExtensionRequestError('REQUEST_RESOLVED', `This request is already ${request.status}`);
   }
@@ -134,11 +143,14 @@ export async function listExtensionRequests(filters: {
   status?: IGroupSizeExtensionRequest['status'];
   trackId?: string | mongoose.Types.ObjectId;
   facultyId?: mongoose.Types.ObjectId;
+  /** G8: coordinator/admin-only listing, scoped to one institute's terms via termId. */
+  termIds?: string[];
 }) {
   const query: any = {};
   if (filters.status) query.status = filters.status;
   if (filters.trackId) query.trackId = filters.trackId;
   if (filters.facultyId) query.facultyId = filters.facultyId;
+  if (filters.termIds) query.termId = { $in: filters.termIds };
 
   return GroupSizeExtensionRequest.find(query)
     .populate('facultyId', 'name email facultyId')

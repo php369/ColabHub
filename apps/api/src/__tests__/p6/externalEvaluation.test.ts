@@ -51,6 +51,11 @@ let seq = 0;
 const coordinatorCtx = () => ({
   actor: { userId: new mongoose.Types.ObjectId().toString(), email: 'coord@test', role: 'coordinator' },
   role: 'coordinator',
+  // G8: swap/move now verify the acting coordinator's institute owns the
+  // panel's track — every fixture in this suite lives under the single
+  // seeded TEST_INSTITUTE_ID (globalSetup.ts), same as the track's own
+  // self-healed instituteId.
+  instituteId: process.env.TEST_INSTITUTE_ID,
 });
 const adminCtx = () => ({
   actor: { userId: new mongoose.Types.ObjectId().toString(), email: 'admin@test', role: 'admin' },

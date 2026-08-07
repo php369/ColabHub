@@ -20,10 +20,16 @@ export interface ActiveTermTracksData {
   trackOptions: TrackOption[];
 }
 
-/** Standalone so route-intent prefetching can warm this exact query (9A.4+). */
-export async function fetchActiveTermTracksData(): Promise<ActiveTermTracksData> {
+/**
+ * Standalone so route-intent prefetching can warm this exact query (9A.4+).
+ * G8: `instituteId` is only ever meaningful for admin (the ControlPanel
+ * picker's selection) — every other role's `GET /terms` derives its own
+ * session institute server-side regardless of what's passed here, so this
+ * stays `undefined` for coordinator/view-only callers.
+ */
+export async function fetchActiveTermTracksData(instituteId?: string | null): Promise<ActiveTermTracksData> {
   const [termsRes, typesRes] = await Promise.all([
-    api.get<Term[]>('/terms?status=active'),
+    api.get<Term[]>('/terms', { status: 'active', ...(instituteId ? { instituteId } : {}) }),
     api.get<ProjectType[]>('/terms/project-types'),
   ]);
 
@@ -61,10 +67,10 @@ export async function fetchActiveTermTracksData(): Promise<ActiveTermTracksData>
   return { activeTerm, projectTypes, trackOptions };
 }
 
-export const useTermTracks = () => {
+export const useTermTracks = (instituteId?: string | null) => {
   const query = useQuery({
-    queryKey: queryKeys.terms.activeTracks(),
-    queryFn: fetchActiveTermTracksData,
+    queryKey: queryKeys.terms.activeTracks(instituteId),
+    queryFn: () => fetchActiveTermTracksData(instituteId),
     staleTime: staleTimes.config,
   });
 

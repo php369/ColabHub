@@ -14,6 +14,7 @@ import { useWindowManagement } from './hooks/useWindowManagement';
 import { useWindowForm } from './hooks/useWindowForm';
 import { useTermTracks } from './hooks/useTermTracks';
 import { useControlPanelBase } from './useControlPanelBase';
+import { useInstituteScope } from '../../../hooks/useInstituteScope';
 
 import { useNavigate } from 'react-router-dom';
 
@@ -34,6 +35,8 @@ export function ManageWindowsPage() {
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [selectedWindowIds, setSelectedWindowIds] = useState<string[]>([]);
 
+    const { instituteId } = useInstituteScope();
+
     // Hooks — P9A.1: both are cache-backed queries that fetch themselves; no
     // fetch-on-mount effect, so revisiting this tab renders instantly from cache.
     const {
@@ -43,9 +46,9 @@ export function ManageWindowsPage() {
         deleteWindow,
         deleteMultipleWindows,
         prepareEditWindow
-    } = useWindowManagement();
+    } = useWindowManagement(instituteId);
 
-    const { trackOptions, loading: tracksLoading } = useTermTracks();
+    const { trackOptions, loading: tracksLoading } = useTermTracks(instituteId);
 
     const {
         windowForm,

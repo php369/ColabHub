@@ -10,6 +10,7 @@ import { User, IUser } from '../models/User';
 import { StudentEvaluation } from '../models/StudentEvaluation';
 import { audit, AuditActor } from './auditService';
 import { sendNotification } from './notifications/notificationService';
+import { getInstituteIdForTrack } from './instituteService';
 import { logger } from '../utils/logger';
 
 /**
@@ -47,7 +48,18 @@ interface ActorContext {
   actor: AuditActor;
   /** effective role of the caller ('coordinator' | 'admin') for post-publish gating */
   role: string;
+  /** G8: caller's institute (undefined for admin, deliberately cross-institute per GD8) — used to gate the two mutation routes (swap/move) that key off panelId/assignmentId rather than a route-level trackId param. */
+  instituteId?: string;
   req?: any;
+}
+
+/** G8: non-admin caller acting on a panel/assignment they don't own — 404s the same way `requireTrackInInstitute` does for trackId-param routes, since these two mutations key off panelId/assignmentId instead. */
+async function assertTrackOwnedByCaller(trackId: string | Id, ctx: ActorContext): Promise<void> {
+  if (ctx.role === 'admin') return;
+  const owningInstituteId = await getInstituteIdForTrack(trackId.toString());
+  if (!owningInstituteId || owningInstituteId !== ctx.instituteId) {
+    throw err('PANEL_NOT_FOUND', 'Panel not found');
+  }
 }
 
 /** One evaluated unit: a group or a solo student, identified by its project. */
@@ -471,6 +483,7 @@ export class PanelService {
   ): Promise<IPanel> {
     const panel = await Panel.findById(panelId);
     if (!panel) throw err('PANEL_NOT_FOUND', 'Panel not found');
+    await assertTrackOwnedByCaller(panel.trackId, ctx);
     if (panel.status === 'published' && ctx.role !== 'admin') {
       throw err('ADMIN_ONLY_POST_PUBLISH', 'Published panels can only be modified by an admin');
     }
@@ -551,6 +564,7 @@ export class PanelService {
 
     const currentPanel = await Panel.findById(assignment.panelId);
     if (!currentPanel) throw err('PANEL_NOT_FOUND', 'Assigned panel not found');
+    await assertTrackOwnedByCaller(currentPanel.trackId, ctx);
     if (currentPanel.status === 'published' && ctx.role !== 'admin') {
       throw err('ADMIN_ONLY_POST_PUBLISH', 'Published assignments can only be modified by an admin');
     }

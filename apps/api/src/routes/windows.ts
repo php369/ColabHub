@@ -12,7 +12,15 @@ import {
 } from '../services/windowService';
 import { Window } from '../models/Window';
 import { audit } from '../services/auditService';
+import { getInstituteIdForTrack } from '../services/instituteService';
 import { logger } from '../utils/logger';
+
+/** G8: non-admin coordinators may only touch windows on their own institute's tracks. */
+async function assertWindowOwnedByCaller(trackId: string, req: import('express').Request): Promise<boolean> {
+  if (req.user!.role === 'admin') return true;
+  const owningInstituteId = await getInstituteIdForTrack(trackId);
+  return !!owningInstituteId && owningInstituteId === req.user!.instituteId;
+}
 
 const router: Router = Router();
 
@@ -150,7 +158,7 @@ router.post('/', authenticate, authorize('coordinator'), async (req, res) => {
         // Resolve the term from the track and validate the component key (P1)
         const { TermTrack } = await import('../models/TermTrack');
         const track = await TermTrack.findById(trackId);
-        if (!track) {
+        if (!track || !(await assertWindowOwnedByCaller(trackId, req))) {
             res.status(404).json({
                 success: false,
                 error: {
@@ -231,6 +239,17 @@ router.put('/:id', authenticate, authorize('coordinator'), async (req, res) => {
         delete updates.updatedAt;
 
         const before = await Window.findById(id).lean();
+        if (!before || !(await assertWindowOwnedByCaller(before.trackId.toString(), req))) {
+            res.status(404).json({
+                success: false,
+                error: {
+                    code: 'WINDOW_NOT_FOUND',
+                    message: 'Window not found',
+                    timestamp: new Date().toISOString(),
+                },
+            });
+            return;
+        }
 
         const window = await updateWindow(id, updates);
 
@@ -295,6 +314,25 @@ router.delete('/bulk', authenticate, authorize('coordinator'), async (req, res) 
             return;
         }
 
+        // G8: every window in the batch must belong to the caller's own institute.
+        if (req.user!.role !== 'admin') {
+            const targets = await Window.find({ _id: { $in: ids } }).select('trackId').lean();
+            const ownedChecks = await Promise.all(
+                targets.map(t => assertWindowOwnedByCaller(t.trackId.toString(), req))
+            );
+            if (targets.length !== ids.length || ownedChecks.some(owned => !owned)) {
+                res.status(404).json({
+                    success: false,
+                    error: {
+                        code: 'WINDOW_NOT_FOUND',
+                        message: 'One or more windows not found',
+                        timestamp: new Date().toISOString(),
+                    },
+                });
+                return;
+            }
+        }
+
         const { deletedCount } = await deleteWindows(ids);
 
         res.json({
@@ -323,6 +361,19 @@ router.delete('/bulk', authenticate, authorize('coordinator'), async (req, res) 
 router.delete('/:id', authenticate, authorize('coordinator'), async (req, res) => {
     try {
         const { id } = req.params;
+
+        const existing = await Window.findById(id).select('trackId').lean();
+        if (!existing || !(await assertWindowOwnedByCaller(existing.trackId.toString(), req))) {
+            res.status(404).json({
+                success: false,
+                error: {
+                    code: 'WINDOW_NOT_FOUND',
+                    message: 'Window not found',
+                    timestamp: new Date().toISOString(),
+                },
+            });
+            return;
+        }
 
         const deleted = await deleteWindow(id);
 

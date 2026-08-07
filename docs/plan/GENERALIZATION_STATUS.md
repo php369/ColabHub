@@ -21,7 +21,7 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | G5 | Eligibility Upload institute selector | DONE | 2026-08-07 | b3e2705 |
 | G6 | Admin home: cross-institute fleet view | DONE | 2026-08-07 | b3e2705 |
 | G7 | Feedback page institute filter | DONE | 2026-08-07 | b3e2705 |
-| G8 | Control Panel institute scoping | NOT STARTED | — | — |
+| G8 | Control Panel institute scoping | DONE | 2026-08-08 | (pending commit) |
 | G9 | Notification Rules institute scoping | NOT STARTED | — | — |
 | G10 | Master Control institute filter + Add User | NOT STARTED | — | — |
 | G11 | View-only dashboard redesign | NOT STARTED | — | — |
@@ -192,6 +192,88 @@ Everything above is correct *only while exactly one institute (SRM-AP) is `activ
 1. **`termPlanService.getActiveTerm()` is unscoped** (`Term.findOne({status:'active'})`, no `instituteId`) — every non-admin caller that resolves "the active term" through it (`useActiveTracks.ts:49`, `AssessmentPage.tsx:320`, coordinator `useTermTracks.ts:39`) then fetches by ID. G4's new `GET /terms/:id` ownership check means this silent cross-institute leak becomes a **visible 404** once a second institute has its own active term and a faculty/coordinator at institute A is ever handed institute B's term ID via this path — an improvement over the pre-G4 silent leak, but the underlying unscoped lookup itself is not fixed. Needs its own fix (likely `getActiveTerm(instituteId)`) before/alongside whichever G8+ phase next touches this path.
 2. **G5's roster-upload `getSoleInstitute()` fallback stops working** the moment a second institute is approved (returns `null`) — the web bundle carrying G5's institute-selector must already be deployed by then, or faculty/view-only uploads start failing per-row with no explicit instituteId.
 3. **The G4/G5 institute pickers go from a one-click formality to load-bearing tenant isolation** — worth a quick manual smoke test with both institutes once VIT-AP is live, not just trusting the single-institute-era test suite.
+
+### G8 — Control Panel institute scoping (2026-08-08)
+
+Advisor-validated approach up front: rather than adding `instituteId` to `Window`/`Panel`/
+`StudentEvaluation` (none of which carry it, unlike G1's denormalized `Project`/`Group`/
+`Application`/`MeetingLog`), scoping goes through their existing `termId` (all three have it,
+`required: true`) against `Term.instituteId` — zero schema change, zero migration, avoids G1's own
+documented DB-migrated-before-API-deployed incident class entirely.
+
+- New `instituteService.getTermIdsForInstitute(instituteId)` (uncached — deliberately, per G1's
+  cache-staleness incident; one indexed `Term.find({instituteId}).distinct('_id')` per request is
+  cheap) and `getInstituteIdForTrack(trackId)` (resolves `TermTrack.termId → Term.instituteId`).
+- New middleware `middleware/instituteScopeGuard.ts`'s `requireTrackInInstitute(getTrackId)` —
+  same factory-function shape as the existing `windowEnforcement.ts` precedent. Admin bypasses
+  (GD8); every other role 404s (not 403, matching G4's `GET /terms/:id`) on a `:trackId` it doesn't
+  own. Mounted on all 6 trackId-param routes in `panels.ts` (form/assign/GET/conflicts/publish/
+  export), all 3 in `analytics.ts` (faculty-performance/student-performance/mark-distribution — also
+  reachable by `view-only`, so this doubles as prep for G11), and all 4 in `exports.ts` (roster+marks
+  × csv+xlsx). **`/project-types/:projectTypeId/term-comparison` left unscoped** — `ProjectType`
+  carries no `instituteId` and isn't termId-keyed; a named gap, not an oversight.
+- `panels.ts`'s two mutation routes that key off `panelId`/`assignmentId` instead of `:trackId`
+  (`PATCH /:panelId/members` swap, `PATCH /assignments/:assignmentId` move) can't use the route
+  middleware — `ActorContext` gained `instituteId`, and `panelService.swapPanelist`/`moveAssignment`
+  now resolve the panel's own `trackId` and reject (`PANEL_NOT_FOUND`, same as a real 404) a
+  non-admin caller whose institute doesn't own it.
+- `control.ts`: `GET /windows` (no trackId = every window platform-wide before this) now scopes to
+  `termId: {$in: termIds}` for a resolved institute (coordinator always; admin only with an explicit
+  `?instituteId=`), or verifies trackId ownership when one is passed. `POST /windows` and
+  `PUT /windows/:id` gained the same ownership check. `GET /stats`: **`Project`/`Group`/
+  `Application`/`MeetingLog` scoped via their real `instituteId` field; `Window`/`StudentEvaluation`/
+  `Submission` via `termId` `$in`** — deliberately stays cross-institute for admin-with-no-selection
+  (G6's precedent: the AdminDashboard home's stat cards are meant to be a system-wide total) but is
+  now **hard-pinned for coordinator/view-only regardless of query params** — that's the actual leak
+  this phase fixes (a coordinator's own dashboard was silently showing every institute's counts).
+  `windows.ts`'s `POST /`, `PUT /:id`, `DELETE /:id`, `DELETE /bulk` (the routes `useWindowManagement`
+  actually calls for edit/delete) gained the same ownership check.
+- **`GET /users` — real, pre-existing bug found and fixed, not just institute-scoped**: the
+  admin-or-full-list gate checked `userRole === 'coordinator'`, but `coordinator` has never been a
+  real `role` value (roles are `student`/`faculty`/`admin`/`view-only`; coordinator is `isCoordinator`
+  on a faculty user) — every coordinator silently fell into the "own record only" branch. This broke
+  PanelsPage's faculty-swap candidate pool for every coordinator, pre-dating this phase entirely.
+  Fixed to check `req.user!.isCoordinator`, and scoped: coordinator gets their own institute's users,
+  admin gets `?instituteId=` (optional) or everyone.
+- `GET /application-phase/extension-requests` (previously returned every institute's requests to any
+  coordinator/admin) now scopes via the same `termId`-`$in` pattern; `POST …/approve|reject` verify
+  the target request's `termId` falls within the decider's institute before allowing the decision
+  (admin bypasses, GD8).
+- Frontend: `ControlPanel/index.tsx` gated the same way `AdminTermPlan` gates Term Plan —
+  `InstituteScopeProvider` + `InstitutePickerGrid` when `!instituteId` — except this is the **first**
+  surface where that gate's non-admin branch is load-bearing (TermPlan/EligibilityUpload are
+  admin-only routes; a coordinator hits this ControlPanel gate directly). Verified end-to-end before
+  relying on it: `User.instituteId` is in the web `User` type, populated by `serializeUserFields` on
+  every login/OAuth-callback/`GET /auth/me` response, so `useInstituteScope()`'s non-admin branch
+  (`user?.instituteId`) is never empty for a real session. `useActiveInstitutes(isAdminScope)` passes
+  `enabled` so the admin-only `GET /institutes/admin` never fires for a coordinator (same guard G7's
+  FeedbackPage uses) — without it every coordinator would 403 on page load.
+  `ControlPanelHome.tsx` gained a "Switch institute" button (admin-only, mirrors `TermListPage`'s) —
+  G8's second verification criterion ("admin can switch between institutes") needs a real affordance,
+  not just "navigate away and back to unmount the provider."
+- 7 `useTermTracks()` call sites (Analytics/GradeRelease/Exports/ManageWindows/IndividualWindowWizard/
+  SemesterPlanWizard/Panels pages) and 2 `useWindowManagement()` sites (ControlPanelHome,
+  ManageWindowsPage) now thread `useInstituteScope().instituteId` through; `queryKeys.ts`'s
+  `terms.activeTracks`, `windows.control`, `control.facultyPool`, `extensions.list` all gained an
+  `instituteId` key segment so an admin institute switch doesn't serve stale cached data from a
+  previously-picked institute.
+- **`getActiveTerm()` (`termPlanService.ts`) confirmed dead code, not a gap**: G7's prerequisite note
+  flagged it as unscoped and "needs its own fix… before/alongside G8+." Grepped zero callers anywhere
+  in `apps/api/src`; every frontend path that note listed goes through `GET /terms?status=active`,
+  which G4 already institute-scopes server-side. Not carried forward — a future session shouldn't
+  re-chase it.
+- New `__tests__/g8/controlPanelInstituteScoping.test.ts` (4 tests, two real institutes): `GET /users`
+  coordinator-vs-admin scope; `GET /control/windows` cross-institute isolation with zero filters;
+  `GET /panels/tracks/:trackId` 404s a real track from the wrong institute (the "even via direct API
+  manipulation" criterion); `GET /application-phase/extension-requests` isolation.
+  `p6/externalEvaluation.test.ts`'s `coordinatorCtx()` gained `instituteId` (the new swap/move
+  service-layer gate needs it — the fixture's track self-heals to the suite's single seeded test
+  institute already, per `globalSetup.ts`).
+- Both builds green. Full API suite green (230/231 — same pre-existing `p3/applicationPhase.test.ts`
+  failure every prior phase has recorded, confirmed unrelated).
+- Advisor sign-off obtained before execution and before marking DONE (2026-08-08, two calls).
+- **No browser verification** — same `VITE_API_BASE_URL`-targets-deployed-Render reason G2/G4–G7 all
+  recorded; a local session exercises the old deployed API, not this session's backend changes.
 
 ---
 

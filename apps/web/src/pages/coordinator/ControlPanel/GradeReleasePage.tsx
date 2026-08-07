@@ -3,6 +3,7 @@ import { Award, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useTermTracks } from './hooks/useTermTracks';
 import { useGradeRelease, ComponentEligibility, WindowStatus } from './hooks/useGradeRelease';
+import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Badge } from '../../../components/ui/Badge';
@@ -69,7 +70,8 @@ function ComponentRow({ component }: { component: ComponentEligibility }) {
  */
 export function GradeReleasePage() {
   const { basePath, rootLabel } = useControlPanelBase();
-  const { trackOptions, loading: tracksLoading } = useTermTracks();
+  const { instituteId } = useInstituteScope();
+  const { trackOptions, loading: tracksLoading } = useTermTracks(instituteId);
   const { releasedGrades, eligibility, eligibilityLoading, releaseGrades } = useGradeRelease(trackOptions);
 
   const [confirming, setConfirming] = useState<TrackOption | null>(null);

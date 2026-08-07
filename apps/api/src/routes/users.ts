@@ -21,9 +21,18 @@ router.get('/', authenticate, asyncHandler(async (req: Request, res: Response) =
     const userId = req.user!.id;
 
     try {
-        if (userRole === 'admin' || userRole === 'coordinator') {
-            // Admin and coordinators can see all users
-            const users = await User.find({})
+        // G8: `role` is never literally 'coordinator' (it's a faculty flag,
+        // `isCoordinator`) — this was dead code that silently dropped every
+        // coordinator into the "own record only" branch below, breaking
+        // e.g. PanelsPage's faculty-swap pool for every coordinator. Admin
+        // stays cross-institute (GD8); a coordinator is hard-scoped to their
+        // own institute, never an explicit query override.
+        if (userRole === 'admin' || req.user!.isCoordinator) {
+            const scopeInstituteId = userRole === 'admin'
+                ? (req.query.instituteId as string | undefined)
+                : req.user!.instituteId;
+            const query: any = scopeInstituteId ? { instituteId: scopeInstituteId } : {};
+            const users = await User.find(query)
                 .select('-googleId -__v')
                 .sort({ createdAt: -1 });
 

@@ -7,6 +7,7 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { useTermTracks } from './hooks/useTermTracks';
 import { useControlPanelBase } from './useControlPanelBase';
+import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { PageHeader } from '../../../components/layout/PageHeader';
 
 /**
@@ -158,7 +159,8 @@ interface AnalyticsPageProps {
 export function AnalyticsPage({ embedded }: AnalyticsPageProps = {}) {
   const { basePath, rootLabel } = useControlPanelBase();
   // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
-  const { trackOptions } = useTermTracks();
+  const { instituteId } = useInstituteScope();
+  const { trackOptions } = useTermTracks(instituteId);
   const [selectedTrackId, setSelectedTrackId] = useState('');
   const [selectedComponent, setSelectedComponent] = useState('');
 

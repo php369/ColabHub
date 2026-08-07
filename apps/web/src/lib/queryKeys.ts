@@ -28,8 +28,8 @@ export const queryKeys = {
     list: (status?: string, instituteId?: string | null) =>
       ['terms', 'list', status ?? 'any', instituteId ?? 'any'] as const,
     projectTypes: () => ['terms', 'project-types'] as const,
-    /** Active term + its finalized tracks + project-type labels (useTermTracks). */
-    activeTracks: () => ['terms', 'active-tracks'] as const,
+    /** Active term + its finalized tracks + project-type labels (useTermTracks). instituteId: admin's ControlPanel picker selection (G8); undefined for every other role, which the server pins to its own session institute regardless. */
+    activeTracks: (instituteId?: string | null) => ['terms', 'active-tracks', instituteId ?? 'own'] as const,
     /** Lean track-option list for non-coordinator consumers (useActiveTracks). */
     finalizedTrackOptions: () => ['terms', 'finalized-track-options'] as const,
   },
@@ -37,7 +37,8 @@ export const queryKeys = {
   /** Assessment/application/etc. windows. */
   windows: {
     all: ['windows'] as const,
-    control: () => ['windows', 'control'] as const,
+    /** G8: instituteId is the admin ControlPanel picker's selection (undefined for every other role). */
+    control: (instituteId?: string | null) => ['windows', 'control', instituteId ?? 'own'] as const,
     byTrack: (trackId: string) => ['windows', trackId] as const,
   },
 
@@ -123,7 +124,9 @@ export const queryKeys = {
   /** P3 item 6 — coordinator/admin group-size extension request decisions. */
   extensions: {
     all: ['extensions'] as const,
-    list: (status?: string) => ['extensions', 'list', status ?? 'any'] as const,
+    /** instituteId: admin's ControlPanel picker selection (G8); undefined for every other role, server-scoped to its own institute. */
+    list: (status?: string, instituteId?: string | null) =>
+      ['extensions', 'list', status ?? 'any', instituteId ?? 'own'] as const,
   },
 
   /** External evaluation panels (P6). */
@@ -167,8 +170,8 @@ export const queryKeys = {
     stats: () => ['control', 'stats'] as const,
     panels: (trackId: string) => ['control', 'panels', trackId] as const,
     exports: () => ['control', 'exports'] as const,
-    /** All users, unfiltered — PanelsPage's swap-modal candidate pool. */
-    facultyPool: () => ['control', 'faculty-pool'] as const,
+    /** PanelsPage's swap-modal candidate pool — instituteId is the admin ControlPanel picker's selection (G8; undefined for every other role, server-scoped to their own institute). */
+    facultyPool: (instituteId?: string | null) => ['control', 'faculty-pool', instituteId ?? 'own'] as const,
   },
 
   /** Institution-wide, read-only view for the D11 view-only role. */

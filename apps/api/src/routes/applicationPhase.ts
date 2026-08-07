@@ -31,6 +31,7 @@ import {
 } from '../services/meetingRequestService';
 import { MeetingError } from '../services/meetingService';
 import { getMarketplace } from '../services/marketplaceService';
+import { getTermIdsForInstitute } from '../services/instituteService';
 import {
   listEligibleSourceProjects,
   createCarryForwardRequest,
@@ -349,9 +350,16 @@ router.get('/extension-requests', authenticate, authorize('faculty', 'coordinato
       status: z.enum(['pending', 'approved', 'rejected', 'cancelled']).optional(),
       trackId: objectId.optional(),
     }).parse(req.query);
-    // Faculty only ever see their own requests; coordinators/admins see all.
+    // Faculty only ever see their own requests; coordinators are hard-scoped
+    // to their own institute; admin passes an explicit `?instituteId=`
+    // selection (their ControlPanel picker) or none at all (cross-institute,
+    // GD8).
     const facultyScope = req.user!.role === 'faculty' ? userId(req) : undefined;
-    const requests = await listExtensionRequests({ status, trackId, facultyId: facultyScope });
+    const scopeInstituteId = req.user!.role === 'admin'
+      ? (req.query.instituteId as string | undefined)
+      : req.user!.instituteId;
+    const termIds = scopeInstituteId ? await getTermIdsForInstitute(scopeInstituteId) : undefined;
+    const requests = await listExtensionRequests({ status, trackId, facultyId: facultyScope, termIds });
     res.json({ success: true, data: requests });
   } catch (error) {
     handlePhaseError(res, error, 'GET_EXTENSION_REQUESTS_FAILED');
@@ -361,7 +369,8 @@ router.get('/extension-requests', authenticate, authorize('faculty', 'coordinato
 router.post('/extension-requests/:id/approve', authenticate, authorize('coordinator', 'admin'), async (req, res) => {
   try {
     const { note } = z.object({ note: z.string().max(1000).optional() }).parse(req.body);
-    const request = await decideExtensionRequest(req.params.id, userId(req), 'approved', note);
+    const deciderInstituteId = req.user!.role === 'admin' ? undefined : req.user!.instituteId;
+    const request = await decideExtensionRequest(req.params.id, userId(req), 'approved', note, undefined, deciderInstituteId);
     res.json({ success: true, data: request, message: 'Extension approved' });
   } catch (error) {
     handlePhaseError(res, error, 'DECIDE_EXTENSION_REQUEST_FAILED');
@@ -371,7 +380,8 @@ router.post('/extension-requests/:id/approve', authenticate, authorize('coordina
 router.post('/extension-requests/:id/reject', authenticate, authorize('coordinator', 'admin'), async (req, res) => {
   try {
     const { note } = z.object({ note: z.string().max(1000).optional() }).parse(req.body);
-    const request = await decideExtensionRequest(req.params.id, userId(req), 'rejected', note);
+    const deciderInstituteId = req.user!.role === 'admin' ? undefined : req.user!.instituteId;
+    const request = await decideExtensionRequest(req.params.id, userId(req), 'rejected', note, undefined, deciderInstituteId);
     res.json({ success: true, data: request, message: 'Extension rejected' });
   } catch (error) {
     handlePhaseError(res, error, 'DECIDE_EXTENSION_REQUEST_FAILED');

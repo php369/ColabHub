@@ -15,6 +15,7 @@ import { WizardSkeleton } from './components/LoadingSkeletons';
 import { ISTClock } from '../../../components/ui/ISTClock';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { useControlPanelBase } from './useControlPanelBase';
+import { useInstituteScope } from '../../../hooks/useInstituteScope';
 
 // --- CONSTANTS & CONFIG ---
 
@@ -39,9 +40,10 @@ const WIZARD_STEPS = Object.freeze([
 export function IndividualWindowWizardPage() {
     const navigate = useNavigate();
     const { basePath, rootLabel } = useControlPanelBase();
+    const { instituteId } = useInstituteScope();
     // P9A.1: cache-backed queries fetch themselves — no fetch-on-mount effect.
-    const { createWindow, windows, windowsLoading } = useWindowManagement();
-    const { trackOptions, loading: tracksLoading } = useTermTracks();
+    const { createWindow, windows, windowsLoading } = useWindowManagement(instituteId);
+    const { trackOptions, loading: tracksLoading } = useTermTracks(instituteId);
 
     // State
     const [currentStep, setCurrentStep] = useState(0);
