@@ -7,8 +7,7 @@ import { GOOGLE_CLIENT_ID, ROUTES } from '../../utils/constants';
 import { AuthVisual } from '../../components/auth/AuthVisual';
 import { ArrowLeftIcon } from '../../components/ui/Icons';
 import { redirectToGoogleLogin } from '../../utils/googleOAuth';
-
-const CONTACT_EMAIL = 'support@colabhub.in';
+import { copySupportEmail } from '../../utils/contact';
 
 function GoogleGlyph({ className }: { className?: string }) {
   return (
@@ -159,7 +158,7 @@ export function LoginPage() {
           <LoginFormBody rememberMe={rememberMe} setRememberMe={setRememberMe} onGoogleLogin={handleGoogleLogin} />
 
           <div className="pt-6 pb-2 text-center text-xs text-textSecondary">
-            © {new Date().getFullYear()} ColabHub · <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-text transition-colors">Contact</a>
+            © {new Date().getFullYear()} ColabHub · <button type="button" onClick={copySupportEmail} className="hover:text-text transition-colors">Contact</button>
           </div>
         </motion.div>
       </div>
@@ -207,7 +206,7 @@ export function LoginPage() {
               already linked once above, not repeated here. No institution
               branding — this portal isn't tied to any one university. */}
           <div className="pb-8 text-center text-xs text-textSecondary">
-            © {new Date().getFullYear()} ColabHub · <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-text transition-colors">Contact</a>
+            © {new Date().getFullYear()} ColabHub · <button type="button" onClick={copySupportEmail} className="hover:text-text transition-colors">Contact</button>
           </div>
         </div>
 

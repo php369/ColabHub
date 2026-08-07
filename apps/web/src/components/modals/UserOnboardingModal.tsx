@@ -33,7 +33,9 @@ import { useForceLightMode } from '../../hooks/useForceLightMode';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
 import { TurnstileWidget } from '../common/TurnstileWidget';
 import { FieldError, FloatingDateField, FloatingInput, FloatingSelect, GroupLabel, PillGroup } from './onboarding/fields';
+import { MaskedIdInput } from './onboarding/MaskedIdInput';
 import { ClusterHero, ContextBand, DiplomaSigning, JourneyScene } from './onboarding/illustrations';
+import { buildIdFormatPattern } from '../../utils/idFormatMask';
 
 interface UserOnboardingModalProps {
     isOpen: boolean;
@@ -55,7 +57,8 @@ interface OnboardingDraft {
     departmentOther: string;
     specialisation: string;
     specialisationOther: string;
-    studentIdSuffix: string;
+    /** Full registration number including any literal prefix from the institute's mask (e.g. "AP12345678901"). */
+    studentId: string;
     initial: string;
     designation: string;
     facultyId: string;
@@ -73,7 +76,7 @@ const EMPTY_DRAFT: OnboardingDraft = {
     departmentOther: '',
     specialisation: '',
     specialisationOther: '',
-    studentIdSuffix: '',
+    studentId: '',
     initial: '',
     designation: '',
     facultyId: '',
@@ -83,6 +86,8 @@ const EMPTY_DRAFT: OnboardingDraft = {
 };
 
 const stepSpring = { type: 'spring' as const, stiffness: 420, damping: 38 };
+/** Fallback while studentIdFormat hasn't loaded yet, or predates the mask migration. */
+const DEFAULT_STUDENT_ID_MASK = '#'.repeat(11);
 
 export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const { user, updateUser } = useAuthStore();
@@ -276,13 +281,14 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
             e.specialisationOther = 'Please specify your specialisation';
         }
         if (isStudent) {
-            // G3: digit count comes from the resolved institute's studentIdFormat
-            // (falls back to 11 only while that hasn't loaded yet — never a
-            // hardcoded institution literal).
-            const digitCount = studentIdFormat?.digitCount ?? 11;
-            const suffixRegex = new RegExp(`^\\d{${digitCount}}$`);
-            if (!draft.studentIdSuffix || !suffixRegex.test(draft.studentIdSuffix)) {
-                e.studentId = `Registration number must be ${digitCount} digits${studentIdFormat?.prefix ? ` after ${studentIdFormat.prefix}` : ''}`;
+            // G3: mask comes from the resolved institute's studentIdFormat
+            // (falls back to 11 plain digits only while that hasn't loaded
+            // yet, or for an institute whose format predates the mask
+            // migration — never a hardcoded institution literal).
+            const mask = studentIdFormat?.mask ?? DEFAULT_STUDENT_ID_MASK;
+            const pattern = studentIdFormat?.pattern ?? buildIdFormatPattern(mask);
+            if (!draft.studentId || !new RegExp(pattern).test(draft.studentId)) {
+                e.studentId = `Registration number must match the format ${mask}`;
             }
         } else {
             if (!draft.designation) e.designation = 'Please pick one';
@@ -379,7 +385,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
             };
 
             if (isStudent) {
-                profileData.studentId = `${studentIdFormat?.prefix ?? ''}${draft.studentIdSuffix}`;
+                profileData.studentId = draft.studentId;
             } else {
                 profileData.initial = draft.initial;
                 profileData.designation = draft.designation;
@@ -764,15 +770,19 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                             {currentStep === 'details' && (
                                                 <div className="space-y-4">
                                                     {isStudent ? (
-                                                        <FloatingInput
+                                                        <MaskedIdInput
                                                             label="Registration number"
-                                                            prefix={studentIdFormat?.prefix}
+                                                            mask={studentIdFormat?.mask ?? DEFAULT_STUDENT_ID_MASK}
                                                             autoFocus
-                                                            inputMode="numeric"
-                                                            value={draft.studentIdSuffix}
-                                                            onChange={(e) => set('studentIdSuffix', e.target.value.replace(/\D/g, '').slice(0, studentIdFormat?.digitCount ?? 11))}
+                                                            value={draft.studentId}
+                                                            onChange={(v) => set('studentId', v)}
                                                             className="font-semibold tracking-widest"
-                                                            error={errors.studentId && !new RegExp(`^\\d{${studentIdFormat?.digitCount ?? 11}}$`).test(draft.studentIdSuffix) ? errors.studentId : undefined}
+                                                            error={
+                                                                errors.studentId
+                                                                && !new RegExp(studentIdFormat?.pattern ?? buildIdFormatPattern(DEFAULT_STUDENT_ID_MASK)).test(draft.studentId)
+                                                                    ? errors.studentId
+                                                                    : undefined
+                                                            }
                                                         />
                                                     ) : (
                                                         <>
@@ -933,7 +943,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                         onEdit={() => goToStep('details', -1)}
                                                         rows={[
                                                             ...(isStudent
-                                                                ? ([['Registration no.', `${studentIdFormat?.prefix ?? ''}${draft.studentIdSuffix}`]] as [string, string][])
+                                                                ? ([['Registration no.', draft.studentId]] as [string, string][])
                                                                 : ([
                                                                     ['Designation', draft.designation],
                                                                     ['Employee ID', draft.facultyId],

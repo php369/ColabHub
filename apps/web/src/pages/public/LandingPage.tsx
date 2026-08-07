@@ -6,12 +6,12 @@ import { ROUTES } from '../../utils/constants';
 import { ScrollReveal as Reveal } from '../../components/ui/ScrollReveal';
 import { Badge } from '../../components/ui';
 import { getAcademicYear } from '../../utils/academicYear';
+import { copySupportEmail } from '../../utils/contact';
 
 export function LandingPage() {
   const { isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
   const [isTransitioning, setIsTransitioning] = useState(false);
-  const CONTACT_EMAIL = 'support@colabhub.in';
 
   const handleNavigate = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
     e.preventDefault();
@@ -243,7 +243,7 @@ export function LandingPage() {
             <span className="text-border hidden sm:inline">•</span>
             <Link to="/terms" className="hover:text-text transition-colors">Terms of Service</Link>
             <span className="text-border hidden sm:inline">•</span>
-            <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-text transition-colors">Contact</a>
+            <button type="button" onClick={copySupportEmail} className="hover:text-text transition-colors">Contact</button>
             <span className="text-border hidden sm:inline">•</span>
             <span>© {new Date().getFullYear()} Poojan Patel</span>
           </div>

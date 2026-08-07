@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Building2, Link as LinkIcon, Copy, Check, X, Loader2, Info } from 'lucide-react';
+import { Building2, Link as LinkIcon, Copy, Check, X, Loader2, Info, Trash2, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
@@ -15,10 +15,14 @@ import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
 
 interface IdFormat {
-  prefix?: string;
-  digitCount: number;
+  mask: string;
   pattern: string;
   example: string;
+}
+
+interface CountRange {
+  min: number;
+  max: number;
 }
 
 interface InstituteRow {
@@ -29,8 +33,8 @@ interface InstituteRow {
   emailDomains: string[];
   website?: string;
   timezone: string;
-  expectedStudentCount?: number;
-  expectedFacultyCount?: number;
+  expectedStudentCount?: CountRange;
+  expectedFacultyCount?: CountRange;
   pointOfContact?: { name: string; email: string; phone?: string };
   studentIdFormat?: IdFormat;
   facultyIdFormat?: IdFormat;
@@ -64,6 +68,17 @@ export function InstituteEnrolmentsPage() {
   const [approveTarget, setApproveTarget] = useState<InstituteRow | null>(null);
   const [detailsTarget, setDetailsTarget] = useState<InstituteRow | null>(null);
   const [mobileCountryCodeDraft, setMobileCountryCodeDraft] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<InstituteRow | null>(null);
+  const [search, setSearch] = useState('');
+
+  const visibleInstitutes = search.trim()
+    ? institutes.filter((inst) => {
+        const q = search.trim().toLowerCase();
+        return inst.name.toLowerCase().includes(q)
+          || inst.shortName?.toLowerCase().includes(q)
+          || inst.emailDomains.some((d) => d.toLowerCase().includes(q));
+      })
+    : institutes;
 
   // G2 UX fix: a blank "Generate Link" would create an untitled row —
   // there was no way to tell which outstanding link belonged to which
@@ -111,6 +126,15 @@ export function InstituteEnrolmentsPage() {
     }
   );
 
+  const deleteMutation = useApiMutation<{ deleted: boolean }, string>(
+    (id) => api.delete(`/institutes/admin/${id}`),
+    {
+      successMessage: 'Enrollment link deleted',
+      invalidates: [queryKeys.admin.institutes()],
+      onSuccess: () => setDeleteTarget(null),
+    }
+  );
+
   const copyLink = (link: string) => {
     navigator.clipboard.writeText(link).then(
       () => toast.success('Link copied'),
@@ -133,6 +157,17 @@ export function InstituteEnrolmentsPage() {
 
       <div className="lg:px-6 lg:pb-6">
         <div className="max-w-6xl mx-auto space-y-4">
+          {institutes.length > 0 && (
+            <div className="relative max-w-sm">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-textSecondary" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search by name or domain"
+                className="pl-9"
+              />
+            </div>
+          )}
           {institutesQuery.isLoading ? (
             <div className="py-12 text-center text-textSecondary">Loading...</div>
           ) : institutesQuery.isError ? (
@@ -148,9 +183,15 @@ export function InstituteEnrolmentsPage() {
               title="No institutes yet"
               description="Generate a shareable link to start a new institute's enrollment request."
             />
+          ) : visibleInstitutes.length === 0 ? (
+            <EmptyState
+              variant="empty"
+              title="No matches"
+              description={`No institute matches "${search}".`}
+            />
           ) : (
             <div className="space-y-3">
-              {institutes.map((inst) => {
+              {visibleInstitutes.map((inst) => {
                 const received = inst.status === 'pending' && !!inst.submittedAt;
                 const awaitingSubmission = inst.status === 'pending' && !inst.submittedAt;
                 return (
@@ -203,6 +244,11 @@ export function InstituteEnrolmentsPage() {
                             </Button>
                           </>
                         )}
+                        {awaitingSubmission && (
+                          <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(inst)} className="gap-1.5 text-error hover:text-error">
+                            <Trash2 className="w-3.5 h-3.5" /> Delete
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -229,8 +275,8 @@ export function InstituteEnrolmentsPage() {
             <DetailRow label="Email domains" value={detailsTarget.emailDomains.join(', ')} />
             <div className="grid grid-cols-2 gap-3">
               <DetailRow label="Timezone" value={detailsTarget.timezone} />
-              <DetailRow label="Expected students" value={detailsTarget.expectedStudentCount?.toLocaleString()} />
-              <DetailRow label="Expected faculty" value={detailsTarget.expectedFacultyCount?.toLocaleString()} />
+              <DetailRow label="Expected students" value={formatCountRange(detailsTarget.expectedStudentCount)} />
+              <DetailRow label="Expected faculty" value={formatCountRange(detailsTarget.expectedFacultyCount)} />
             </div>
             <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border">
               <DetailRow label="Point of contact" value={detailsTarget.pointOfContact?.name} />
@@ -325,6 +371,16 @@ export function InstituteEnrolmentsPage() {
         onConfirm={() => approveTarget && approveMutation.mutate(approveTarget._id)}
       />
 
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="Delete this enrollment link?"
+        description={`${deleteTarget?.name}'s link will stop working. Nobody has submitted it yet, so there's nothing else to lose.`}
+        confirmText="Delete"
+        destructive
+        onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget._id)}
+      />
+
       <Modal isOpen={!!rejectTarget} onClose={() => { setRejectTarget(null); setRejectReason(''); }} title="Reject this institute?">
         <p className="text-sm text-textSecondary mb-3">
           {rejectTarget?.name}'s link will deactivate. Give a reason — it isn't shown to them automatically today, but keeps the record clear.
@@ -365,8 +421,13 @@ function IdFormatDetail({ label, format }: { label: string; format?: IdFormat })
     <div>
       <dt className="text-xs font-semibold text-textSecondary">{label}</dt>
       <dd className="text-text">
-        {format ? `${format.prefix ?? ''} + ${format.digitCount} digits (e.g. ${format.example})` : '—'}
+        {format ? `${format.mask} (e.g. ${format.example})` : '—'}
       </dd>
     </div>
   );
+}
+
+function formatCountRange(range?: CountRange): string | undefined {
+  if (!range) return undefined;
+  return `${range.min.toLocaleString()}–${range.max.toLocaleString()}`;
 }

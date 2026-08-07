@@ -9,9 +9,20 @@ import mongoose, { Document, Schema } from 'mongoose';
  */
 export type InstituteStatus = 'pending' | 'approved' | 'rejected' | 'active' | 'suspended';
 
+/**
+ * Mask-based ID format (replaces an earlier prefix+digitCount shape that could
+ * only express "optional literal prefix, then N digits" — real institution IDs
+ * interleave letters and digits in any order). `mask` is a small template
+ * language: `#` = any digit, `@` = any letter, `*` = any digit-or-letter,
+ * any other character is a literal that must appear exactly as typed (e.g.
+ * a separating hyphen) — `#`/`@`/`*` themselves can therefore never appear as
+ * literals in a mask (no real-world ID uses them). The mask's length IS the
+ * ID's length — no separate digitCount field. `pattern` is always
+ * server-derived from `mask` via `buildIdFormatPattern()`
+ * (instituteService.ts), never client-supplied.
+ */
 export interface IIdFormat {
-  prefix?: string;
-  digitCount: number;
+  mask: string;
   pattern: string;
   example: string;
 }
@@ -26,12 +37,15 @@ export interface IInstitute extends Document {
   website?: string;
   logoUrl?: string;
   timezone: string;
-  expectedStudentCount?: number;
-  expectedFacultyCount?: number;
+  /** Rough planning range, not a precise count — institutions rarely know an exact figure at enrollment time. */
+  expectedStudentCount?: { min: number; max: number };
+  expectedFacultyCount?: { min: number; max: number };
   pointOfContact?: {
     name: string;
     email: string;
     phone?: string;
+    /** G13/enrollment-form WhatsApp OTP: set once this phone number is confirmed. */
+    phoneVerified?: boolean;
   };
   studentIdFormat?: IIdFormat;
   facultyIdFormat?: IIdFormat;
@@ -58,11 +72,38 @@ export interface IInstitute extends Document {
 }
 
 const IdFormatSchema = new Schema<IIdFormat>({
-  prefix: { type: String, trim: true, maxlength: 20 },
-  digitCount: { type: Number, required: true, min: 1, max: 30 },
+  // NOT required at the DB level, unlike the TS interface (which describes
+  // the intended steady state): a document written before this migration
+  // (e.g. SRM-AP, pre-mask) still has `pattern`/`example` in the old shape
+  // and no `mask` yet. Requiring it here would fail every unrelated save on
+  // that institute (mobile-country-code PATCH, approve, ...) until
+  // migrate-id-format-to-mask.ts runs. testIdFormat only ever reads
+  // `pattern`, so validation behavior is unaffected either way.
+  mask: {
+    type: String,
+    trim: true,
+    minlength: 1,
+    maxlength: 30,
+    validate: {
+      validator: (v: string) => !v || !/\s/.test(v),
+      message: 'Mask cannot contain whitespace',
+    },
+  },
   pattern: { type: String, required: true, trim: true, maxlength: 200 },
   example: { type: String, required: true, trim: true, maxlength: 50 },
 }, { _id: false });
+
+const CountRangeSchema = new Schema<{ min: number; max: number }>({
+  min: { type: Number, required: true, min: 0 },
+  max: { type: Number, required: true, min: 0 },
+}, { _id: false });
+
+CountRangeSchema.pre('validate', function (next) {
+  if (this.max < this.min) {
+    this.invalidate('max', 'max must be greater than or equal to min');
+  }
+  next();
+});
 
 const InstituteSchema = new Schema<IInstitute>({
   name: {
@@ -108,18 +149,13 @@ const InstituteSchema = new Schema<IInstitute>({
     default: 'Asia/Kolkata',
     maxlength: 100,
   },
-  expectedStudentCount: {
-    type: Number,
-    min: 0,
-  },
-  expectedFacultyCount: {
-    type: Number,
-    min: 0,
-  },
+  expectedStudentCount: { type: CountRangeSchema },
+  expectedFacultyCount: { type: CountRangeSchema },
   pointOfContact: {
     name: { type: String, trim: true, maxlength: 200 },
     email: { type: String, trim: true, lowercase: true, maxlength: 200 },
     phone: { type: String, trim: true, maxlength: 30 },
+    phoneVerified: { type: Boolean, default: false },
   },
   studentIdFormat: { type: IdFormatSchema },
   facultyIdFormat: { type: IdFormatSchema },

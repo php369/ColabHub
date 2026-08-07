@@ -44,6 +44,8 @@ export function createApp(): Express {
 
   const allowedOrigins = [
     config.FRONTEND_URL,
+    'https://colabhub.in',
+    'https://www.colabhub.in',
     'https://projects-srmap.vercel.app',
     'https://srmap-urop-web.vercel.app',
     'https://projects.srmap.poojanhp.com',

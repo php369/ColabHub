@@ -5,6 +5,7 @@ import { LoginLayout } from '../../components/auth/LoginLayout';
 import { UnauthorizedCharacter3D } from '../../components/auth/UnauthorizedCharacter3D';
 import { ROUTES } from '../../utils/constants';
 import { consumeReturnTo } from '../../utils/googleOAuth';
+import { copySupportEmail } from '../../utils/contact';
 import { CheckCircle2, RefreshCw, Mail, Home } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -199,13 +200,14 @@ export function AuthCallbackPage() {
                   <RefreshCw className="w-4 h-4" />
                   Try again
                 </button>
-                <a
-                  href="mailto:hello@colabhub.in?subject=ColabHub%20Portal%20Access%20%26%20Onboarding"
+                <button
+                  type="button"
+                  onClick={copySupportEmail}
                   className="flex items-center justify-center gap-2 h-11 bg-surface hover:bg-surfaceAlt text-text rounded-lg font-semibold transition-colors duration-200 border border-border text-sm"
                 >
                   <Mail className="w-4 h-4 text-primary" />
-                  Contact support
-                </a>
+                  Copy support email
+                </button>
               </div>
 
               <button

@@ -31,19 +31,27 @@ import { getTurnstileVerifier } from '../services/turnstileService';
 
 const router: Router = Router();
 
+// Mask characters: # digit, @ letter, * digit-or-letter, anything else literal (see instituteService.buildIdFormatPattern).
 const idFormatInputSchema = z.object({
-  prefix: z.string().trim().max(20).optional(),
-  digitCount: z.number().int().min(1).max(30),
+  mask: z.string().trim().min(1).max(30).regex(/^\S+$/, 'No spaces allowed'),
   example: z.string().trim().min(1).max(50),
-});
+}).refine(
+  (data) => new RegExp(buildIdFormatPattern(data.mask)).test(data.example),
+  { message: 'Example does not match the format you described', path: ['example'] },
+);
+
+const countRangeSchema = z.object({
+  min: z.number().int().min(0),
+  max: z.number().int().min(0),
+}).refine((data) => data.max >= data.min, { message: 'Max must be at least min', path: ['max'] });
 
 const submitSchema = z.object({
   name: z.string().trim().min(1).max(200),
   shortName: z.string().trim().max(50).optional(),
   website: z.string().trim().max(500).optional(),
   emailDomains: z.array(z.string().trim().toLowerCase()).min(1).max(20),
-  expectedStudentCount: z.number().int().min(0).optional(),
-  expectedFacultyCount: z.number().int().min(0).optional(),
+  expectedStudentCount: countRangeSchema.optional(),
+  expectedFacultyCount: countRangeSchema.optional(),
   pointOfContact: z.object({
     name: z.string().trim().min(1).max(200),
     email: z.string().trim().email().max(200),
@@ -217,6 +225,42 @@ router.post('/admin/:id/reject', authenticate, authorize('admin'), asyncHandler(
 }));
 
 /**
+ * DELETE /institutes/admin/:id — revokes an unused enrollment link. Guarded
+ * to `status==='pending' && !submittedAt` only (the inverse of the submit
+ * route's own precondition): a row in this state can never have resolved a
+ * login (getResolvableInstitutes() only considers approved/active) and can
+ * never have had a SystemConfig created (that only happens in approve, which
+ * itself requires submittedAt) — so it has zero dependents anywhere else in
+ * the system. Anything past this state (submitted, approved, rejected) is
+ * refused — this is not a general institute-deletion endpoint.
+ */
+router.delete('/admin/:id', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const institute = await Institute.findById(req.params.id);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+  if (institute.status !== 'pending' || institute.submittedAt) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'NOT_DELETABLE', message: 'Only an unused, never-submitted enrollment link can be deleted' },
+    });
+  }
+
+  await Institute.deleteOne({ _id: institute._id });
+  invalidateInstituteCache();
+
+  await audit({
+    req,
+    action: 'institute.delete',
+    entity: 'Institute',
+    entityId: institute._id,
+    before: { name: institute.name, status: institute.status },
+  });
+
+  res.json({ success: true, data: { deleted: true } });
+}));
+
+/**
  * PATCH /institutes/admin/:id/mobile-country-code — G13's write path for the
  * only field WhatsApp OTP needs that G2's one-time enrollment form can't
  * backfill onto an already-approved institute (the form can't be resubmitted
@@ -289,9 +333,9 @@ router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response
  * submission. Flips the row to the "received" state (derived: status stays
  * 'pending', submittedAt gets set — no separate status literal needed, see
  * task-list note in GENERALIZATION_PLAN.md G2). `studentIdFormat.pattern` /
- * `facultyIdFormat.pattern` are ALWAYS derived server-side from prefix+
- * digitCount, never taken from the request body — this endpoint has no auth,
- * so a client-supplied regex string would be a ReDoS vector.
+ * `facultyIdFormat.pattern` are ALWAYS derived server-side from the submitted
+ * mask, never taken from the request body directly — this endpoint has no
+ * auth, so a client-supplied regex string would be a ReDoS vector.
  */
 router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: Response) => {
   const parsed = submitSchema.safeParse(req.body);
@@ -320,23 +364,31 @@ router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: 
   institute.shortName = data.shortName;
   institute.website = data.website;
   institute.emailDomains = data.emailDomains;
-  institute.expectedStudentCount = data.expectedStudentCount;
-  institute.expectedFacultyCount = data.expectedFacultyCount;
+  // Cast: same zod-refine-vs-strictNullChecks-off quirk as pointOfContact below —
+  // countRangeSchema's .refine() widens the inferred type's fields to optional
+  // even though min/max are both non-optional z.number() at runtime.
+  institute.expectedStudentCount = data.expectedStudentCount as { min: number; max: number } | undefined;
+  institute.expectedFacultyCount = data.expectedFacultyCount as { min: number; max: number } | undefined;
+  // Same "compare, don't just overwrite" reasoning as G13's User.mobileVerified
+  // reset bug: an earlier step in this same wizard (mobile/verify below) may
+  // already have set pointOfContact.phoneVerified on this Institute doc — a
+  // wholesale overwrite here would silently wipe it even when the phone
+  // number never changed. Only keeps the flag when the number is unchanged.
+  const phoneVerified = institute.pointOfContact?.phoneVerified === true
+    && institute.pointOfContact?.phone === data.pointOfContact.phone;
   // Cast: apps/api's tsconfig.build.json runs with strict/strictNullChecks
   // off, which makes zod's inferred required-field types read as optional to
   // TS's structural check here — data.pointOfContact.name/.email are both
   // runtime-validated non-empty by submitSchema regardless.
-  institute.pointOfContact = data.pointOfContact as { name: string; email: string; phone?: string };
+  institute.pointOfContact = { ...data.pointOfContact, phoneVerified } as { name: string; email: string; phone?: string; phoneVerified?: boolean };
   institute.studentIdFormat = {
-    prefix: data.studentIdFormat.prefix,
-    digitCount: data.studentIdFormat.digitCount,
-    pattern: buildIdFormatPattern(data.studentIdFormat.prefix, data.studentIdFormat.digitCount),
+    mask: data.studentIdFormat.mask,
+    pattern: buildIdFormatPattern(data.studentIdFormat.mask),
     example: data.studentIdFormat.example,
   };
   institute.facultyIdFormat = {
-    prefix: data.facultyIdFormat.prefix,
-    digitCount: data.facultyIdFormat.digitCount,
-    pattern: buildIdFormatPattern(data.facultyIdFormat.prefix, data.facultyIdFormat.digitCount),
+    mask: data.facultyIdFormat.mask,
+    pattern: buildIdFormatPattern(data.facultyIdFormat.mask),
     example: data.facultyIdFormat.example,
   };
   if (data.timezone) institute.timezone = data.timezone;

@@ -49,7 +49,7 @@ describe('G2/G3 — institute enrolment + ID format validation (route-level)', (
         name: 'G3 Test Institute', status: 'active',
         emailDomains: [domain],
         timezone: 'Asia/Kolkata',
-        studentIdFormat: { prefix: 'TU', digitCount: 6, pattern: '^TU\\d{6}$', example: 'TU123456' },
+        studentIdFormat: { mask: 'TU######', pattern: '^TU\\d{6}$', example: 'TU123456' },
       });
       instituteId = institute._id;
       // The email validator (User.ts) resolves allowedEmailDomains via
@@ -122,7 +122,7 @@ describe('G2/G3 — institute enrolment + ID format validation (route-level)', (
         emailDomains: [`g2-test-${Date.now()}.example`],
         timezone: 'Asia/Kolkata',
         pointOfContact: { name: 'POC', email: 'poc@g2-test.example' },
-        studentIdFormat: { prefix: 'G2', digitCount: 5, pattern: '^G2\\d{5}$', example: 'G212345' },
+        studentIdFormat: { mask: 'G2#####', pattern: '^G2\\d{5}$', example: 'G212345' },
         submittedAt: new Date(),
       });
 
@@ -156,6 +156,66 @@ describe('G2/G3 — institute enrolment + ID format validation (route-level)', (
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('NOT_YET_SUBMITTED');
+    });
+  });
+
+  describe('DELETE /institutes/admin/:id — revoke an unused enrollment link', () => {
+    afterEach(async () => {
+      await Institute.deleteMany({ name: /^Delete Test/ });
+      invalidateInstituteCache();
+    });
+
+    async function adminToken(): Promise<string> {
+      const admin = await User.create({
+        name: 'Delete Test Admin', email: `delete-admin-${Date.now()}@srmap.edu.in`,
+        googleId: `g-delete-admin-${Date.now()}`, role: 'admin',
+      });
+      return generateAccessToken({ userId: admin._id.toString(), email: admin.email, name: admin.name, role: 'admin' as any });
+    }
+
+    it('deletes a pending, never-submitted institute', async () => {
+      const token = await adminToken();
+      const institute = await Institute.create({
+        name: 'Delete Test Unsubmitted', status: 'pending', enrollmentToken: `del-${Date.now()}`,
+      });
+
+      const res = await request(app)
+        .delete(`/api/v1/institutes/admin/${institute._id}`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(await Institute.findById(institute._id)).toBeNull();
+    });
+
+    it('refuses to delete an institute that has already been submitted', async () => {
+      const token = await adminToken();
+      const institute = await Institute.create({
+        name: 'Delete Test Submitted', status: 'pending', submittedAt: new Date(),
+        emailDomains: [`delete-test-${Date.now()}.example`],
+      });
+
+      const res = await request(app)
+        .delete(`/api/v1/institutes/admin/${institute._id}`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('NOT_DELETABLE');
+      expect(await Institute.findById(institute._id)).not.toBeNull();
+    });
+
+    it('refuses to delete an approved institute', async () => {
+      const token = await adminToken();
+      const institute = await Institute.create({
+        name: 'Delete Test Approved', status: 'active',
+        emailDomains: [`delete-test-active-${Date.now()}.example`],
+      });
+
+      const res = await request(app)
+        .delete(`/api/v1/institutes/admin/${institute._id}`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('NOT_DELETABLE');
     });
   });
 });

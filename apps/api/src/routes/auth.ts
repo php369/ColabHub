@@ -171,6 +171,8 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
       customRedirectUri = `${origin}/auth/callback`;
     } else if (origin === 'https://projects.srmap.poojanhp.com') {
       customRedirectUri = `${origin}/auth/callback`;
+    } else if (origin === 'https://colabhub.in' || origin === 'https://www.colabhub.in') {
+      customRedirectUri = `${origin}/auth/callback`;
     }
 
     if (customRedirectUri) {
@@ -763,6 +765,8 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
     } else if (origin === 'https://srmap-urop-web.vercel.app') {
       customRedirectUri = `${origin}/auth/callback`;
     } else if (origin === 'https://projects.srmap.poojanhp.com') {
+      customRedirectUri = `${origin}/auth/callback`;
+    } else if (origin === 'https://colabhub.in' || origin === 'https://www.colabhub.in') {
       customRedirectUri = `${origin}/auth/callback`;
     }
 

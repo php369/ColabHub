@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../utils/api';
 
 export interface IdFormat {
-  prefix?: string;
-  digitCount: number;
+  mask: string;
   pattern: string;
   example: string;
 }

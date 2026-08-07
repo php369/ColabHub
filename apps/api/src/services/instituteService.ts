@@ -90,15 +90,27 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** `#` = digit, `@` = letter, `*` = digit-or-letter — anything else is a literal. */
+const MASK_PLACEHOLDERS: Record<string, string> = {
+  '#': '\\d',
+  '@': '[A-Za-z]',
+  '*': '[A-Za-z0-9]',
+};
+
 /**
- * Derives an anchored ^…$ regex string from an institute's own prefix +
- * digitCount — never from a client-supplied `pattern` (G2's public form is
- * unauthenticated; a submitted regex string would be a ReDoS vector). This is
- * the single source of truth `IIdFormat.pattern` is populated from, both at
- * G2 submission time and here for runtime validation.
+ * Derives an anchored ^…$ regex string from an institute's own ID mask —
+ * never from a client-supplied `pattern` (G2's public form is unauthenticated;
+ * a submitted regex string would be a ReDoS vector). This is the single
+ * source of truth `IIdFormat.pattern` is populated from, both at G2
+ * submission time and here for runtime validation. Mask characters other
+ * than the three placeholders above are literal and escaped, so a mask can
+ * express a prefix, suffix, interleaved letters/digits, or a fixed separator
+ * (e.g. "AP###########", "##@@####@", "2024/CS-###") — not just a leading
+ * literal prefix followed by N digits.
  */
-export function buildIdFormatPattern(prefix: string | undefined, digitCount: number): string {
-  return `^${prefix ? escapeRegExp(prefix) : ''}\\d{${digitCount}}$`;
+export function buildIdFormatPattern(mask: string): string {
+  const body = [...mask].map((ch) => MASK_PLACEHOLDERS[ch] ?? escapeRegExp(ch)).join('');
+  return `^${body}$`;
 }
 
 /** Tests a value against an institute's configured ID format. No format configured = no constraint (caller decides what that means). */
