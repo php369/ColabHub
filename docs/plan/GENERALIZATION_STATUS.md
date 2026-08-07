@@ -22,7 +22,7 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | G6 | Admin home: cross-institute fleet view | DONE | 2026-08-07 | b3e2705 |
 | G7 | Feedback page institute filter | DONE | 2026-08-07 | b3e2705 |
 | G8 | Control Panel institute scoping | DONE | 2026-08-08 | f8c616d |
-| G9 | Notification Rules institute scoping | NOT STARTED | — | — |
+| G9 | Notification Rules institute scoping | DONE | 2026-08-08 | (pending commit) |
 | G10 | Master Control institute filter + Add User | NOT STARTED | — | — |
 | G11 | View-only dashboard redesign | NOT STARTED | — | — |
 | G12 | Cloudflare Turnstile rollout confirmation | NOT STARTED | — | — |
@@ -274,6 +274,56 @@ documented DB-migrated-before-API-deployed incident class entirely.
 - Advisor sign-off obtained before execution and before marking DONE (2026-08-08, two calls).
 - **No browser verification** — same `VITE_API_BASE_URL`-targets-deployed-Render reason G2/G4–G7 all
   recorded; a local session exercises the old deployed API, not this session's backend changes.
+
+### G9 — Notification Rules institute scoping (2026-08-08)
+
+**`resolveAdminInstituteId` (admin.ts) already existed** (built during G0's `SystemConfig`
+de-singleton-ization) and both `GET`/`PUT /admin/notification-channels` already honored an explicit
+`?instituteId=` query param, falling back to `getSoleInstitute()`. So G9's actual backend work was
+the **service-layer reads** G0's own prerequisite note (item 3) named as deferred debt — not the
+admin routes themselves, which needed no route-logic changes.
+
+- `notifications/notificationService.ts`'s `resolveChannels`/`getEmailMode` now take an
+  `instituteId`, resolved per-send via a new `resolveRecipientInstituteId(userId, email)`: looks up
+  the recipient `User.instituteId` when a `userId` is given; falls back to G0's
+  `resolveInstituteByEmail(email)` (domain match) for an email-only send with no `User` doc yet.
+  **Grepped every production `sendNotification({` call site (excluding tests)** — all ~30 pass
+  `userId`, none is email-only today, so the email-fallback path is closing a real gap for a future
+  call site, not fixing a live leak. Wrapped in try/catch (returns `undefined` on any failure,
+  including a malformed `userId`) to preserve the function's own documented "never throws" contract,
+  since this await sits outside `sendNotification`'s existing per-channel try/catch blocks.
+- `notifications/retentionService.ts`'s `purgeExpiredNotifications()` rewritten to loop every
+  resolvable institute, apply *that* institute's own `notificationRetention` window to only its own
+  users' notifications (`Notification` carries no `instituteId` — resolved via `User.instituteId`
+  instead of denormalizing a new field onto a high-volume collection for a background sweep). A
+  fallback sweep at the end handles notifications with no `userId` or a `userId` outside every
+  resolvable institute (suspended-institute/deleted-user rows), using the generic no-instituteId
+  config. **Deliberately uses `userId: {$nin: everyResolvedUserId}`** for that fallback (not the
+  cheaper `{userId: {$exists: false}}`) so those orphaned rows still get purged rather than
+  accumulating forever — a recorded tradeoff (correctness over query cost), revisit only if the
+  scoped-user-id list grows into the tens of thousands.
+- Frontend: `NotificationChannelsPage.tsx` gated the same way `ControlPanel`/`AdminTermPlan` are —
+  `InstituteScopeProvider` + `InstitutePickerGrid` when unset, "Switch institute" button once picked.
+  This route is admin-only (`/admin/notification-channels`, `requiredRole="admin"` in `App.tsx`), so
+  `useActiveInstitutes()` needed no `enabled` guard (unlike G8's ControlPanel, which is
+  admin+coordinator shared). The PUT mutation had to move `instituteId` into the URL query string,
+  not the request body — `PUT /admin/notification-channels`'s Zod schema is `.strict()` on
+  `{channels}` alone; a body-embedded `instituteId` would have 400'd.
+- **`GET /admin/email-volume` deliberately left unscoped** — it counts against the platform's single
+  shared Resend account/quota (an operational resource), not per-institute business data; scoping it
+  would misrepresent what the number means (Resend doesn't bill per-institute).
+- New `__tests__/g9/notificationInstituteScoping.test.ts` (3 tests, two real institutes): two
+  institutes set different channel matrices for the same template key without collision (the plan's
+  literal verification criterion) through the real admin routes; `sendNotification()` resolves each
+  recipient's own institute's matrix, not whichever is sole/first; `purgeExpiredNotifications()`
+  applies each institute's own retention window to only its own users (backdating via
+  `Notification.collection.updateOne` — the raw driver, bypassing Mongoose's timestamps plugin, same
+  workaround `p8/notificationOps.test.ts` already established for the same reason).
+- Both builds green. Full API suite green (234/234 in the touched files; 233/234 overall — same
+  pre-existing `p3/applicationPhase.test.ts` failure every prior phase has recorded).
+- Advisor sign-off obtained before execution and before marking DONE (2026-08-08, two calls).
+- **No browser verification** — same `VITE_API_BASE_URL`-targets-deployed-Render reason as G8/G2/
+  G4–G7.
 
 ---
 

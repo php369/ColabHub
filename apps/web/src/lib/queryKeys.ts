@@ -148,7 +148,8 @@ export const queryKeys = {
       ['admin', 'analytics', kind, params ?? {}] as const,
     /** Stub key — no admin UI reads/writes SystemConfig yet (P9A.7 named gap). */
     systemConfig: () => ['admin', 'system-config'] as const,
-    notificationChannels: () => ['admin', 'notification-channels'] as const,
+    /** G9: instituteId is the admin's picked institute for this page (required — no cross-institute view). */
+    notificationChannels: (instituteId?: string | null) => ['admin', 'notification-channels', instituteId ?? 'none'] as const,
     emailVolume: () => ['admin', 'email-volume'] as const,
     institutes: () => ['admin', 'institutes'] as const,
     instituteFleetStats: () => ['admin', 'institute-fleet-stats'] as const,

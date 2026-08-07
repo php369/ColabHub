@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Bell, Save, Loader2, Mail, ChevronRight } from 'lucide-react';
+import { Bell, Save, Loader2, Mail, ChevronRight, Building2 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
@@ -9,6 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { useElementHeight } from '../../hooks/useElementHeight';
+import { useInstituteScope, InstituteScopeProvider } from '../../hooks/useInstituteScope';
+import { useActiveInstitutes } from '../../hooks/useActiveInstitutes';
+import { InstitutePickerGrid } from '../../components/admin/InstitutePickerGrid';
 
 /**
  * D19 per-event-type notification channel matrix (P8). One row per
@@ -27,11 +30,28 @@ interface EmailVolume {
   currentMonth: number;
 }
 
+/**
+ * G9: the channel matrix is per-institute (GD1) — same institute-picker gate
+ * as ControlPanel/TermPlan. `email-volume` deliberately stays unscoped: it
+ * tracks usage against the platform's single shared Resend account/quota,
+ * not per-institute business data.
+ */
 export function NotificationChannelsPage() {
+  return (
+    <InstituteScopeProvider>
+      <NotificationChannelsPageInner />
+    </InstituteScopeProvider>
+  );
+}
+
+function NotificationChannelsPageInner() {
+  const { instituteId, setInstituteId } = useInstituteScope();
+  const { institutes, loading: institutesLoading } = useActiveInstitutes();
+
   const channelsQuery = useApiQuery<{ channels: Record<string, ChannelRule> }>(
-    queryKeys.admin.notificationChannels(),
-    () => api.get('/admin/notification-channels'),
-    { staleTime: staleTimes.config }
+    queryKeys.admin.notificationChannels(instituteId),
+    () => api.get('/admin/notification-channels', { instituteId }),
+    { staleTime: staleTimes.config, enabled: !!instituteId }
   );
   const volumeQuery = useApiQuery<EmailVolume>(
     queryKeys.admin.emailVolume(),
@@ -96,10 +116,13 @@ export function NotificationChannelsPage() {
   };
 
   const saveMutation = useApiMutation<{ channels: Record<string, ChannelRule> }, Record<string, ChannelRule>>(
-    (payload) => api.put('/admin/notification-channels', { channels: payload }),
+    (payload) => api.put(
+      `/admin/notification-channels${instituteId ? `?instituteId=${instituteId}` : ''}`,
+      { channels: payload }
+    ),
     {
       successMessage: 'Notification channel matrix saved',
-      invalidates: [queryKeys.admin.notificationChannels()],
+      invalidates: [queryKeys.admin.notificationChannels(instituteId)],
       onSuccess: (data) => {
         setChannels(data?.channels ?? channels);
         setDirty(false);
@@ -110,6 +133,30 @@ export function NotificationChannelsPage() {
   const saving = saveMutation.isPending;
 
   const keys = Object.keys(channels).sort();
+
+  const switchInstituteAction = (
+    <Button variant="outline" onClick={() => setInstituteId(null)}>
+      <Building2 className="w-4 h-4 mr-2" />
+      Switch institute
+    </Button>
+  );
+
+  if (!instituteId) {
+    return (
+      <>
+        <PageHeader
+          title="Notification Rules"
+          description="Pick an institute to manage its notification channel matrix."
+          icon={<Bell className="w-6 h-6" />}
+        />
+        <div className="lg:px-6 lg:pb-6">
+          <div className="max-w-6xl mx-auto">
+            <InstitutePickerGrid institutes={institutes} loading={institutesLoading} onSelect={setInstituteId} />
+          </div>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -126,14 +173,18 @@ export function NotificationChannelsPage() {
           </Button>
         }
         actions={
-          <Button onClick={save} disabled={!dirty || saving} className="hidden md:flex gap-2">
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
-          </Button>
+          <div className="flex items-center gap-2">
+            <div className="hidden md:block">{switchInstituteAction}</div>
+            <Button onClick={save} disabled={!dirty || saving} className="hidden md:flex gap-2">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
+            </Button>
+          </div>
         }
       />
 
       <div className="lg:px-6 lg:pb-6">
         <div className="max-w-6xl mx-auto space-y-4">
+      <div className="flex md:hidden">{switchInstituteAction}</div>
       {volume && (
         // Compact, content-sized (not full-width) — sized to what it says,
         // not stretched into a bar that leaves a dead strip of empty space

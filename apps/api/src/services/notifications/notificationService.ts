@@ -1,10 +1,42 @@
 import mongoose from 'mongoose';
 import { Notification, INotification } from '../../models/Notification';
+import { User } from '../../models/User';
 import { logger } from '../../utils/logger';
 import { getEmailAdapter } from './emailAdapter';
 import { renderTemplate, TemplateData } from './templates';
 import { getEffectiveSystemConfig } from '../systemConfigService';
+import { resolveInstituteByEmail } from '../instituteService';
 import { publishNudge } from './notificationBus';
+
+/**
+ * G9: the channel matrix is per-institute (GD1) — this resolves the
+ * *recipient's* institute, not any admin session (this runs from arbitrary
+ * business-logic call sites with no request context at all). No production
+ * call site sends email-only today (grepped `sendNotification({` across
+ * `apps/api/src`, excluding tests — every one passes `userId`), but the
+ * email-only path is resolved by domain match anyway (G0's
+ * `resolveInstituteByEmail`, built for exactly this "no User doc yet" case)
+ * so a future call site doesn't silently widen past the matrix. Falls back
+ * to `getEffectiveSystemConfig()`'s own no-instituteId chain (sole
+ * institute, then a generic default) only when neither resolves — swallows
+ * errors rather than propagating, preserving `sendNotification`'s
+ * documented never-throws contract against a malformed `userId`.
+ */
+async function resolveRecipientInstituteId(userId?: string | mongoose.Types.ObjectId, email?: string): Promise<string | undefined> {
+  try {
+    if (userId) {
+      const user = await User.findById(userId).select('instituteId').lean();
+      return user?.instituteId?.toString();
+    }
+    if (email) {
+      const institute = await resolveInstituteByEmail(email);
+      return institute?._id.toString();
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Notification service (D17). The only entry point features use to notify
@@ -38,8 +70,12 @@ export interface SendNotificationResult {
  * A template key absent from the matrix is unaffected (both channels, as
  * before) — the matrix only ever narrows, never widens, what a call site asked for.
  */
-async function resolveChannels(templateKey: string, requested: Array<'in-app' | 'email'>): Promise<Array<'in-app' | 'email'>> {
-  const config = await getEffectiveSystemConfig();
+async function resolveChannels(
+  templateKey: string,
+  requested: Array<'in-app' | 'email'>,
+  instituteId?: string
+): Promise<Array<'in-app' | 'email'>> {
+  const config = await getEffectiveSystemConfig(instituteId);
   const rule = config.notificationChannels[templateKey];
   if (!rule) return requested;
   return requested.filter((c) => (c === 'in-app' ? rule.inApp : rule.email));
@@ -56,14 +92,15 @@ async function resolveChannels(templateKey: string, requested: Array<'in-app' | 
  * the same row (double-send). Keeping the two statuses disjoint makes that
  * impossible by construction rather than by timing.
  */
-async function getEmailMode(templateKey: string): Promise<'immediate' | 'digest'> {
-  const config = await getEffectiveSystemConfig();
+async function getEmailMode(templateKey: string, instituteId?: string): Promise<'immediate' | 'digest'> {
+  const config = await getEffectiveSystemConfig(instituteId);
   return config.notificationChannels[templateKey]?.emailMode ?? 'immediate';
 }
 
 export async function sendNotification(params: SendNotificationParams): Promise<SendNotificationResult> {
   const requestedChannels = params.channels ?? ['in-app', 'email'];
-  const channels = await resolveChannels(params.templateKey, requestedChannels);
+  const recipientInstituteId = await resolveRecipientInstituteId(params.userId, params.email);
+  const channels = await resolveChannels(params.templateKey, requestedChannels, recipientInstituteId);
   const result: SendNotificationResult = { notifications: [], errors: [] };
 
   let rendered;
@@ -108,7 +145,7 @@ export async function sendNotification(params: SendNotificationParams): Promise<
         throw new Error('email notification requires email or a userId with an email');
       }
 
-      const emailMode = await getEmailMode(params.templateKey);
+      const emailMode = await getEmailMode(params.templateKey, recipientInstituteId);
 
       doc = await Notification.create({
         userId: params.userId,
