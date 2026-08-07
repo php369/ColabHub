@@ -285,6 +285,29 @@ unverified pending Meta's approval, and this phase must not be read as fully ver
   blocked on Meta's business verification + template approval, outside this plan's control. No
   browser verification of the onboarding modal's new step — `mobileVerificationEnabled` is `false`
   in every environment today (no credentials configured anywhere), so the step renders nothing to
+
+**Update — 2026-08-08 (still not DONE for criterion #2, status unchanged from the table above):**
+Real `WHATSAPP_ACCESS_TOKEN`/`WHATSAPP_PHONE_NUMBER_ID` are now configured on Render. Criterion #1
+(log-only send/verify) has since been demonstrated live in production, not just in tests — via G2's
+public institute-enrollment form's point-of-contact phone step (a parallel, unauthenticated,
+institute-keyed OTP flow built the same session `emailValidation`/mask-format work landed; see G2's
+entry). Owner completed the OTP round-trip end-to-end against the deployed API and confirmed the
+code in Render's logs.
+
+Criterion #2 remains blocked, and the blocker turned out to be more specific than "waiting on Meta":
+creating the WhatsApp Business Account's AUTHENTICATION-category template (`WHATSAPP_OTP_TEMPLATE_NAME`)
+fails with *"This WhatsApp Business account does not have permission to create message template"*,
+while UTILITY and MARKETING templates on the same WABA create and enter review normally — ruling out
+a general WABA/business-verification/config problem. Researched and narrowed down: Meta gates the
+AUTHENTICATION category behind a stricter, separate "Scaling Path" requirement (Business
+Verification, Partner-led Business Verification, or Quality Messaging) plus a messaging-volume bar,
+added specifically because OTP templates have been heavily abused for scam delivery — not merely a
+verification-propagation delay. Owner is waiting out Meta's ~48h post-verification window (business
+verification completed ~2026-08-07) before retrying; if still blocked afterward, next steps are
+checking WhatsApp Manager's own account-quality/scaling-path status directly, and considering a
+WhatsApp Business Solution Provider (Partner-led verification tends to unlock faster than self-serve
+Cloud API) as a fallback. No code changes are implicated — this is entirely a Meta-side account
+eligibility gate.
   click; there is nothing to browser-test until credentials land. Once they do: set
   `WHATSAPP_ACCESS_TOKEN`+`WHATSAPP_PHONE_NUMBER_ID`+`WHATSAPP_OTP_TEMPLATE_NAME` on Render, confirm
   a real OTP arrives, and re-verify the onboarding modal's gate in a browser before considering this
