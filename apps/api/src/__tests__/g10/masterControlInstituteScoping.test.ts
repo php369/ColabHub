@@ -147,6 +147,26 @@ describe('G10 — Master Control institute scoping', () => {
       expect(res.body.data.results[0].status).toBe('failed');
     });
 
+    it('rejects an institute that is not yet approved/active', async () => {
+      const token = await adminToken();
+      const pendingDomain = `g10-pending-${Date.now()}.example`;
+      const pending = await Institute.create({
+        name: 'G10 Pending University', status: 'pending', emailDomains: [pendingDomain], timezone: 'Asia/Kolkata',
+      });
+      invalidateInstituteCache();
+
+      const res = await request(app)
+        .post('/api/v1/admin/users/add')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ instituteId: pending._id.toString(), role: 'view-only', emails: [`g10-pending-user-${Date.now()}@${pendingDomain}`] });
+
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('INSTITUTE_NOT_FOUND');
+
+      await Institute.deleteOne({ _id: pending._id });
+      invalidateInstituteCache();
+    });
+
     it('caps the batch at 5 emails', async () => {
       const token = await adminToken();
       const emails = [1, 2, 3, 4, 5, 6].map((n) => `g10-cap-${n}-${Date.now()}@${domainA}`);

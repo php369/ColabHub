@@ -476,7 +476,11 @@ confirmed to be a one-line re-export, both roles hit the exact same implementati
 
 **Verification criteria:**
 - Selecting institute A filters every one of the six tabs to institute A's data only; `All` shows
-  the unfiltered union (admin-only capability).
+  the unfiltered union (admin-only capability). ~~Applies to all six tabs~~ — as implemented, the
+  Groups tab has no cheap unfiltered-union source (its track list comes from `/view-only/overview`,
+  which resolves a single active term) and instead requires an institute to be explicitly selected;
+  see `GENERALIZATION_STATUS.md`'s G10 entry for the full rationale. The other five tabs meet this
+  criterion as written.
 - Add User creates 1 and creates 5 users correctly scoped to the selected institute/role/track;
   a 6th entry is rejected client-side with a clear cap message.
 
