@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { authenticate, authorize } from '../middleware/auth';
 import { asyncHandler } from '../middleware/errorHandler';
-import { Institute } from '../models/Institute';
+import { Institute, IInstitute } from '../models/Institute';
 import { SystemConfig } from '../models/SystemConfig';
 import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
@@ -20,6 +20,9 @@ import {
   BOOTSTRAP_DEFAULTS,
 } from '../services/systemConfigService';
 import { getTurnstileVerifier } from '../services/turnstileService';
+import { isMobileVerificationRouteAvailable } from '../services/whatsappOtpAdapter';
+import { requestInstitutePocOtp, verifyInstitutePocOtp, toIndianE164, InstitutePocOtpError } from '../services/institutePocOtpService';
+import { pocOtpSendRateLimiter } from '../middleware/userRateLimit';
 
 /**
  * Institute Enrolment admin flow (G2). Two audiences:
@@ -324,8 +327,75 @@ router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response
       // a leaked/misdirected link, not a security boundary by itself.
       name: institute.name,
       rejectionReason: institute.rejectionReason,
+      // Mirrors /public/institute-info's mobileVerificationEnabled — the
+      // point-of-contact phone verification sub-step only renders once real
+      // Meta credentials exist server-side, same "ships disabled" rule as G13.
+      mobileVerificationEnabled: isMobileVerificationRouteAvailable(),
     },
   });
+}));
+
+const pocOtpSendSchema = z.object({ phone: z.string().trim().regex(/^\d{10}$/, 'Enter a 10-digit mobile number') }).strict();
+const pocOtpVerifySchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code') }).strict();
+
+async function resolveInstituteByToken(token: string, res: Response): Promise<IInstitute | null> {
+  const institute = await Institute.findOne({ enrollmentToken: token });
+  if (!institute) {
+    res.status(404).json({ success: false, error: { code: 'INVALID_TOKEN', message: 'This enrollment link is invalid or has expired' } });
+    return null;
+  }
+  return institute;
+}
+
+/**
+ * POST /institutes/onboarding/:token/mobile/send — WhatsApp OTP for the
+ * point of contact's phone (G2 form enhancement). Unauthenticated by design,
+ * same trust model as the rest of /onboarding/:token/* — the unguessable
+ * token is the authorization. Rate-limited per-token+IP since this can
+ * trigger a real WhatsApp send.
+ */
+router.post('/onboarding/:token/mobile/send', pocOtpSendRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+  if (!isMobileVerificationRouteAvailable()) {
+    return res.status(503).json({ success: false, error: { code: 'MOBILE_VERIFICATION_UNAVAILABLE', message: 'Mobile verification is not available yet' } });
+  }
+  const institute = await resolveInstituteByToken(req.params.token, res);
+  if (!institute) return;
+
+  const parsed = pocOtpSendSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Enter a 10-digit mobile number', details: parsed.error.errors } });
+  }
+
+  try {
+    const phoneE164 = toIndianE164(parsed.data.phone);
+    const result = await requestInstitutePocOtp(institute, phoneE164, req);
+    res.json({ success: true, data: { sent: true, loggedOnly: result.loggedOnly } });
+  } catch (error) {
+    if (error instanceof InstitutePocOtpError) {
+      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+    }
+    throw error;
+  }
+}));
+
+router.post('/onboarding/:token/mobile/verify', asyncHandler(async (req: Request, res: Response) => {
+  const institute = await resolveInstituteByToken(req.params.token, res);
+  if (!institute) return;
+
+  const parsed = pocOtpVerifySchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Enter the 6-digit code', details: parsed.error.errors } });
+  }
+
+  try {
+    await verifyInstitutePocOtp(institute, parsed.data.code, req);
+    res.json({ success: true, data: { verified: true } });
+  } catch (error) {
+    if (error instanceof InstitutePocOtpError) {
+      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+    }
+    throw error;
+  }
 }));
 
 /**

@@ -131,6 +131,35 @@ export const otpSendRateLimiter = rateLimit({
 });
 
 /**
+ * WhatsApp OTP send limiter for the public institute-enrollment form's point
+ * of contact — no session exists on this unauthenticated route, so keyed by
+ * the enrollment token + IP instead of a user id (mirrors otpSendRateLimiter's
+ * shape for the authenticated flow).
+ */
+export const pocOtpSendRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+
+  keyGenerator: (req: Request) => `token:${req.params.token}:ip:${req.ip}`,
+
+  handler: (req, res) => {
+    logger.warn('POC OTP send rate limit exceeded', { token: req.params.token, ip: req.ip });
+
+    res.status(429).json({
+      success: false,
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many verification code requests. Please try again in 15 minutes.',
+        retryAfter: 900,
+      },
+    });
+  },
+
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/**
  * API-specific rate limiter for expensive operations
  * Use for file uploads, bulk operations, etc.
  */

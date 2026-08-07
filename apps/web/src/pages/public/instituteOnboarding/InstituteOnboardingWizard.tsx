@@ -1,0 +1,517 @@
+import { useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { toast } from 'sonner';
+import { ArrowLeft, ArrowRight, Building2, Loader2, Mail, Phone, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { api } from '../../../utils/api';
+import { useApiMutation } from '../../../hooks/api/useApiQuery';
+import { TurnstileWidget } from '../../../components/common/TurnstileWidget';
+import { FieldError, FloatingInput, GroupLabel } from '../../../components/modals/onboarding/fields';
+import { ContextBand } from '../../../components/modals/onboarding/illustrations';
+import { EnrollmentHero } from './illustrations';
+import { TimezoneCombobox } from './TimezoneCombobox';
+import { MaskBuilderField } from './MaskBuilderField';
+import { buildIdFormatPattern } from '../../../utils/idFormatMask';
+import { cn } from '../../../lib/utils';
+
+type StepId = 'welcome' | 'basics' | 'contact' | 'idFormats' | 'review';
+const STEPS: StepId[] = ['welcome', 'basics', 'contact', 'idFormats', 'review'];
+const DATA_STEPS: StepId[] = ['basics', 'contact', 'idFormats', 'review'];
+
+interface WizardForm {
+  name: string;
+  shortName: string;
+  website: string;
+  timezone: string;
+  emailDomains: string;
+  mobileCountryCode: string;
+  expectedStudentMin: string;
+  expectedStudentMax: string;
+  expectedFacultyMin: string;
+  expectedFacultyMax: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  studentMask: string;
+  studentExample: string;
+  facultyMask: string;
+  facultyExample: string;
+}
+
+const EMPTY_FORM: WizardForm = {
+  name: '', shortName: '', website: '', timezone: 'Asia/Kolkata', emailDomains: '',
+  mobileCountryCode: '',
+  expectedStudentMin: '', expectedStudentMax: '', expectedFacultyMin: '', expectedFacultyMax: '',
+  contactName: '', contactEmail: '', contactPhone: '',
+  studentMask: '', studentExample: '', facultyMask: '', facultyExample: '',
+};
+
+const stepSpring = { type: 'spring' as const, stiffness: 420, damping: 38 };
+
+interface InstituteOnboardingWizardProps {
+  token: string;
+  prefillName?: string;
+  mobileVerificationEnabled: boolean;
+  onSubmitted: () => void;
+}
+
+export function InstituteOnboardingWizard({ token, prefillName, mobileVerificationEnabled, onSubmitted }: InstituteOnboardingWizardProps) {
+  const [form, setForm] = useState<WizardForm>(() => (prefillName ? { ...EMPTY_FORM, name: prefillName } : EMPTY_FORM));
+  const [stepIndex, setStepIndex] = useState(0);
+  const [direction, setDirection] = useState(1);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [turnstileToken, setTurnstileToken] = useState<string | undefined>();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [otpStage, setOtpStage] = useState<'idle' | 'sent'>('idle');
+  const [otpCode, setOtpCode] = useState('');
+  const [phoneVerified, setPhoneVerified] = useState(false);
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+
+  const currentStep = STEPS[stepIndex];
+  const set = <K extends keyof WizardForm>(key: K, value: WizardForm[K]) => setForm((prev) => ({ ...prev, [key]: value }));
+
+  const domainsList = useMemo(
+    () => form.emailDomains.split(',').map((d) => d.trim().toLowerCase()).filter(Boolean),
+    [form.emailDomains]
+  );
+  const contactEmailDomain = form.contactEmail.split('@')[1]?.toLowerCase();
+  const contactEmailDomainMatches = !form.contactEmail.includes('@') || domainsList.length === 0
+    ? null
+    : domainsList.includes(contactEmailDomain ?? '');
+
+  const goToStep = (id: StepId, dir: number) => {
+    setDirection(dir);
+    setStepIndex(STEPS.indexOf(id));
+  };
+
+  const sendOtpMutation = useApiMutation<{ sent: boolean; loggedOnly: boolean }, void>(
+    () => api.post(`/institutes/onboarding/${token}/mobile/send`, { phone: form.contactPhone }),
+    {
+      onSuccess: (data) => {
+        setOtpStage('sent');
+        setOtpCode('');
+        toast.success(data.loggedOnly ? 'Verification code generated (dev mode — check server logs)' : 'Verification code sent via WhatsApp');
+      },
+    }
+  );
+  const verifyOtpMutation = useApiMutation<{ verified: boolean }, { code: string }>(
+    (vars) => api.post(`/institutes/onboarding/${token}/mobile/verify`, vars),
+    {
+      onSuccess: () => {
+        setPhoneVerified(true);
+        toast.success('Phone number verified');
+      },
+    }
+  );
+
+  const handleSendOtp = async () => {
+    if (!/^\d{10}$/.test(form.contactPhone)) {
+      setErrors((e) => ({ ...e, contactPhone: 'Enter a 10-digit mobile number' }));
+      return;
+    }
+    setIsSendingOtp(true);
+    try {
+      await sendOtpMutation.mutateAsync();
+    } catch {
+      // useApiMutation already surfaced an error toast
+    } finally {
+      setIsSendingOtp(false);
+    }
+  };
+  const handleVerifyOtp = () => {
+    if (!/^\d{6}$/.test(otpCode)) return;
+    verifyOtpMutation.mutate({ code: otpCode });
+  };
+
+  const submitMutation = useApiMutation<{ status: string }, Record<string, unknown>>(
+    (payload) => api.post(`/institutes/onboarding/${token}/submit`, payload),
+    { onSuccess: () => onSubmitted() }
+  );
+
+  const getBasicsErrors = (): Record<string, string> => {
+    const e: Record<string, string> = {};
+    if (!form.name.trim()) e.name = 'Institution name is required';
+    if (domainsList.length === 0) e.emailDomains = 'At least one email domain is required';
+    if (!form.timezone) e.timezone = 'Please select a timezone';
+    if (form.mobileCountryCode && !/^\+\d{1,4}$/.test(form.mobileCountryCode.trim())) e.mobileCountryCode = 'Must look like "+91"';
+    const studentRangeFilled = form.expectedStudentMin || form.expectedStudentMax;
+    if (studentRangeFilled && (!form.expectedStudentMin || !form.expectedStudentMax)) e.expectedStudentCount = 'Fill in both min and max, or leave both blank';
+    else if (studentRangeFilled && Number(form.expectedStudentMax) < Number(form.expectedStudentMin)) e.expectedStudentCount = 'Max must be at least min';
+    const facultyRangeFilled = form.expectedFacultyMin || form.expectedFacultyMax;
+    if (facultyRangeFilled && (!form.expectedFacultyMin || !form.expectedFacultyMax)) e.expectedFacultyCount = 'Fill in both min and max, or leave both blank';
+    else if (facultyRangeFilled && Number(form.expectedFacultyMax) < Number(form.expectedFacultyMin)) e.expectedFacultyCount = 'Max must be at least min';
+    return e;
+  };
+
+  const getContactErrors = (): Record<string, string> => {
+    const e: Record<string, string> = {};
+    if (!form.contactName.trim()) e.contactName = 'Name is required';
+    if (!form.contactEmail.trim()) e.contactEmail = 'Email is required';
+    else if (contactEmailDomainMatches === false) e.contactEmail = `Must be on one of your email domains (${domainsList.join(', ')})`;
+    if (!/^\d{10}$/.test(form.contactPhone)) e.contactPhone = 'Enter a 10-digit mobile number';
+    return e;
+  };
+
+  const getIdFormatErrors = (): Record<string, string> => {
+    const e: Record<string, string> = {};
+    if (!form.studentMask.trim()) e.studentMask = 'Required';
+    if (!form.studentExample.trim()) e.studentExample = 'Required';
+    else if (form.studentMask && !new RegExp(buildIdFormatPattern(form.studentMask)).test(form.studentExample)) e.studentExample = 'Doesn\'t match the format above';
+    if (!form.facultyMask.trim()) e.facultyMask = 'Required';
+    if (!form.facultyExample.trim()) e.facultyExample = 'Required';
+    else if (form.facultyMask && !new RegExp(buildIdFormatPattern(form.facultyMask)).test(form.facultyExample)) e.facultyExample = 'Doesn\'t match the format above';
+    return e;
+  };
+
+  const handleNext = () => {
+    if (currentStep === 'welcome') { goToStep('basics', 1); return; }
+    if (currentStep === 'basics') {
+      const e = getBasicsErrors();
+      setErrors(e);
+      if (Object.keys(e).length > 0) return;
+      goToStep('contact', 1);
+      return;
+    }
+    if (currentStep === 'contact') {
+      const e = getContactErrors();
+      setErrors(e);
+      if (Object.keys(e).length > 0) return;
+      if (mobileVerificationEnabled && !phoneVerified) return;
+      goToStep('idFormats', 1);
+      return;
+    }
+    if (currentStep === 'idFormats') {
+      const e = getIdFormatErrors();
+      setErrors(e);
+      if (Object.keys(e).length > 0) return;
+      goToStep('review', 1);
+    }
+  };
+
+  const handleBack = () => {
+    if (stepIndex <= 0) return;
+    goToStep(STEPS[stepIndex - 1], -1);
+  };
+
+  const handleSubmit = async () => {
+    const basicsErrors = getBasicsErrors();
+    const contactErrors = getContactErrors();
+    const idFormatErrors = getIdFormatErrors();
+    if (Object.keys(basicsErrors).length > 0) { toast.error('Please fix the institution details'); goToStep('basics', -1); return; }
+    if (Object.keys(contactErrors).length > 0) { toast.error('Please fix the point-of-contact details'); goToStep('contact', -1); return; }
+    if (mobileVerificationEnabled && !phoneVerified) { toast.error('Please verify the contact phone number'); goToStep('contact', -1); return; }
+    if (Object.keys(idFormatErrors).length > 0) { toast.error('Please fix the ID formats'); goToStep('idFormats', -1); return; }
+
+    setIsSubmitting(true);
+    try {
+      await submitMutation.mutateAsync({
+        name: form.name.trim(),
+        shortName: form.shortName.trim() || undefined,
+        website: form.website.trim() || undefined,
+        emailDomains: domainsList,
+        expectedStudentCount: form.expectedStudentMin
+          ? { min: Number(form.expectedStudentMin), max: Number(form.expectedStudentMax) }
+          : undefined,
+        expectedFacultyCount: form.expectedFacultyMin
+          ? { min: Number(form.expectedFacultyMin), max: Number(form.expectedFacultyMax) }
+          : undefined,
+        pointOfContact: {
+          name: form.contactName.trim(),
+          email: form.contactEmail.trim(),
+          // Always E.164 — matches whatever the OTP-verify step wrote, so a
+          // verified phone survives this submit (see institutes.ts's
+          // "compare, don't overwrite" merge on pointOfContact).
+          phone: `+91${form.contactPhone}`,
+        },
+        studentIdFormat: { mask: form.studentMask.trim(), example: form.studentExample.trim() },
+        facultyIdFormat: { mask: form.facultyMask.trim(), example: form.facultyExample.trim() },
+        timezone: form.timezone,
+        mobileCountryCode: form.mobileCountryCode.trim() || undefined,
+        turnstileToken,
+      });
+    } catch {
+      // useApiMutation already surfaced an error toast
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const stepMeta: Record<Exclude<StepId, 'welcome'>, { title: string; subtitle: string }> = {
+    basics: { title: 'Tell us about your institution', subtitle: 'The basics — name, domains, and where you are.' },
+    contact: { title: 'Who should we reach?', subtitle: 'The point of contact for this enrollment.' },
+    idFormats: { title: 'Registration number formats', subtitle: 'So the portal can validate student and faculty IDs correctly.' },
+    review: { title: 'Ready to submit?', subtitle: 'One last look before it goes to review.' },
+  };
+  const stepNumber = DATA_STEPS.indexOf(currentStep) + 1;
+
+  return (
+    <div className="flex min-h-screen bg-[#FAF7F2]">
+      <aside className="relative hidden w-[40%] min-w-[360px] max-w-[540px] shrink-0 flex-col justify-between overflow-hidden bg-[#1C3641] px-10 py-9 lg:flex xl:px-12">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F3EDE2] shadow-md">
+            <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-6 w-6 object-contain" />
+          </div>
+          <span className="font-geist text-xl font-bold tracking-tight text-[#F3EDE2]">ColabHub</span>
+        </div>
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: 'easeOut' }}>
+          <EnrollmentHero className="mx-auto my-4 w-full max-w-[320px]" />
+        </motion.div>
+        <div>
+          <div className="mb-3 h-[2px] w-8 rounded-full bg-[#B85C38]" />
+          <p className="font-heading text-lg font-semibold leading-snug text-[#F3EDE2]">Bring your institution onto ColabHub.</p>
+          <p className="mt-2 text-xs font-medium text-[#9FC1CB]/80">Institute enrollment</p>
+        </div>
+      </aside>
+
+      <section className="relative flex min-w-0 flex-1 flex-col">
+        <div className="shrink-0 lg:hidden">
+          <ContextBand subtitle="Institute enrollment" />
+        </div>
+
+        <div className="relative z-10 -mt-7 flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[28px] bg-[#FFFDF9] shadow-[0_-16px_40px_-20px_rgba(28,54,65,0.45)] lg:mt-0 lg:rounded-none lg:shadow-none">
+          <div className="flex min-h-0 flex-1 flex-col lg:items-center lg:justify-center lg:px-14">
+            <div className="flex min-h-0 w-full flex-1 flex-col lg:h-[680px] lg:max-h-[calc(100dvh-5rem)] lg:max-w-[520px] lg:flex-none">
+              {currentStep !== 'welcome' && (
+                <div className="shrink-0 px-5 pb-4 pt-6 sm:px-8 lg:px-0 lg:pt-0">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 rounded-full bg-[#E3EDEF] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#3E6570]">
+                      <Building2 className="h-3 w-3" /> Enrollment
+                    </span>
+                    <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#A8A094]">Step {stepNumber} of {DATA_STEPS.length}</span>
+                  </div>
+                  <div className="mt-3.5 flex gap-1.5 lg:hidden">
+                    {DATA_STEPS.map((s, i) => (
+                      <div key={s} className="h-1 flex-1 overflow-hidden rounded-full bg-[#EDE7DC]">
+                        <motion.div className="h-full rounded-full bg-[#B85C38]" initial={false} animate={{ width: i < stepNumber ? '100%' : '0%' }} transition={{ type: 'spring', stiffness: 300, damping: 30 }} />
+                      </div>
+                    ))}
+                  </div>
+                  <h2 className="mt-5 font-heading text-[1.4rem] font-extrabold tracking-tight text-[#2E2A26] sm:text-2xl">{stepMeta[currentStep as Exclude<StepId, 'welcome'>].title}</h2>
+                  <p className="mt-1 text-[13.5px] font-medium text-[#7A736A]">{stepMeta[currentStep as Exclude<StepId, 'welcome'>].subtitle}</p>
+                </div>
+              )}
+
+              <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2 sm:px-8 lg:px-0 [scrollbar-color:#D8D2C6_transparent] [scrollbar-gutter:stable] [scrollbar-width:thin]">
+                <div className={cn('w-full', currentStep === 'welcome' && 'my-auto')}>
+                  <AnimatePresence mode="wait" custom={direction}>
+                    <motion.div
+                      key={currentStep}
+                      custom={direction}
+                      initial={{ opacity: 0, x: direction > 0 ? 28 : -28 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: direction > 0 ? -28 : 28 }}
+                      transition={{ x: stepSpring, opacity: { duration: 0.16 } }}
+                    >
+                      {currentStep === 'welcome' && (
+                        <div className="space-y-6 py-8 text-center lg:hidden">
+                          <EnrollmentHero className="mx-auto w-full max-w-[260px]" />
+                          <div>
+                            <h1 className="font-heading text-2xl font-extrabold tracking-tight text-[#2E2A26]">{form.name ? `Welcome, ${form.name}` : 'Enroll your institution'}</h1>
+                            <p className="mt-2 text-[13.5px] font-medium text-[#7A736A]">A few details and you're on your way to a ColabHub portal of your own.</p>
+                          </div>
+                        </div>
+                      )}
+                      {currentStep === 'welcome' && (
+                        <div className="hidden space-y-4 lg:block">
+                          <h1 className="font-heading text-3xl font-extrabold tracking-tight text-[#2E2A26]">{form.name ? `Welcome, ${form.name}` : 'Enroll your institution'}</h1>
+                          <p className="text-[15px] font-medium text-[#7A736A]">A few details about your institution, its point of contact, and how student/faculty IDs look — and you're on your way to a ColabHub portal of your own.</p>
+                        </div>
+                      )}
+
+                      {currentStep === 'basics' && (
+                        <div className="space-y-4">
+                          <div className="grid grid-cols-2 gap-3">
+                            <FloatingInput label="Institution name" value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} autoFocus />
+                            <FloatingInput label="Short name" value={form.shortName} onChange={(e) => set('shortName', e.target.value)} />
+                          </div>
+                          <FloatingInput label="Website (https://...)" value={form.website} onChange={(e) => set('website', e.target.value)} />
+                          <TimezoneCombobox label="Timezone" value={form.timezone} onChange={(v) => set('timezone', v)} error={errors.timezone} />
+                          <div>
+                            <FloatingInput label="Email domain(s)" value={form.emailDomains} onChange={(e) => set('emailDomains', e.target.value)} error={errors.emailDomains} />
+                            <p className="mt-1 pl-1 text-[11px] text-[#A8A094]">Comma-separated — e.g. university.edu, cs.university.edu</p>
+                          </div>
+                          <FloatingInput label="Mobile country code (e.g. +91)" value={form.mobileCountryCode} onChange={(e) => set('mobileCountryCode', e.target.value)} className="max-w-[160px]" error={errors.mobileCountryCode} />
+                          <div>
+                            <GroupLabel>Expected students (rough range, optional)</GroupLabel>
+                            <div className="grid grid-cols-2 gap-3">
+                              <FloatingInput label="Min" type="number" min="0" value={form.expectedStudentMin} onChange={(e) => set('expectedStudentMin', e.target.value)} />
+                              <FloatingInput label="Max" type="number" min="0" value={form.expectedStudentMax} onChange={(e) => set('expectedStudentMax', e.target.value)} />
+                            </div>
+                            <FieldError message={errors.expectedStudentCount} />
+                          </div>
+                          <div>
+                            <GroupLabel>Expected faculty (rough range, optional)</GroupLabel>
+                            <div className="grid grid-cols-2 gap-3">
+                              <FloatingInput label="Min" type="number" min="0" value={form.expectedFacultyMin} onChange={(e) => set('expectedFacultyMin', e.target.value)} />
+                              <FloatingInput label="Max" type="number" min="0" value={form.expectedFacultyMax} onChange={(e) => set('expectedFacultyMax', e.target.value)} />
+                            </div>
+                            <FieldError message={errors.expectedFacultyCount} />
+                          </div>
+                        </div>
+                      )}
+
+                      {currentStep === 'contact' && (
+                        <div className="space-y-4">
+                          <FloatingInput label="Point of contact name" value={form.contactName} onChange={(e) => set('contactName', e.target.value)} error={errors.contactName} autoFocus />
+                          <div>
+                            <FloatingInput
+                              label="Email"
+                              type="email"
+                              value={form.contactEmail}
+                              onChange={(e) => set('contactEmail', e.target.value)}
+                              error={errors.contactEmail}
+                            />
+                            {!errors.contactEmail && contactEmailDomainMatches === true && (
+                              <p className="mt-1 pl-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-700"><ShieldCheck className="h-3 w-3" /> Matches your email domain</p>
+                            )}
+                            {!errors.contactEmail && contactEmailDomainMatches === false && (
+                              <p className="mt-1 pl-1 flex items-center gap-1 text-[11px] font-semibold text-[#BE4D3A]"><ShieldAlert className="h-3 w-3" /> Doesn't match {domainsList.join(', ')}</p>
+                            )}
+                          </div>
+                          <FloatingInput
+                            label="Mobile number"
+                            type="tel"
+                            inputMode="numeric"
+                            prefix="+91"
+                            value={form.contactPhone}
+                            onChange={(e) => {
+                              set('contactPhone', e.target.value.replace(/\D/g, '').slice(0, 10));
+                              if (mobileVerificationEnabled) { setOtpStage('idle'); setOtpCode(''); setPhoneVerified(false); }
+                            }}
+                            error={errors.contactPhone}
+                          />
+                          {mobileVerificationEnabled && (
+                            <div className="rounded-xl border border-[#E7E0D4] bg-[#F9F6EF] px-4 py-3.5">
+                              {phoneVerified ? (
+                                <div className="flex items-center gap-2 text-[13px] font-semibold text-emerald-700"><ShieldCheck className="h-4 w-4" /> Phone number verified</div>
+                              ) : otpStage === 'idle' ? (
+                                <button
+                                  type="button"
+                                  onClick={handleSendOtp}
+                                  disabled={!/^\d{10}$/.test(form.contactPhone) || isSendingOtp || sendOtpMutation.isPending}
+                                  className="flex items-center gap-2 text-[13px] font-bold text-[#B85C38] disabled:opacity-50"
+                                >
+                                  {(isSendingOtp || sendOtpMutation.isPending) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Phone className="h-3.5 w-3.5" />}
+                                  Send verification code via WhatsApp
+                                </button>
+                              ) : (
+                                <div className="space-y-2.5">
+                                  <p className="text-[12px] font-medium text-[#7A736A]">Enter the 6-digit code sent to that number</p>
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      inputMode="numeric"
+                                      maxLength={6}
+                                      value={otpCode}
+                                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                      className="h-10 w-28 rounded-lg border border-[#E7E0D4] bg-white px-3 text-[15px] font-semibold tracking-[0.2em] focus:outline-none focus:ring-2 focus:ring-[#B85C38]/30"
+                                      placeholder="000000"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={handleVerifyOtp}
+                                      disabled={otpCode.length !== 6 || verifyOtpMutation.isPending}
+                                      className="flex h-10 items-center gap-1.5 rounded-lg bg-[#B85C38] px-3.5 text-[13px] font-bold text-white disabled:opacity-50"
+                                    >
+                                      {verifyOtpMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Verify
+                                    </button>
+                                  </div>
+                                  <button type="button" onClick={handleSendOtp} disabled={isSendingOtp || sendOtpMutation.isPending} className="text-[11.5px] font-semibold text-[#7A736A] underline decoration-dotted underline-offset-2 disabled:opacity-50">
+                                    Resend code
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {currentStep === 'idFormats' && (
+                        <div className="space-y-4">
+                          <MaskBuilderField
+                            title="Student registration number"
+                            mask={form.studentMask}
+                            example={form.studentExample}
+                            onMaskChange={(v) => set('studentMask', v)}
+                            onExampleChange={(v) => set('studentExample', v)}
+                            maskError={errors.studentMask}
+                            exampleError={errors.studentExample}
+                          />
+                          <MaskBuilderField
+                            title="Faculty employee ID"
+                            mask={form.facultyMask}
+                            example={form.facultyExample}
+                            onMaskChange={(v) => set('facultyMask', v)}
+                            onExampleChange={(v) => set('facultyExample', v)}
+                            maskError={errors.facultyMask}
+                            exampleError={errors.facultyExample}
+                          />
+                        </div>
+                      )}
+
+                      {currentStep === 'review' && (
+                        <div className="space-y-4">
+                          <div className="space-y-2 rounded-xl border border-[#E7E0D4] bg-[#F9F6EF] p-4 text-[13px]">
+                            <ReviewRow label="Institution" value={form.name} />
+                            <ReviewRow label="Domains" value={domainsList.join(', ')} />
+                            <ReviewRow label="Timezone" value={form.timezone} />
+                            <ReviewRow label="Point of contact" value={`${form.contactName} · ${form.contactEmail}`} />
+                            <ReviewRow label="Phone" value={`+91 ${form.contactPhone}${phoneVerified ? ' ✓' : ''}`} />
+                            <ReviewRow label="Student ID format" value={`${form.studentMask} (e.g. ${form.studentExample})`} />
+                            <ReviewRow label="Faculty ID format" value={`${form.facultyMask} (e.g. ${form.facultyExample})`} />
+                          </div>
+                          <TurnstileWidget onVerify={setTurnstileToken} />
+                        </div>
+                      )}
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+              </div>
+
+              <div className="shrink-0 border-t border-[#EFE9DF] bg-[#FFFDF9] px-5 pt-4 pb-[max(env(safe-area-inset-bottom),1rem)] sm:px-8 lg:px-0">
+                {currentStep === 'welcome' ? (
+                  <button type="button" onClick={handleNext} className="group flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-[15px] font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] active:scale-[0.99]">
+                    Get started <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2.5">
+                    <button type="button" onClick={handleBack} aria-label="Back" className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-xl border border-[#E7E0D4] bg-white text-[#7A736A] transition-colors hover:border-[#C9BFAF] hover:text-[#2E2A26]">
+                      <ArrowLeft className="h-4 w-4" />
+                    </button>
+                    {currentStep === 'review' ? (
+                      <button
+                        type="button"
+                        onClick={handleSubmit}
+                        disabled={isSubmitting}
+                        className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-[15px] font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] disabled:opacity-60"
+                      >
+                        {isSubmitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Submitting…</> : <><Mail className="h-4 w-4" /> Submit for review</>}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleNext}
+                        disabled={currentStep === 'contact' && mobileVerificationEnabled && !phoneVerified}
+                        className="group flex h-[52px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-[15px] font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] disabled:opacity-50"
+                      >
+                        Continue <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ReviewRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <span className="text-[#7A736A]">{label}</span>
+      <span className="text-right font-semibold text-[#2E2A26]">{value || '—'}</span>
+    </div>
+  );
+}
