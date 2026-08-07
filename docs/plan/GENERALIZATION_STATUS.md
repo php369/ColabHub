@@ -26,7 +26,7 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | G10 | Master Control institute filter + Add User | NOT STARTED | — | — |
 | G11 | View-only dashboard redesign | NOT STARTED | — | — |
 | G12 | Cloudflare Turnstile rollout confirmation | NOT STARTED | — | — |
-| G13 | WhatsApp OTP mandatory mobile verification | DONE (criterion #1 only — see note) | 2026-08-07 | pending commit |
+| G13 | WhatsApp OTP mandatory mobile verification | DONE (criterion #1 only — see note) | 2026-08-07 | fb87661 |
 | G14 | DNS TXT domain-ownership verification (admin-toggled, per link) | NOT STARTED | — | — |
 
 ---
