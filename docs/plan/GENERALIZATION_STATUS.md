@@ -21,7 +21,7 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | G5 | Eligibility Upload institute selector | DONE | 2026-08-07 | b3e2705 |
 | G6 | Admin home: cross-institute fleet view | DONE | 2026-08-07 | b3e2705 |
 | G7 | Feedback page institute filter | DONE | 2026-08-07 | b3e2705 |
-| G8 | Control Panel institute scoping | DONE | 2026-08-08 | (pending commit) |
+| G8 | Control Panel institute scoping | DONE | 2026-08-08 | f8c616d |
 | G9 | Notification Rules institute scoping | NOT STARTED | — | — |
 | G10 | Master Control institute filter + Add User | NOT STARTED | — | — |
 | G11 | View-only dashboard redesign | NOT STARTED | — | — |
