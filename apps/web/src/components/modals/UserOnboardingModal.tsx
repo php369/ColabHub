@@ -88,7 +88,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const { user, updateUser } = useAuthStore();
     const isStudent = isStudentRole(user?.role);
     const isViewOnly = user?.role === 'view-only';
-    const { instituteName, isLoading: instituteLoading, studentIdFormat, facultyIdFormat } = useInstituteInfo();
+    const { instituteName, isLoading: instituteLoading, studentIdFormat, facultyIdFormat, mobileVerificationEnabled } = useInstituteInfo();
+    // G13: only gates the flow once real Meta credentials + an approved
+    // template exist server-side — ships disabled (no UI, no gate) otherwise.
+    const mobileGateActive = Boolean(mobileVerificationEnabled);
     const [turnstileToken, setTurnstileToken] = useState<string | undefined>();
     // R21 groups onboarding with the public/unauthenticated surfaces — strict
     // light-mode only while this full-screen modal is up, regardless of the
@@ -122,6 +125,31 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
         }
     );
 
+    // G13: WhatsApp OTP mobile verification. Hook calls live here (unconditional,
+    // before the `if (!isOpen) return null` below) — the handler functions that
+    // use them are defined further down, alongside the other step handlers.
+    const sendOtpMutation = useApiMutation<{ sent: boolean; loggedOnly: boolean }, void>(
+        () => api.post('/mobile-verification/send'),
+        {
+            onSuccess: (data) => {
+                setOtpStage('sent');
+                setOtpCode('');
+                toast.success(data.loggedOnly
+                    ? 'Verification code generated (dev mode — check server logs)'
+                    : 'Verification code sent via WhatsApp');
+            },
+        }
+    );
+    const verifyOtpMutation = useApiMutation<{ verified: boolean }, { code: string }>(
+        (vars) => api.post('/mobile-verification/verify', vars),
+        {
+            onSuccess: () => {
+                setVerifiedNumber(draft.mobileNumber);
+                toast.success('Mobile number verified');
+            },
+        }
+    );
+
     // P9A.8 + P9A.2 (item 7): the wizard's in-progress input (including which
     // step the user is on) survives a background token refresh, an inactivity
     // re-auth cycle, or an accidental tab close — restored verbatim on remount.
@@ -133,6 +161,14 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
+    // G13: mobile OTP verification — local to this modal instance (not part
+    // of the autosaved draft), so a restored/mid-session draft always starts
+    // unverified rather than trusting stale client-side state.
+    const [otpStage, setOtpStage] = useState<'idle' | 'sent'>('idle');
+    const [otpCode, setOtpCode] = useState('');
+    const [isSavingNumber, setIsSavingNumber] = useState(false);
+    const [verifiedNumber, setVerifiedNumber] = useState<string | null>(null);
+    const mobileVerified = !mobileGateActive || (verifiedNumber !== null && verifiedNumber === draft.mobileNumber);
     const [isChecked, setIsChecked] = useState(false);
     const [direction, setDirection] = useState(1);
     // Suppresses the body-zone scrollbar for the duration of the step-slide
@@ -191,6 +227,32 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
 
     if (!isOpen) return null;
 
+    // The number lives in draft (local) until final submit — OTP send needs
+    // it on the User doc first (mobileOtpService reads the saved profile,
+    // not request-body overrides), so this persists it a step early via the
+    // same PATCH /me the final submit uses.
+    const handleSendOtp = async () => {
+        if (!/^\d{10}$/.test(draft.mobileNumber)) {
+            setErrors((e) => ({ ...e, mobileNumber: 'Mobile number must be 10 digits' }));
+            return;
+        }
+        setIsSavingNumber(true);
+        try {
+            await userService.updateProfile({ mobileNumber: draft.mobileNumber.trim() });
+        } catch (error: any) {
+            setIsSavingNumber(false);
+            toast.error(error.response?.data?.error?.message || 'Could not save your mobile number');
+            return;
+        }
+        setIsSavingNumber(false);
+        sendOtpMutation.mutate();
+    };
+
+    const handleVerifyOtp = () => {
+        if (!/^\d{6}$/.test(otpCode)) return;
+        verifyOtpMutation.mutate({ code: otpCode });
+    };
+
     const getAboutErrors = (): Record<string, string> => {
         const e: Record<string, string> = {};
         if (!draft.firstName.trim()) e.firstName = 'First name is required';
@@ -247,6 +309,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
             const e = getAboutErrors();
             setErrors(e);
             if (Object.keys(e).length > 0) return;
+            if (mobileGateActive && !mobileVerified) return;
             goToStep('details', 1);
             return;
         }
@@ -284,6 +347,11 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
         if (Object.keys(detailsErrors).length > 0) {
             toast.error(`Please fix the errors in ${isStudent ? 'Academic' : 'Professional'} Details`);
             goToStep('details', -1);
+            return;
+        }
+        if (mobileGateActive && !mobileVerified) {
+            toast.error('Please verify your mobile number to continue');
+            goToStep('about', -1);
             return;
         }
         if (!isViewOnly && !calendarConnected) {
@@ -609,10 +677,67 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                         type="tel"
                                                         inputMode="numeric"
                                                         value={draft.mobileNumber}
-                                                        onChange={(e) => set('mobileNumber', e.target.value.replace(/\D/g, '').slice(0, 10))}
+                                                        onChange={(e) => {
+                                                            set('mobileNumber', e.target.value.replace(/\D/g, '').slice(0, 10));
+                                                            if (mobileGateActive) { setOtpStage('idle'); setOtpCode(''); }
+                                                        }}
                                                         className="tracking-wide"
                                                         error={errors.mobileNumber && !/^\d{10}$/.test(draft.mobileNumber) ? errors.mobileNumber : undefined}
                                                     />
+
+                                                    {mobileGateActive && (
+                                                        <div className="rounded-xl border border-[#E7E0D4] bg-[#F9F6EF] px-4 py-3.5">
+                                                            {mobileVerified ? (
+                                                                <div className="flex items-center gap-2 text-[13px] font-semibold text-emerald-700">
+                                                                    <ShieldCheck className="h-4 w-4" />
+                                                                    Mobile number verified
+                                                                </div>
+                                                            ) : otpStage === 'idle' ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={handleSendOtp}
+                                                                    disabled={!/^\d{10}$/.test(draft.mobileNumber) || isSavingNumber || sendOtpMutation.isPending}
+                                                                    className="flex items-center gap-2 text-[13px] font-bold text-[#B85C38] disabled:opacity-50"
+                                                                >
+                                                                    {(isSavingNumber || sendOtpMutation.isPending)
+                                                                        ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                                        : <ShieldAlert className="h-3.5 w-3.5" />}
+                                                                    Send verification code via WhatsApp
+                                                                </button>
+                                                            ) : (
+                                                                <div className="space-y-2.5">
+                                                                    <p className="text-[12px] font-medium text-[#7A736A]">Enter the 6-digit code sent to your WhatsApp</p>
+                                                                    <div className="flex items-center gap-2">
+                                                                        <input
+                                                                            inputMode="numeric"
+                                                                            maxLength={6}
+                                                                            value={otpCode}
+                                                                            onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                                                            className="h-10 w-28 rounded-lg border border-[#E7E0D4] bg-white px-3 text-[15px] font-semibold tracking-[0.2em] focus:outline-none focus:ring-2 focus:ring-[#B85C38]/30"
+                                                                            placeholder="000000"
+                                                                        />
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={handleVerifyOtp}
+                                                                            disabled={otpCode.length !== 6 || verifyOtpMutation.isPending}
+                                                                            className="flex h-10 items-center gap-1.5 rounded-lg bg-[#B85C38] px-3.5 text-[13px] font-bold text-white disabled:opacity-50"
+                                                                        >
+                                                                            {verifyOtpMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                                                            Verify
+                                                                        </button>
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={handleSendOtp}
+                                                                        disabled={isSavingNumber || sendOtpMutation.isPending}
+                                                                        className="text-[11.5px] font-semibold text-[#7A736A] underline decoration-dotted underline-offset-2 disabled:opacity-50"
+                                                                    >
+                                                                        Resend code
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
 
                                                     <div>
                                                         <GroupLabel>Gender *</GroupLabel>
@@ -910,7 +1035,8 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                             // fails silently on error) — block Continue past 'details'
                                                             // rather than let a still-loading fetch fall back to the
                                                             // generic 11-digit default and reject a valid submission.
-                                                            (currentStep === 'details' && isStudent && instituteLoading)
+                                                            (currentStep === 'details' && isStudent && instituteLoading) ||
+                                                            (currentStep === 'about' && mobileGateActive && !mobileVerified)
                                                         }
                                                         className={cn(ctaClass, 'group flex-1 disabled:opacity-50 disabled:hover:bg-[#B85C38]')}
                                                     >

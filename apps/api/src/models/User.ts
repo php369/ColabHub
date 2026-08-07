@@ -24,6 +24,10 @@ export interface IUser extends Document {
   designation?: string; // For faculty: Prof, Associate Prof., Assistant prof, adhoc
   dateOfJoining?: Date;
   mobileNumber?: string;
+  /** G13: set once a WhatsApp OTP sent to mobileNumber (+ institute country code) is confirmed.
+   * Any change to mobileNumber must reset this — see the pre-save hook below. */
+  mobileVerified?: boolean;
+  mobileVerifiedAt?: Date;
   specialisation?: string;
   departmentOther?: string; // For "others" option in department
   specialisationOther?: string; // For "others" option in specialisation
@@ -115,6 +119,13 @@ const UserSchema = new Schema<IUser>({
       validator: (v: string) => /^\d{10}$/.test(v),
       message: 'Mobile number must be 10 digits'
     }
+  },
+  mobileVerified: {
+    type: Boolean,
+    default: false,
+  },
+  mobileVerifiedAt: {
+    type: Date,
   },
   specialisation: {
     type: String,
@@ -225,6 +236,42 @@ UserSchema.index(
 // any Institute resolution runs, so it can't be forced to carry one). Self-heals
 // via the sole-institute fallback first — same pattern as Term's pre-validate
 // hook — for any write path that creates a user without resolving one explicitly.
+// G13: a changed mobile number invalidates any prior verification — the number
+// that got verified is no longer the number on file. Skipped when mobileVerified
+// itself is being set in the same save (mobileOtpService's verify path sets both
+// together), so a legitimate verify-success write isn't immediately undone.
+UserSchema.pre('save', function (next) {
+  if (this.isModified('mobileNumber') && !this.isModified('mobileVerified')) {
+    this.mobileVerified = false;
+    this.mobileVerifiedAt = undefined;
+  }
+  next();
+});
+
+// Same reset, for the update-query path (routes/users.ts PATCH /me uses
+// findByIdAndUpdate, which document middleware above never sees). Unlike the
+// pre('save') hook, presence in $set isn't enough here: the onboarding
+// modal's final submit re-sends mobileNumber unconditionally (even after the
+// user already verified it a step earlier), so this must compare against
+// what's actually stored, not just check the key exists.
+UserSchema.pre('findOneAndUpdate', async function (next) {
+  const update = this.getUpdate() as Record<string, any> | null;
+  const setPart = update?.$set ?? update;
+  if (setPart && 'mobileNumber' in setPart && !('mobileVerified' in setPart)) {
+    const current = await this.model.findOne(this.getQuery()).select('mobileNumber').lean();
+    if (!current || (current as any).mobileNumber !== setPart.mobileNumber) {
+      // A plain `undefined` value gets silently dropped from a Mongoose
+      // update object rather than clearing the field in MongoDB — $unset is
+      // the only way to actually remove mobileVerifiedAt here, so it's added
+      // directly on the update object (getUpdate() returns it by reference).
+      this.set({ mobileVerified: false });
+      const currentUpdate = this.getUpdate() as Record<string, any>;
+      currentUpdate.$unset = { ...(currentUpdate.$unset ?? {}), mobileVerifiedAt: 1 };
+    }
+  }
+  next();
+});
+
 UserSchema.pre('save', async function (next) {
   if (this.role !== 'admin' && !this.instituteId) {
     const { getSoleInstitute } = await import('../services/instituteService');

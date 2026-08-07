@@ -35,6 +35,10 @@ export interface IInstitute extends Document {
   };
   studentIdFormat?: IIdFormat;
   facultyIdFormat?: IIdFormat;
+  /** G13: country calling code (e.g. "+91") prepended to User.mobileNumber to form the
+   * E.164 address WhatsApp OTP sends to. Submitted by the institute's own point of
+   * contact (G2's onboarding form) — never a hardcoded default. */
+  mobileCountryCode?: string;
   /** Unique unguessable token for the shareable public enrollment-request link (G2). */
   enrollmentToken?: string;
   /**
@@ -119,6 +123,15 @@ const InstituteSchema = new Schema<IInstitute>({
   },
   studentIdFormat: { type: IdFormatSchema },
   facultyIdFormat: { type: IdFormatSchema },
+  mobileCountryCode: {
+    type: String,
+    trim: true,
+    maxlength: 5,
+    validate: {
+      validator: (v: string) => /^\+\d{1,4}$/.test(v),
+      message: 'Mobile country code must look like "+91"',
+    },
+  },
   enrollmentToken: {
     type: String,
     trim: true,

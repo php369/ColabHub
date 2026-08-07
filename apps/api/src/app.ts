@@ -79,6 +79,11 @@ export function createApp(): Express {
   app.use(userRateLimiter);
 
   app.use('/api/v1/eligibility', express.json({ limit: '8mb' }));
+  // Meta webhook (G13): needs the raw request body to verify X-Hub-Signature-256
+  // against WHATSAPP_APP_SECRET — the global express.json() below would already
+  // have consumed/reserialized it, losing byte-for-byte fidelity the HMAC needs.
+  // Path-scoped, registered first, same precedent as the eligibility override above.
+  app.use('/api/v1/whatsapp-webhook', express.raw({ type: '*/*', limit: '1mb' }));
   app.use(express.json({ limit: config.JSON_BODY_LIMIT }));
   app.use(express.urlencoded({ extended: true, limit: config.JSON_BODY_LIMIT }));
 

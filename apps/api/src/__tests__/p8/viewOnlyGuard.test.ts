@@ -47,6 +47,8 @@ import analyticsRoutes from '../../routes/analytics';
 import viewOnlyRoutes from '../../routes/viewOnly';
 import notificationRoutes from '../../routes/notifications';
 import instituteRoutes from '../../routes/institutes';
+import mobileVerificationRoutes from '../../routes/mobileVerification';
+import whatsappWebhookRoutes from '../../routes/whatsappWebhook';
 
 process.env.RESEND_API_KEY = '';
 
@@ -70,6 +72,8 @@ const MOUNTS: Array<[string, any]> = [
   ['/api/v1/analytics', analyticsRoutes], ['/api/v1/view-only', viewOnlyRoutes],
   ['/api/v1/notifications', notificationRoutes],
   ['/api/v1/institutes', instituteRoutes],
+  ['/api/v1/mobile-verification', mobileVerificationRoutes],
+  ['/api/v1/whatsapp-webhook', whatsappWebhookRoutes],
 ];
 
 /**
@@ -117,6 +121,14 @@ function getMountedApiPrefixes(): string[] {
  *    institute-enrollment form, filled in by a point of contact who has no
  *    portal account (and no session) at all. The route's own authorization
  *    is the unguessable crypto.randomBytes token, not a role check.
+ *  - POST /mobile-verification/send and /verify (G13): same self-scoped
+ *    category as PATCH /users/me above — a view-only account still goes
+ *    through the shared onboarding wizard, and the mandatory mobile-
+ *    verification step (once active) applies to every role identically.
+ *  - POST /whatsapp-webhook (G13): unauthenticated by design, same category
+ *    as the auth routes above — Meta calls this, not a portal user; there is
+ *    no session concept on this path at all, and its own authorization is
+ *    the X-Hub-Signature-256 HMAC, not a role check.
  *
  *  google-calendar and notifications are deliberately NOT allowlisted —
  *  both routers carry their own view-only role block (router.use, see
@@ -135,6 +147,9 @@ const ALLOWLIST = new Set<string>([
   'PATCH /api/v1/users/me',
   'PUT /api/v1/users/name',
   'POST /api/v1/institutes/onboarding/:token/submit',
+  'POST /api/v1/mobile-verification/send',
+  'POST /api/v1/mobile-verification/verify',
+  'POST /api/v1/whatsapp-webhook/',
 ]);
 
 describe('P8 Wave D — view-only zero-write guard', () => {

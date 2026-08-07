@@ -102,6 +102,35 @@ export const strictRateLimiter = rateLimit({
 });
 
 /**
+ * WhatsApp OTP send limiter (G13) — keyed per authenticated user (this route
+ * always sits behind `authenticate`), not per phone: the number lives on the
+ * user's own profile, so throttling the account throttles the number too,
+ * and avoids a shared key across users who mistype the same number.
+ */
+export const otpSendRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // 5 send attempts per 15 minutes
+
+  keyGenerator: (req: Request) => (req.user?.id ? `user:${req.user.id}` : `ip:${req.ip}`),
+
+  handler: (req, res) => {
+    logger.warn('OTP send rate limit exceeded', { userId: req.user?.id, ip: req.ip });
+
+    res.status(429).json({
+      success: false,
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many verification code requests. Please try again in 15 minutes.',
+        retryAfter: 900,
+      },
+    });
+  },
+
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/**
  * API-specific rate limiter for expensive operations
  * Use for file uploads, bulk operations, etc.
  */

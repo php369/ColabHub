@@ -52,6 +52,10 @@ const submitSchema = z.object({
   studentIdFormat: idFormatInputSchema,
   facultyIdFormat: idFormatInputSchema,
   timezone: z.string().trim().max(100).optional(),
+  // G13: country calling code for WhatsApp OTP delivery — optional (mobile
+  // verification simply stays unusable for this institute until an admin/POC
+  // fills it in later) since it's new to G2's already-shipped form.
+  mobileCountryCode: z.string().trim().regex(/^\+\d{1,4}$/, 'Must look like "+91"').optional(),
   turnstileToken: z.string().optional(),
 }).strict();
 
@@ -213,6 +217,47 @@ router.post('/admin/:id/reject', authenticate, authorize('admin'), asyncHandler(
 }));
 
 /**
+ * PATCH /institutes/admin/:id/mobile-country-code — G13's write path for the
+ * only field WhatsApp OTP needs that G2's one-time enrollment form can't
+ * backfill onto an already-approved institute (the form can't be resubmitted
+ * once `submittedAt` is set, and there is no general institute-edit endpoint
+ * yet). Narrowly scoped to this one field rather than a general PATCH.
+ */
+router.patch('/admin/:id/mobile-country-code', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const schema = z.object({
+    mobileCountryCode: z.string().trim().regex(/^\+\d{1,4}$/, 'Must look like "+91"'),
+  }).strict();
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'Must look like "+91"', details: parsed.error.errors },
+    });
+  }
+
+  const institute = await Institute.findById(req.params.id);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+
+  const before = { mobileCountryCode: institute.mobileCountryCode };
+  institute.mobileCountryCode = parsed.data.mobileCountryCode;
+  await institute.save();
+  invalidateInstituteCache();
+
+  await audit({
+    req,
+    action: 'institute.set-mobile-country-code',
+    entity: 'Institute',
+    entityId: institute._id,
+    before,
+    after: { mobileCountryCode: institute.mobileCountryCode },
+  });
+
+  res.json({ success: true, data: { institute } });
+}));
+
+/**
  * GET /institutes/onboarding/:token — unauthenticated. Returns only enough
  * for the public form to render the right state (blank form / already
  * submitted / rejected) — never leaks other institutes' data since the token
@@ -295,6 +340,7 @@ router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: 
     example: data.facultyIdFormat.example,
   };
   if (data.timezone) institute.timezone = data.timezone;
+  if (data.mobileCountryCode) institute.mobileCountryCode = data.mobileCountryCode;
   institute.submittedAt = new Date();
 
   try {

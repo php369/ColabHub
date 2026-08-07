@@ -26,7 +26,7 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | G10 | Master Control institute filter + Add User | NOT STARTED | — | — |
 | G11 | View-only dashboard redesign | NOT STARTED | — | — |
 | G12 | Cloudflare Turnstile rollout confirmation | NOT STARTED | — | — |
-| G13 | WhatsApp OTP mandatory mobile verification | NOT STARTED | — | — |
+| G13 | WhatsApp OTP mandatory mobile verification | DONE (criterion #1 only — see note) | 2026-08-07 | pending commit |
 | G14 | DNS TXT domain-ownership verification (admin-toggled, per link) | NOT STARTED | — | — |
 
 ---
@@ -192,3 +192,100 @@ Everything above is correct *only while exactly one institute (SRM-AP) is `activ
 1. **`termPlanService.getActiveTerm()` is unscoped** (`Term.findOne({status:'active'})`, no `instituteId`) — every non-admin caller that resolves "the active term" through it (`useActiveTracks.ts:49`, `AssessmentPage.tsx:320`, coordinator `useTermTracks.ts:39`) then fetches by ID. G4's new `GET /terms/:id` ownership check means this silent cross-institute leak becomes a **visible 404** once a second institute has its own active term and a faculty/coordinator at institute A is ever handed institute B's term ID via this path — an improvement over the pre-G4 silent leak, but the underlying unscoped lookup itself is not fixed. Needs its own fix (likely `getActiveTerm(instituteId)`) before/alongside whichever G8+ phase next touches this path.
 2. **G5's roster-upload `getSoleInstitute()` fallback stops working** the moment a second institute is approved (returns `null`) — the web bundle carrying G5's institute-selector must already be deployed by then, or faculty/view-only uploads start failing per-row with no explicit instituteId.
 3. **The G4/G5 institute pickers go from a one-click formality to load-bearing tenant isolation** — worth a quick manual smoke test with both institutes once VIT-AP is live, not just trusting the single-institute-era test suite.
+
+---
+
+### G13 — WhatsApp OTP mandatory mobile verification (2026-08-07)
+
+Executed ahead of G8–G12 (no explicit `Prerequisite` field in the plan for this phase; its only real
+dependencies, G0's `Institute` model and G3's onboarding modal, are both `DONE` — same
+out-of-sequence precedent as G4–G7). Owner started Meta Cloud API business verification separately;
+**no real WhatsApp credentials or an approved template exist yet**, so only verification criterion #1
+(log-only send/verify) is demonstrated here — criterion #2 (a real OTP arriving on WhatsApp) remains
+unverified pending Meta's approval, and this phase must not be read as fully verified.
+
+- Provider-agnostic adapter `apps/api/src/services/whatsappOtpAdapter.ts`, mirroring
+  `emailAdapter.ts`/`turnstileService.ts`'s exact shape (`LogOnlyWhatsAppOtpAdapter` vs
+  `MetaWhatsAppOtpAdapter`, memoized `getWhatsAppOtpAdapter()`, `resetWhatsAppOtpAdapter()` test
+  hook). Real Meta send requires **all three** of `WHATSAPP_ACCESS_TOKEN`,
+  `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_OTP_TEMPLATE_NAME` — missing any one falls back to log-only,
+  same pattern as `RESEND_API_KEY`.
+- **Two gates, deliberately different scopes** (advisor-caught during this session — the first draft
+  used one gate for both and made the log-only path unreachable via HTTP even in dev):
+  `isWhatsAppOtpActive()` (all three vars) drives whether the onboarding modal shows/mandates the
+  step at all — ships disabled, not dummy, without it, per the plan's explicit instruction.
+  `isMobileVerificationRouteAvailable()` (token + phone-number-id only, no template required) gates
+  the backend routes themselves, so the log-only flow is actually exercisable (criterion #1) once
+  credentials exist, before a template is approved.
+- New `MobileOtpVerification` model (`models/MobileOtpVerification.ts`): salted-SHA-256 code hash
+  (never plaintext), TTL index (`expireAfterSeconds: 0` on `expiresAt`, 10-minute window),
+  `unique: true` on `userId` (one active code per user — a resend replaces, not stacks), 5-attempt
+  cap that deletes the record and locks out further guesses (including the correct code) once
+  tripped. Registered in `models/index.ts` (was initially missed — Mongoose never loaded the
+  collection's indexes until this was added).
+- `User` gains `mobileVerified`/`mobileVerifiedAt`. A changed `mobileNumber` resets both — via
+  `pre('save')` for direct saves **and** a separate `pre('findOneAndUpdate')` hook, since
+  `routes/users.ts`'s `PATCH /me` (which onboarding's mobile field goes through) uses
+  `findByIdAndUpdate`, invisible to document middleware. The update-path hook needed `$unset` on
+  `mobileVerifiedAt` specifically — a plain `undefined` value is silently dropped by Mongoose's
+  update object rather than clearing the field in MongoDB; caught by the automated test below, not
+  manual testing. **Second, more serious bug caught by advisor review after the first pass**: the
+  update-path hook originally reset on `mobileNumber` merely being *present* in `$set`, not on it
+  actually *changing* — but the onboarding modal's final submit (`handleSubmit`) always re-sends
+  `mobileNumber` in its `PATCH /me` payload, including the identical number just verified a step
+  earlier. Every completed onboarding was silently wiping the verification it had just collected.
+  Fixed by querying the stored value (`this.model.findOne(this.getQuery()).select('mobileNumber')`)
+  and only resetting on an actual diff — regression-tested (`does NOT reset` case below).
+- `Institute` gains `mobileCountryCode` (e.g. `"+91"`, validated `^\+\d{1,4}$`) — WhatsApp needs
+  E.164, `User.mobileNumber` stays a bare 10-digit field. Collected two ways: G2's public enrollment
+  form (`InstituteOnboardingPage.tsx`, for institutes onboarding from now on) **and** a new narrow
+  `PATCH /institutes/admin/:id/mobile-country-code` admin endpoint (`InstituteEnrolmentsPage.tsx`'s
+  Details modal) — added after advisor review found the enrollment-form-only path leaves the
+  already-approved SRM-AP institute with no way to ever set it, since the form can't be resubmitted
+  post-`submittedAt` and there's no general institute-edit route.
+- `mobileOtpService.ts`: `resolvePhoneE164()` fails fast with `COUNTRY_CODE_NOT_CONFIGURED` before
+  generating any code if the institute hasn't set one. `requestMobileOtp`/`verifyMobileOtp` both
+  audit (`user.mobile-verify-request` / `user.mobile-verify-confirm`).
+- Routes `apps/api/src/routes/mobileVerification.ts` (`POST /send`, `POST /verify`, both
+  `authenticate`-only — any role, matching `PATCH /users/me`'s self-scoped-exception-to-D11
+  category, not admin-gated). New `otpSendRateLimiter` (5/15min, per-user) in `userRateLimit.ts`.
+- Webhook `apps/api/src/routes/whatsappWebhook.ts` — GET verify handshake, POST status events with
+  `X-Hub-Signature-256` HMAC verification (`WHATSAPP_APP_SECRET`, log-warns and skips verification
+  if unset rather than rejecting, since it's genuinely optional infra). Not on the send/verify
+  critical path (code goes out, user types it back into the app — no reply needed). Mounted flat at
+  `${API_PREFIX}/whatsapp-webhook` (renamed from an initial nested `/whatsapp/webhook` — the
+  mount-completeness regex in `routes/index.ts` and `viewOnlyGuard.test.ts` only recognizes
+  single-segment prefixes, so the nested form silently escaped both safety nets). Raw-body parser
+  scoped to that one path in `app.ts`, registered before the global `express.json()`.
+- `viewOnlyGuard.test.ts` updated: `mobile-verification` and `whatsapp-webhook` routers added to
+  `MOUNTS`; `POST /mobile-verification/send`+`/verify` allowlisted (self-scoped, same category as
+  `PATCH /users/me`); `POST /whatsapp-webhook/` allowlisted (unauthenticated by design, same
+  category as the auth routes — Meta calls it, not a portal user).
+- New `apps/api/src/__tests__/g13/mobileOtp.test.ts` (11 tests, all passing) — the actual
+  demonstration of verification criterion #1: send → verify happy path (pulls the code back out of
+  the log-only adapter's log line, since the hash is one-way by design) confirms `User.mobileVerified`
+  flips true; wrong-code attempt counting; lockout after `MAX_ATTEMPTS`; the `mobileNumber`-change
+  reset (both the direct-save and `findOneAndUpdate` paths); the re-send-same-number non-reset case
+  that caught the wipe bug above; missing-country-code failure; the `PATCH /me` server-side gate
+  (blocked → verify → allowed); and route-level coverage of the 401 (unauthenticated), 503
+  (`isMobileVerificationRouteAvailable()` false), and 200 send+verify (credentials present, template
+  absent — still log-only, confirmed no Meta network call is attempted) cases.
+- Both builds green (`tsc -p apps/api/tsconfig.build.json`, `pnpm --filter web build:check`). Full
+  API suite green (206/207 — same pre-existing `p3/applicationPhase.test.ts` failure, confirmed via
+  `git stash` against unmodified `main` this session, not just cited from a prior phase's note).
+- **Server-side gate added** (closed same session, after initial review flagged it client-side-only):
+  `PATCH /users/me` (`routes/users.ts`) now rejects onboarding completion (`studentId`/`facultyId`
+  being set — the same signal already used to gate the Turnstile check just above it) with
+  `400 MOBILE_NOT_VERIFIED` when `isWhatsAppOtpActive()` is true and the caller's stored
+  `mobileVerified` is false, **or** the request is simultaneously changing `mobileNumber` to a
+  different, unverified number (closes the same-request bypass: changing the number and completing
+  onboarding in one call can't ride on a stale `mobileVerified: true`). No-op while the feature ships
+  disabled. Covered by a new route-level test (blocked → verify → allowed).
+- **Not done, deliberately out of scope for this session**: criterion #2 (real WhatsApp delivery) —
+  blocked on Meta's business verification + template approval, outside this plan's control. No
+  browser verification of the onboarding modal's new step — `mobileVerificationEnabled` is `false`
+  in every environment today (no credentials configured anywhere), so the step renders nothing to
+  click; there is nothing to browser-test until credentials land. Once they do: set
+  `WHATSAPP_ACCESS_TOKEN`+`WHATSAPP_PHONE_NUMBER_ID`+`WHATSAPP_OTP_TEMPLATE_NAME` on Render, confirm
+  a real OTP arrives, and re-verify the onboarding modal's gate in a browser before considering this
+  phase fully `DONE`.

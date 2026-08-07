@@ -8,6 +8,7 @@ import { logger } from '../utils/logger';
 import { serializeUserFields } from '../utils/serializeUser';
 import { getInstituteById, testIdFormat } from '../services/instituteService';
 import { getTurnstileVerifier } from '../services/turnstileService';
+import { isWhatsAppOtpActive } from '../services/whatsappOtpAdapter';
 
 const router: Router = Router();
 
@@ -193,6 +194,27 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
                     message: `Employee ID must match the format ${institute?.facultyIdFormat?.example ?? ''}`.trim(),
                 },
             });
+        }
+
+        // G13: server-side source of truth for the mandatory mobile-verification
+        // gate — the onboarding modal's client-side check (disabled Continue
+        // button) is a UX convenience, not the boundary. Same studentId/facultyId
+        // presence signals "this is onboarding completion" as the Turnstile check
+        // above. Only enforced once the feature is actually active (real
+        // credentials + approved template) — stays a no-op otherwise, matching
+        // the plan's "ships disabled" requirement.
+        if (isWhatsAppOtpActive()) {
+            const current = await User.findById(userId).select('mobileVerified mobileNumber');
+            const numberChanging = mobileNumber !== undefined && mobileNumber.trim() !== current?.mobileNumber;
+            if (!current?.mobileVerified || numberChanging) {
+                return res.status(400).json({
+                    success: false,
+                    error: {
+                        code: 'MOBILE_NOT_VERIFIED',
+                        message: 'Please verify your mobile number before completing your profile',
+                    },
+                });
+            }
         }
     }
 

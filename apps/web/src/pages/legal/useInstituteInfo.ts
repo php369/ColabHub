@@ -16,6 +16,10 @@ export interface InstituteInfo {
   /** G3: institute-specific ID formats, only populated for an authenticated caller (see routes/public.ts). */
   studentIdFormat?: IdFormat;
   facultyIdFormat?: IdFormat;
+  /** G13: true once real WhatsApp credentials + an approved template are configured server-side. */
+  mobileVerificationEnabled?: boolean;
+  /** G13: institute's country calling code (e.g. "+91"), only populated for an authenticated caller. */
+  mobileCountryCode?: string;
 }
 
 export interface InstituteInfoResult extends InstituteInfo {

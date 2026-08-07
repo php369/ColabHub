@@ -33,6 +33,7 @@ interface FormState {
   facultyDigitCount: string;
   facultyExample: string;
   timezone: string;
+  mobileCountryCode: string;
 }
 
 const EMPTY_FORM: FormState = {
@@ -42,6 +43,7 @@ const EMPTY_FORM: FormState = {
   studentPrefix: '', studentDigitCount: '', studentExample: '',
   facultyPrefix: '', facultyDigitCount: '', facultyExample: '',
   timezone: 'Asia/Kolkata',
+  mobileCountryCode: '',
 };
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -125,6 +127,7 @@ export function InstituteOnboardingPage() {
         example: form.facultyExample.trim(),
       },
       timezone: form.timezone.trim() || undefined,
+      mobileCountryCode: form.mobileCountryCode.trim() || undefined,
       turnstileToken,
     });
   };
@@ -214,6 +217,11 @@ export function InstituteOnboardingPage() {
               <Label className="mb-1 block">Timezone</Label>
               <Input value={form.timezone} onChange={(e) => set('timezone', e.target.value)} />
             </div>
+          </div>
+          <div>
+            <Label className="mb-1 block">Mobile country code</Label>
+            <Input value={form.mobileCountryCode} onChange={(e) => set('mobileCountryCode', e.target.value)} placeholder="+91" className="max-w-[140px]" />
+            <p className="text-xs text-textSecondary mt-1">Used to send WhatsApp verification codes to your students' and faculty's mobile numbers.</p>
           </div>
           <div>
             <Label className="mb-1 block">Email domain(s) *</Label>

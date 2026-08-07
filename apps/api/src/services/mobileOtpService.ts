@@ -1,0 +1,109 @@
+import crypto from 'crypto';
+import { IUser } from '../models/User';
+import { MobileOtpVerification, MAX_ATTEMPTS, OTP_TTL_MINUTES } from '../models/MobileOtpVerification';
+import { getInstituteByIdCached } from './instituteService';
+import { getWhatsAppOtpAdapter } from './whatsappOtpAdapter';
+import { audit } from './auditService';
+import { CustomError } from '../middleware/errorHandler';
+import { logger } from '../utils/logger';
+import type { Request } from 'express';
+
+export class MobileOtpError extends CustomError {
+  constructor(code: string, message: string, statusCode = 400) {
+    super(message, statusCode, code);
+  }
+}
+
+function hashCode(code: string, salt: string): string {
+  return crypto.createHash('sha256').update(`${salt}:${code}`).digest('hex');
+}
+
+function generateCode(): string {
+  // 000000-999999, zero-padded — crypto.randomInt avoids Math.random()'s
+  // non-cryptographic bias for something guessable-by-brute-force otherwise.
+  return crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+}
+
+/** Resolves the E.164 address a code would be sent to, without sending — used to
+ * fail fast (missing country code, malformed number) before generating/storing a code. */
+export async function resolvePhoneE164(user: IUser): Promise<string> {
+  if (!user.mobileNumber || !/^\d{10}$/.test(user.mobileNumber)) {
+    throw new MobileOtpError('MOBILE_NUMBER_REQUIRED', 'A valid 10-digit mobile number is required first');
+  }
+  const institute = user.instituteId ? await getInstituteByIdCached(user.instituteId.toString()) : null;
+  if (!institute?.mobileCountryCode) {
+    throw new MobileOtpError('COUNTRY_CODE_NOT_CONFIGURED', "Your institute hasn't configured a mobile country code yet — contact an admin");
+  }
+  return `${institute.mobileCountryCode}${user.mobileNumber}`;
+}
+
+export async function requestMobileOtp(user: IUser, req?: Request): Promise<{ loggedOnly: boolean }> {
+  const phoneE164 = await resolvePhoneE164(user);
+
+  const code = generateCode();
+  const salt = crypto.randomBytes(16).toString('hex');
+  const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
+
+  // One active record per user (unique index on userId) — a resend replaces
+  // the previous code/attempt count rather than stacking records.
+  await MobileOtpVerification.findOneAndUpdate(
+    { userId: user._id },
+    { phoneE164, codeHash: hashCode(code, salt), codeSalt: salt, attempts: 0, expiresAt },
+    { upsert: true, setDefaultsOnInsert: true },
+  );
+
+  const result = await getWhatsAppOtpAdapter().sendOtp(phoneE164, code).catch((error) => {
+    logger.error('WhatsApp OTP send failed:', error);
+    throw new MobileOtpError('SEND_FAILED', 'Could not send the verification code — try again shortly', 502);
+  });
+
+  await audit({
+    req,
+    actor: { userId: user._id, email: user.email, role: user.role },
+    action: 'user.mobile-verify-request',
+    entity: 'User',
+    entityId: user._id,
+    after: { phoneE164, loggedOnly: result.loggedOnly },
+  });
+
+  return { loggedOnly: result.loggedOnly };
+}
+
+export async function verifyMobileOtp(user: IUser, submittedCode: string, req?: Request): Promise<void> {
+  const record = await MobileOtpVerification.findOne({ userId: user._id });
+  if (!record) {
+    throw new MobileOtpError('NO_OTP_PENDING', 'Request a code first');
+  }
+  if (record.expiresAt.getTime() < Date.now()) {
+    await record.deleteOne();
+    throw new MobileOtpError('OTP_EXPIRED', 'That code expired — request a new one');
+  }
+  if (record.attempts >= MAX_ATTEMPTS) {
+    await record.deleteOne();
+    throw new MobileOtpError('TOO_MANY_ATTEMPTS', 'Too many incorrect attempts — request a new code', 429);
+  }
+
+  const submittedHash = hashCode(submittedCode.trim(), record.codeSalt);
+  if (submittedHash !== record.codeHash) {
+    record.attempts += 1;
+    await record.save();
+    throw new MobileOtpError('INCORRECT_CODE', 'Incorrect code');
+  }
+
+  await record.deleteOne();
+
+  const before = { mobileVerified: user.mobileVerified ?? false };
+  user.mobileVerified = true;
+  user.mobileVerifiedAt = new Date();
+  await user.save();
+
+  await audit({
+    req,
+    actor: { userId: user._id, email: user.email, role: user.role },
+    action: 'user.mobile-verify-confirm',
+    entity: 'User',
+    entityId: user._id,
+    before,
+    after: { mobileVerified: true },
+  });
+}

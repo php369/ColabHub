@@ -35,6 +35,8 @@ import analyticsRoutes from './analytics';
 import viewOnlyRoutes from './viewOnly';
 import notificationRoutes from './notifications';
 import instituteRoutes from './institutes';
+import mobileVerificationRoutes from './mobileVerification';
+import whatsappWebhookRoutes from './whatsappWebhook';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -172,6 +174,15 @@ export function setupRoutes(app: Express): void {
   // Institute Enrolment admin flow (G2) — admin-authenticated management
   // routes plus the unauthenticated public onboarding-request form
   app.use(`${API_PREFIX}/institutes`, instituteRoutes);
+
+  // WhatsApp OTP mobile verification (GD2, G13)
+  app.use(`${API_PREFIX}/mobile-verification`, mobileVerificationRoutes);
+  // Meta webhook — unauthenticated by nature (Meta calls this, not a user);
+  // signature-verified inside the router itself. Flat single-segment prefix
+  // (not nested /whatsapp/webhook) to match every other mount's shape here —
+  // routes/index.ts's own mount-completeness test parses this file's source
+  // for `${API_PREFIX}/<slug>` and only recognizes single-segment prefixes.
+  app.use(`${API_PREFIX}/whatsapp-webhook`, whatsappWebhookRoutes);
 
   /**
    * @swagger

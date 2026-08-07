@@ -4,6 +4,7 @@ import { optionalAuth } from '../middleware/auth';
 import { getEffectiveSystemConfig } from '../services/systemConfigService';
 import { getMomVerificationInfo, MeetingError } from '../services/meetingService';
 import { getInstituteByIdCached } from '../services/instituteService';
+import { isWhatsAppOtpActive } from '../services/whatsappOtpAdapter';
 
 const router: Router = Router();
 
@@ -36,6 +37,12 @@ router.get('/institute-info', optionalAuth, asyncHandler(async (req: Request, re
       allowedEmailDomains: config.allowedEmailDomains,
       studentIdFormat: institute?.studentIdFormat,
       facultyIdFormat: institute?.facultyIdFormat,
+      // G13: onboarding only renders the mandatory mobile-verification step
+      // once real Meta credentials + an approved template exist — ships
+      // disabled (step invisible, no gate) otherwise, per the plan's
+      // explicit "don't silently let onboarding proceed as if verified" rule.
+      mobileVerificationEnabled: isWhatsAppOtpActive(),
+      mobileCountryCode: institute?.mobileCountryCode,
     },
   });
 }));

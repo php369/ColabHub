@@ -34,6 +34,7 @@ interface InstituteRow {
   pointOfContact?: { name: string; email: string; phone?: string };
   studentIdFormat?: IdFormat;
   facultyIdFormat?: IdFormat;
+  mobileCountryCode?: string;
   enrollmentToken?: string;
   expectedContactEmail?: string;
   submittedAt?: string;
@@ -62,6 +63,7 @@ export function InstituteEnrolmentsPage() {
   const [rejectReason, setRejectReason] = useState('');
   const [approveTarget, setApproveTarget] = useState<InstituteRow | null>(null);
   const [detailsTarget, setDetailsTarget] = useState<InstituteRow | null>(null);
+  const [mobileCountryCodeDraft, setMobileCountryCodeDraft] = useState('');
 
   // G2 UX fix: a blank "Generate Link" would create an untitled row —
   // there was no way to tell which outstanding link belonged to which
@@ -88,6 +90,15 @@ export function InstituteEnrolmentsPage() {
     {
       successMessage: 'Institute approved — it can now sign in',
       invalidates: [queryKeys.admin.institutes()],
+    }
+  );
+
+  const setMobileCountryCodeMutation = useApiMutation<{ institute: InstituteRow }, { id: string; mobileCountryCode: string }>(
+    ({ id, mobileCountryCode }) => api.patch(`/institutes/admin/${id}/mobile-country-code`, { mobileCountryCode }),
+    {
+      successMessage: 'WhatsApp OTP country code saved',
+      invalidates: [queryKeys.admin.institutes()],
+      onSuccess: (data) => setDetailsTarget(data.institute),
     }
   );
 
@@ -178,7 +189,7 @@ export function InstituteEnrolmentsPage() {
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {inst.submittedAt && (
-                          <Button size="sm" variant="ghost" onClick={() => setDetailsTarget(inst)} className="gap-1.5">
+                          <Button size="sm" variant="ghost" onClick={() => { setDetailsTarget(inst); setMobileCountryCodeDraft(inst.mobileCountryCode ?? ''); }} className="gap-1.5">
                             <Info className="w-3.5 h-3.5" /> Details
                           </Button>
                         )}
@@ -229,6 +240,27 @@ export function InstituteEnrolmentsPage() {
             <div className="pt-2 border-t border-border grid grid-cols-2 gap-3">
               <IdFormatDetail label="Student registration number" format={detailsTarget.studentIdFormat} />
               <IdFormatDetail label="Faculty employee ID" format={detailsTarget.facultyIdFormat} />
+            </div>
+            <div className="pt-3 border-t border-border">
+              <Label className="mb-1 block">WhatsApp OTP country code</Label>
+              <p className="text-xs text-textSecondary mb-2">
+                Prepended to every student/faculty mobile number when sending verification codes. Not collected at enrollment for institutes approved before this feature — set it here.
+              </p>
+              <div className="flex items-center gap-2">
+                <Input
+                  value={mobileCountryCodeDraft}
+                  onChange={(e) => setMobileCountryCodeDraft(e.target.value)}
+                  placeholder="+91"
+                  className="max-w-[120px]"
+                />
+                <Button
+                  size="sm"
+                  disabled={!mobileCountryCodeDraft.trim() || mobileCountryCodeDraft === (detailsTarget.mobileCountryCode ?? '') || setMobileCountryCodeMutation.isPending}
+                  onClick={() => setMobileCountryCodeMutation.mutate({ id: detailsTarget._id, mobileCountryCode: mobileCountryCodeDraft.trim() })}
+                >
+                  {setMobileCountryCodeMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save'}
+                </Button>
+              </div>
             </div>
           </dl>
         )}
