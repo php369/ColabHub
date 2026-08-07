@@ -23,7 +23,7 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | G7 | Feedback page institute filter | DONE | 2026-08-07 | b3e2705 |
 | G8 | Control Panel institute scoping | DONE | 2026-08-08 | f8c616d |
 | G9 | Notification Rules institute scoping | DONE | 2026-08-08 | 7422f1f |
-| G10 | Master Control institute filter + Add User | NOT STARTED | — | — |
+| G10 | Master Control institute filter + Add User | DONE | 2026-08-08 | c7da50f |
 | G11 | View-only dashboard redesign | NOT STARTED | — | — |
 | G12 | Cloudflare Turnstile rollout confirmation | NOT STARTED | — | — |
 | G13 | WhatsApp OTP mandatory mobile verification | DONE (criterion #1 only — see note) | 2026-08-07 | fb87661 |
@@ -324,6 +324,85 @@ admin routes themselves, which needed no route-logic changes.
 - Advisor sign-off obtained before execution and before marking DONE (2026-08-08, two calls).
 - **No browser verification** — same `VITE_API_BASE_URL`-targets-deployed-Render reason as G8/G2/
   G4–G7.
+
+### G10 — Master Control institute filter + Add User (2026-08-08)
+
+**Global search removed, not just descoped** — per the plan's explicit instruction, Master Control's
+`⌘K`-style global search overlay (`globalSearch`/`mobileSearchOpen`/`isSearching`/`searchResults`
+state and the whole search-results JSX block) was deleted outright from `MasterControlPage.tsx` and
+replaced with a plain institute-filter `<Select>` in the page header. Each of the 6 modules keeps its
+own local search+filter UX unchanged; only the removed `searchQuery` prop (now `instituteId`) and the
+`searchQuery || localSearch` OR-fallback pattern (now just `localSearch`) changed. Grepped for
+`metaKey`/`key === 'k'`/leftover keydown handlers post-removal — none found; the hotkey was already
+gone before this phase, not left dangling by it.
+
+- `viewOnlyOverviewService.getViewOnlyOverview(instituteId?)` rewritten to scope `User`/`Project`/
+  `Group` directly by `instituteId` and `Window`/`StudentEvaluation` via `getTermIdsForInstitute`'s
+  `termId $in` join (same G8 pattern, since neither carries `instituteId` itself). This was pulled
+  forward into G10 because Master Control's Groups tab and G11's dashboard both depend on it — **G11
+  now only needs the page-split UI work**, not this scoping fix; that materially shrinks G11 relative
+  to how the plan originally scoped it.
+- `routes/viewOnly.ts` `GET /overview` resolves `instituteId` per role: admin gets the explicit query
+  param (or cross-institute when unset), `view-only` is hard-pinned server-side to its own session
+  institute regardless of any query param (unchanged guarantee, still covered by
+  `viewOnlyGuard.test.ts`'s write-blocking allowlist).
+- `routes/groups.ts` `GET /` gained `requireTrackInInstitute` (G8's middleware) keyed off the
+  `trackId` query param; `routes/projects.ts` `GET /` and `services/applicationService.ts`
+  `getAllApplications()` gained an optional `instituteId` filter; `services/meetingService.ts`
+  `listMeetingsForAdmin(instituteId?)`; `services/auditService.ts` `AuditLogFilters.instituteId`
+  excludes un-backfilled legacy rows when set (deliberate — only ~41/456 pre-G1 `AuditLog` rows have
+  `instituteId`, per G1's own migration note; filtering to one institute must not guess the other
+  ~90%'s owner).
+- **`POST /admin/users/add` rewritten wholesale** (GD9), not extended: the pre-G10 version was never
+  wired to any frontend (grepped zero callers) and could only provision within a domain an institute
+  already claimed. New shape: `{instituteId, role, isCoordinator, trackId, emails[1-5]}` — one
+  institute/role/track per batch, per GD9's explicit "not per-row overrides." Validates the track
+  belongs to the selected institute, loops per email through `isEmailAllowed`/upsert/`ensureEnrollment`
+  /audit, returns per-email results. **This is a capability removal, not just a reshape**: the old
+  schema allowed `role: 'admin'`; the new one is `['student','faculty','view-only']` only — a brand
+  new admin can no longer be created via this route, only promoted from an existing user via the
+  pre-existing `PATCH /admin/users/:userId/role`.
+- **Post-advisor-review fix**: the route validated the selected institute exists but not its
+  `status`, so a still-`pending` institute (which has no `SystemConfig` yet — G2 creates it at approve
+  time) could be selected and silently no-op the domain check the caller thinks it's enforcing.
+  Exported `RESOLVABLE_STATUSES` (`['approved','active']`) from `instituteService.ts` — the same
+  definition `useActiveInstitutes()` and the login-time resolver already use — and gated the route on
+  it.
+- **Post-advisor-review fix (blocking)**: the plan's own verification criterion — *"`All` shows the
+  unfiltered union"* — didn't hold for the Groups tab. `GroupsModule` derives its track list from
+  `/view-only/overview`, and that endpoint picks **one** arbitrary institute's active term when
+  `instituteId` is unset; "All institutes" would have silently shown one institute's groups mislabeled
+  as everyone's. No cheap union exists (would require the overview to return every institute's active
+  term), so Groups is now the one tab where "All" isn't meaningful: it requires an institute to be
+  explicitly selected (`enabled: !!instituteId` on the query, empty state "Select an institute" when
+  unset). Every other tab (Users/Projects/Applications/Meetings/Audit) does show the real unfiltered
+  union on "All", since each is scoped by a direct field or filter rather than a single-pick lookup.
+- **Post-advisor-review fix**: `ProjectRegistryModule`'s `/projects` → `/projects/public` fallback
+  (pre-dating this phase) was dead code — `apiClient` throws on any non-2xx response rather than
+  returning `success: false`, so the fallback branch could never execute, and it had no `instituteId`
+  filter to thread through even if it could. Removed rather than fixed, since `/projects` is the only
+  reachable path.
+- Frontend: `MasterControlPage.tsx` passes `instituteId={selectedInstituteId}` to all 6 modules;
+  `queryKeys.ts` admin block threads `instituteId` through `audit`/`applications`/`groups`/`meetings`
+  keys; `useActiveTracks(instituteId?)` gained the param for the Add User drawer's track select.
+  `UserManagementModule.tsx` gained the "Add User" button + `AddUserDialog` (institute/role/
+  coordinator-checkbox/track selects, up to 5 email inputs, per-email result display).
+- Known, deliberately unfixed gaps recorded rather than silently left: `GET /users?instituteId=A`
+  returns no admins (GD8 — admins carry no `instituteId`), so the role filter's "Admin" option is
+  always empty while a specific institute is selected; this is expected, not a bug.
+- New `__tests__/g10/masterControlInstituteScoping.test.ts` (7 tests, two real institutes): Add User
+  batch-creates and enrolls, rejects a cross-institute track, rejects a wrong-domain email, caps at 5;
+  `GET /projects?instituteId=` and `GET /view-only/overview?instituteId=` both scope correctly;
+  `GET /audit?instituteId=` excludes legacy rows with no `instituteId`.
+- Both builds green. Full API suite green (240/241 — same pre-existing `p3/applicationPhase.test.ts`
+  failure every prior phase has recorded; the `p6` "distributes ~40 units equally" test reproduced its
+  known flake once in a full run and passed in isolation, same class G2 already recorded).
+- Advisor sign-off obtained before marking DONE (2026-08-08); flagged one blocking gap (Groups
+  tab "All") and two should-fix items (institute status gate, dead fallback code), all fixed above
+  before this phase was marked DONE, plus lower-priority notes (recorded, not code changes) folded
+  into this section.
+- **No browser verification** — same `VITE_API_BASE_URL`-targets-deployed-Render reason as every
+  prior phase.
 
 ---
 
