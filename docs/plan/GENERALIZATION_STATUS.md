@@ -24,7 +24,7 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | G8 | Control Panel institute scoping | DONE | 2026-08-08 | f8c616d |
 | G9 | Notification Rules institute scoping | DONE | 2026-08-08 | 7422f1f |
 | G10 | Master Control institute filter + Add User | DONE | 2026-08-08 | c7da50f |
-| G11 | View-only dashboard redesign | NOT STARTED | — | — |
+| G11 | View-only dashboard redesign | DONE | 2026-08-08 | 7a5bda6 |
 | G12 | Cloudflare Turnstile rollout confirmation | NOT STARTED | — | — |
 | G13 | WhatsApp OTP mandatory mobile verification | DONE (criterion #1 only — see note) | 2026-08-07 | fb87661 |
 | G14 | DNS TXT domain-ownership verification (admin-toggled, per link) | NOT STARTED | — | — |
@@ -403,6 +403,98 @@ gone before this phase, not left dangling by it.
   into this section.
 - **No browser verification** — same `VITE_API_BASE_URL`-targets-deployed-Render reason as every
   prior phase.
+
+---
+
+### G11 — View-only dashboard redesign (2026-08-08)
+
+Two deliverables, the second added mid-phase at the user's explicit request (a "Master Control-type
+page, just without controls" for view-only — carried over from before the generalization plan was
+written, not captured in the plan's original G11 task list):
+
+**1. Analytics split (per the plan).** `ViewOnlyDashboard.tsx` (96 lines: 5 stat cards + an embedded
+`AnalyticsPage`) split into a trimmed Home (stat cards + 3 link cards, still at `/dashboard`) plus
+three new routed pages — `ViewOnlyStudentPerformancePage`, `ViewOnlyFacultyPerformancePage`,
+`ViewOnlyMarkDistributionPage` (`/dashboard/view-only/{students,faculty,marks}`, `requiredRole=
+"view-only"` in `App.tsx`, added to `ROLE_NAVIGATION['view-only']` in `constants.ts`). Matches every
+other role's pattern (Home stays the landing page; dedicated pages are separate routes), not a
+literal fourth "overview" route — the plan lists four pages, this ships three routes + the existing
+role-conditional Home block. `DistributionChart`/`TermComparisonChart` extracted from `AnalyticsPage`
+into `components/analytics/AnalyticsCharts.tsx` so the three new pages don't duplicate the SVG layout
+math; `AnalyticsPage`'s own rendering is otherwise unchanged.
+- **Found and fixed a real pre-existing leak while building the marks page**: `getTermComparison`
+  (analyticsService.ts) had zero institute scoping. `ProjectType` is a shared, globally-coded lookup
+  (unique `code`, no `instituteId` of its own — tracks reference it, but two institutes could
+  reference the *same* `ProjectType` row) — the term-comparison feature's own premise (comparing the
+  same project type across terms) means reuse is the point, so this wasn't a hypothetical. Fixed by
+  giving `getTermComparison` an optional `instituteId` param (filters tracks by their term's
+  institute); the route resolves it from `req.user.instituteId` for every non-admin caller, omitted
+  for admin (GD8). Locked in by `__tests__/g11/termComparisonInstituteScoping.test.ts` (service-level:
+  two institutes sharing one ProjectType stay separated) and
+  `__tests__/g11/viewOnlyAnalyticsRouteScoping.test.ts` (route-level: a view-only session gets 200 on
+  its own institute's tracks, 404 on another's, for student-performance/faculty-performance/
+  mark-distribution — this is also the test that proves the three new pages' data path actually
+  works end-to-end as a view-only session, not just that the routes exist).
+- Confirmed `viewOnlyGuard.test.ts`'s write-blocker (not a route allowlist — every non-GET route
+  rejects view-only unless explicitly allowlisted; GET is unaffected except Calendar/notifications'
+  own explicit blocks) stays intact: reran it unmodified after every backend change in this phase.
+
+**2. Institute Registry (new, user-requested mid-phase).** A read-only mirror of admin's Master
+Control, scoped to the view-only account's own institute, no institute picker (GD10: this role
+belongs to exactly one). New route `/dashboard/view-only/registry`
+(`InstituteRegistryPage.tsx`), nav item added to `ROLE_NAVIGATION['view-only']`. Reuses all six
+Master Control tab modules (Users/Projects/Applications/Groups/Meetings/Audit) as-is:
+- **Only `UserManagementModule` needed a `readOnly` prop** — the other five modules had zero
+  mutations to begin with (grepped for `useApiMutation`/`apiClient.(patch|post|put|delete)` in each;
+  none found outside UserManagementModule). `readOnly` hides the Add User button and the per-row
+  Manage Role/Delete User actions (desktop dropdown + mobile detail-sheet footer); Copy Email stays
+  (client-side clipboard, not a server write).
+- **Five backend role-gate changes were required — this was not a UI-only phase.** Before this
+  phase, `GET /users`, `/applications`, and `/meetings/admin` all flatly 403'd a view-only caller
+  (`authorize()` never listed the role), and **`GET /projects` had no view-only branch at all** —
+  it would have fallen through to an unfiltered query, leaking every institute's projects. All five
+  now include `view-only`, hard-pinned to `req.user.instituteId` (never a query-param override,
+  unlike admin's optional `?instituteId=`): `routes/users.ts` (added to the existing
+  admin/coordinator broad-list branch), `routes/projects.ts` (new `view-only` branch), 
+  `routes/applications.ts`, `routes/meetings.ts` (`/admin`), and `routes/audit.ts` (`/`, `/facets`,
+  `/export.csv` — new `auditViewGuard()` that lets view-only through without `adminGuard()`'s legacy
+  `checkUserAuthorization` recheck, which is admin-bootstrap-specific and deliberately not touched
+  for the admin path).
+- `GET /groups` already allowed `view-only` (added in G8) and was checked for the same class of bug:
+  its `requireTrackInInstitute` guard no-ops with no `trackId`, but the handler itself 400s
+  (`MISSING_TRACK_ID`) rather than falling through to an unfiltered query — not a leak, confirmed by
+  reading `groups.ts:779-795`, no code change needed.
+- **`GET /audit/facets` stays cross-institute** (deliberately, not an oversight): it returns distinct
+  `entity`/`action` *label* values for filter dropdowns, not records — the same small vocabulary
+  (`"User"`, `"user.role-change"`, etc.) exists across every institute, so scoping it would add
+  complexity for no real leak.
+- `TabNav` + `CountUp` (Master Control's physics-based scrollable tab row and animated stat number,
+  ~200 lines) extracted from `MasterControlPage.tsx` into `components/admin/master-control/TabNav.tsx`
+  so Institute Registry doesn't duplicate them; `MasterControlPage`'s own rendering is unchanged
+  (verified by rerunning `g10/masterControlInstituteScoping.test.ts` and a full build after the
+  extraction). Both pages' active-tab pill share one framer-motion `layoutId` — safe since the two
+  pages never mount simultaneously (different routes), but noted here since a shared `layoutId`
+  across two components reads as a bug on later inspection. Institute Registry has no stat cards
+  (unlike Master Control) — ViewOnlyDashboard's Home already carries those; not duplicated here.
+- New `__tests__/g11/instituteRegistryRouteScoping.test.ts` (2 tests): users/projects/audit all
+  scope to the caller's own institute and never leak another's; a view-only caller's explicit
+  `?instituteId=` override on `/audit` is ignored (server-side hard pin wins).
+- Also removed dead code found while auditing `AnalyticsPage` for its now-single caller: the
+  `embedded` prop (and its `if (embedded) return content` branch) was only ever set by the old
+  embedded-in-ViewOnlyDashboard usage, which G11 itself removed — deleted rather than left as an
+  unused compatibility shim.
+- Both builds green throughout. Full API suite green (246/247 — same pre-existing
+  `p3/applicationPhase.test.ts` failure every prior phase has recorded).
+- Advisor sign-off obtained twice: once before starting (flagged that `viewOnlyGuard.test.ts` being a
+  write-blocker, not a route allowlist, meant the real risk was routes silently 403ing or returning
+  unscoped data rather than a build failure — directly anticipated the `/projects` leak found below),
+  once after the Institute Registry addition (flagged and fixed the `GET /projects` leak before any
+  test caught it in review, confirmed `/groups` was not the same bug, confirmed `/audit/facets`'
+  cross-institute scope was an acceptable deliberate gap, and flagged the dead `embedded` prop).
+- **No browser verification** — same `VITE_API_BASE_URL`-targets-deployed-Render reason as every
+  prior phase. This phase touches more API files than any prior one (`analytics.ts`,
+  `analyticsService.ts`, `projects.ts`, `users.ts`, `applications.ts`, `meetings.ts`, `audit.ts`) —
+  push to Render before attempting visual verification on port 5173, per CLAUDE.md.
 
 ---
 
