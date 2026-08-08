@@ -442,32 +442,32 @@ math; `AnalyticsPage`'s own rendering is otherwise unchanged.
 **2. Institute Registry (new, user-requested mid-phase).** A read-only mirror of admin's Master
 Control, scoped to the view-only account's own institute, no institute picker (GD10: this role
 belongs to exactly one). New route `/dashboard/view-only/registry`
-(`InstituteRegistryPage.tsx`), nav item added to `ROLE_NAVIGATION['view-only']`. Reuses all six
-Master Control tab modules (Users/Projects/Applications/Groups/Meetings/Audit) as-is:
-- **Only `UserManagementModule` needed a `readOnly` prop** — the other five modules had zero
+(`InstituteRegistryPage.tsx`), nav item added to `ROLE_NAVIGATION['view-only']`. Reuses five of
+Master Control's six tab modules (Users/Projects/Applications/Groups/Meetings) as-is — **Audit
+Logs was deliberately excluded** (a same-session follow-up request: this role never sees audit
+history), so `SystemAuditLogsModule` is not imported here and `routes/audit.ts` stayed/was reverted
+to admin-only (see below):
+- **Only `UserManagementModule` needed a `readOnly` prop** — the other four modules had zero
   mutations to begin with (grepped for `useApiMutation`/`apiClient.(patch|post|put|delete)` in each;
   none found outside UserManagementModule). `readOnly` hides the Add User button and the per-row
   Manage Role/Delete User actions (desktop dropdown + mobile detail-sheet footer); Copy Email stays
   (client-side clipboard, not a server write).
-- **Five backend role-gate changes were required — this was not a UI-only phase.** Before this
-  phase, `GET /users`, `/applications`, and `/meetings/admin` all flatly 403'd a view-only caller
+- **Backend role-gate changes were required — this was not a UI-only phase.** Before this phase,
+  `GET /users`, `/applications`, and `/meetings/admin` all flatly 403'd a view-only caller
   (`authorize()` never listed the role), and **`GET /projects` had no view-only branch at all** —
-  it would have fallen through to an unfiltered query, leaking every institute's projects. All five
+  it would have fallen through to an unfiltered query, leaking every institute's projects. All four
   now include `view-only`, hard-pinned to `req.user.instituteId` (never a query-param override,
   unlike admin's optional `?instituteId=`): `routes/users.ts` (added to the existing
-  admin/coordinator broad-list branch), `routes/projects.ts` (new `view-only` branch), 
-  `routes/applications.ts`, `routes/meetings.ts` (`/admin`), and `routes/audit.ts` (`/`, `/facets`,
-  `/export.csv` — new `auditViewGuard()` that lets view-only through without `adminGuard()`'s legacy
-  `checkUserAuthorization` recheck, which is admin-bootstrap-specific and deliberately not touched
-  for the admin path).
+  admin/coordinator broad-list branch), `routes/projects.ts` (new `view-only` branch),
+  `routes/applications.ts`, `routes/meetings.ts` (`/admin`).
+- **`routes/audit.ts` was briefly opened to view-only in the same style (a new `auditViewGuard()`,
+  hard-pinned `instituteId`), then reverted back to `adminGuard()`-only once Audit Logs was dropped
+  from the page** — no dangling view-only branch left behind; `parseFilters()` and all three routes
+  (`/`, `/facets`, `/export.csv`) are back to their pre-phase, admin-only shape.
 - `GET /groups` already allowed `view-only` (added in G8) and was checked for the same class of bug:
   its `requireTrackInInstitute` guard no-ops with no `trackId`, but the handler itself 400s
   (`MISSING_TRACK_ID`) rather than falling through to an unfiltered query — not a leak, confirmed by
   reading `groups.ts:779-795`, no code change needed.
-- **`GET /audit/facets` stays cross-institute** (deliberately, not an oversight): it returns distinct
-  `entity`/`action` *label* values for filter dropdowns, not records — the same small vocabulary
-  (`"User"`, `"user.role-change"`, etc.) exists across every institute, so scoping it would add
-  complexity for no real leak.
 - `TabNav` + `CountUp` (Master Control's physics-based scrollable tab row and animated stat number,
   ~200 lines) extracted from `MasterControlPage.tsx` into `components/admin/master-control/TabNav.tsx`
   so Institute Registry doesn't duplicate them; `MasterControlPage`'s own rendering is unchanged
@@ -476,15 +476,16 @@ Master Control tab modules (Users/Projects/Applications/Groups/Meetings/Audit) a
   pages never mount simultaneously (different routes), but noted here since a shared `layoutId`
   across two components reads as a bug on later inspection. Institute Registry has no stat cards
   (unlike Master Control) — ViewOnlyDashboard's Home already carries those; not duplicated here.
-- New `__tests__/g11/instituteRegistryRouteScoping.test.ts` (2 tests): users/projects/audit all
-  scope to the caller's own institute and never leak another's; a view-only caller's explicit
-  `?instituteId=` override on `/audit` is ignored (server-side hard pin wins).
+- `__tests__/g11/instituteRegistryRouteScoping.test.ts` (2 tests): users/projects (plus
+  applications/meetings reachability) scope to the caller's own institute and never leak another's;
+  a second test locks in that `GET /audit` stays a flat 403 for view-only, so the revert can't
+  silently regress back open.
 - Also removed dead code found while auditing `AnalyticsPage` for its now-single caller: the
   `embedded` prop (and its `if (embedded) return content` branch) was only ever set by the old
   embedded-in-ViewOnlyDashboard usage, which G11 itself removed — deleted rather than left as an
   unused compatibility shim.
-- Both builds green throughout. Full API suite green (246/247 — same pre-existing
-  `p3/applicationPhase.test.ts` failure every prior phase has recorded).
+- Both builds green throughout, re-confirmed after the audit-tab removal. Full API suite green
+  (245/246 — same pre-existing `p3/applicationPhase.test.ts` failure every prior phase has recorded).
 - Advisor sign-off obtained twice: once before starting (flagged that `viewOnlyGuard.test.ts` being a
   write-blocker, not a route allowlist, meant the real risk was routes silently 403ing or returning
   unscoped data rather than a build failure — directly anticipated the `/projects` leak found below),

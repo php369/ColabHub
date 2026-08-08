@@ -3,7 +3,6 @@ import {
     Users,
     Database,
     Activity,
-    FileText,
     Layers,
     UserCog,
     BookOpen,
@@ -15,7 +14,6 @@ import { useElementHeight } from '@/hooks/useElementHeight';
 import { TabNav, ModuleTab } from '@/components/admin/master-control/TabNav';
 import UserManagementModule from '@/components/admin/master-control/UserManagementModule';
 import ProjectRegistryModule from '@/components/admin/master-control/ProjectRegistryModule';
-import SystemAuditLogsModule from '@/components/admin/master-control/SystemAuditLogsModule';
 import ApplicationsModule from '@/components/admin/master-control/ApplicationsModule';
 import GroupsModule from '@/components/admin/master-control/GroupsModule';
 import MeetingsModule from '@/components/admin/master-control/MeetingsModule';
@@ -24,11 +22,15 @@ import { useAuth } from '@/contexts/AuthContext';
 /**
  * G11 — Institute Registry: the view-only role's read-only mirror of admin's
  * Master Control (per the user's original ask, carried into the
- * generalization plan). Same six tabs, same modules — none of them have a
- * mutation for this role to trigger except User Management's Add/Manage/
- * Delete actions, which are hidden here via `readOnly` (server-side, every
- * non-GET route stays blocked regardless per viewOnlyGuard.test.ts; this is
- * the UI-level "no write affordances anywhere" half of that guarantee).
+ * generalization plan). Five tabs — Users/Projects/Applications/Groups/
+ * Meetings — deliberately excluding Audit Logs (this role never sees audit
+ * history, per an explicit follow-up request; the corresponding backend
+ * routes were reverted to admin-only in `routes/audit.ts`). None of the five
+ * remaining modules have a mutation for this role to trigger except User
+ * Management's Add/Manage/Delete actions, which are hidden here via
+ * `readOnly` (server-side, every non-GET route stays blocked regardless per
+ * viewOnlyGuard.test.ts; this is the UI-level "no write affordances
+ * anywhere" half of that guarantee).
  *
  * Unlike Master Control, there is no institute picker: a view-only account
  * belongs to exactly one institute (GD10), and every route each module
@@ -43,7 +45,6 @@ const moduleTabs: ModuleTab[] = [
     { id: 'applications', label: 'Applications', icon: Layers },
     { id: 'groups', label: 'Groups', icon: Users },
     { id: 'meetings', label: 'Meetings', icon: Activity },
-    { id: 'audit', label: 'Audit Logs', icon: FileText },
 ];
 
 export function InstituteRegistryPage() {
@@ -58,7 +59,7 @@ export function InstituteRegistryPage() {
             <PageHeader
                 ref={headerRef}
                 title="Institute Registry"
-                description="Read-only record of users, projects, applications, groups, meetings, and audit history for your institute."
+                description="Read-only record of users, projects, applications, groups, and meetings for your institute."
                 icon={<BookOpen className="w-6 h-6" />}
             />
 
@@ -89,10 +90,6 @@ export function InstituteRegistryPage() {
 
                                 <TabsContent value="meetings" className="mt-0 h-full focus-visible:outline-none">
                                     <MeetingsModule instituteId={instituteId} stickyOffset={moduleStickyOffset} />
-                                </TabsContent>
-
-                                <TabsContent value="audit" className="mt-0 h-full focus-visible:outline-none">
-                                    <SystemAuditLogsModule instituteId={instituteId} stickyOffset={moduleStickyOffset} />
                                 </TabsContent>
                             </GlassCard>
                         </div>
