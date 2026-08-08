@@ -37,6 +37,13 @@ export const ROUTES = {
   ADMIN_INSTITUTES: '/dashboard/admin/institutes',
   /** Public, unauthenticated — the point-of-contact's enrollment-request form (G2) */
   INSTITUTE_ONBOARDING: '/institute-onboarding/:token',
+
+  /** G11: view-only role's dedicated analytics pages (GD10). */
+  VIEW_ONLY_STUDENTS: '/dashboard/view-only/students',
+  VIEW_ONLY_FACULTY: '/dashboard/view-only/faculty',
+  VIEW_ONLY_MARKS: '/dashboard/view-only/marks',
+  /** G11: view-only role's read-only mirror of admin's Master Control. */
+  VIEW_ONLY_REGISTRY: '/dashboard/view-only/registry',
 } as const;
 
 // Modern SRM Gold Color Palette
@@ -131,6 +138,12 @@ export const ROLE_NAVIGATION = {
   ],
   'view-only': [
     { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: 'oklch(51% 0.19 262)' },
+    { label: 'Student Performance', path: ROUTES.VIEW_ONLY_STUDENTS, icon: 'BookOpen', color: 'oklch(60% 0.14 135)' },
+    { label: 'Faculty Performance', path: ROUTES.VIEW_ONLY_FACULTY, icon: 'Users', color: 'oklch(60% 0.17 45)' },
+    { label: 'Mark Distribution', path: ROUTES.VIEW_ONLY_MARKS, icon: 'BarChart3', color: 'oklch(65% 0.15 75)' },
+    // Deliberately lower lightness/chroma, same treatment as admin's Master
+    // Control accent — this is the highest-stakes read surface for this role.
+    { label: 'Institute Registry', path: ROUTES.VIEW_ONLY_REGISTRY, icon: 'Shield', color: 'oklch(38% 0.06 240)' },
   ],
 
 } as const;

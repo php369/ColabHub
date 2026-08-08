@@ -76,6 +76,13 @@ router.get('/', authenticate, async (req: Request, res: Response) => {
       if (instituteId && typeof instituteId === 'string') {
         query.instituteId = instituteId;
       }
+    } else if (userRole === 'view-only') {
+      // G11: Institute Registry's Project Registry tab — hard-pinned to the
+      // caller's own institute, never a query override. Falling through to
+      // the unfiltered `{}` query (as this role did before G11 gave it a
+      // reason to call this route) would have returned every institute's
+      // projects.
+      query.instituteId = req.user!.instituteId;
     }
 
     // Apply filters

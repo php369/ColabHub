@@ -66,6 +66,10 @@ const InstituteEnrolmentsPage = lazy(() => import('./pages/admin/InstituteEnrolm
 const InstituteOnboardingPage = lazy(() => import('./pages/public/InstituteOnboardingPage').then(m => ({ default: m.InstituteOnboardingPage })));
 const ProfilePage = lazy(() => import('./pages/profile/ProfilePage').then(m => ({ default: m.ProfilePage })));
 const SettingsPage = lazy(() => import('./pages/profile/SettingsPage').then(m => ({ default: m.SettingsPage })));
+const ViewOnlyStudentPerformancePage = lazy(() => import('./pages/dashboard/ViewOnlyStudentPerformancePage').then(m => ({ default: m.ViewOnlyStudentPerformancePage })));
+const ViewOnlyFacultyPerformancePage = lazy(() => import('./pages/dashboard/ViewOnlyFacultyPerformancePage').then(m => ({ default: m.ViewOnlyFacultyPerformancePage })));
+const ViewOnlyMarkDistributionPage = lazy(() => import('./pages/dashboard/ViewOnlyMarkDistributionPage').then(m => ({ default: m.ViewOnlyMarkDistributionPage })));
+const InstituteRegistryPage = lazy(() => import('./pages/dashboard/InstituteRegistryPage').then(m => ({ default: m.InstituteRegistryPage })));
 
 // Layout
 import { AppLayout } from './components/layout/AppLayout';
@@ -222,6 +226,28 @@ function DashboardRoutes() {
       <Route path="/admin/institutes" element={
         <AuthGuard requiredRole="admin">
           <InstituteEnrolmentsPage />
+        </AuthGuard>
+      } />
+
+      {/* View-only routes (G11) */}
+      <Route path="/view-only/students" element={
+        <AuthGuard requiredRole="view-only">
+          <ViewOnlyStudentPerformancePage />
+        </AuthGuard>
+      } />
+      <Route path="/view-only/faculty" element={
+        <AuthGuard requiredRole="view-only">
+          <ViewOnlyFacultyPerformancePage />
+        </AuthGuard>
+      } />
+      <Route path="/view-only/marks" element={
+        <AuthGuard requiredRole="view-only">
+          <ViewOnlyMarkDistributionPage />
+        </AuthGuard>
+      } />
+      <Route path="/view-only/registry" element={
+        <AuthGuard requiredRole="view-only">
+          <InstituteRegistryPage />
         </AuthGuard>
       } />
 

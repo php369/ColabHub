@@ -26,8 +26,10 @@ router.get('/', authenticate, asyncHandler(async (req: Request, res: Response) =
         // coordinator into the "own record only" branch below, breaking
         // e.g. PanelsPage's faculty-swap pool for every coordinator. Admin
         // stays cross-institute (GD8); a coordinator is hard-scoped to their
-        // own institute, never an explicit query override.
-        if (userRole === 'admin' || req.user!.isCoordinator) {
+        // own institute, never an explicit query override. G11: view-only
+        // joins this branch too (Institute Registry's Users tab), same
+        // hard-scoped-to-own-institute treatment as coordinator.
+        if (userRole === 'admin' || req.user!.isCoordinator || userRole === 'view-only') {
             const scopeInstituteId = userRole === 'admin'
                 ? (req.query.instituteId as string | undefined)
                 : req.user!.instituteId;

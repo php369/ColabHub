@@ -674,15 +674,16 @@ router.delete('/:id', authenticate, authorize('student'), async (req, res) => {
 /**
  * GET /api/applications
  * Get all applications
- * Accessible by: coordinator, admin
+ * Accessible by: coordinator, admin, view-only (G11: Institute Registry)
  */
-router.get('/', authenticate, authorize('coordinator', 'admin'), async (req, res) => {
+router.get('/', authenticate, authorize('coordinator', 'admin', 'view-only'), async (req, res) => {
   try {
     const { trackId, status, semester } = req.query;
 
     // G10: admin passes an optional `?instituteId=` (Master Control's
     // picker); a coordinator is hard-scoped to their own institute
     // regardless of any query param, same pattern as G8's `GET /users`.
+    // G11: view-only gets the same hard-scoped treatment as coordinator.
     const instituteId = req.user!.role === 'admin'
       ? (req.query.instituteId as string | undefined)
       : req.user!.instituteId;

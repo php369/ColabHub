@@ -75,9 +75,13 @@ interface UserManagementModuleProps {
     /** G10: Master Control's institute filter — undefined = every institute. */
     instituteId?: string;
     stickyOffset: number;
+    /** G11: Institute Registry (view-only role's read-only mirror) — hides
+     * Add User and every per-row mutation (Manage Role, Delete User). Copy
+     * Email stays (client-side clipboard, not a server write). */
+    readOnly?: boolean;
 }
 
-const UserManagementModule = ({ instituteId, stickyOffset }: UserManagementModuleProps) => {
+const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: UserManagementModuleProps) => {
     const [localSearch, setLocalSearch] = useState('');
     const [selectedRole, setSelectedRole] = useState<string>('all');
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -247,9 +251,11 @@ const UserManagementModule = ({ instituteId, stickyOffset }: UserManagementModul
                                 </span>
                             )}
                         </Button>
-                        <Button className="h-10 px-3 sm:px-4 flex-shrink-0 gap-2" onClick={() => setIsAddUserOpen(true)}>
-                            <UserPlus className="w-4 h-4" /> <span className="hidden sm:inline">Add User</span>
-                        </Button>
+                        {!readOnly && (
+                            <Button className="h-10 px-3 sm:px-4 flex-shrink-0 gap-2" onClick={() => setIsAddUserOpen(true)}>
+                                <UserPlus className="w-4 h-4" /> <span className="hidden sm:inline">Add User</span>
+                            </Button>
+                        )}
                     </div>
                 </div>
             </StickyModuleHeader>
@@ -361,16 +367,22 @@ const UserManagementModule = ({ instituteId, stickyOffset }: UserManagementModul
                                             </DropdownMenuTrigger>
                                             <DropdownMenuContent align="end">
                                                 <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                <DropdownMenuItem onClick={() => { setCurrentUser(user); setNewRole(user.role); setIsEditModalOpen(true); }}>
-                                                    <Shield className="mr-2 h-4 w-4" /> Manage Role
-                                                </DropdownMenuItem>
+                                                {!readOnly && (
+                                                    <DropdownMenuItem onClick={() => { setCurrentUser(user); setNewRole(user.role); setIsEditModalOpen(true); }}>
+                                                        <Shield className="mr-2 h-4 w-4" /> Manage Role
+                                                    </DropdownMenuItem>
+                                                )}
                                                 <DropdownMenuItem onClick={() => navigator.clipboard.writeText(user.email)}>
                                                     <Mail className="mr-2 h-4 w-4" /> Copy Email
                                                 </DropdownMenuItem>
-                                                <DropdownMenuSeparator />
-                                                <DropdownMenuItem className="text-error focus:bg-error/10" onClick={() => handleDeleteUserClick(user._id)}>
-                                                    <Trash2 className="mr-2 h-4 w-4" /> Delete User
-                                                </DropdownMenuItem>
+                                                {!readOnly && (
+                                                    <>
+                                                        <DropdownMenuSeparator />
+                                                        <DropdownMenuItem className="text-error focus:bg-error/10" onClick={() => handleDeleteUserClick(user._id)}>
+                                                            <Trash2 className="mr-2 h-4 w-4" /> Delete User
+                                                        </DropdownMenuItem>
+                                                    </>
+                                                )}
                                             </DropdownMenuContent>
                                         </DropdownMenu>
                                     </TableCell>
@@ -433,13 +445,15 @@ const UserManagementModule = ({ instituteId, stickyOffset }: UserManagementModul
                 title="User Details"
                 footer={detailUser && (
                     <>
-                        <Button
-                            variant="outline"
-                            className="w-full justify-start gap-2 h-11"
-                            onClick={() => { setCurrentUser(detailUser); setNewRole(detailUser.role); setIsEditModalOpen(true); setDetailUser(null); }}
-                        >
-                            <Shield className="w-4 h-4" /> Manage Role
-                        </Button>
+                        {!readOnly && (
+                            <Button
+                                variant="outline"
+                                className="w-full justify-start gap-2 h-11"
+                                onClick={() => { setCurrentUser(detailUser); setNewRole(detailUser.role); setIsEditModalOpen(true); setDetailUser(null); }}
+                            >
+                                <Shield className="w-4 h-4" /> Manage Role
+                            </Button>
+                        )}
                         <Button
                             variant="outline"
                             className="w-full justify-start gap-2 h-11"
@@ -447,13 +461,15 @@ const UserManagementModule = ({ instituteId, stickyOffset }: UserManagementModul
                         >
                             <Mail className="w-4 h-4" /> Copy Email
                         </Button>
-                        <Button
-                            variant="outline"
-                            className="w-full justify-start gap-2 h-11 text-error border-error/30 hover:bg-error/10"
-                            onClick={() => { handleDeleteUserClick(detailUser._id); setDetailUser(null); }}
-                        >
-                            <Trash2 className="w-4 h-4" /> Delete User
-                        </Button>
+                        {!readOnly && (
+                            <Button
+                                variant="outline"
+                                className="w-full justify-start gap-2 h-11 text-error border-error/30 hover:bg-error/10"
+                                onClick={() => { handleDeleteUserClick(detailUser._id); setDetailUser(null); }}
+                            >
+                                <Trash2 className="w-4 h-4" /> Delete User
+                            </Button>
+                        )}
                     </>
                 )}
             >

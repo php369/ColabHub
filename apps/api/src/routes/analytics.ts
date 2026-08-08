@@ -69,7 +69,12 @@ router.get('/project-types/:projectTypeId/term-comparison', authenticate, rbacGu
   if (!mongoose.Types.ObjectId.isValid(req.params.projectTypeId)) {
     return res.status(400).json({ success: false, error: { code: 'INVALID_PROJECT_TYPE_ID', message: 'Invalid project type ID' } });
   }
-  const data = await getTermComparison(req.params.projectTypeId);
+  // ProjectType carries no instituteId of its own (shared, globally-coded
+  // lookup), so this scopes by the caller's own institute unless they're
+  // admin (GD8: deliberately cross-institute) — otherwise two institutes
+  // reusing the same project type code would blend into one comparison.
+  const instituteId = req.user!.role === 'admin' ? undefined : req.user!.instituteId;
+  const data = await getTermComparison(req.params.projectTypeId, instituteId);
   res.json({ success: true, data });
 }));
 
