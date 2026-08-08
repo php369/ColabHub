@@ -27,7 +27,7 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | G11 | View-only dashboard redesign | DONE | 2026-08-08 | 7a5bda6 |
 | G12 | Cloudflare Turnstile rollout confirmation | DONE | 2026-08-08 | (docs-only, no code change) |
 | G13 | WhatsApp OTP mandatory mobile verification | DONE (criterion #1 only — see note) | 2026-08-07 | fb87661 |
-| G14 | DNS TXT domain-ownership verification (admin-toggled, per link) | DONE (criteria #1 and #3; #2 pending a live TXT record — see note) | 2026-08-08 | (uncommitted at write time) |
+| G14 | DNS TXT domain-ownership verification (admin-toggled, per link) | DONE (criteria #1 and #3; #2 pending a live TXT record — see note) | 2026-08-08 | 0b26b9d |
 
 ---
 
