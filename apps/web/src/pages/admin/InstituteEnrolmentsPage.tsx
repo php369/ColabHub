@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Building2, Link as LinkIcon, Copy, Check, X, Loader2, Info, Trash2, Search } from 'lucide-react';
+import { Building2, Link as LinkIcon, Copy, Check, X, Loader2, Info, Trash2, Search, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
@@ -13,6 +13,12 @@ import { Modal } from '../../components/ui/Modal';
 import { Textarea } from '../../components/ui/Textarea';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
+import { Checkbox } from '../../components/ui/checkbox';
+
+// GD12: the owner's last-used Generate Link toggle choice, so a link doesn't
+// silently default back to "off" every session — most owners stay in one
+// growth phase's posture for a while, not flip per-link.
+const DNS_TOGGLE_STORAGE_KEY = 'institute-enrolments:require-dns-verification-default';
 
 interface IdFormat {
   mask: string;
@@ -45,6 +51,16 @@ interface InstituteRow {
   approvedAt?: string;
   rejectionReason?: string;
   createdAt: string;
+  requireDnsVerification: boolean;
+  dnsVerifiedAt?: string;
+  dnsVerifications?: { domain: string; verifiedAt: string }[];
+}
+
+function dnsStatusFor(inst: InstituteRow): 'not-required' | 'pending' | 'verified' {
+  if (!inst.requireDnsVerification) return 'not-required';
+  const verifiedDomains = new Set((inst.dnsVerifications ?? []).map((v) => v.domain));
+  const allVerified = inst.emailDomains.length > 0 && inst.emailDomains.every((d) => verifiedDomains.has(d));
+  return allVerified ? 'verified' : 'pending';
 }
 
 const STATUS_VARIANT: Record<InstituteRow['status'], 'default' | 'success' | 'warning' | 'error'> = {
@@ -86,8 +102,11 @@ export function InstituteEnrolmentsPage() {
   const [generateFormOpen, setGenerateFormOpen] = useState(false);
   const [generateName, setGenerateName] = useState('');
   const [generateContactEmail, setGenerateContactEmail] = useState('');
+  const [requireDnsVerification, setRequireDnsVerification] = useState(
+    () => localStorage.getItem(DNS_TOGGLE_STORAGE_KEY) === 'true'
+  );
 
-  const generateLinkMutation = useApiMutation<{ institute: InstituteRow; link: string }, { name: string; expectedContactEmail?: string }>(
+  const generateLinkMutation = useApiMutation<{ institute: InstituteRow; link: string }, { name: string; expectedContactEmail?: string; requireDnsVerification: boolean }>(
     (payload) => api.post('/institutes/admin/generate-link', payload),
     {
       invalidates: [queryKeys.admin.institutes()],
@@ -211,6 +230,12 @@ export function InstituteEnrolmentsPage() {
                           <Badge variant={STATUS_VARIANT[inst.status]} size="sm">
                             {received ? 'received' : inst.status}
                           </Badge>
+                          {inst.requireDnsVerification && (
+                            <Badge variant={dnsStatusFor(inst) === 'verified' ? 'success' : 'warning'} size="sm" className="gap-1">
+                              <ShieldCheck className="w-3 h-3" />
+                              DNS {dnsStatusFor(inst) === 'verified' ? 'verified' : 'pending'}
+                            </Badge>
+                          )}
                         </div>
                         {inst.emailDomains.length > 0 && (
                           <p className="text-xs text-textSecondary mt-1">{inst.emailDomains.join(', ')}</p>
@@ -247,7 +272,13 @@ export function InstituteEnrolmentsPage() {
                             <Button size="sm" variant="outline" onClick={() => setRejectTarget(inst)} className="gap-1.5">
                               <X className="w-3.5 h-3.5" /> Reject
                             </Button>
-                            <Button size="sm" onClick={() => setApproveTarget(inst)} className="gap-1.5">
+                            <Button
+                              size="sm"
+                              onClick={() => setApproveTarget(inst)}
+                              disabled={dnsStatusFor(inst) === 'pending'}
+                              title={dnsStatusFor(inst) === 'pending' ? 'Waiting on DNS TXT verification — the server refuses Approve until every domain is verified' : undefined}
+                              className="gap-1.5"
+                            >
                               <Check className="w-3.5 h-3.5" /> Approve
                             </Button>
                           </>
@@ -295,6 +326,23 @@ export function InstituteEnrolmentsPage() {
               <IdFormatDetail label="Student registration number" format={detailsTarget.studentIdFormat} />
               <IdFormatDetail label="Faculty employee ID" format={detailsTarget.facultyIdFormat} />
             </div>
+            {detailsTarget.requireDnsVerification && (
+              <div className="pt-2 border-t border-border">
+                <dt className="text-xs font-semibold text-textSecondary mb-1.5">DNS TXT verification</dt>
+                <dd className="space-y-1">
+                  {detailsTarget.emailDomains.map((domain) => {
+                    const verified = (detailsTarget.dnsVerifications ?? []).some((v) => v.domain === domain);
+                    return (
+                      <div key={domain} className="flex items-center gap-2 text-text">
+                        <ShieldCheck className={`w-3.5 h-3.5 ${verified ? 'text-success' : 'text-textSecondary'}`} />
+                        <span className="font-mono text-xs">{domain}</span>
+                        <Badge variant={verified ? 'success' : 'warning'} size="sm">{verified ? 'verified' : 'pending'}</Badge>
+                      </div>
+                    );
+                  })}
+                </dd>
+              </div>
+            )}
             <div className="pt-3 border-t border-border">
               <Label className="mb-1 block">WhatsApp OTP country code</Label>
               <p className="text-xs text-textSecondary mb-2">
@@ -341,6 +389,23 @@ export function InstituteEnrolmentsPage() {
               Recorded so you can cross-check it against whoever actually submits the form.
             </p>
           </div>
+          <label className="flex items-start gap-2 rounded-lg border border-border p-3 cursor-pointer">
+            <Checkbox
+              checked={requireDnsVerification}
+              onCheckedChange={(v) => {
+                const next = !!v;
+                setRequireDnsVerification(next);
+                localStorage.setItem(DNS_TOGGLE_STORAGE_KEY, String(next));
+              }}
+            />
+            <span>
+              <span className="block text-sm font-semibold text-text">Require DNS TXT verification for this institute</span>
+              <span className="block text-xs text-textSecondary mt-0.5">
+                Blocks Approve server-side until the point of contact proves domain ownership via a DNS TXT record.
+                Adds real onboarding friction — leave off for low-volume, manually-vetted enrollment. Not editable after the link is generated.
+              </span>
+            </span>
+          </label>
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="outline" onClick={() => setGenerateFormOpen(false)}>Cancel</Button>
@@ -349,6 +414,7 @@ export function InstituteEnrolmentsPage() {
             onClick={() => generateLinkMutation.mutate({
               name: generateName.trim(),
               expectedContactEmail: generateContactEmail.trim() || undefined,
+              requireDnsVerification,
             })}
             className="gap-2"
           >

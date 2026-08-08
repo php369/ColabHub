@@ -116,12 +116,13 @@ function getMountedApiPrefixes(): string[] {
  *    view-only account still goes through the same first-login onboarding
  *    wizard as every other role (name/contact/department on file for future
  *    use), even though the role never writes portal domain data.
- *  - POST /institutes/onboarding/:token/submit, /mobile/send, /mobile/verify
- *    (G2/enrollment-form phone verification): unauthenticated by design,
- *    same category as the auth routes above — this is the public
- *    institute-enrollment form, filled in by a point of contact who has no
- *    portal account (and no session) at all. The route's own authorization
- *    is the unguessable crypto.randomBytes token, not a role check.
+ *  - POST /institutes/onboarding/:token/submit, /mobile/send, /mobile/verify,
+ *    /verify-dns (G2/enrollment-form phone verification, G14/DNS domain-
+ *    ownership verification): unauthenticated by design, same category as
+ *    the auth routes above — this is the public institute-enrollment form,
+ *    filled in by a point of contact who has no portal account (and no
+ *    session) at all. The route's own authorization is the unguessable
+ *    crypto.randomBytes token, not a role check.
  *  - POST /mobile-verification/send and /verify (G13): same self-scoped
  *    category as PATCH /users/me above — a view-only account still goes
  *    through the shared onboarding wizard, and the mandatory mobile-
@@ -150,6 +151,7 @@ const ALLOWLIST = new Set<string>([
   'POST /api/v1/institutes/onboarding/:token/submit',
   'POST /api/v1/institutes/onboarding/:token/mobile/send',
   'POST /api/v1/institutes/onboarding/:token/mobile/verify',
+  'POST /api/v1/institutes/onboarding/:token/verify-dns',
   'POST /api/v1/mobile-verification/send',
   'POST /api/v1/mobile-verification/verify',
   'POST /api/v1/whatsapp-webhook/',

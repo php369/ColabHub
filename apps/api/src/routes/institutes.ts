@@ -13,6 +13,11 @@ import {
   invalidateInstituteCache,
   buildIdFormatPattern,
   getInstituteFleetStats,
+  generateDnsVerificationToken,
+  getDnsVerificationStatus,
+  isDnsVerificationComplete,
+  runDnsVerificationCheck,
+  DNS_VERIFICATION_TXT_PREFIX,
 } from '../services/instituteService';
 import {
   invalidateSystemConfigCache,
@@ -22,7 +27,7 @@ import {
 import { getTurnstileVerifier } from '../services/turnstileService';
 import { isMobileVerificationRouteAvailable } from '../services/whatsappOtpAdapter';
 import { requestInstitutePocOtp, verifyInstitutePocOtp, toIndianE164, InstitutePocOtpError } from '../services/institutePocOtpService';
-import { pocOtpSendRateLimiter } from '../middleware/userRateLimit';
+import { pocOtpSendRateLimiter, dnsVerifyRateLimiter } from '../middleware/userRateLimit';
 
 /**
  * Institute Enrolment admin flow (G2). Two audiences:
@@ -108,6 +113,9 @@ router.get('/admin/fleet-stats', authenticate, authorize('admin'), asyncHandler(
 const generateLinkSchema = z.object({
   name: z.string().trim().min(1).max(200),
   expectedContactEmail: z.string().trim().email().max(200).optional(),
+  // GD12: admin-toggled per link, defaults off, not editable after generation
+  // (the DNS token is generated alongside it).
+  requireDnsVerification: z.boolean().optional(),
 }).strict();
 
 router.post('/admin/generate-link', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
@@ -120,12 +128,15 @@ router.post('/admin/generate-link', authenticate, authorize('admin'), asyncHandl
   }
 
   const token = crypto.randomBytes(24).toString('hex');
+  const requireDnsVerification = parsed.data.requireDnsVerification === true;
 
   const institute = await Institute.create({
     name: parsed.data.name,
     expectedContactEmail: parsed.data.expectedContactEmail,
     status: 'pending',
     enrollmentToken: token,
+    requireDnsVerification,
+    dnsVerificationToken: requireDnsVerification ? generateDnsVerificationToken() : undefined,
   });
 
   await audit({
@@ -133,7 +144,7 @@ router.post('/admin/generate-link', authenticate, authorize('admin'), asyncHandl
     action: 'institute.generate-link',
     entity: 'Institute',
     entityId: institute._id,
-    after: { status: institute.status },
+    after: { status: institute.status, requireDnsVerification },
   });
 
   res.status(201).json({
@@ -161,6 +172,21 @@ router.post('/admin/:id/approve', authenticate, authorize('admin'), asyncHandler
     return res.status(400).json({
       success: false,
       error: { code: 'NOT_YET_SUBMITTED', message: 'This institute has not submitted its enrollment request yet' },
+    });
+  }
+  // GD12/G14: the server-side boundary, not just the admin UI's disabled
+  // button (same pattern as the grade-release eligibility gate, GD4
+  // addendum) — set-coverage against emailDomains, re-derived here rather
+  // than trusted from a stale dnsVerifiedAt.
+  if (!isDnsVerificationComplete(institute)) {
+    const unverifiedDomains = getDnsVerificationStatus(institute).filter(s => !s.verified).map(s => s.domain);
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'DNS_VERIFICATION_REQUIRED',
+        message: 'This institute has not verified ownership of every submitted domain yet',
+        unverifiedDomains,
+      },
     });
   }
 
@@ -342,6 +368,17 @@ router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response
       // point-of-contact phone verification sub-step only renders once real
       // Meta credentials exist server-side, same "ships disabled" rule as G13.
       mobileVerificationEnabled: isMobileVerificationRouteAvailable(),
+      // G14/GD12: the DNS challenge only has domains to show once the form
+      // has been submitted (emailDomains is empty before that) — the wizard
+      // itself never renders this, the "already submitted" branch does.
+      requireDnsVerification: institute.requireDnsVerification,
+      dnsVerificationTxtHost: DNS_VERIFICATION_TXT_PREFIX,
+      // Gated on submittedAt, same as dnsVerificationStatus below — the
+      // challenge only exists in the "submitted" branch of the frontend's
+      // state machine, so this response shouldn't hand out the token any
+      // earlier than the UI that uses it would ever render.
+      dnsVerificationToken: institute.requireDnsVerification && institute.submittedAt ? institute.dnsVerificationToken : undefined,
+      dnsVerificationStatus: institute.submittedAt ? getDnsVerificationStatus(institute) : [],
     },
   });
 }));
@@ -407,6 +444,43 @@ router.post('/onboarding/:token/mobile/verify', asyncHandler(async (req: Request
     }
     throw error;
   }
+}));
+
+/**
+ * POST /institutes/onboarding/:token/verify-dns — re-checks every unverified
+ * domain's `_colabhub-verify.<domain>` TXT record. Unauthenticated (same
+ * trust model as the rest of /onboarding/:token/*, the unguessable token is
+ * the authorization) but rate-limited since each call triggers real DNS
+ * lookups. Only meaningful post-submit (no domains exist before then) and
+ * only when the link's requireDnsVerification toggle is on.
+ * No Turnstile check here, deliberately — GD11 scopes Turnstile to exactly
+ * two forms (the enrollment request and the onboarding modal), not every
+ * unauthenticated route on this router; /mobile/send and /mobile/verify
+ * (also real-network-triggering) follow the same precedent, relying on
+ * dnsVerifyRateLimiter/pocOtpSendRateLimiter alone. Revisit if abuse is ever
+ * observed against this specific route.
+ */
+router.post('/onboarding/:token/verify-dns', dnsVerifyRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+  const institute = await resolveInstituteByToken(req.params.token, res);
+  if (!institute) return;
+
+  if (!institute.requireDnsVerification) {
+    return res.status(400).json({ success: false, error: { code: 'DNS_VERIFICATION_NOT_REQUIRED', message: 'This enrollment link does not require DNS verification' } });
+  }
+  if (!institute.submittedAt) {
+    return res.status(400).json({ success: false, error: { code: 'NOT_YET_SUBMITTED', message: 'Submit the enrollment form before verifying domain ownership' } });
+  }
+
+  const status = await runDnsVerificationCheck(institute);
+
+  await audit({
+    action: 'institute.verify-dns',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { dnsVerificationStatus: status, complete: isDnsVerificationComplete(institute) },
+  });
+
+  res.json({ success: true, data: { status, complete: isDnsVerificationComplete(institute) } });
 }));
 
 /**

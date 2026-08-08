@@ -27,7 +27,7 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | G11 | View-only dashboard redesign | DONE | 2026-08-08 | 7a5bda6 |
 | G12 | Cloudflare Turnstile rollout confirmation | DONE | 2026-08-08 | (docs-only, no code change) |
 | G13 | WhatsApp OTP mandatory mobile verification | DONE (criterion #1 only — see note) | 2026-08-07 | fb87661 |
-| G14 | DNS TXT domain-ownership verification (admin-toggled, per link) | NOT STARTED | — | — |
+| G14 | DNS TXT domain-ownership verification (admin-toggled, per link) | DONE (criteria #1 and #3; #2 pending a live TXT record — see note) | 2026-08-08 | (uncommitted at write time) |
 
 ---
 
@@ -653,3 +653,99 @@ eligibility gate.
   `WHATSAPP_ACCESS_TOKEN`+`WHATSAPP_PHONE_NUMBER_ID`+`WHATSAPP_OTP_TEMPLATE_NAME` on Render, confirm
   a real OTP arrives, and re-verify the onboarding modal's gate in a browser before considering this
   phase fully `DONE`.
+
+---
+
+### G14 — DNS TXT domain-ownership verification (2026-08-08)
+
+Per GD12: optional, admin-toggled at generate-link time, server-side-enforced at approve. No
+prerequisite phase named in the plan beyond G0/G2 (both `DONE`); no migration script needed —
+`requireDnsVerification` defaults `false`, so every existing institute (SRM-AP active, VIT-AP
+pending) keeps G2's exact approve behavior untouched.
+
+- `Institute` model gains `requireDnsVerification` (boolean, default `false`), `dnsVerificationToken`
+  (set only when the toggle is on, at generate-link time — not editable after), `dnsVerifiedAt`
+  (display-only convenience timestamp), and `dnsVerifications: [{domain, verifiedAt}]` — keyed
+  subdocuments, not a positional array parallel to `emailDomains` (advisor-flagged: a positional
+  array would drift once domains are known only post-submit).
+- `instituteService.ts` new exports: `DNS_VERIFICATION_TXT_PREFIX` (`_colabhub-verify`, one constant
+  shared by the route and the frontend instruction text so they can't diverge), `generateDnsVerificationToken()`,
+  `checkDnsTxtRecord(domain, token)` (a scoped `dns.promises.Resolver({timeout:5000, tries:2})`, not
+  the no-timeout module-level resolver — this is an unauthenticated, network-triggering endpoint;
+  joins a TXT record's chunked strings before comparing, checks every returned record not just the
+  first, never throws — ENOTFOUND/ENODATA/timeout are all "not published yet," not an error),
+  `getDnsVerificationStatus()`/`isDnsVerificationComplete()` (the actual enforcement boundary: set
+  coverage against `emailDomains`, never the `dnsVerifiedAt` scalar alone), `runDnsVerificationCheck()`
+  (monotonic — an already-verified domain is never re-checked, so a later resolver failure can't
+  un-verify it; "domains that already passed stay passed" per the plan's literal wording).
+- Routes (`institutes.ts`): `POST /admin/generate-link` accepts `requireDnsVerification`, generating
+  the token only when true. `POST /admin/:id/approve` 400s `DNS_VERIFICATION_REQUIRED` (with the list
+  of still-unverified domains) before any mutation when `isDnsVerificationComplete()` is false — this
+  is the real boundary, not the admin UI's disabled button, verified via a direct `supertest` POST
+  bypassing the UI entirely (the plan's literal "even via a direct API call" criterion). New
+  `POST /onboarding/:token/verify-dns` (public, token-scoped, rate-limited via new
+  `dnsVerifyRateLimiter` — same `token:<t>:ip:<ip>` shape as G2's `pocOtpSendRateLimiter`, 10/15min):
+  re-checks every unverified domain, persists newly-passing ones, returns per-domain status +
+  `complete`. `GET /onboarding/:token` returns `requireDnsVerification`/`dnsVerificationTxtHost`
+  always, but `dnsVerificationToken`/`dnsVerificationStatus` only once `submittedAt` is set (the
+  challenge has no domains to show before submission, and the frontend only ever renders it in the
+  submitted branch — advisor-caught: an earlier draft leaked the token pre-submit).
+  `viewOnlyGuard.test.ts`'s `ALLOWLIST` gained `POST .../onboarding/:token/verify-dns` (same
+  unauthenticated-by-design category as `/submit`/`/mobile/send`/`/mobile/verify`).
+- **Deliberate, recorded decision: no Turnstile on `/verify-dns`.** GD11 scopes Turnstile to exactly
+  two forms (enrollment request, onboarding modal) — this route follows the same precedent as
+  `/mobile/send`/`/mobile/verify` (also real-network-triggering, also rate-limiter-only, no
+  Turnstile), relying on `dnsVerifyRateLimiter` alone. Revisit if abuse is ever observed.
+- Frontend: `InstituteEnrolmentsPage.tsx`'s Generate Link modal gained a `Checkbox` toggle ("Require
+  DNS TXT verification for this institute"), its choice persisted to `localStorage`
+  (`institute-enrolments:require-dns-verification-default`) as next link's default per GD12 ("most
+  owners will either always want it on or off within a growth phase"). List rows show a DNS status
+  badge (`not required`/`pending`/`verified`) when the toggle is on; the Approve button disables
+  (convenience only, not the boundary) while any domain is still pending. Details modal shows
+  per-domain verified/pending state. New `apps/web/src/pages/public/instituteOnboarding/DnsVerificationChallenge.tsx`:
+  renders in `InstituteOnboardingPage.tsx`'s `submitted` branch (per the plan's own wording — the
+  challenge is post-submit, not a wizard step; a pre-submit challenge would have nowhere to persist
+  per-domain state until `emailDomains` is written, which is exactly what claims the domain against
+  G0's unique partial index) — one card per domain with the TXT host/value to publish, a "Verify now"
+  button, and a completed state once every domain passes. `InstituteOnboardingWizardGate` no longer
+  shows a static local "thanks" screen after submit; it now triggers the parent query's `refetch()`
+  (shows a brief transitional spinner) so the parent's own `submitted` branch — the one that knows
+  whether to render the DNS challenge — takes over, instead of duplicating that branching logic
+  inside the gate.
+- New `apps/api/src/__tests__/g14/dnsVerification.test.ts` (16 tests): pure set-coverage logic for
+  `getDnsVerificationStatus`/`isDnsVerificationComplete` (including the "no domains yet = never
+  complete" and "toggle off = always complete" edge cases); `checkDnsTxtRecord` against a mocked
+  `dns.promises.Resolver` (chunk-joining, checks every record not just the first, never throws on
+  ENOTFOUND); `runDnsVerificationCheck`'s monotonic guarantee (a verified domain survives a
+  subsequent resolver failure for every domain, confirmed via call-count assertion that the verified
+  domain's host was never looked up again); the `approve` 400/200 direct-API-call criterion; toggle-off
+  regression (existing G2 approve test path still 200s); `verify-dns` route end-to-end.
+  **Trap for the next person mocking a constructor in this suite, recorded here since it cost real
+  debugging time**: `jest.config.js` sets `resetMocks: true`, which wipes a `jest.fn().mockImplementation(...)`
+  set once inside a top-level `jest.mock('dns', factory)` call — including a mocked *constructor's*
+  implementation — before every single test. The failure mode is silent (`checkDnsTxtRecord`'s own
+  "never throws" contract catches the resulting `TypeError` and returns `false`), not a crash, so it
+  reads like a logic bug rather than a mock lifecycle issue. Fix: re-apply
+  `(dns.promises.Resolver as jest.Mock).mockImplementation(...)` inside `beforeEach`, not just once
+  at module load.
+- Both builds green (`tsc -p apps/api/tsconfig.build.json`, `pnpm --filter web build:check`). Full API
+  suite green (262/262, 36 suites — the previously-recorded pre-existing `p3/applicationPhase.test.ts`
+  failure is gone as of `6c52cdc`, off this session; first fully green full-suite run any G-phase has
+  recorded).
+- Advisor sign-off obtained twice (before starting, before marking DONE) — the pre-DONE pass caught
+  the pre-submit token leak (fixed above) and the missing Turnstile decision (recorded above as
+  deliberate, not fixed), and confirmed the Approve-button-disable's `pending`-with-no-domains edge
+  case is unreachable in the UI (the button only renders inside `{received}`, which already requires
+  `submittedAt`).
+- **Criterion #2 (a TXT record actually published on a real domain, `verify-dns` succeeding, then
+  Approve going through) is NOT verified — `checkDnsTxtRecord` has never run against a real
+  nameserver, only a mocked resolver.** Same category of gap as G12/G13's own unmet live criteria.
+  Owner controls real domains (`colabhub.in`, `poojanhp.com`) and could demonstrate this end-to-end
+  in a follow-up session: push this phase's API changes to Render, generate a throwaway pending
+  institute with the toggle on, publish `_colabhub-verify.<domain> TXT <token>` on one of those
+  domains, call `verify-dns`, confirm `dnsVerifiedAt` sets and Approve succeeds, then clean up the
+  throwaway institute. Not done this session — requires live DNS control and a deploy, both owner
+  actions.
+- **No browser verification** — same `VITE_API_BASE_URL`-targets-deployed-Render reason every prior
+  phase has recorded; push this phase's API changes to Render before attempting visual verification
+  on port 5173, per `CLAUDE.md`.

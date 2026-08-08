@@ -56,6 +56,24 @@ export interface IInstitute extends Document {
   /** Unique unguessable token for the shareable public enrollment-request link (G2). */
   enrollmentToken?: string;
   /**
+   * GD12/G14: optional, admin-toggled at generate-link time (not editable after — the
+   * token/challenge is generated alongside it). When true, `approve` is server-side blocked
+   * until every domain in `emailDomains` has a matching `_colabhub-verify.<domain>` TXT
+   * record. Defaults false so existing/low-volume manual-vetting enrollment stays unchanged.
+   */
+  requireDnsVerification: boolean;
+  /** Random token the POC must publish as a TXT record value. Generated only when requireDnsVerification is true. */
+  dnsVerificationToken?: string;
+  /** Set once every domain currently in emailDomains has a verified entry in dnsVerifications — a convenience/display timestamp, never the enforcement authority (see dnsVerifications). */
+  dnsVerifiedAt?: Date;
+  /**
+   * Per-domain verification state, keyed by domain string (not a positional array parallel
+   * to emailDomains, which would drift). Monotonic: a domain only ever moves
+   * unverified -> verified, never back — a transient DNS failure on re-check must not
+   * clear a previously-verified domain.
+   */
+  dnsVerifications?: { domain: string; verifiedAt: Date }[];
+  /**
    * Admin-entered at link-generation time (G2): who the admin actually sent
    * this specific link to, and via which address. Bookkeeping only — not
    * enforced against the submitted `pointOfContact`, but surfaced side-by-side
@@ -104,6 +122,11 @@ CountRangeSchema.pre('validate', function (next) {
   }
   next();
 });
+
+const DnsVerificationSchema = new Schema<{ domain: string; verifiedAt: Date }>({
+  domain: { type: String, trim: true, lowercase: true, required: true },
+  verifiedAt: { type: Date, required: true },
+}, { _id: false });
 
 const InstituteSchema = new Schema<IInstitute>({
   name: {
@@ -171,6 +194,20 @@ const InstituteSchema = new Schema<IInstitute>({
   enrollmentToken: {
     type: String,
     trim: true,
+  },
+  requireDnsVerification: {
+    type: Boolean,
+    required: true,
+    default: false,
+  },
+  dnsVerificationToken: {
+    type: String,
+    trim: true,
+  },
+  dnsVerifiedAt: { type: Date },
+  dnsVerifications: {
+    type: [DnsVerificationSchema],
+    default: [],
   },
   expectedContactEmail: {
     type: String,

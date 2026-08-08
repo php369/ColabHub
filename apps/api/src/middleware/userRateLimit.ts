@@ -160,6 +160,37 @@ export const pocOtpSendRateLimiter = rateLimit({
 });
 
 /**
+ * DNS TXT verification re-check limiter (G14) — same unauthenticated,
+ * token+IP-keyed shape as pocOtpSendRateLimiter: each call triggers a real
+ * outbound DNS lookup per unverified domain, so it needs its own throttle
+ * independent of the OTP one even though both sit on /onboarding/:token/*.
+ * A slightly higher ceiling than the OTP limiter — a POC legitimately
+ * re-checks a few times while propagating a freshly-published TXT record.
+ */
+export const dnsVerifyRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+
+  keyGenerator: (req: Request) => `token:${req.params.token}:ip:${req.ip}`,
+
+  handler: (req, res) => {
+    logger.warn('DNS verify rate limit exceeded', { token: req.params.token, ip: req.ip });
+
+    res.status(429).json({
+      success: false,
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many verification attempts. Please try again in 15 minutes.',
+        retryAfter: 900,
+      },
+    });
+  },
+
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/**
  * API-specific rate limiter for expensive operations
  * Use for file uploads, bulk operations, etc.
  */

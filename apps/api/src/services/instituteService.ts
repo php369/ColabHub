@@ -1,3 +1,5 @@
+import dns from 'dns';
+import { randomBytes } from 'crypto';
 import { Institute, IInstitute, IIdFormat } from '../models/Institute';
 import { User } from '../models/User';
 import { Term } from '../models/Term';
@@ -183,6 +185,113 @@ export async function getInstituteIdForTrack(trackId: string): Promise<string | 
   if (!track) return null;
   const term = await Term.findById(track.termId).select('instituteId').lean();
   return term?.instituteId ? term.instituteId.toString() : null;
+}
+
+/**
+ * G14/GD12: TXT record host prefix for domain-ownership verification. One
+ * exported constant, not a literal duplicated between this file and the
+ * frontend's instruction text — those must never drift from each other.
+ */
+export const DNS_VERIFICATION_TXT_PREFIX = '_colabhub-verify';
+
+const DNS_LOOKUP_TIMEOUT_MS = 5_000;
+const DNS_LOOKUP_TRIES = 2;
+
+export function generateDnsVerificationToken(): string {
+  return randomBytes(20).toString('hex');
+}
+
+/**
+ * Resolves `_colabhub-verify.<domain>` and checks whether any TXT record
+ * matches `token` exactly. A record's value may be split into multiple
+ * chunked strings by the resolver (values over 255 chars) — each record's
+ * chunks are joined before comparing, against every returned record (not
+ * just the first). A short timeout + limited retries on a scoped Resolver
+ * (not the module-level default, which has no timeout) protect this
+ * unauthenticated, network-triggering endpoint from hanging on a slow/
+ * unresponsive nameserver. Never throws: ENOTFOUND/ENODATA/timeout are all
+ * the normal "not published yet" outcome, not an error condition.
+ */
+export async function checkDnsTxtRecord(domain: string, token: string): Promise<boolean> {
+  const resolver = new dns.promises.Resolver({ timeout: DNS_LOOKUP_TIMEOUT_MS, tries: DNS_LOOKUP_TRIES });
+  try {
+    const records = await resolver.resolveTxt(`${DNS_VERIFICATION_TXT_PREFIX}.${domain}`);
+    return records.some(chunks => chunks.join('').trim() === token);
+  } catch (error) {
+    logger.info(`DNS TXT lookup for ${domain} did not resolve yet: ${(error as Error).message}`);
+    return false;
+  }
+}
+
+export interface DnsDomainStatus {
+  domain: string;
+  verified: boolean;
+  verifiedAt?: Date;
+}
+
+/** Per-domain status for every domain currently on the institute — the display/API shape. */
+export function getDnsVerificationStatus(institute: IInstitute): DnsDomainStatus[] {
+  const verifiedMap = new Map((institute.dnsVerifications ?? []).map(v => [v.domain, v.verifiedAt]));
+  return institute.emailDomains.map(domain => {
+    const verifiedAt = verifiedMap.get(domain);
+    return verifiedAt ? { domain, verified: true, verifiedAt } : { domain, verified: false };
+  });
+}
+
+/**
+ * The actual enforcement boundary for `approve` (GD12): set-coverage against
+ * `emailDomains`, never the `dnsVerifiedAt` scalar alone — that field is a
+ * convenience timestamp that could otherwise go stale if domains changed
+ * after it was set. requireDnsVerification=false always passes (untouched
+ * G2 behavior); an institute with no domains yet never passes.
+ */
+export function isDnsVerificationComplete(institute: IInstitute): boolean {
+  if (!institute.requireDnsVerification) return true;
+  if (institute.emailDomains.length === 0) return false;
+  return getDnsVerificationStatus(institute).every(s => s.verified);
+}
+
+/**
+ * Re-checks every not-yet-verified domain on the institute and appends any
+ * newly-passing ones. Monotonic: an already-verified domain is never
+ * re-checked, so a transient resolver failure on a later call can't
+ * un-verify it ("domains that already passed stay passed"). Persists the
+ * institute only when something actually changed, and returns the current
+ * per-domain status either way.
+ */
+export async function runDnsVerificationCheck(institute: IInstitute): Promise<DnsDomainStatus[]> {
+  if (!institute.dnsVerificationToken) return getDnsVerificationStatus(institute);
+
+  const alreadyVerified = new Set((institute.dnsVerifications ?? []).map(v => v.domain));
+  const toCheck = institute.emailDomains.filter(d => !alreadyVerified.has(d));
+
+  const results = await Promise.all(
+    toCheck.map(async domain => ({
+      domain,
+      verified: await checkDnsTxtRecord(domain, institute.dnsVerificationToken as string),
+    }))
+  );
+
+  const newlyVerified = results.filter(r => r.verified);
+  let changed = false;
+  if (newlyVerified.length > 0) {
+    institute.dnsVerifications = [
+      ...(institute.dnsVerifications ?? []),
+      ...newlyVerified.map(r => ({ domain: r.domain, verifiedAt: new Date() })),
+    ];
+    changed = true;
+  }
+
+  if (isDnsVerificationComplete(institute) && !institute.dnsVerifiedAt) {
+    institute.dnsVerifiedAt = new Date();
+    changed = true;
+  }
+
+  if (changed) {
+    await institute.save();
+  }
+
+  return getDnsVerificationStatus(institute);
 }
 
 export interface InstituteFleetStat {

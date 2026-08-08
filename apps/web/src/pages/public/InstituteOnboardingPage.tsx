@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CheckCircle2, XCircle } from 'lucide-react';
+import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { api } from '../../utils/api';
 import { useApiQuery } from '../../hooks/api/useApiQuery';
 import { useForceLightMode } from '../../hooks/useForceLightMode';
 import { InstituteOnboardingWizard } from './instituteOnboarding/InstituteOnboardingWizard';
 import { InstituteOnboardingSkeleton } from './instituteOnboarding/InstituteOnboardingSkeleton';
 import { EnrollmentSubmitted } from './instituteOnboarding/illustrations';
+import { DnsVerificationChallenge } from './instituteOnboarding/DnsVerificationChallenge';
 
 interface OnboardingState {
   status: 'pending' | 'approved' | 'rejected' | 'active' | 'suspended';
@@ -15,6 +16,12 @@ interface OnboardingState {
   name?: string;
   rejectionReason?: string;
   mobileVerificationEnabled: boolean;
+  // G14/GD12: only meaningful once submitted — the challenge has no domains
+  // to show before then, and the wizard itself never renders this.
+  requireDnsVerification: boolean;
+  dnsVerificationTxtHost: string;
+  dnsVerificationToken?: string;
+  dnsVerificationStatus: { domain: string; verified: boolean; verifiedAt?: string }[];
 }
 
 function TerminalShell({ children }: { children: React.ReactNode }) {
@@ -82,6 +89,19 @@ export function InstituteOnboardingPage() {
   }
 
   if (state.submitted) {
+    // GD12: the DNS challenge only has domains to show once the form is
+    // submitted — it's the outer state machine's job, not the wizard's.
+    if (state.requireDnsVerification) {
+      return (
+        <DnsVerificationChallenge
+          token={token!}
+          name={state.name}
+          txtHost={state.dnsVerificationTxtHost}
+          dnsToken={state.dnsVerificationToken}
+          initialStatus={state.dnsVerificationStatus}
+        />
+      );
+    }
     return (
       <TerminalShell>
         <EnrollmentSubmitted className="mx-auto mb-2 w-full max-w-[220px]" />
@@ -96,21 +116,26 @@ export function InstituteOnboardingPage() {
       token={token!}
       name={state.name}
       mobileVerificationEnabled={state.mobileVerificationEnabled}
+      onSubmitted={() => stateQuery.refetch()}
     />
   );
 }
 
-/** Owns the "just submitted" transition locally so the wizard doesn't need to
- * know about the parent query's refetch timing. */
-function InstituteOnboardingWizardGate({ token, name, mobileVerificationEnabled }: { token: string; name?: string; mobileVerificationEnabled: boolean }) {
-  const [justSubmitted, setJustSubmitted] = useState(false);
+/**
+ * Shows a brief transitional spinner after submit, then hands off to the
+ * parent query's own refetch — once that resolves with `submitted: true`
+ * (and, when the link requires it, the DNS challenge data), the parent
+ * stops rendering this gate at all in favor of its own `submitted` branch
+ * above. This is what lets that branch show the DNS challenge instead of a
+ * static "thanks" screen without the wizard needing to know anything about it.
+ */
+function InstituteOnboardingWizardGate({ token, name, mobileVerificationEnabled, onSubmitted }: { token: string; name?: string; mobileVerificationEnabled: boolean; onSubmitted: () => void }) {
+  const [transitioning, setTransitioning] = useState(false);
 
-  if (justSubmitted) {
+  if (transitioning) {
     return (
       <TerminalShell>
-        <EnrollmentSubmitted className="mx-auto mb-2 w-full max-w-[220px]" />
-        <h2 className="font-heading text-lg font-bold text-[#2E2A26]">Thanks — your request is in review</h2>
-        <p className="mt-1 text-sm text-[#7A736A]">An admin will approve or follow up soon.</p>
+        <Loader2 className="mx-auto h-8 w-8 animate-spin text-[#7A736A]" />
       </TerminalShell>
     );
   }
@@ -120,7 +145,7 @@ function InstituteOnboardingWizardGate({ token, name, mobileVerificationEnabled 
       token={token}
       prefillName={name}
       mobileVerificationEnabled={mobileVerificationEnabled}
-      onSubmitted={() => setJustSubmitted(true)}
+      onSubmitted={() => { setTransitioning(true); onSubmitted(); }}
     />
   );
 }
