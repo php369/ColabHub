@@ -25,7 +25,7 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | G9 | Notification Rules institute scoping | DONE | 2026-08-08 | 7422f1f |
 | G10 | Master Control institute filter + Add User | DONE | 2026-08-08 | c7da50f |
 | G11 | View-only dashboard redesign | DONE | 2026-08-08 | 7a5bda6 |
-| G12 | Cloudflare Turnstile rollout confirmation | NOT STARTED | — | — |
+| G12 | Cloudflare Turnstile rollout confirmation | DONE | 2026-08-08 | (docs-only, no code change) |
 | G13 | WhatsApp OTP mandatory mobile verification | DONE (criterion #1 only — see note) | 2026-08-07 | fb87661 |
 | G14 | DNS TXT domain-ownership verification (admin-toggled, per link) | NOT STARTED | — | — |
 
@@ -495,6 +495,43 @@ Master Control tab modules (Users/Projects/Applications/Groups/Meetings/Audit) a
   prior phase. This phase touches more API files than any prior one (`analytics.ts`,
   `analyticsService.ts`, `projects.ts`, `users.ts`, `applications.ts`, `meetings.ts`, `audit.ts`) —
   push to Render before attempting visual verification on port 5173, per CLAUDE.md.
+- **G10/G11 commits (`c7da50f` through `5242a21`) pushed to `origin/main`** at the end of this phase,
+  at the user's request, so Render/Vercel pick up the G11 API changes before Institute Registry (and
+  the three new analytics pages) can be exercised live. Live browser verification of the view-only
+  role itself was deferred — no view-only test-account session was available in this session (admin's
+  own session can't satisfy `AuthGuard requiredRole="view-only"`, which doesn't grant admin a
+  bypass on the frontend, unlike the backend's GD8 cross-institute admin privilege).
+
+---
+
+### G12 — Cloudflare Turnstile rollout confirmation (2026-08-08)
+
+Docs-only phase — **no code changed**. G2 had already built both sides correctly gated on credential
+presence (log-only when absent, real Cloudflare verification once set, per GD11): `turnstileService.ts`
+`getTurnstileVerifier()` picks `CloudflareTurnstileVerifier` iff `config.TURNSTILE_SECRET` is set,
+`TurnstileWidget.tsx` renders the real Cloudflare widget iff `VITE_TURNSTILE_SITE_KEY` is set (renders
+nothing and never calls `onVerify` otherwise). The user confirmed both are already set in production
+— `TURNSTILE_SECRET` on Render, `VITE_TURNSTILE_SITE_KEY` on Vercel — with exactly the names the code
+reads (`environment.ts:85`, `TurnstileWidget.tsx:11`).
+
+- Confirmed both enforcement points reject an unverified submission with no way to bypass once the
+  secret is set: `routes/institutes.ts:439-442` (institute-onboarding submit, G2) and
+  `routes/users.ts:179-188` (first-login studentId/facultyId submission, G3) both call
+  `getTurnstileVerifier().verify(turnstileToken, req.ip)` and 400
+  (`TURNSTILE_VERIFICATION_FAILED`) on `false` — and `CloudflareTurnstileVerifier.verify()` returns
+  `false` immediately for a missing/absent token (`turnstileService.ts:30`, `if (!token) return
+  false`), before ever calling Cloudflare's API. A scripted submission with no token is rejected by
+  construction, not by network behavior that could flake.
+- **Live production test (criterion #2 — "a scripted/automated submission is blocked") was not run**:
+  doing so against the institute-onboarding form needs a real, unused enrollment link (would require
+  either creating and then cleaning up a throwaway test institute in production, or the owner
+  providing one); the user opted to close this phase on code review alone rather than generate one.
+  If a specific failure mode is ever suspected in production, this is the one live check still owed.
+- No dev-only/no-op fallback is at risk of silently staying active — the fallback only exists for the
+  *absence* of a secret, and its own log lines (`🛡️ Turnstile verifier: Cloudflare` vs `log-only`)
+  make the active mode observable in Render's logs at boot.
+- Advisor consultation skipped for this phase — no schema change, no new code, single-file
+  confirmation of an already-reviewed (G2) code path.
 
 ---
 
