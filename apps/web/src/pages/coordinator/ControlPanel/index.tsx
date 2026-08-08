@@ -3,10 +3,11 @@ import { LayoutGrid } from 'lucide-react';
 
 // Components
 import { useRouteTransitionLocation } from '../../../contexts/RouteTransitionContext';
-import { useInstituteScope, InstituteScopeProvider } from '../../../hooks/useInstituteScope';
+import { useInstituteScope, useDefaultInstituteSelection, InstituteScopeProvider } from '../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
-import { InstitutePickerGrid } from '../../../components/admin/InstitutePickerGrid';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { DashboardPageSkeleton } from '../../../components/common/DashboardSkeletons';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { useControlPanelBase } from './useControlPanelBase';
 
 // Pages
@@ -27,12 +28,13 @@ import { GradeReleasePage } from './GradeReleasePage';
  * `useControlPanelBase`, so this is now a plain route switcher with no chrome
  * of its own, matching every other route in the app.
  *
- * G8: coordinators are pinned to their own institute (`useInstituteScope()`
+ * Coordinators are pinned to their own institute (`useInstituteScope()`
  * resolves it from the session automatically, no picker). Admin has no
- * institute of its own (GD8) — same gate TermPlan (`AdminTermPlan`) uses:
+ * institute of its own (GD8) — same default TermPlan (`AdminTermPlan`) uses:
  * `InstituteScopeProvider` mounted here so the pick is page-scoped (leaving
- * Control Panel for another admin page and coming back asks again), and no
- * sub-route renders until one is selected.
+ * Control Panel for another admin page and coming back re-defaults), and
+ * `useDefaultInstituteSelection` auto-picks the first one before any
+ * sub-route renders.
  */
 export function ControlPanel() {
   return (
@@ -44,26 +46,30 @@ export function ControlPanel() {
 
 function ControlPanelRoutes() {
   const location = useRouteTransitionLocation((pathname) => pathname.includes('/control'));
-  const { instituteId, setInstituteId, isAdminScope } = useInstituteScope();
+  const scope = useInstituteScope();
   const { rootLabel } = useControlPanelBase();
   // ControlPanel is shared between coordinator and admin (both hit this same
   // component) — `GET /institutes/admin` is admin-only, so this must not
   // fire for a coordinator (who already has `instituteId` from their own
   // session and never reaches the branch below that needs it), same
   // `enabled` guard G7's FeedbackPage uses.
-  const { institutes, loading } = useActiveInstitutes(isAdminScope);
+  const { institutes, loading } = useActiveInstitutes(scope.isAdminScope);
+  useDefaultInstituteSelection(scope, institutes, loading);
 
-  if (!instituteId) {
+  if (!scope.instituteId) {
+    if (loading) {
+      return <DashboardPageSkeleton />;
+    }
     return (
       <>
-        <PageHeader
-          title={rootLabel}
-          description="Pick an institute to manage its windows, panels, and grades."
-          icon={<LayoutGrid className="w-6 h-6" />}
-        />
+        <PageHeader title={rootLabel} icon={<LayoutGrid className="w-6 h-6" />} />
         <div className="lg:px-6 lg:pb-6">
           <div className="max-w-6xl mx-auto">
-            <InstitutePickerGrid institutes={institutes} loading={loading} onSelect={setInstituteId} />
+            <EmptyState
+              variant="empty"
+              title="No active institutes yet"
+              description="Approve an institute enrolment request first — see Institute Enrolments."
+            />
           </div>
         </div>
       </>

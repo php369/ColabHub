@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CalendarRange, Plus, Archive, PlayCircle, ChevronRight, Building2 } from 'lucide-react';
+import { CalendarRange, Plus, Archive, PlayCircle, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { GlassCard } from '../../../../components/ui/GlassCard';
 import { Button } from '../../../../components/ui/Button';
@@ -15,6 +15,7 @@ import { TermDTO } from '../types';
 import { CreateTermModal } from './CreateTermModal';
 import { useInstituteScope } from '../../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../../hooks/useActiveInstitutes';
+import { InstituteSelect } from '../../../../components/admin/InstituteSelect';
 
 const statusVariant: Record<TermDTO['status'], 'default' | 'success' | 'secondary'> = {
   draft: 'default',
@@ -57,10 +58,7 @@ export function TermListPage() {
         actions={
           <>
             {isAdminScope && (
-              <Button variant="outline" onClick={() => setInstituteId(null)}>
-                <Building2 className="w-4 h-4 mr-2" />
-                Switch institute
-              </Button>
+              <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} />
             )}
             <Button variant="outline" onClick={() => navigate('/dashboard/admin/terms/archive')}>
               <Archive className="w-4 h-4 mr-2" />

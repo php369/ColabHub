@@ -1,11 +1,11 @@
 import { useNavigate } from 'react-router-dom';
-import { Building2 } from 'lucide-react';
 import { useWindowManagement } from './hooks/useWindowManagement';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
+import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
+import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { ControlPanelLanding } from './components/Dashboard/ControlPanelLanding';
 import { PageHeader } from '../../../components/layout/PageHeader';
-import { Button } from '../../../components/ui/Button';
 import { SkeletonStatRow, SkeletonList } from '../../../components/ui/skeletons';
 
 export function ControlPanelHome() {
@@ -15,14 +15,14 @@ export function ControlPanelHome() {
     // P9A.1: cache-backed query that fetches itself — no fetch-on-mount
     // effects, so tab returns render instantly from cache.
     const { windows, windowsLoading } = useWindowManagement(instituteId);
+    // Admin-only fetch (GET /institutes/admin) — coordinators never reach the
+    // isAdminScope branch below that renders this, same guard as index.tsx.
+    const { institutes } = useActiveInstitutes(isAdminScope);
 
-    // G8: admin's only way back to the institute picker without leaving
-    // Control Panel entirely (same pattern as TermPlan's TermListPage).
+    // Admin's institute switcher, inline in the header (same pattern as
+    // TermPlan's TermListPage).
     const switchInstituteAction = isAdminScope ? (
-        <Button variant="outline" onClick={() => setInstituteId(null)}>
-            <Building2 className="w-4 h-4 mr-2" />
-            Switch institute
-        </Button>
+        <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} />
     ) : undefined;
 
     // First-ever load only (no cached data): shaped skeleton instead of

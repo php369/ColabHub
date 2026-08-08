@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users, GraduationCap, Eye, UploadCloud, AlertCircle, Check, Loader2, Download, ArrowLeft, Layout, ClipboardCheck, FileUp, X, Building2 } from 'lucide-react';
+import { Users, GraduationCap, Eye, UploadCloud, AlertCircle, Check, Loader2, Download, ArrowLeft, Layout, ClipboardCheck, FileUp, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { GlassCard } from '../../components/ui';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -11,9 +11,9 @@ import { TOUCH_TARGET_CLASS } from '../../components/ui/responsive';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { apiClient } from '../../utils/api';
-import { useInstituteScope, InstituteScopeProvider } from '../../hooks/useInstituteScope';
+import { useInstituteScope, useDefaultInstituteSelection, InstituteScopeProvider } from '../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../hooks/useActiveInstitutes';
-import { InstitutePickerGrid } from '../../components/admin/InstitutePickerGrid';
+import { InstituteSelect } from '../../components/admin/InstituteSelect';
 import { useTerms } from './TermPlan/hooks/useTerms';
 import { useTermDetail } from './TermPlan/hooks/useTermDetail';
 import { TermTrackDTO } from './TermPlan/types';
@@ -63,9 +63,10 @@ function formatRoleDisplayName(role?: string): string {
     }
 }
 
-// G4/G5: the institute pick is page-scoped, not global (see useInstituteScope's
-// file header) — this provider's lifetime is the whole /admin/eligibility route,
-// so navigating away and back always asks again.
+// The institute pick is page-scoped, not global (see useInstituteScope's file
+// header) — this provider's lifetime is the whole /admin/eligibility route, so
+// navigating away and back re-defaults to the first institute rather than
+// reusing a selection from elsewhere.
 export function EligibilityUpload() {
     return (
         <InstituteScopeProvider>
@@ -94,10 +95,17 @@ function EligibilityUploadInner() {
     // (generic/empty) institute-info and resolved faculty/view-only rows'
     // institute from their email domain, which could route a mistyped-domain
     // row into a different institute than the one being uploaded for.
-    const { instituteId, isAdminScope, setInstituteId } = useInstituteScope();
+    const instituteScope = useInstituteScope();
+    const { instituteId, isAdminScope, setInstituteId } = instituteScope;
     const { institutes, loading: institutesLoading } = useActiveInstitutes();
+    useDefaultInstituteSelection(instituteScope, institutes, institutesLoading);
     const selectedInstitute = institutes.find((i) => i._id === instituteId) ?? null;
     const allowedEmailDomains = selectedInstitute?.emailDomains;
+
+    const switchInstitute = (id: string) => {
+        setInstituteId(id);
+        resetFlow();
+    };
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -306,20 +314,24 @@ function EligibilityUploadInner() {
         if (e.dataTransfer.files?.[0]) processFile(e.dataTransfer.files[0]);
     }, []);
 
-    // G5: gate the whole wizard behind an institute pick, same pattern as G4's
-    // Term Plan — nothing below (duplicate-check list, terms/tracks, domain
-    // validation) is meaningful until we know which institute it's for.
+    // Nothing below (duplicate-check list, terms/tracks, domain validation)
+    // is meaningful until we know which institute it's for —
+    // useDefaultInstituteSelection above auto-picks the first one, so this
+    // only renders while that pick is still in flight or genuinely empty.
     if (!instituteId) {
+        if (institutesLoading) {
+            return <DashboardPageSkeleton />;
+        }
         return (
             <>
-                <PageHeader
-                    title="Eligibility Upload"
-                    description="Pick an institute to upload students, faculty, or view-only users for."
-                    icon={<UploadCloud className="w-6 h-6" />}
-                />
+                <PageHeader title="Eligibility Upload" icon={<UploadCloud className="w-6 h-6" />} />
                 <div className="lg:px-6 lg:pb-6">
                     <div className="max-w-6xl mx-auto">
-                        <InstitutePickerGrid institutes={institutes} loading={institutesLoading} onSelect={setInstituteId} />
+                        <EmptyState
+                            variant="empty"
+                            title="No active institutes yet"
+                            description="Approve an institute enrolment request first — see Institute Enrolments."
+                        />
                     </div>
                 </div>
             </>
@@ -703,10 +715,7 @@ function EligibilityUploadInner() {
                 description={selectedInstitute ? `Configure academic eligibility for ${selectedInstitute.name}` : 'Configure academic eligibility with precision'}
                 icon={<UploadCloud className="w-6 h-6" />}
                 actions={isAdminScope && (
-                    <Button variant="outline" onClick={() => { setInstituteId(null); resetFlow(); }}>
-                        <Building2 className="w-4 h-4 mr-2" />
-                        Switch institute
-                    </Button>
+                    <InstituteSelect institutes={institutes} value={instituteId} onChange={switchInstitute} />
                 )}
             />
 

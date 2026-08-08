@@ -325,6 +325,22 @@ admin routes themselves, which needed no route-logic changes.
 - **No browser verification** — same `VITE_API_BASE_URL`-targets-deployed-Render reason as G8/G2/
   G4–G7.
 
+**Update — 2026-08-08, frontend-only, no backend/schema change:** G4/G5/G8/G9's shared landing
+pattern — bare `InstitutePickerGrid` page, no content until an explicit click — replaced across all
+four gated surfaces (Term Plan, Eligibility Upload, Control Panel, Notification Rules) with the page
+content rendering immediately, pre-scoped to the first institute (`useDefaultInstituteSelection`, new
+export in `useInstituteScope.tsx`), and a header-slot `<Select>` (new `InstituteSelect` component,
+`InstitutePickerGrid` deleted — zero remaining callers) for switching afterward — same idea as G10's
+Master Control filter, minus the "All institutes" option, since these four surfaces always need
+exactly one institute selected. `useInstituteScope`'s page-scoped-not-persisted property is
+unchanged: leaving one of these routes and returning still re-defaults rather than reusing a prior
+selection, it just no longer requires a click to get there. Switching institute now also resets each
+page's in-progress local state (`EligibilityUpload`'s wizard step/CSV, `NotificationChannelsPage`'s
+unsaved `dirty` edits) so a switch can't leave stale form state pointed at the old institute; `GET
+/institutes/admin`'s admin-only-fetch guards (`enabled: isAdminScope` on Control Panel) are preserved.
+Advisor-reviewed before implementation. Both builds green (`build:check` — no backend touched, no API
+suite re-run needed).
+
 ### G10 — Master Control institute filter + Add User (2026-08-08)
 
 **Global search removed, not just descoped** — per the plan's explicit instruction, Master Control's

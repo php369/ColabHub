@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Bell, Save, Loader2, Mail, ChevronRight, Building2 } from 'lucide-react';
+import { Bell, Save, Loader2, Mail, ChevronRight } from 'lucide-react';
 import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
@@ -8,10 +8,11 @@ import { Checkbox } from '../../components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { useElementHeight } from '../../hooks/useElementHeight';
-import { useInstituteScope, InstituteScopeProvider } from '../../hooks/useInstituteScope';
+import { useInstituteScope, useDefaultInstituteSelection, InstituteScopeProvider } from '../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../hooks/useActiveInstitutes';
-import { InstitutePickerGrid } from '../../components/admin/InstitutePickerGrid';
+import { InstituteSelect } from '../../components/admin/InstituteSelect';
 
 /**
  * D19 per-event-type notification channel matrix (P8). One row per
@@ -31,8 +32,8 @@ interface EmailVolume {
 }
 
 /**
- * G9: the channel matrix is per-institute (GD1) — same institute-picker gate
- * as ControlPanel/TermPlan. `email-volume` deliberately stays unscoped: it
+ * The channel matrix is per-institute (GD1) — same institute default as
+ * ControlPanel/TermPlan. `email-volume` deliberately stays unscoped: it
  * tracks usage against the platform's single shared Resend account/quota,
  * not per-institute business data.
  */
@@ -45,8 +46,10 @@ export function NotificationChannelsPage() {
 }
 
 function NotificationChannelsPageInner() {
-  const { instituteId, setInstituteId } = useInstituteScope();
+  const scope = useInstituteScope();
+  const { instituteId, setInstituteId } = scope;
   const { institutes, loading: institutesLoading } = useActiveInstitutes();
+  useDefaultInstituteSelection(scope, institutes, institutesLoading);
 
   const channelsQuery = useApiQuery<{ channels: Record<string, ChannelRule> }>(
     queryKeys.admin.notificationChannels(instituteId),
@@ -134,24 +137,29 @@ function NotificationChannelsPageInner() {
 
   const keys = Object.keys(channels).sort();
 
+  const switchInstitute = (id: string) => {
+    setInstituteId(id);
+    setDirty(false);
+  };
+
   const switchInstituteAction = (
-    <Button variant="outline" onClick={() => setInstituteId(null)}>
-      <Building2 className="w-4 h-4 mr-2" />
-      Switch institute
-    </Button>
+    <InstituteSelect institutes={institutes} value={instituteId} onChange={switchInstitute} />
   );
 
   if (!instituteId) {
+    if (institutesLoading) {
+      return <DashboardPageSkeleton />;
+    }
     return (
       <>
-        <PageHeader
-          title="Notification Rules"
-          description="Pick an institute to manage its notification channel matrix."
-          icon={<Bell className="w-6 h-6" />}
-        />
+        <PageHeader title="Notification Rules" icon={<Bell className="w-6 h-6" />} />
         <div className="lg:px-6 lg:pb-6">
           <div className="max-w-6xl mx-auto">
-            <InstitutePickerGrid institutes={institutes} loading={institutesLoading} onSelect={setInstituteId} />
+            <EmptyState
+              variant="empty"
+              title="No active institutes yet"
+              description="Approve an institute enrolment request first — see Institute Enrolments."
+            />
           </div>
         </div>
       </>

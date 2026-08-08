@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useState, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
 import { useAuthStore } from '../stores/authStore';
+import { ActiveInstitute } from './useActiveInstitutes';
 
 export interface InstituteScope {
   /** The institute to scope reads/writes to. Null means "no scope" — for
@@ -14,14 +15,14 @@ export interface InstituteScope {
 
 /**
  * The admin's picked institute is deliberately **page-scoped, not global or
- * persisted** — explicit product decision: navigating away from Term Plan
- * (or Eligibility Upload) to any other admin page and back must ask again,
- * not silently reuse whatever institute was picked elsewhere. Each gated
- * page wraps its own subtree in `<InstituteScopeProvider>` (mounted once at
- * that page's top-level component — `TermPlan/index.tsx`,
+ * persisted** — navigating away from Term Plan (or Eligibility Upload) to any
+ * other admin page and back re-defaults (via `useDefaultInstituteSelection`)
+ * rather than silently reusing whatever institute was picked elsewhere. Each
+ * gated page wraps its own subtree in `<InstituteScopeProvider>` (mounted
+ * once at that page's top-level component — `TermPlan/index.tsx`,
  * `EligibilityUpload.tsx`); the plain `useState` inside it is destroyed when
- * React Router unmounts that route on navigation, which is what makes "ask
- * again next visit" happen for free, with no localStorage/store needed.
+ * React Router unmounts that route on navigation, so a return visit starts
+ * from the default again, with no localStorage/store needed.
  *
  * A page's own internal sub-navigation (e.g. Term Plan's term list → term
  * detail → track wizard) does NOT remount the provider, since those are
@@ -68,4 +69,26 @@ export function useInstituteScope(): InstituteScope {
     isAdminScope: isAdmin,
     setInstituteId,
   }), [isAdmin, ctx?.adminSelection, user?.instituteId, setInstituteId]);
+}
+
+/**
+ * Auto-picks the first institute for a gated admin surface (Term Plan,
+ * Eligibility Upload, Control Panel, Notification Rules) instead of making
+ * the admin land on a bare picker grid first — the content renders
+ * immediately, pre-scoped, and the dropdown these pages put in their header
+ * is there for switching, not for an initial required choice. No-ops for
+ * non-admin roles (setInstituteId already no-ops there) and for the
+ * already-selected/still-loading/zero-institutes cases.
+ */
+export function useDefaultInstituteSelection(
+  scope: Pick<InstituteScope, 'instituteId' | 'isAdminScope' | 'setInstituteId'>,
+  institutes: ActiveInstitute[],
+  loading: boolean
+): void {
+  const { instituteId, isAdminScope, setInstituteId } = scope;
+  useEffect(() => {
+    if (isAdminScope && !instituteId && !loading && institutes.length > 0) {
+      setInstituteId(institutes[0]._id);
+    }
+  }, [isAdminScope, instituteId, loading, institutes, setInstituteId]);
 }

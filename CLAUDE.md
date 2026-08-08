@@ -4,7 +4,7 @@ Single-tenant, per-university project management portal. SRM University-AP is th
 
 ## For visual verification, it happens on port 5173 only becuase the backend is connected to this port, in terms of google auth and render. If there is already port being used, turn that off and start our server on 5173. But before that, if any api files are edited, then they need to be commited to render before visual verification, so please prompt me to first commit those and then proceed with visual verification.
 
-## Active refactor — READ THIS FIRST (completed)
+## Active refactor — READ THIS FIRST (task ended)
 
 A 10-phase production refactor is in progress:
 
@@ -15,7 +15,7 @@ A 10-phase production refactor is in progress:
 
 When the user says "execute phase N", follow the protocol at the top of MASTER_PLAN.md.
 
-## Active visual design refresh — separate track, READ THIS TOO (completed)
+## Active visual design refresh — separate track, READ THIS TOO (task ended)
 
 A full frontend visual restyle (features/content untouched, look-and-feel only) is in progress,
 independent of the phase refactor above:
@@ -33,7 +33,7 @@ independent of the phase refactor above:
 When the user says "execute design phase N" (or similarly references the design refresh), follow
 the protocol at the top of `DESIGN_REFRESH_PLAN.md`, not the backend refactor's protocol.
 
-## Platform generalization / multi-tenancy — third track, READ THIS TOO
+## Platform generalization / multi-tenancy — third track, READ THIS TOO (task ended)
 
 A third, independent initiative turns the portal from single-tenant (SRM-AP only) into a true
 multi-university platform, plus two grade-visibility/window bug fixes on the existing single-tenant
