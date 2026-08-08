@@ -470,14 +470,15 @@ describe('P3 application phase overhaul', () => {
     expect((await Group.findById(group._id))!.maxSizeOverride).toBe(4);
     expect(await Notification.countDocuments({ channel: 'in-app', userId: faculty._id, templateKey: 'extension.decided' })).toBe(1);
 
-    // The join now goes through — with leader AND faculty consent (accepted project).
+    // The join now goes through — faculty consent only. Once a group's
+    // project is accepted, who joins is the supervising faculty's call, not
+    // the leader's (joinRequestService.ts's `join-group` case, `if
+    // (targetGroup.assignedProjectId)` branch), so there's no separate
+    // leader-consent step here.
     const joinReq = await createJoinRequest({
       kind: 'join-group', initiatorId: joiner._id, trackId: track._id, targetGroupId: group._id.toString(),
     });
-    expect(joinReq.consents.map(c => c.role).sort()).toEqual(['faculty', 'target-leader']);
-    await decideJoinRequest(joinReq._id, l1._id, 'accepted');
-    const afterLeader = await JoinRequest.findById(joinReq._id);
-    expect(afterLeader!.status).toBe('pending'); // faculty consent still outstanding
+    expect(joinReq.consents.map(c => c.role).sort()).toEqual(['faculty']);
     await decideJoinRequest(joinReq._id, faculty._id, 'accepted');
 
     const finalGroup = await Group.findById(group._id);
