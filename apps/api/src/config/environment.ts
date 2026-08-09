@@ -84,22 +84,17 @@ const envSchema = z.object({
   // no-op/log-only pass, same "log-only when absent" pattern as RESEND_API_KEY.
   TURNSTILE_SECRET: z.string().optional().transform(v => v || undefined),
 
-  // WhatsApp OTP (GD2, G13) — Meta Cloud API, direct (no aggregator). Absent
-  // access token/phone-number-id means the adapter runs log-only, same
-  // pattern as RESEND_API_KEY/TURNSTILE_SECRET. WHATSAPP_OTP_TEMPLATE_NAME is
-  // additionally required for a real send (Meta requires an approved
-  // template for business-initiated messages) — absent template also falls
-  // back to log-only even with real credentials configured.
-  WHATSAPP_ACCESS_TOKEN: z.string().optional().transform(v => v || undefined),
-  WHATSAPP_PHONE_NUMBER_ID: z.string().optional().transform(v => v || undefined),
-  WHATSAPP_API_VERSION: z.string().default('v21.0'),
-  WHATSAPP_OTP_TEMPLATE_NAME: z.string().optional().transform(v => v || undefined),
-  // Webhook (delivery/failure status callbacks; not on the send/verify critical
-  // path). WHATSAPP_WEBHOOK_VERIFY_TOKEN is invented by us, not issued by Meta —
-  // pasted into both Render's env and Meta's dashboard "Verify token" field.
-  // WHATSAPP_APP_SECRET verifies inbound payload signatures (X-Hub-Signature-256).
-  WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().optional().transform(v => v || undefined),
-  WHATSAPP_APP_SECRET: z.string().optional().transform(v => v || undefined),
+  // SMS OTP (GD2, G13) — MSG91 Flow API, direct (no aggregator on top of
+  // MSG91 itself). Absent auth key/template id means the adapter runs
+  // log-only, same pattern as RESEND_API_KEY/TURNSTILE_SECRET.
+  // MSG91_TEMPLATE_ID is additionally required for a real send (India's DLT
+  // regime requires a pre-approved template for transactional SMS) — absent
+  // template also falls back to log-only even with a real auth key
+  // configured. MSG91_SENDER_ID is optional — MSG91 falls back to the
+  // account's default sender when omitted.
+  MSG91_AUTH_KEY: z.string().optional().transform(v => v || undefined),
+  MSG91_TEMPLATE_ID: z.string().optional().transform(v => v || undefined),
+  MSG91_SENDER_ID: z.string().optional().transform(v => v || undefined),
 });
 
 // Validate environment variables
@@ -170,10 +165,7 @@ export const {
   MOM_SIGNING_CERT_P12_BASE64,
   MOM_SIGNING_CERT_PASSPHRASE,
   TURNSTILE_SECRET,
-  WHATSAPP_ACCESS_TOKEN,
-  WHATSAPP_PHONE_NUMBER_ID,
-  WHATSAPP_API_VERSION,
-  WHATSAPP_OTP_TEMPLATE_NAME,
-  WHATSAPP_WEBHOOK_VERIFY_TOKEN,
-  WHATSAPP_APP_SECRET,
+  MSG91_AUTH_KEY,
+  MSG91_TEMPLATE_ID,
+  MSG91_SENDER_ID,
 } = config;

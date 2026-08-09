@@ -8,7 +8,7 @@ import { logger } from '../utils/logger';
 import { serializeUserFields } from '../utils/serializeUser';
 import { getInstituteById, testIdFormat } from '../services/instituteService';
 import { getTurnstileVerifier } from '../services/turnstileService';
-import { isWhatsAppOtpActive } from '../services/whatsappOtpAdapter';
+import { isSmsOtpActive } from '../services/smsOtpAdapter';
 
 const router: Router = Router();
 
@@ -214,7 +214,7 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
         // above. Only enforced once the feature is actually active (real
         // credentials + approved template) — stays a no-op otherwise, matching
         // the plan's "ships disabled" requirement.
-        if (isWhatsAppOtpActive()) {
+        if (isSmsOtpActive()) {
             const current = await User.findById(userId).select('mobileVerified mobileNumber');
             const numberChanging = mobileNumber !== undefined && mobileNumber.trim() !== current?.mobileNumber;
             if (!current?.mobileVerified || numberChanging) {

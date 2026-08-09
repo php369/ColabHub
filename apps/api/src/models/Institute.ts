@@ -44,13 +44,13 @@ export interface IInstitute extends Document {
     name: string;
     email: string;
     phone?: string;
-    /** G13/enrollment-form WhatsApp OTP: set once this phone number is confirmed. */
+    /** G13/enrollment-form SMS OTP: set once this phone number is confirmed. */
     phoneVerified?: boolean;
   };
   studentIdFormat?: IIdFormat;
   facultyIdFormat?: IIdFormat;
   /** G13: country calling code (e.g. "+91") prepended to User.mobileNumber to form the
-   * E.164 address WhatsApp OTP sends to. Submitted by the institute's own point of
+   * E.164 address SMS OTP sends to. Submitted by the institute's own point of
    * contact (G2's onboarding form) — never a hardcoded default. */
   mobileCountryCode?: string;
   /** Unique unguessable token for the shareable public enrollment-request link (G2). */

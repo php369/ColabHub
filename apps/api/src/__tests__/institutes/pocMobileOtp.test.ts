@@ -1,5 +1,5 @@
 /**
- * Institute enrollment form — point-of-contact WhatsApp OTP (unauthenticated,
+ * Institute enrollment form — point-of-contact SMS OTP (unauthenticated,
  * token-scoped). Mirrors g13/mobileOtp.test.ts's route-level shape for the
  * authenticated flow; this is the public-form counterpart.
  */
@@ -14,7 +14,7 @@ import { invalidateInstituteCache } from '../../services/instituteService';
 import { logger } from '../../utils/logger';
 
 function extractLoggedCode(spy: jest.SpyInstance): string {
-  const call = spy.mock.calls.find(([msg]) => typeof msg === 'string' && msg.includes('[log-only WhatsApp OTP]'));
+  const call = spy.mock.calls.find(([msg]) => typeof msg === 'string' && msg.includes('[log-only SMS OTP]'));
   const match = (call?.[0] as string)?.match(/code=(\d{6})/);
   if (!match) throw new Error('No log-only OTP log line captured');
   return match[1];
@@ -24,8 +24,7 @@ describe('Institute enrollment — point-of-contact mobile OTP (log-only)', () =
   const app = createApp();
   let token: string;
   let instituteId: mongoose.Types.ObjectId;
-  let originalAccessToken: string | undefined;
-  let originalPhoneId: string | undefined;
+  let originalAuthKey: string | undefined;
 
   beforeAll(async () => {
     await connectDatabase();
@@ -40,21 +39,18 @@ describe('Institute enrollment — point-of-contact mobile OTP (log-only)', () =
     const institute = await Institute.create({ name: 'POC OTP Test University', status: 'pending', enrollmentToken: token });
     instituteId = institute._id;
     invalidateInstituteCache();
-    originalAccessToken = config.WHATSAPP_ACCESS_TOKEN;
-    originalPhoneId = config.WHATSAPP_PHONE_NUMBER_ID;
+    originalAuthKey = config.MSG91_AUTH_KEY;
   });
 
   afterEach(async () => {
-    (config as any).WHATSAPP_ACCESS_TOKEN = originalAccessToken;
-    (config as any).WHATSAPP_PHONE_NUMBER_ID = originalPhoneId;
+    (config as any).MSG91_AUTH_KEY = originalAuthKey;
     await InstitutePocOtpVerification.deleteMany({});
     await Institute.deleteMany({ _id: instituteId });
     invalidateInstituteCache();
   });
 
-  it('returns 503 when no WhatsApp credentials are configured', async () => {
-    (config as any).WHATSAPP_ACCESS_TOKEN = undefined;
-    (config as any).WHATSAPP_PHONE_NUMBER_ID = undefined;
+  it('returns 503 when no MSG91 credentials are configured', async () => {
+    (config as any).MSG91_AUTH_KEY = undefined;
 
     const res = await request(app).post(`/api/v1/institutes/onboarding/${token}/mobile/send`).send({ phone: '9876543210' });
     expect(res.status).toBe(503);
@@ -62,16 +58,14 @@ describe('Institute enrollment — point-of-contact mobile OTP (log-only)', () =
   });
 
   it('404s on an invalid token', async () => {
-    (config as any).WHATSAPP_ACCESS_TOKEN = 'test-token';
-    (config as any).WHATSAPP_PHONE_NUMBER_ID = 'test-phone-id';
+    (config as any).MSG91_AUTH_KEY = 'test-auth-key';
 
     const res = await request(app).post('/api/v1/institutes/onboarding/does-not-exist/mobile/send').send({ phone: '9876543210' });
     expect(res.status).toBe(404);
   });
 
   it('rejects a malformed phone number', async () => {
-    (config as any).WHATSAPP_ACCESS_TOKEN = 'test-token';
-    (config as any).WHATSAPP_PHONE_NUMBER_ID = 'test-phone-id';
+    (config as any).MSG91_AUTH_KEY = 'test-auth-key';
 
     const res = await request(app).post(`/api/v1/institutes/onboarding/${token}/mobile/send`).send({ phone: '123' });
     expect(res.status).toBe(400);
@@ -79,8 +73,7 @@ describe('Institute enrollment — point-of-contact mobile OTP (log-only)', () =
   });
 
   it('send + verify succeeds end-to-end, log-only without a template, and sets pointOfContact.phoneVerified', async () => {
-    (config as any).WHATSAPP_ACCESS_TOKEN = 'test-token';
-    (config as any).WHATSAPP_PHONE_NUMBER_ID = 'test-phone-id';
+    (config as any).MSG91_AUTH_KEY = 'test-auth-key';
     const logSpy = jest.spyOn(logger, 'info');
 
     const sendRes = await request(app).post(`/api/v1/institutes/onboarding/${token}/mobile/send`).send({ phone: '9876543210' });
@@ -103,8 +96,7 @@ describe('Institute enrollment — point-of-contact mobile OTP (log-only)', () =
   });
 
   it('phoneVerified survives the full submit — verify OTP, then submit with the same E.164 phone', async () => {
-    (config as any).WHATSAPP_ACCESS_TOKEN = 'test-token';
-    (config as any).WHATSAPP_PHONE_NUMBER_ID = 'test-phone-id';
+    (config as any).MSG91_AUTH_KEY = 'test-auth-key';
     const logSpy = jest.spyOn(logger, 'info');
 
     await request(app).post(`/api/v1/institutes/onboarding/${token}/mobile/send`).send({ phone: '9876543210' });
@@ -134,13 +126,11 @@ describe('Institute enrollment — point-of-contact mobile OTP (log-only)', () =
   });
 
   it('GET /onboarding/:token reports mobileVerificationEnabled based on server credentials', async () => {
-    (config as any).WHATSAPP_ACCESS_TOKEN = undefined;
-    (config as any).WHATSAPP_PHONE_NUMBER_ID = undefined;
+    (config as any).MSG91_AUTH_KEY = undefined;
     const disabledRes = await request(app).get(`/api/v1/institutes/onboarding/${token}`);
     expect(disabledRes.body.data.mobileVerificationEnabled).toBe(false);
 
-    (config as any).WHATSAPP_ACCESS_TOKEN = 'test-token';
-    (config as any).WHATSAPP_PHONE_NUMBER_ID = 'test-phone-id';
+    (config as any).MSG91_AUTH_KEY = 'test-auth-key';
     const enabledRes = await request(app).get(`/api/v1/institutes/onboarding/${token}`);
     expect(enabledRes.body.data.mobileVerificationEnabled).toBe(true);
   });

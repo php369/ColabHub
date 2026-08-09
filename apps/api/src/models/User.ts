@@ -24,7 +24,7 @@ export interface IUser extends Document {
   designation?: string; // For faculty: Prof, Associate Prof., Assistant prof, adhoc
   dateOfJoining?: Date;
   mobileNumber?: string;
-  /** G13: set once a WhatsApp OTP sent to mobileNumber (+ institute country code) is confirmed.
+  /** G13: set once an SMS OTP sent to mobileNumber (+ institute country code) is confirmed.
    * Any change to mobileNumber must reset this — see the pre-save hook below. */
   mobileVerified?: boolean;
   mobileVerifiedAt?: Date;

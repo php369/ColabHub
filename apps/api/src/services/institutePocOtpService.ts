@@ -1,14 +1,14 @@
 import crypto from 'crypto';
 import { Institute, IInstitute } from '../models/Institute';
 import { InstitutePocOtpVerification, MAX_ATTEMPTS, OTP_TTL_MINUTES } from '../models/InstitutePocOtpVerification';
-import { getWhatsAppOtpAdapter } from './whatsappOtpAdapter';
+import { getSmsOtpAdapter } from './smsOtpAdapter';
 import { audit } from './auditService';
 import { CustomError } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
 import type { Request } from 'express';
 
 /**
- * WhatsApp OTP for the institute enrollment form's point of contact —
+ * SMS OTP for the institute enrollment form's point of contact —
  * unauthenticated (no session exists on the public form), keyed by
  * instituteId. Mirrors mobileOtpService.ts's logic near-exactly; kept
  * separate because the two flows have different trust models (see
@@ -51,8 +51,8 @@ export async function requestInstitutePocOtp(institute: IInstitute, phoneE164: s
     { upsert: true, setDefaultsOnInsert: true },
   );
 
-  const result = await getWhatsAppOtpAdapter().sendOtp(phoneE164, code).catch((error) => {
-    logger.error('WhatsApp OTP send failed (institute POC):', error);
+  const result = await getSmsOtpAdapter().sendOtp(phoneE164, code).catch((error) => {
+    logger.error('SMS OTP send failed (institute POC):', error);
     throw new InstitutePocOtpError('SEND_FAILED', 'Could not send the verification code — try again shortly', 502);
   });
 

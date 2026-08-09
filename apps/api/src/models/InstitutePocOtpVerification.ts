@@ -1,7 +1,7 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
 /**
- * Short-lived WhatsApp OTP record for the institute enrollment form's point
+ * Short-lived SMS OTP record for the institute enrollment form's point
  * of contact — same shape and reasoning as MobileOtpVerification.ts (salted
  * hash, TTL self-delete, attempt cap), but keyed by `instituteId` instead of
  * `userId`: this flow is unauthenticated (no session exists on the public

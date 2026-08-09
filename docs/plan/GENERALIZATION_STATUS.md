@@ -26,7 +26,7 @@ behaviors demonstrated). Keep entries short — this file should stay legible, n
 | G10 | Master Control institute filter + Add User | DONE | 2026-08-08 | c7da50f |
 | G11 | View-only dashboard redesign | DONE | 2026-08-08 | 7a5bda6 |
 | G12 | Cloudflare Turnstile rollout confirmation | DONE | 2026-08-08 | (docs-only, no code change) |
-| G13 | WhatsApp OTP mandatory mobile verification | DONE (criterion #1 only — see note) | 2026-08-07 | fb87661 |
+| G13 | SMS OTP (MSG91) mandatory mobile verification — provider swapped 2026-08-09, see amendment | DONE (criterion #1 only — see note) | 2026-08-07 | fb87661 |
 | G14 | DNS TXT domain-ownership verification (admin-toggled, per link) | DONE (criteria #1 and #3; #2 pending a live TXT record — see note) | 2026-08-08 | 0b26b9d |
 
 ---
@@ -672,6 +672,78 @@ eligibility gate.
 
 ---
 
+### G13 — amendment (2026-08-09): provider swapped from WhatsApp/Meta to MSG91 SMS
+
+**Reason:** the note above (Meta gating the AUTHENTICATION template category behind a "Scaling
+Path" requirement — Business Verification / Partner-led Verification / Quality Messaging, plus a
+messaging-volume bar) did not clear on its own. Rather than continue waiting on Meta, the owner
+created an MSG91 account and obtained an auth key; this amendment replaces the WhatsApp/Meta
+delivery mechanism with MSG91's SMS API. GD2 and the G13 section in `GENERALIZATION_PLAN.md` are
+rewritten in place to describe MSG91 (plan docs are canonical/forward-looking, not a trace); this
+entry records what the swap actually touched, without rewriting the 2026-08-07 entry above it.
+
+- **Architecture kept unchanged, only the delivery adapter swapped.** `mobileOtpService.ts` and
+  `institutePocOtpService.ts` still generate/salt-hash/store/verify the 6-digit code locally
+  (`MobileOtpVerification`/`InstitutePocOtpVerification` — no schema change, no data migration).
+  This preserves the two advisor-caught regression fixes from the original G13 session (the
+  `findOneAndUpdate` `$unset` bug and the reset-on-*changed*-not-*present* bug) rather than
+  discarding them for a delegated-verification design.
+- New `apps/api/src/services/smsOtpAdapter.ts` replaces `whatsappOtpAdapter.ts` (deleted): same
+  shape (`LogOnlySmsOtpAdapter` vs `Msg91SmsOtpAdapter`, memoized `getSmsOtpAdapter()`,
+  `resetSmsOtpAdapter()` test hook). Calls MSG91's **Flow** API (`POST
+  control.msg91.com/api/v5/flow`, templated SMS with a caller-supplied `var1`), not MSG91's
+  purpose-built OTP API — the OTP API tracks pending-OTP state server-side and can reject a second
+  send to a number while one is still valid, which would conflict with this app's own local
+  "resend replaces" semantics (the `findOneAndUpdate` upsert). The Flow API is a pure transport: we
+  generate the code, MSG91 only delivers it. `to`'s leading `+` (E.164, as persisted/audited) is
+  stripped only at the MSG91 request boundary inside the adapter — `phoneE164` itself, the
+  `mobileCountryCode` validator, and audit payloads are untouched.
+- **Two-gate split preserved** (same reasoning as the original G13 session, now with MSG91's two
+  knobs instead of Meta's three): `isSmsOtpActive()` (`MSG91_AUTH_KEY` + `MSG91_TEMPLATE_ID`) drives
+  whether the onboarding modal shows/mandates the step at all — ships disabled without it.
+  `isMobileVerificationRouteAvailable()` (`MSG91_AUTH_KEY` alone) gates the backend routes
+  themselves, so the log-only flow is exercisable end-to-end before a DLT template is approved.
+- Env vars: `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID` (DLT-approved Flow/template id from the MSG91
+  dashboard — real send requires both, same "log-only when absent" pattern as
+  `RESEND_API_KEY`/`TURNSTILE_SECRET`), `MSG91_SENDER_ID` (optional, falls back to the account's
+  default sender). Replaces `WHATSAPP_ACCESS_TOKEN`/`WHATSAPP_PHONE_NUMBER_ID`/`WHATSAPP_API_VERSION`/
+  `WHATSAPP_OTP_TEMPLATE_NAME`/`WHATSAPP_WEBHOOK_VERIFY_TOKEN`/`WHATSAPP_APP_SECRET` (all removed
+  from `config/environment.ts`'s schema and `.env.example`). **Render only** — the frontend never
+  talks to MSG91 directly, only through `/public/institute-info`'s `mobileVerificationEnabled`
+  boolean and the app's own `/mobile-verification/*`/`/institutes/onboarding/:token/mobile/*`
+  routes, so Vercel needs no new env vars.
+- **Meta webhook removed, no MSG91 equivalent built.** `routes/whatsappWebhook.ts` (GET
+  hub.challenge handshake + POST HMAC-verified delivery-status events) is deleted outright, along
+  with its raw-body `express.raw()` scoping in `app.ts` and its mount in `routes/index.ts`. It was
+  never on the send/verify critical path (a code is sent, the user types it back into the app — no
+  webhook reply was ever required for correctness). MSG91 offers its own delivery-report webhook,
+  but building it was out of scope for this swap and is a known gap, same category as the original
+  Meta webhook's stated purpose (a `failed`/`undelivered` send otherwise looks identical to success
+  in logs) — flagged here rather than silently assumed equivalent, not built this session.
+- Wire-compatible fields intentionally **not** renamed (advisor-confirmed during this session):
+  `mobileVerificationEnabled` JSON key, audit actions (`user.mobile-verify-request/-confirm`,
+  `institute.poc-mobile-verify-request/-confirm`), and route paths (`/mobile-verification/send`,
+  `/verify`, `/institutes/onboarding/:token/mobile/send`, `/verify`) — already provider-neutral,
+  and existing production audit-log rows use these strings.
+- Frontend copy updated only (`UserOnboardingModal.tsx`, `InstituteOnboardingWizard.tsx`,
+  `InstituteEnrolmentsPage.tsx`, `useInstituteInfo.ts`): "via WhatsApp" → "via SMS", "WhatsApp OTP
+  country code" → "SMS OTP country code". No component logic changed.
+- Tests updated: `g13/mobileOtp.test.ts` and `institutes/pocMobileOtp.test.ts` renamed their
+  env-var swap targets (`WHATSAPP_ACCESS_TOKEN`/`WHATSAPP_PHONE_NUMBER_ID`/`WHATSAPP_OTP_TEMPLATE_NAME`
+  → `MSG91_AUTH_KEY`/`MSG91_TEMPLATE_ID`, one fewer credential since MSG91 only needs two) and the
+  log-line match string (`[log-only WhatsApp OTP]` → `[log-only SMS OTP]`); assertions and flow
+  shape are otherwise unchanged. `p8/viewOnlyGuard.test.ts` drops the `whatsapp-webhook`
+  router import, its `MOUNTS` entry, and its allowlist entry (router no longer exists); the
+  `mobile-verification` entries are untouched.
+- **Still unverified, same category of gap as before the swap**: a real OTP arriving via SMS in
+  production. The pending blocker changed from Meta's Scaling Path gate to MSG91's DLT template
+  approval — until `MSG91_TEMPLATE_ID` exists and is approved, `isSmsOtpActive()` stays false and
+  the mandatory onboarding step ships disabled, per plan. `isMobileVerificationRouteAvailable()`
+  (log-only exercise of the routes) only additionally needs `MSG91_AUTH_KEY`, which the owner
+  already has — that path can be confirmed on Render without waiting on DLT approval.
+
+---
+
 ### G14 — DNS TXT domain-ownership verification (2026-08-08)
 
 Per GD12: optional, admin-toggled at generate-link time, server-side-enforced at approve. No
@@ -755,7 +827,9 @@ pending) keeps G2's exact approve behavior untouched.
   `submittedAt`).
 - **Criterion #2 (a TXT record actually published on a real domain, `verify-dns` succeeding, then
   Approve going through) is NOT verified — `checkDnsTxtRecord` has never run against a real
-  nameserver, only a mocked resolver.** Same category of gap as G12/G13's own unmet live criteria.
+  nameserver, only a mocked resolver.** Same category of gap as G12/G13's own unmet live criteria
+  (G13's pending item is now MSG91 DLT template approval, not WhatsApp delivery — see the
+  2026-08-09 amendment to G13's entry below).
   Owner controls real domains (`colabhub.in`, `poojanhp.com`) and could demonstrate this end-to-end
   in a follow-up session: push this phase's API changes to Render, generate a throwaway pending
   institute with the toggle on, publish `_colabhub-verify.<domain> TXT <token>` on one of those

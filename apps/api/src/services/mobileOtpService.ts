@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { IUser } from '../models/User';
 import { MobileOtpVerification, MAX_ATTEMPTS, OTP_TTL_MINUTES } from '../models/MobileOtpVerification';
 import { getInstituteByIdCached } from './instituteService';
-import { getWhatsAppOtpAdapter } from './whatsappOtpAdapter';
+import { getSmsOtpAdapter } from './smsOtpAdapter';
 import { audit } from './auditService';
 import { CustomError } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
@@ -52,8 +52,8 @@ export async function requestMobileOtp(user: IUser, req?: Request): Promise<{ lo
     { upsert: true, setDefaultsOnInsert: true },
   );
 
-  const result = await getWhatsAppOtpAdapter().sendOtp(phoneE164, code).catch((error) => {
-    logger.error('WhatsApp OTP send failed:', error);
+  const result = await getSmsOtpAdapter().sendOtp(phoneE164, code).catch((error) => {
+    logger.error('SMS OTP send failed:', error);
     throw new MobileOtpError('SEND_FAILED', 'Could not send the verification code — try again shortly', 502);
   });
 

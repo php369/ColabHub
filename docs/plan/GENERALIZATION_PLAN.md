@@ -80,7 +80,7 @@ Recorded here so a cold session doesn't re-litigate them:
 | # | Decision |
 |---|----------|
 | GD1 | **Notification Rules page scopes institute-level only**, not institute+track. One channel matrix per institute. Revisit only if a real need for per-track overrides is demonstrated later. |
-| GD2 | **WhatsApp OTP uses Meta's own Cloud API directly** (not a paid aggregator). Free, but requires business-number verification + template approval that takes days-to-weeks — the owner should start that process now, independent of when **G13** actually executes. Built provider-agnostic and log-only/dummy (mirrors D17's Resend pattern) until real credentials land. |
+| GD2 | **Mandatory mobile verification uses MSG91's SMS API** (superseded 2026-08-09 — originally WhatsApp via Meta's Cloud API; replaced before Meta's business-number verification completed, in favor of MSG91 SMS with an auth key the owner already holds). Requires a DLT-approved SMS template (India's TRAI regime) that takes days-to-weeks to get approved — the owner should start that process now, independent of when **G13** actually executes. Built provider-agnostic and log-only/dummy (mirrors D17's Resend pattern) until a real template lands. |
 | GD3 | **Window-enforcement gaps found during research are folded into W2**, not deferred: `requireProposalWindow`/`requireSubmissionWindow`/`requireAssessmentWindow` are defined but never mounted on any route (proposal-window gating today is UI-only); `POST /api/applications` never verifies the requesting student actually holds an active `Enrollment` in the submitted `trackId`. |
 | GD4 | **The `grade_release` `Window` type is deleted entirely** (model enum, all 3 admin config surfaces, student dashboard label) — it is fully configurable but zero backend code reads it; keeping it is actively misleading. **The real release mechanism is untouched**: `POST /control/grades/release-final` / `POST /control/grades/release` (`control.ts:253-320`, the manual `isPublished`/`isGradeReleased` bulk toggle) stays exactly as-is. Deleting the window type is not the same as deleting grade release — a future session must not conflate the two. **Superseded in part (2026-08-06, explicit user request post-W2):** `release-final` now requires `getTrackGradeReleaseEligibility()` to return `eligible:true` before it mutates anything — every DOM component's `submission`+`assessment` windows (the real, still-existing `Window` docs, not the deleted `grade_release` type) must have closed first. This is a new, independent gate, not a reintroduction of the deleted window type — GD4's original point (don't conflate window-type deletion with the release mechanism itself) still holds. See `gradeReleaseEligibilityService.ts` and the W2 evidence log addendum in `GENERALIZATION_STATUS.md`. |
 | GD5 | **External marks/comments are never shown to students, full stop** — not gated by any publish state, just categorically excluded from every student-facing payload. Internal marks/comments remain visible only when `TermTrack.visibility.internalMarksVisibleToStudents` is true **and** the track's evaluations are published. Combined fields that leak external by subtraction (`total`, `finalGrade`) are also stripped/redefined as internal-only for student responses. |
@@ -101,7 +101,7 @@ New/changed MongoDB collections. Names are canonical for phases G0+.
 **New:**
 - `Institute` — the tenant record. `name`, `shortName`, `status: 'pending' | 'approved' | 'rejected' | 'active' | 'suspended'`, `emailDomains: string[]`, `website`, `logoUrl?`, `timezone`, `expectedStudentCount`, `expectedFacultyCount`, point-of-contact `{name, email, phone}`, `studentIdFormat: {prefix?, digitCount, pattern, example}`, `facultyIdFormat: {prefix?, digitCount, pattern, example}`, `submittedAt`, `approvedAt?`, `approvedBy?`, `rejectionReason?`. Built in **G2**.
 - `InstituteEnrollmentRequest` (or folded into `Institute` with `status:'pending'` — decide at G2 execution time) — the public form submission before admin approval, holding a unique unguessable token for the shareable link.
-- WhatsApp OTP verification records — provider-agnostic interface (mirrors `EmailAdapter`), log-only driver until GD2's credentials land. Built in **G13**.
+- SMS OTP verification records — provider-agnostic interface (mirrors `EmailAdapter`), log-only driver until GD2's MSG91 template lands. Built in **G13**.
 
 **Changed:**
 - `SystemConfig` — `key: {enum:['system'], unique:true}` singleton constraint removed; becomes keyed by `instituteId` (unique per institute). `BOOTSTRAP_DEFAULTS` (`systemConfigService.ts:47-55`, currently hardcoded SRM-AP values) becomes the fallback used only during the SRM institute's own migration, not a global default. `isEmailAllowed` (`systemConfigService.ts:138-150`) becomes institute-scoped once the institute is resolved.
@@ -520,16 +520,25 @@ the credential handoff + go-live, kept separate since it depends on the owner pr
 
 ---
 
-### Phase G13 — WhatsApp OTP mandatory mobile verification
+### Phase G13 — SMS OTP mandatory mobile verification (MSG91)
 
-**Objective:** per GD2, mandatory mobile verification in onboarding via Meta Cloud API, built
-provider-agnostic and log-only until real credentials land.
+**Objective:** per GD2, mandatory mobile verification in onboarding via MSG91's SMS API, built
+provider-agnostic and log-only until a real DLT-approved template lands.
+
+**Superseded 2026-08-09:** originally specified WhatsApp OTP via Meta's Cloud API. Replaced before
+Meta's business-number verification completed — the owner instead created an MSG91 account and
+obtained an auth key. The provider-agnostic architecture (local code generation/hashing/verification
+in `mobileOtpService.ts`/`institutePocOtpService.ts`, only the delivery adapter swapped) carried over
+unchanged; see the amendment in `GENERALIZATION_STATUS.md`'s G13 entry for what actually shipped.
 
 **Tasks:**
-- Owner starts Meta Cloud API business verification + template approval **independently of this
-  phase's execution order** (the approval clock is long — don't block starting it on reaching G13).
-- Build a provider-agnostic WhatsApp OTP interface (mirrors `EmailAdapter`/D17's pattern): send-OTP,
-  verify-OTP, log-only driver active without credentials.
+- Owner starts MSG91 SMS OTP template creation + DLT approval **independently of this phase's
+  execution order** (the approval clock is long — don't block starting it on reaching G13).
+- Build a provider-agnostic SMS OTP interface (mirrors `EmailAdapter`/D17's pattern): send-OTP,
+  verify-OTP, log-only driver active without credentials. Uses MSG91's Flow (templated-SMS) API, not
+  its purpose-built OTP API — the OTP API tracks pending-OTP state server-side and can reject a
+  resend while one is still valid, which conflicts with this app's own local "resend replaces"
+  semantics; the Flow API is a pure transport, with code generation/verification staying local.
 - Add a mandatory mobile-verification step to `UserOnboardingModal.tsx`'s flow — user cannot
   complete onboarding without a verified number once this step is live; while credentials are
   absent, decide explicitly whether this phase ships with the step disabled (recommended) or in a
@@ -538,8 +547,8 @@ provider-agnostic and log-only until real credentials land.
 **Verification criteria:**
 - With log-only driver: OTP "sends" (logged, not delivered), verification flow completable in a
   dev/staging mode explicitly marked as such.
-- Once real Meta credentials are supplied (outside this plan's scope to obtain): a real OTP arrives
-  on WhatsApp and gates onboarding completion.
+- Once a real MSG91 auth key + DLT-approved template are supplied (outside this plan's scope to
+  obtain): a real OTP arrives via SMS and gates onboarding completion.
 
 ---
 

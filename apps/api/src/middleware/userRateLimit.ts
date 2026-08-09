@@ -102,7 +102,7 @@ export const strictRateLimiter = rateLimit({
 });
 
 /**
- * WhatsApp OTP send limiter (G13) — keyed per authenticated user (this route
+ * SMS OTP send limiter (G13) — keyed per authenticated user (this route
  * always sits behind `authenticate`), not per phone: the number lives on the
  * user's own profile, so throttling the account throttles the number too,
  * and avoids a shared key across users who mistype the same number.
@@ -131,7 +131,7 @@ export const otpSendRateLimiter = rateLimit({
 });
 
 /**
- * WhatsApp OTP send limiter for the public institute-enrollment form's point
+ * SMS OTP send limiter for the public institute-enrollment form's point
  * of contact — no session exists on this unauthenticated route, so keyed by
  * the enrollment token + IP instead of a user id (mirrors otpSendRateLimiter's
  * shape for the authenticated flow).

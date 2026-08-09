@@ -1,7 +1,7 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
 /**
- * Short-lived WhatsApp OTP record (GD2, G13). One active record per user —
+ * Short-lived SMS OTP record (GD2, G13). One active record per user —
  * a new send overwrites the previous one (findOneAndUpdate upsert in
  * mobileOtpService), so a stale unverified code can't linger alongside a
  * fresh one. Bound to `userId`, not just the phone number, so a code can

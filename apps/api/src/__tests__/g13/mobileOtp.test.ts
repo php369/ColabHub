@@ -1,8 +1,8 @@
 /**
- * G13 — WhatsApp OTP mobile verification (docs/plan/GENERALIZATION_PLAN.md).
+ * G13 — SMS OTP mobile verification, MSG91-backed (docs/plan/GENERALIZATION_PLAN.md).
  * Exercises the log-only flow end-to-end (verification criterion #1: "OTP
  * 'sends' (logged, not delivered), verification flow completable in a
- * dev/staging mode explicitly marked as such") — nothing here talks to Meta.
+ * dev/staging mode explicitly marked as such") — nothing here talks to MSG91.
  */
 import mongoose from 'mongoose';
 import request from 'supertest';
@@ -22,7 +22,7 @@ import { logger } from '../../utils/logger';
 /** The log-only adapter logs `to=<phone> code=<6-digit>` — pull the code back out
  * of the spied log line rather than the DB (codeHash is one-way by design). */
 function extractLoggedCode(spy: jest.SpyInstance): string {
-  const call = spy.mock.calls.find(([msg]) => typeof msg === 'string' && msg.includes('[log-only WhatsApp OTP]'));
+  const call = spy.mock.calls.find(([msg]) => typeof msg === 'string' && msg.includes('[log-only SMS OTP]'));
   const match = (call?.[0] as string)?.match(/code=(\d{6})/);
   if (!match) throw new Error('No log-only OTP log line captured');
   return match[1];
@@ -183,9 +183,8 @@ describe('G13 — mobile-verification routes', () => {
   const app = createApp();
   let instituteId: mongoose.Types.ObjectId;
   let domain: string;
-  let originalToken: string | undefined;
-  let originalPhoneId: string | undefined;
-  let originalTemplate: string | undefined;
+  let originalAuthKey: string | undefined;
+  let originalTemplateId: string | undefined;
 
   beforeAll(async () => {
     await connectDatabase();
@@ -205,15 +204,13 @@ describe('G13 — mobile-verification routes', () => {
     await SystemConfig.create({ instituteId, instituteName: institute.name, allowedEmailDomains: [domain] });
     invalidateInstituteCache();
     invalidateSystemConfigCache(instituteId);
-    originalToken = config.WHATSAPP_ACCESS_TOKEN;
-    originalPhoneId = config.WHATSAPP_PHONE_NUMBER_ID;
-    originalTemplate = config.WHATSAPP_OTP_TEMPLATE_NAME;
+    originalAuthKey = config.MSG91_AUTH_KEY;
+    originalTemplateId = config.MSG91_TEMPLATE_ID;
   });
 
   afterEach(async () => {
-    (config as any).WHATSAPP_ACCESS_TOKEN = originalToken;
-    (config as any).WHATSAPP_PHONE_NUMBER_ID = originalPhoneId;
-    (config as any).WHATSAPP_OTP_TEMPLATE_NAME = originalTemplate;
+    (config as any).MSG91_AUTH_KEY = originalAuthKey;
+    (config as any).MSG91_TEMPLATE_ID = originalTemplateId;
     await User.deleteMany({ instituteId });
     await MobileOtpVerification.deleteMany({});
     await SystemConfig.deleteMany({ instituteId });
@@ -236,9 +233,8 @@ describe('G13 — mobile-verification routes', () => {
     expect(res.status).toBe(401);
   });
 
-  it('returns 503 when no WhatsApp credentials are configured at all (default test env)', async () => {
-    (config as any).WHATSAPP_ACCESS_TOKEN = undefined;
-    (config as any).WHATSAPP_PHONE_NUMBER_ID = undefined;
+  it('returns 503 when no MSG91 credentials are configured at all (default test env)', async () => {
+    (config as any).MSG91_AUTH_KEY = undefined;
     const { token } = await studentToken();
 
     const res = await request(app).post('/api/v1/mobile-verification/send').set('Authorization', `Bearer ${token}`).send({});
@@ -247,9 +243,8 @@ describe('G13 — mobile-verification routes', () => {
   });
 
   it('send + verify succeeds end-to-end once credentials exist, still log-only without a template (criterion #1)', async () => {
-    (config as any).WHATSAPP_ACCESS_TOKEN = 'test-access-token';
-    (config as any).WHATSAPP_PHONE_NUMBER_ID = 'test-phone-id';
-    // Template intentionally left unset — real Meta send must NOT be attempted.
+    (config as any).MSG91_AUTH_KEY = 'test-auth-key';
+    // Template intentionally left unset — real MSG91 send must NOT be attempted.
     const { token } = await studentToken();
     const logSpy = jest.spyOn(logger, 'info');
 
@@ -269,9 +264,8 @@ describe('G13 — mobile-verification routes', () => {
   });
 
   it('PATCH /users/me refuses to complete onboarding (studentId set) while unverified, once the feature is active', async () => {
-    (config as any).WHATSAPP_ACCESS_TOKEN = 'test-access-token';
-    (config as any).WHATSAPP_PHONE_NUMBER_ID = 'test-phone-id';
-    (config as any).WHATSAPP_OTP_TEMPLATE_NAME = 'test-otp-template';
+    (config as any).MSG91_AUTH_KEY = 'test-auth-key';
+    (config as any).MSG91_TEMPLATE_ID = 'test-template-id';
     const { token } = await studentToken();
 
     const blockedRes = await request(app)
@@ -295,8 +289,7 @@ describe('G13 — mobile-verification routes', () => {
   });
 
   it('rejects a malformed code before touching the DB', async () => {
-    (config as any).WHATSAPP_ACCESS_TOKEN = 'test-access-token';
-    (config as any).WHATSAPP_PHONE_NUMBER_ID = 'test-phone-id';
+    (config as any).MSG91_AUTH_KEY = 'test-auth-key';
     const { token } = await studentToken();
 
     const res = await request(app).post('/api/v1/mobile-verification/verify').set('Authorization', `Bearer ${token}`).send({ code: 'abc' });

@@ -130,7 +130,7 @@ export function InstituteEnrolmentsPage() {
   const setMobileCountryCodeMutation = useApiMutation<{ institute: InstituteRow }, { id: string; mobileCountryCode: string }>(
     ({ id, mobileCountryCode }) => api.patch(`/institutes/admin/${id}/mobile-country-code`, { mobileCountryCode }),
     {
-      successMessage: 'WhatsApp OTP country code saved',
+      successMessage: 'SMS OTP country code saved',
       invalidates: [queryKeys.admin.institutes()],
       onSuccess: (data) => setDetailsTarget(data.institute),
     }
@@ -344,7 +344,7 @@ export function InstituteEnrolmentsPage() {
               </div>
             )}
             <div className="pt-3 border-t border-border">
-              <Label className="mb-1 block">WhatsApp OTP country code</Label>
+              <Label className="mb-1 block">SMS OTP country code</Label>
               <p className="text-xs text-textSecondary mb-2">
                 Prepended to every student/faculty mobile number when sending verification codes. Not collected at enrollment for institutes approved before this feature — set it here.
               </p>

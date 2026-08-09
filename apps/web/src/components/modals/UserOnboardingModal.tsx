@@ -130,7 +130,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
         }
     );
 
-    // G13: WhatsApp OTP mobile verification. Hook calls live here (unconditional,
+    // G13: SMS OTP mobile verification. Hook calls live here (unconditional,
     // before the `if (!isOpen) return null` below) — the handler functions that
     // use them are defined further down, alongside the other step handlers.
     const sendOtpMutation = useApiMutation<{ sent: boolean; loggedOnly: boolean }, void>(
@@ -141,7 +141,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                 setOtpCode('');
                 toast.success(data.loggedOnly
                     ? 'Verification code generated (dev mode — check server logs)'
-                    : 'Verification code sent via WhatsApp');
+                    : 'Verification code sent via SMS');
             },
         }
     );
@@ -708,11 +708,11 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                                     {(isSavingNumber || sendOtpMutation.isPending)
                                                                         ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                                                         : <ShieldAlert className="h-3.5 w-3.5" />}
-                                                                    Send verification code via WhatsApp
+                                                                    Send verification code via SMS
                                                                 </button>
                                                             ) : (
                                                                 <div className="space-y-2.5">
-                                                                    <p className="text-[12px] font-medium text-[#7A736A]">Enter the 6-digit code sent to your WhatsApp</p>
+                                                                    <p className="text-[12px] font-medium text-[#7A736A]">Enter the 6-digit code sent via SMS</p>
                                                                     <div className="flex items-center gap-2">
                                                                         <input
                                                                             inputMode="numeric"

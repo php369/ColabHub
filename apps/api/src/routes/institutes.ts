@@ -25,7 +25,7 @@ import {
   BOOTSTRAP_DEFAULTS,
 } from '../services/systemConfigService';
 import { getTurnstileVerifier } from '../services/turnstileService';
-import { isMobileVerificationRouteAvailable } from '../services/whatsappOtpAdapter';
+import { isMobileVerificationRouteAvailable } from '../services/smsOtpAdapter';
 import { requestInstitutePocOtp, verifyInstitutePocOtp, toIndianE164, InstitutePocOtpError } from '../services/institutePocOtpService';
 import { pocOtpSendRateLimiter, dnsVerifyRateLimiter } from '../middleware/userRateLimit';
 
@@ -77,7 +77,7 @@ const submitSchema = z.object({
   studentIdFormat: idFormatInputSchema,
   facultyIdFormat: idFormatInputSchema,
   timezone: z.string().trim().min(1).max(100),
-  // G13: country calling code for WhatsApp OTP delivery.
+  // G13: country calling code for SMS OTP delivery.
   mobileCountryCode: z.string().trim().regex(/^\+\d{1,4}$/, 'Must look like "+91"'),
   // Not a user-filled field — supplied automatically by the Turnstile widget
   // in the browser. Stays optional at the schema level so the log-only
@@ -302,7 +302,7 @@ router.delete('/admin/:id', authenticate, authorize('admin'), asyncHandler(async
 
 /**
  * PATCH /institutes/admin/:id/mobile-country-code — G13's write path for the
- * only field WhatsApp OTP needs that G2's one-time enrollment form can't
+ * only field SMS OTP needs that G2's one-time enrollment form can't
  * backfill onto an already-approved institute (the form can't be resubmitted
  * once `submittedAt` is set, and there is no general institute-edit endpoint
  * yet). Narrowly scoped to this one field rather than a general PATCH.
@@ -366,7 +366,7 @@ router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response
       rejectionReason: institute.rejectionReason,
       // Mirrors /public/institute-info's mobileVerificationEnabled — the
       // point-of-contact phone verification sub-step only renders once real
-      // Meta credentials exist server-side, same "ships disabled" rule as G13.
+      // MSG91 credentials exist server-side, same "ships disabled" rule as G13.
       mobileVerificationEnabled: isMobileVerificationRouteAvailable(),
       // G14/GD12: the DNS challenge only has domains to show once the form
       // has been submitted (emailDomains is empty before that) — the wizard
@@ -396,11 +396,11 @@ async function resolveInstituteByToken(token: string, res: Response): Promise<II
 }
 
 /**
- * POST /institutes/onboarding/:token/mobile/send — WhatsApp OTP for the
+ * POST /institutes/onboarding/:token/mobile/send — SMS OTP for the
  * point of contact's phone (G2 form enhancement). Unauthenticated by design,
  * same trust model as the rest of /onboarding/:token/* — the unguessable
  * token is the authorization. Rate-limited per-token+IP since this can
- * trigger a real WhatsApp send.
+ * trigger a real SMS send.
  */
 router.post('/onboarding/:token/mobile/send', pocOtpSendRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   if (!isMobileVerificationRouteAvailable()) {

@@ -102,7 +102,7 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
       onSuccess: (data) => {
         setOtpStage('sent');
         setOtpCode('');
-        toast.success(data.loggedOnly ? 'Verification code generated (dev mode — check server logs)' : 'Verification code sent via WhatsApp');
+        toast.success(data.loggedOnly ? 'Verification code generated (dev mode — check server logs)' : 'Verification code sent via SMS');
       },
     }
   );
@@ -346,7 +346,7 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
                             <FloatingInput label="Email domain(s)" value={form.emailDomains} onChange={(e) => set('emailDomains', e.target.value)} onBlur={() => touch('emailDomains')} error={shown('emailDomains')} />
                             <p className="mt-1 pl-1 text-[11px] text-[#A8A094]">Comma-separated — e.g. university.edu, cs.university.edu</p>
                           </div>
-                          <CountryCodeCombobox label="WhatsApp OTP country code" value={form.mobileCountryCode} onChange={(v) => { set('mobileCountryCode', v); touch('mobileCountryCode'); }} onBlur={() => touch('mobileCountryCode')} error={shown('mobileCountryCode')} />
+                          <CountryCodeCombobox label="SMS OTP country code" value={form.mobileCountryCode} onChange={(v) => { set('mobileCountryCode', v); touch('mobileCountryCode'); }} onBlur={() => touch('mobileCountryCode')} error={shown('mobileCountryCode')} />
                           <div>
                             <GroupLabel>Expected students (rough range)</GroupLabel>
                             <div className="grid grid-cols-2 gap-3">
@@ -410,7 +410,7 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
                                   className="flex items-center gap-2 text-[13px] font-bold text-[#B85C38] disabled:opacity-50"
                                 >
                                   {(isSendingOtp || sendOtpMutation.isPending) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Phone className="h-3.5 w-3.5" />}
-                                  Send verification code via WhatsApp
+                                  Send verification code via SMS
                                 </button>
                               ) : (
                                 <div className="space-y-2.5">

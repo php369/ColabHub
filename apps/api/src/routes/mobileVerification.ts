@@ -5,10 +5,10 @@ import { asyncHandler } from '../middleware/errorHandler';
 import { otpSendRateLimiter } from '../middleware/userRateLimit';
 import { User } from '../models/User';
 import { requestMobileOtp, verifyMobileOtp, MobileOtpError } from '../services/mobileOtpService';
-import { isMobileVerificationRouteAvailable } from '../services/whatsappOtpAdapter';
+import { isMobileVerificationRouteAvailable } from '../services/smsOtpAdapter';
 
 /**
- * WhatsApp OTP mobile verification (GD2, G13). Authenticated-only — the code
+ * SMS OTP mobile verification (GD2, G13). Authenticated-only — the code
  * ties to the caller's own account (mobileOtpService binds by userId, not
  * just the phone number), never a bare phone lookup.
  */
