@@ -14,7 +14,7 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 
 | Phase | Title | Status | Completed | Commit |
 |-------|-------|--------|-----------|--------|
-| M0 | Schema + role foundation | DONE | 2026-08-10 | (pending commit) |
+| M0 | Schema + role foundation | DONE | 2026-08-10 | a53075f |
 | M1 | Server-side authorization + institute-wide access gating | TODO | | |
 | M2 | Redesigned self-serve onboarding, payment, and DNS-unlock flow | TODO | | |
 | M3 | Institute-admin dashboard, nav, and scoped user-management UI | TODO | | |
