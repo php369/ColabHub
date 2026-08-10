@@ -293,7 +293,7 @@ No `apps/api` change, so the commit-to-Render rule didn't apply. Known scope not
 in-app surfaces still carry Signal-era styling — V4–V8 roll the guide outward, and AppLayout's
 own Lenis instance was deliberately untouched.
 
-### V2 — Addendum: user-directed rework of public surfaces (2026-08-11)
+### V2 — Addendum: user-directed rework of public surfaces (2026-08-11, commit 193b704)
 
 Two follow-up rounds after the initial V2 evidence above, both driven by direct owner feedback on
 the live pages (not a fresh audit). `docs/design/FRONTEND_DESIGN_GUIDE.md` was updated in place to
