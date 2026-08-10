@@ -12,7 +12,7 @@ legible, not a wall of text.
 | Phase | Scope | Status | Date | Commit |
 |---|---|---|---|---|
 | V0 | Typography + token finalization | DONE | 2026-08-10 | 411f6d4 |
-| V1 | Shared chrome | DONE | 2026-08-10 | |
+| V1 | Shared chrome | DONE | 2026-08-10 | eb99194 |
 | V2 | Public surfaces | TODO | | |
 | V3 | Institute onboarding + DNS verification + frozen-dashboard screens | TODO | | |
 | V4 | Student pages | TODO | | |
