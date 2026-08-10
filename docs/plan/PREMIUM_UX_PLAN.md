@@ -33,9 +33,12 @@ applied to this track's own status file:
 
 1. The user triggers work with **"execute premium refresh phase N"** (or similar, unambiguous
    reference to a V phase below).
-2. Read this file's locked decisions and the target phase's scope; read
-   `docs/design/SIGNAL_DESIGN_SYSTEM.md` for whatever tokens/patterns this track has *not*
-   superseded.
+2. Read this file's locked decisions and the target phase's scope; **read
+   [`docs/design/FRONTEND_DESIGN_GUIDE.md`](../design/FRONTEND_DESIGN_GUIDE.md) in full first**
+   (added 2026-08-11 after V2's approved rework — canonical for identity, typography, layout,
+   motion, scroll, theming, and the verification bar, with the public pages as reference
+   implementation); `docs/design/SIGNAL_DESIGN_SYSTEM.md` remains the source for token *values*
+   it doesn't supersede.
 3. Check [PREMIUM_UX_STATUS.md](PREMIUM_UX_STATUS.md) — confirm the prior phase is `DONE`,
    spot-check its evidence bullets. Do not re-audit the whole codebase.
 4. Execute the phase. Invoke the `frontend-design`, `emil-design-eng`, and `web-typography` skills
@@ -87,7 +90,7 @@ applied to this track's own status file:
 
 | # | Decision |
 |---|----------|
-| VD1 | **Typography**: body = pure system-font stack (`system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`, zero web-font bytes); headings = **Google Sans**, self-hosted woff2 (the user's own OFL-licensed download), same preload/`font-display: swap` pattern as today's Manrope/Geist; wordmark = **Geist**, unified across every surface where "ColabHub" appears (landing, login, sidebar, onboarding/DNS screens) — fixes today's drift where the sidebar uses `font-heading`/Manrope and everywhere else uses `font-geist`. **Supersedes** `SIGNAL_DESIGN_SYSTEM.md`'s Manrope+JetBrains Mono lock — mark that entry `~~superseded by VD1, 2026-08-10~~` there, don't delete the history. |
+| VD1 | **Typography**: body = pure system-font stack (`system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`, zero web-font bytes); headings = **Google Sans**, self-hosted woff2 (the user's own OFL-licensed download), same preload/`font-display: swap` pattern as today's Manrope/Geist; wordmark = ~~**Geist**~~ **Space Grotesk 700** (self-hosted latin woff2; owner decision 2026-08-11 during V2 — Geist read as too plain for a brand lockup; Geist assets deleted, Tailwind key renamed `font-geist`→`font-brand`), unified across every surface where "ColabHub" appears (landing, login, sidebar, onboarding/DNS screens) — fixes today's drift where the sidebar uses `font-heading`/Manrope and everywhere else uses `font-geist`. **Supersedes** `SIGNAL_DESIGN_SYSTEM.md`'s Manrope+JetBrains Mono lock — mark that entry `~~superseded by VD1, 2026-08-10~~` there, don't delete the history. |
 | VD2 | **This is deeper than a restyle.** Business logic, data, routes, and API contracts stay unchanged — non-negotiable. But layout, information hierarchy, empty/loading/error states, micro-interactions, and motion are all in scope for genuine redesign on every page, not just color/font swaps. This folds in CLAUDE.md's standing "handle edge cases and errors gracefully" instruction as a literal per-page acceptance criterion — every page's empty/loading/error states get actually designed, not left as whatever placeholder exists today. |
 | VD3 | Dead `srm`/`terracotta` Tailwind token *definitions* in `tailwind.config.js` (zero class usages remain) are deleted in V0. |
 | VD4 | **Landing nav**: brand left-aligned (logo height + wordmark size visually matched), right-aligned links Features / Pricing / FAQs / Login. **Pricing section** (Standard + Institution "Popular"), then a **FAQ section directly below it, 5–6 Q&As**. **Footer**: expanded, modern-SaaS multi-column layout — a punchline + "Enrol Now" (scrolls to pricing) / "Login" (routes to `/login`, or `/dashboard` if authenticated) button row, then link columns (**Product**: Features, Pricing, FAQs · **Support**: Contact · **Legal**: Privacy Policy, Terms of Service), then a bottom bar: `© {year} ColabHub. All rights reserved.` + a LinkedIn icon button → `https://www.linkedin.com/in/php369/` (new tab). Login page's footer gets the same copyright/contact update, no LinkedIn (matches its existing deliberate omission of repeated Privacy/Terms links). |

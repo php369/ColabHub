@@ -9,10 +9,12 @@
    opsz/GRAD axes pinned to default and non-Latin glyphs dropped to bring it
    in line with Manrope's prior self-hosted size) serves every weight headings
    use; browsers instance the wght axis per declared weight. Same `swap` +
-   same-origin + preload pattern as the Geist wordmark face below — see that
-   comment block for why `swap` (not `optional`) is required: a missed
-   preload window must never lock a route into the fallback face for the rest
-   of the session. */
+   same-origin + preload pattern as the brand wordmark face below. `swap`
+   (not `optional`) is required: a missed preload window must never lock a
+   route into the fallback face for the rest of the session — `optional` is
+   exactly the cliff that made the old fonts.googleapis.com two-hop chain
+   (CSS → gstatic) strand routes on the fallback font; never reintroduce a
+   font CDN <link>. */
 @font-face {
   font-family: 'Google Sans';
   font-style: normal;
@@ -21,27 +23,21 @@
   src: url('/fonts/google-sans-variable.woff2') format('woff2');
 }
 
-/* Self-hosted Geist, weight 700 only (the only weight any `font-geist` usage
-   in the app requests — the "ColabHub" wordmark on Login/Landing/Onboarding,
-   always literal ASCII text, so the latin subset alone is sufficient).
-   Previously loaded from Google Fonts as part of the shared
-   fonts.googleapis.com stylesheet in index.html alongside Inter and
-   JetBrains Mono — both dead weight (Inter never renders, it's listed only
-   as a fallback behind self-hosted Manrope which never fails to register;
-   Tailwind's `fontFamily` has no `mono` key, so every `font-mono` in the
-   app already resolves to Tailwind's default mono stack and JetBrains Mono
-   was downloaded and never applied to anything). That render-blocking
-   cross-origin stylesheet request sat on the critical path of every page
-   load for a family covering four ASCII characters worth of use. Self-
-   hosting removes the request entirely and the same `optional`-cliff risk
-   this whole comment block describes for Manrope. */
+/* Self-hosted Space Grotesk, weight 700 only — the brand face behind every
+   `font-brand` usage: the "ColabHub" wordmark (nav, sidebar, login, footer,
+   onboarding, verify page), always literal ASCII text, so the latin subset
+   alone is sufficient. Replaced Geist on 2026-08-11 (premium-UX rework):
+   the wordmark needed a face with real brand character rather than a
+   neutral UI grotesque, and Space Grotesk's distinctive letterforms give
+   the lockup identity while staying OFL-licensed and self-hostable. 12.8KB
+   — same weight class as the Geist file it replaced. */
 @font-face {
-  font-family: 'Geist';
+  font-family: 'Space Grotesk';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url('/fonts/geist-700-latin.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122;
+  src: url('/fonts/space-grotesk-700-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @layer base {

@@ -115,8 +115,11 @@ export default {
   				'Roboto',
   				'sans-serif'
   			],
-  			geist: [
-  				'Geist',
+  			/* Brand face — the "ColabHub" wordmark only (replaced Geist,
+  			   2026-08-11 premium-UX rework). */
+  			brand: [
+  				'"Space Grotesk"',
+  				'system-ui',
   				'sans-serif'
   			]
   		},

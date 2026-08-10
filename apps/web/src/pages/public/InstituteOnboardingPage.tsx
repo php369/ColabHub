@@ -35,7 +35,7 @@ function TerminalShell({ children }: { children: React.ReactNode }) {
       >
         <div className="mb-5 flex items-center justify-center gap-2.5">
           <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-7 w-7 object-contain" />
-          <span className="font-geist text-lg font-bold tracking-tight text-[#2E2A26]">ColabHub</span>
+          <span className="font-brand text-lg font-bold tracking-tight text-[#2E2A26]">ColabHub</span>
         </div>
         {children}
       </motion.div>

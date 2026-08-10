@@ -42,14 +42,15 @@ export function TermsOfServicePage() {
       badge="Terms & Governance Agreement"
       tocItems={TOS_TOC}
     >
-      <div className="rounded-lg bg-surface/80 border border-border/80 p-6 sm:p-8 shadow-sm backdrop-blur-md">
+      {/* Lead paragraph — matches PrivacyPolicyPage's rule-not-card intro. */}
+      <div className="border-l-2 border-primary pb-8 pl-4 sm:pl-5">
         <p className="text-textSecondary leading-relaxed text-sm sm:text-[15px]">
           These Terms govern your use of the project management and academic workflow portal operated
           and maintained by Poojan Patel for participating educational institutions, including{' '}
           <strong className="text-text font-semibold">{instituteName}</strong>. By accessing or using the portal, you agree to these Terms and our{' '}
           <Link
             to="/privacy"
-            className="underline hover:text-text font-medium text-chart-3"
+            className="underline hover:text-text font-medium text-primary"
           >
             Privacy Policy
           </Link>
@@ -185,7 +186,7 @@ export function TermsOfServicePage() {
           Questions about these Terms may be sent to{' '}
           <a
             href={`mailto:${CONTACT_EMAIL}`}
-            className="underline hover:text-text font-medium text-chart-3"
+            className="underline hover:text-text font-medium text-primary"
           >
             {CONTACT_EMAIL}
           </a>

@@ -10,6 +10,13 @@ This is a **restyle layer only**. No page's features, sub-tabs, forms, or conten
 change because of this document — see [DESIGN_REFRESH_PLAN.md](../plan/DESIGN_REFRESH_PLAN.md)
 for what stays untouched per page.
 
+> **2026-08-11 — partially superseded by
+> [`FRONTEND_DESIGN_GUIDE.md`](FRONTEND_DESIGN_GUIDE.md).** That guide is now canonical for
+> typography, accent usage (single `primary` indigo — amber/`chart-3` demoted to data-viz/warning
+> duty), motion, scroll behavior, glass/gradient bans, theming, and verification. This file
+> remains the source for the OKLCH token *values* and any component pattern the guide doesn't
+> address. Where the two conflict, the guide wins.
+
 ## Fonts
 
 ~~superseded by VD1, 2026-08-10~~ (`PREMIUM_UX_PLAN.md`) — body is now a pure system-font stack,

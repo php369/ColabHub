@@ -496,7 +496,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F3EDE2] shadow-md">
                             <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-6 w-6 object-contain" />
                         </div>
-                        <span className="font-geist text-xl font-bold tracking-tight text-[#F3EDE2]">ColabHub</span>
+                        <span className="font-brand text-xl font-bold tracking-tight text-[#F3EDE2]">ColabHub</span>
                     </div>
                     <p className="mt-2 text-[11.5px] font-medium text-[#9FC1CB]">{brandSubtitle}</p>
                 </div>

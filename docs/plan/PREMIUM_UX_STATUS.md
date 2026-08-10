@@ -13,7 +13,7 @@ legible, not a wall of text.
 |---|---|---|---|---|
 | V0 | Typography + token finalization | DONE | 2026-08-10 | 411f6d4 |
 | V1 | Shared chrome | DONE | 2026-08-10 | eb99194 |
-| V2 | Public surfaces | TODO | | |
+| V2 | Public surfaces | DONE | 2026-08-11 | |
 | V3 | Institute onboarding + DNS verification + frozen-dashboard screens | TODO | | |
 | V4 | Student pages | TODO | | |
 | V5 | Faculty/Coordinator pages | TODO | | |
@@ -235,3 +235,60 @@ changes and the motion matches the rest of the app's easing.
 
 No `apps/api` file changed, so `CLAUDE.md`'s commit-before-visual-verification rule didn't apply
 here.
+
+### V2 — Public surfaces (2026-08-11)
+
+Executed in two passes: an initial pass the user **rejected** ("almost the same as it was, just
+added the required features"; recurring Lenis+raster scroll jank), then a ground-up rework the
+user **approved with 11 tweaks**, all applied. The rework and its rules are codified in
+`docs/design/FRONTEND_DESIGN_GUIDE.md` (new, canonical — wired into this plan's protocol step 2,
+MONETIZATION_PLAN's protocol step 8, and CLAUDE.md); read that for the full design rationale.
+
+**What shipped (all public surfaces rebuilt, not restyled):**
+- `LandingPage.tsx` — full-width rail (`max-w-[1400px]`), non-sticky nav (brand lockup rebalanced
+  h-6 logo / text-2xl wordmark; links text-[15px]; theme toggle; **fixed-label "Login"** text link
+  (darker ink accent, auth-aware destination — deliberate label policy, hero CTAs stay
+  auth-aware); balanced 2-line hero (`[text-wrap:balance]`, comma kept inside the accent span to
+  kill an orphaned-", on" break the first screenshot caught) with one gradient accent phrase;
+  **pure-DOM macOS-Chrome product frame** (traffic lights, tab, address bar) rendering a realistic
+  faculty dashboard mirrored from the real `FacultyDashboard.tsx` (Pending Applications / MoM
+  Awaiting Review / Upcoming Meetings / Panel Duties, window-notice banner, MoM cards); features
+  as a bento (2 wide cards with pipeline/meetings motifs + 4 compact) with cursor-spotlight
+  hover; new "How it works" 3-step section; pricing/FAQ/role-strip retained (MD5/VD4 content
+  locked) on the new rails; mobile nav menu (previously links just vanished <768px).
+- **Scroll:** V1-pass removed Lenis + both hero rasters (7063.webp, background.webp deleted) and
+  the 400ms fade-before-navigate; rework **reinstated Lenis on public routes** (user decision —
+  safe now the paint weight is gone) via `ScrollProvider` + a `registerLenis` bridge in
+  `utils/smoothScroll.ts`, whose `scrollToId` rides Lenis, falls back to a cancellable rAF tween,
+  and jumps instantly under reduced-motion/hidden-tab. Root-caused two scroll bugs: legal pages
+  opening mid-scroll (React Router never resets scroll — fixed in ScrollProvider) and native
+  `behavior:'smooth'` **silently no-oping** (Chrome suspends rAF + smooth scrolling in hidden
+  tabs / under OS animation-off settings — hence never native smooth, always the helper).
+- **Brand:** wordmark font Geist → **Space Grotesk 700** (self-hosted latin woff2 12.8KB, OFL;
+  preload swapped, Geist assets deleted, `font-geist`→`font-brand` across 11 files incl.
+  Sidebar/AppLayout/onboarding). VD1's wordmark clause annotated as superseded in the plan.
+- **Dark theme on public pages:** landing/legal/verify removed from `FORCED_LIGHT_PATHS` (guard +
+  index.html FOUC script, kept in sync); toggle in landing nav via existing ThemeContext; all
+  backdrops repainted as token-driven `color-mix(var(--primary|--border))` gradients so both
+  themes render from one markup. `/login` + `/auth/callback` stay force-light (photo/Google
+  button).
+- **Legal pages:** `LegalPageLayout` rebuilt as a crisp document (ink H1, hairline sections,
+  sticky TOC + scrollspy, rAF progress bar, no framer/glass/gradient-text); intro block de-carded
+  to a primary-rule lead paragraph (was clashing glass card); last amber `text-chart-3` accents →
+  `text-primary`; `LegalPageSkeleton` rebuilt to mirror the new layout (old one mimicked the
+  deleted glass design). `VerifyDocumentPage`/`LoginLayout`/`AuthCallbackPage` aligned to the
+  same backdrop/card language (blurred spheres removed).
+- VD9 popovers (`ContactPopoverButton`, `TierCta`) and VD4 footer structure carried through;
+  footer on the wide rail; `utils/pricing.ts` remains M6's single source for MD5 numbers.
+
+**Verification:** `build:check` green (zero warnings) after each pass; every route eyeballed live
+on 5173 — landing light+dark (toggle exercised via real UI control, preference persists across
+routes, restored to light after), Privacy dark+light incl. TOC jump landing at exact
+`scroll-mt` offset (sec-8 → 80px) and scrollspy tracking, `/verify/:id` not-found state,
+`/auth/callback` no-code error state, `/login` (logged out via real UI in the first pass);
+375/768 via the same-origin iframe harness (media queries resolve against iframe viewports;
+`scrollWidth−innerWidth ≤ 0` at both widths, mobile menu opened, harness deleted before commit);
+anchor scrolls verified by end-position with the hidden-tab rAF gotcha documented in the guide.
+No `apps/api` change, so the commit-to-Render rule didn't apply. Known scope note: dashboard
+in-app surfaces still carry Signal-era styling — V4–V8 roll the guide outward, and AppLayout's
+own Lenis instance was deliberately untouched.

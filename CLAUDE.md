@@ -84,6 +84,11 @@ When the user says "execute premium refresh phase N" (or similarly references th
 visual design, the landing page redesign, or Google Sans typography), follow the protocol at the
 top of `PREMIUM_UX_PLAN.md`.
 
+**Before ANY frontend-touching work in the monetization or premium-refresh tracks (and any other
+look/layout/motion/scroll change), read `docs/design/FRONTEND_DESIGN_GUIDE.md` first** — it is the
+canonical design system + verification bar, with the approved public pages (landing/login/legal/
+verify) as the reference implementation.
+
 ## Repo layout
 
 pnpm monorepo:

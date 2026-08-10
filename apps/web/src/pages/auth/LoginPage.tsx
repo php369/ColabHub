@@ -149,7 +149,7 @@ export function LoginPage() {
           <div className="mb-8 text-center flex flex-col items-center">
             <div className="flex items-center justify-center gap-2 mb-6">
               <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-8 w-8 object-contain" />
-              <span className="font-geist font-bold text-2xl tracking-tight text-text leading-none">ColabHub</span>
+              <span className="font-brand font-bold text-2xl tracking-tight text-text leading-none">ColabHub</span>
             </div>
             <h1 className="text-2xl font-bold text-text mb-2 tracking-tight">Welcome</h1>
             <p className="text-textSecondary">Sign in with your institution email</p>
@@ -190,7 +190,7 @@ export function LoginPage() {
               <div className="mb-10 text-center flex flex-col items-center">
                 <div className="flex items-center justify-center gap-2 mb-8">
                   <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-8 w-8 object-contain" />
-                  <span className="font-geist font-bold text-2xl tracking-tight text-text leading-none">ColabHub</span>
+                  <span className="font-brand font-bold text-2xl tracking-tight text-text leading-none">ColabHub</span>
                 </div>
                 <h1 className="text-3xl font-bold text-text mb-3 tracking-tight">Welcome</h1>
                 <p className="text-textSecondary text-lg">Sign in with your institution email</p>

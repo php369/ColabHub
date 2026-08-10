@@ -1,48 +1,48 @@
-import { createContext, ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import Lenis from 'lenis';
-
-const LenisContext = createContext<Lenis | null>(null);
+import { registerLenis } from '../../utils/smoothScroll';
 
 /**
- * The active Lenis instance, or null on routes where Lenis isn't running
- * (dashboard routes, reduced-motion). Consumers MUST use this instance's own
- * `scrollTo()` for any programmatic scroll instead of `window.scrollTo` —
- * Lenis's RAF loop resets scrollTop to its own internal target every frame,
- * so a native scrollTo gets silently fought/reverted while Lenis is active.
+ * Public-route scroll owner.
+ *
+ * History note (important — do not relitigate blindly): Lenis was removed
+ * here on 2026-08-10 because wheel-hijacked RAF scrolling stacked on the
+ * landing page's old full-viewport rasters (150vh eager-decoded hero image +
+ * mask-image composited bottom image) produced unfixable scroll jank. The
+ * rework deleted those images entirely — public pages now paint only
+ * token-colored DOM and CSS gradients — and with the paint cost gone the
+ * user chose to reinstate Lenis for its eased top/bottom edges and soft
+ * wheel feel (2026-08-11). The lesson that stands: smooth-scroll libraries
+ * are only acceptable on paint-light pages; if a page grows heavy layers
+ * again, fix the layers — never ship both.
+ *
+ * The instance is registered with utils/smoothScroll so anchor jumps ride
+ * Lenis's own animation (native `behavior:'smooth'` is unreliable — see
+ * that file). Dashboard routes are skipped (AppLayout owns its internal
+ * scroll container with its own Lenis); reduced-motion users get fully
+ * native scrolling.
+ *
+ * Route-change scroll restoration also lives here: React Router never
+ * resets scroll on client-side navigation, so without this a page inherits
+ * the previous page's scroll position. Skipped when the URL carries a hash
+ * so deep links keep their native anchor jump.
  */
-export function useLenis(): Lenis | null {
-    return useContext(LenisContext);
-}
-
-interface ScrollProviderProps {
-    children: ReactNode;
-}
-
-export function ScrollProvider({ children }: ScrollProviderProps) {
-    const lenisRef = useRef<Lenis | null>(null);
-    const [lenisInstance, setLenisInstance] = useState<Lenis | null>(null);
-    const location = useLocation();
+export function ScrollProvider({ children }: { children: ReactNode }) {
+    const { pathname } = useLocation();
 
     useEffect(() => {
-        // Check for reduced motion preference
-        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const isDashboardRoute = pathname.startsWith('/dashboard');
 
-        if (prefersReducedMotion) {
-            setLenisInstance(null);
-            return; // DONT init Lenis if reduced motion is enabled
+        if (!isDashboardRoute && !window.location.hash) {
+            window.scrollTo(0, 0);
         }
 
-        // Skip Lenis for dashboard routes - they use fixed layout with internal scrolling
-        const isDashboardRoute = location.pathname.startsWith('/dashboard');
-        if (isDashboardRoute) {
-            setLenisInstance(null);
-            return; // Use native scroll for dashboard
-        }
+        if (isDashboardRoute) return;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-        // Initialize Lenis with premium configuration for public pages (landing, login)
         const lenis = new Lenis({
-            duration: 1.2,
+            duration: 1.1,
             easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), // easeOutExpo
             orientation: 'vertical',
             gestureOrientation: 'vertical',
@@ -50,31 +50,19 @@ export function ScrollProvider({ children }: ScrollProviderProps) {
             wheelMultiplier: 1,
             touchMultiplier: 2,
         });
+        registerLenis(lenis);
 
-        lenisRef.current = lenis;
-        setLenisInstance(lenis);
-
-        // RAF loop
-        function raf(time: number) {
+        let rafId = requestAnimationFrame(function raf(time: number) {
             lenis.raf(time);
-            requestAnimationFrame(raf);
-        }
-
-        const rafId = requestAnimationFrame(raf);
+            rafId = requestAnimationFrame(raf);
+        });
 
         return () => {
             cancelAnimationFrame(rafId);
+            registerLenis(null);
             lenis.destroy();
-            lenisRef.current = null;
-            setLenisInstance(null);
         };
-    }, [location.pathname]);
+    }, [pathname]);
 
-    return (
-        <LenisContext.Provider value={lenisInstance}>
-            <div className="w-full min-h-screen">
-                {children}
-            </div>
-        </LenisContext.Provider>
-    );
+    return <>{children}</>;
 }

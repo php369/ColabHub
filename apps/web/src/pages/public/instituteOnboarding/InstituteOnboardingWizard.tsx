@@ -264,7 +264,7 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F3EDE2] shadow-md">
             <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-6 w-6 object-contain" />
           </div>
-          <span className="font-geist text-xl font-bold tracking-tight text-[#F3EDE2]">ColabHub</span>
+          <span className="font-brand text-xl font-bold tracking-tight text-[#F3EDE2]">ColabHub</span>
         </div>
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: 'easeOut' }}>
           <EnrollmentHero className="mx-auto my-4 w-full max-w-[320px]" />

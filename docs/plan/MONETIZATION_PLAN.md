@@ -53,6 +53,10 @@ file:
 7. Visual verification of any UI this track produces happens on port 5173 only, and if any
    `apps/api` file changed, prompt the user to commit it to Render before visual-verifying —
    per `CLAUDE.md`.
+8. **Any phase touching frontend code must first read
+   [`docs/design/FRONTEND_DESIGN_GUIDE.md`](../design/FRONTEND_DESIGN_GUIDE.md) in full** (added
+   2026-08-11) — it is canonical for identity, typography, layout, motion, scroll, theming, and
+   the verification bar, with the approved public pages as reference implementation.
 
 ---
 

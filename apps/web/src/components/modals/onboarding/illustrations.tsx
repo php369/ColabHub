@@ -182,7 +182,7 @@ export function ContextBand({ subtitle }: { subtitle?: string }) {
                     <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3EDE2] shadow-md">
                         <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-5 w-5 object-contain" />
                     </div>
-                    <span className="font-geist text-[17px] font-bold tracking-tight text-[#F3EDE2]">ColabHub</span>
+                    <span className="font-brand text-[17px] font-bold tracking-tight text-[#F3EDE2]">ColabHub</span>
                 </div>
                 {subtitle && (
                     <p className="mt-1.5 max-w-[16rem] truncate text-[11px] font-medium text-[#9FC1CB]">{subtitle}</p>

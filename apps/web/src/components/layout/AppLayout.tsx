@@ -151,10 +151,10 @@ function AppLayoutInner({ children }: AppLayoutProps) {
                   is — same reasoning as Sidebar's desktop "Institution"
                   block, kept consistent here. */}
               {user?.role === 'admin' ? (
-                <span className="text-xl font-geist font-bold text-text leading-tight">ColabHub</span>
+                <span className="text-xl font-brand font-bold text-text leading-tight">ColabHub</span>
               ) : (
                 <div className="flex flex-col">
-                  <span className="text-xl font-geist font-bold text-text leading-tight">ColabHub</span>
+                  <span className="text-xl font-brand font-bold text-text leading-tight">ColabHub</span>
                   <span className="text-[10px] font-semibold text-textSecondary uppercase tracking-wider truncate max-w-[150px]">
                     {instituteName || 'University'}
                   </span>

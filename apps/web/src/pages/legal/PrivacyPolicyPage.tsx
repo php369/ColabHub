@@ -45,7 +45,10 @@ export function PrivacyPolicyPage() {
       badge="Privacy & Data Governance"
       tocItems={PRIVACY_TOC}
     >
-      <div className="rounded-lg bg-surface/80 border border-border/80 p-6 sm:p-8 shadow-sm backdrop-blur-md">
+      {/* Lead paragraph — a quiet primary rule instead of a card, so it
+          reads as the document's opening line rather than a floating box
+          clashing with the hairline-divided sections below. */}
+      <div className="border-l-2 border-primary pb-8 pl-4 sm:pl-5">
         <p className="text-textSecondary leading-relaxed text-sm sm:text-[15px]">
           This portal is operated and maintained by Poojan Patel for participating educational
           institutions, including <strong className="text-text font-semibold">{instituteName}</strong>. This Privacy Policy explains what information we
@@ -73,7 +76,7 @@ export function PrivacyPolicyPage() {
           coordinator, and admin accounts, since it is how the portal schedules and synchronizes
           meetings between project members and faculty. Calendar access is authorized through
           its own separate OAuth consent process. The portal requests the{' '}
-          <code className="px-1.5 py-0.5 rounded bg-surfaceAlt font-mono text-xs text-chart-3">
+          <code className="px-1.5 py-0.5 rounded bg-surfaceAlt font-mono text-xs text-primary">
             https://www.googleapis.com/auth/calendar.events
           </code>{' '}
           scope — nothing broader.
@@ -234,7 +237,7 @@ export function PrivacyPolicyPage() {
           Questions, privacy requests, and concerns may be sent to{' '}
           <a
             href={`mailto:${CONTACT_EMAIL}`}
-            className="underline hover:text-text font-medium text-chart-3"
+            className="underline hover:text-text font-medium text-primary"
           >
             {CONTACT_EMAIL}
           </a>

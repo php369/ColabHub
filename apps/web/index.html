@@ -77,7 +77,7 @@
        doc's Google Fonts CSS, parse it, THEN discover and fetch the actual
        gstatic woff2) is what self-hosting deliberately replaced. -->
   <link rel="preload" as="font" type="font/woff2" href="/fonts/google-sans-variable.woff2" crossorigin>
-  <link rel="preload" as="font" type="font/woff2" href="/fonts/geist-700-latin.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/fonts/space-grotesk-700-latin.woff2" crossorigin>
 
   <!-- Theme initialization script to prevent FOUC. Colors themselves live in
        src/index.css's :root/.dark blocks (Signal design system) — this only
@@ -92,8 +92,10 @@
       try {
         const STORAGE_KEY = 'srm_portal_theme';
         const path = window.location.pathname;
-        const isForcedLightPath = path === '/' || path === '/login' || path === '/auth/callback'
-          || path === '/privacy' || path === '/terms' || path.indexOf('/verify/') === 0;
+        // 2026-08-11 premium-UX rework: landing/legal/verify are now fully
+        // theme-aware (token-driven, dark palette included) — only the auth
+        // flow stays strict-light (photo split + Google button tuned for it).
+        const isForcedLightPath = path === '/login' || path === '/auth/callback';
 
         let mode = 'light';
 

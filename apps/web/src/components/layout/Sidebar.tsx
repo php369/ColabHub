@@ -293,7 +293,7 @@ export function Sidebar() {
                 alt=""
                 className="w-6 h-6 object-contain flex-shrink-0"
               />
-              <span className="font-geist font-bold text-xl tracking-tight text-text leading-none truncate">
+              <span className="font-brand font-bold text-xl tracking-tight text-text leading-none truncate">
                 ColabHub
               </span>
             </Link>
