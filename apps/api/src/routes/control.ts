@@ -24,7 +24,7 @@ const router: Router = Router();
  * Middleware to check if user is coordinator or admin
  */
 const isCoordinatorOrAdmin = (req: Request, res: Response, next: Function) => {
-  if (req.user!.role === 'admin' || req.user!.isCoordinator) {
+  if (req.user!.role === 'admin' || req.user!.role === 'institute-admin' || req.user!.isCoordinator) {
     next();
   } else {
     res.status(403).json({ message: 'Only coordinators and admins can access this resource' });
@@ -36,7 +36,7 @@ const isCoordinatorOrAdmin = (req: Request, res: Response, next: Function) => {
  * dashboard (D11, P8) also needs — never applied to a mutating route.
  */
 const isCoordinatorAdminOrViewOnly = (req: Request, res: Response, next: Function) => {
-  if (req.user!.role === 'admin' || req.user!.role === 'view-only' || req.user!.isCoordinator) {
+  if (req.user!.role === 'admin' || req.user!.role === 'institute-admin' || req.user!.role === 'view-only' || req.user!.isCoordinator) {
     next();
   } else {
     res.status(403).json({ message: 'Only coordinators, admins, and view-only accounts can access this resource' });
@@ -739,8 +739,18 @@ router.get('/stats', authenticate, isCoordinatorAdminOrViewOnly, async (req: Req
  * @desc    Get user statistics
  * @access  Private (Coordinator, Admin)
  */
-router.get('/users/stats', authenticate, isCoordinatorAdminOrViewOnly, async (_req: Request, res: Response) => {
+router.get('/users/stats', authenticate, isCoordinatorAdminOrViewOnly, async (req: Request, res: Response) => {
   try {
+    // M1/MD7: this endpoint is now institute-admin-reachable, and was
+    // previously unscoped (a pre-existing cross-institute leak for
+    // coordinator/view-only too) — admin stays cross-institute (G6
+    // precedent), every other role pinned to its own institute. `User`
+    // carries instituteId directly; `Panel` doesn't (only termId), so it's
+    // scoped via the institute's own term ids, same as /stats above.
+    const scopeInstituteId = req.user!.role === 'admin' ? undefined : req.user!.instituteId;
+    const scopeQuery = scopeInstituteId ? { instituteId: scopeInstituteId } : {};
+    const panelFilter = scopeInstituteId ? { termId: { $in: await getTermIdsForInstitute(scopeInstituteId) } } : {};
+
     const [
       totalUsers,
       totalStudents,
@@ -749,13 +759,13 @@ router.get('/users/stats', authenticate, isCoordinatorAdminOrViewOnly, async (_r
       totalExternalEvaluators,
       totalAdmins
     ] = await Promise.all([
-      User.countDocuments(),
-      User.countDocuments({ role: 'student' }),
-      User.countDocuments({ role: 'faculty' }),
-      User.countDocuments({ isCoordinator: true }),
+      User.countDocuments(scopeQuery),
+      User.countDocuments({ ...scopeQuery, role: 'student' }),
+      User.countDocuments({ ...scopeQuery, role: 'faculty' }),
+      User.countDocuments({ ...scopeQuery, isCoordinator: true }),
       // Panelists (P6): distinct faculty currently sitting on any evaluation panel
-      Panel.distinct('members.facultyId').then(ids => ids.length),
-      User.countDocuments({ role: 'admin' })
+      Panel.distinct('members.facultyId', panelFilter).then(ids => ids.length),
+      User.countDocuments({ ...scopeQuery, role: 'admin' })
     ]);
 
     res.json({

@@ -4,7 +4,7 @@ import { Term } from '../models/Term';
 import { TermTrack } from '../models/TermTrack';
 import { ensureEnrollment } from './enrollmentService';
 import { isEmailAllowed } from './systemConfigService';
-import { getSoleInstitute } from './instituteService';
+import { getSoleInstitute, assertSeatAvailable } from './instituteService';
 import { logger } from '../utils/logger';
 
 /**
@@ -44,6 +44,9 @@ async function upsertUser(
     }
     return { user: existingUser, created: false };
   }
+
+  // M1/MD6: only a genuinely new document consumes a seat.
+  await assertSeatAvailable(instituteId);
 
   const user = await User.create({
     googleId: `pending-${email}`, // replaced on first Google login

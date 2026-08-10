@@ -1,9 +1,18 @@
+import mongoose from 'mongoose';
 import { User, IUser } from '../models/User';
 import { logger } from '../utils/logger';
 import { audit } from './auditService';
+import { CustomError } from '../middleware/errorHandler';
+import { invalidateAuthContext } from './authContextCache';
+
+export class RoleUpdateError extends CustomError {
+  constructor(code: string, message: string, statusCode = 400) {
+    super(message, statusCode, code);
+  }
+}
 
 export interface UserSearchFilters {
-  role?: 'student' | 'faculty' | 'admin' | 'view-only' | 'coordinator';
+  role?: 'student' | 'faculty' | 'admin' | 'view-only' | 'coordinator' | 'institute-admin';
   department?: string;
   year?: number;
   search?: string; // Search by name or email
@@ -47,17 +56,21 @@ export async function getUsers(filters: UserSearchFilters = {}): Promise<IUser[]
 }
 
 /**
- * Update user role
+ * Update user role (global-admin Master Control only — MD13's institute-side
+ * transfer is a distinct atomic operation, see transferInstituteAdmin below).
  * @param userId - User ID to update
  * @param newRole - New role to assign
  * @param adminId - Admin performing the update
- * @returns Updated user
+ * @returns Updated user, plus a non-blocking warning when assigning/removing
+ *   'institute-admin' would leave the institute with >1 or 0 institute-admins
+ *   (MD13: only this global path may ever increase the count, deliberately,
+ *   with an audit entry and this warning — never blocked outright).
  */
 export async function updateUserRole(
   userId: string,
-  newRole: 'student' | 'faculty' | 'admin' | 'view-only' | 'coordinator',
+  newRole: 'student' | 'faculty' | 'admin' | 'view-only' | 'coordinator' | 'institute-admin',
   adminId: string
-): Promise<IUser> {
+): Promise<{ user: IUser; warning?: string }> {
   try {
     const user = await User.findById(userId);
     if (!user) {
@@ -67,9 +80,30 @@ export async function updateUserRole(
     const oldRole = user.role;
     const oldIsCoordinator = user.isCoordinator;
 
+    // MD13: students can never be institute-admin — server-side, not just a
+    // filtered dropdown.
+    if (newRole === 'institute-admin' && oldRole === 'student') {
+      throw new RoleUpdateError('STUDENT_CANNOT_BE_INSTITUTE_ADMIN', 'Students cannot be assigned the institute-admin role');
+    }
+
     // 'coordinator' is a faculty flag, not a base role (D10)
     const isCoordinator = newRole === 'coordinator';
     const finalRole: IUser['role'] = isCoordinator ? 'faculty' : newRole;
+
+    let warning: string | undefined;
+    if (user.instituteId) {
+      if (finalRole === 'institute-admin' && oldRole !== 'institute-admin') {
+        const existingCount = await User.countDocuments({ instituteId: user.instituteId, role: 'institute-admin' });
+        if (existingCount >= 1) {
+          warning = `This institute will now have ${existingCount + 1} institute-admins.`;
+        }
+      } else if (oldRole === 'institute-admin' && finalRole !== 'institute-admin') {
+        const remaining = await User.countDocuments({ instituteId: user.instituteId, role: 'institute-admin', _id: { $ne: user._id } });
+        if (remaining === 0) {
+          warning = 'This institute will be left with no institute-admin.';
+        }
+      }
+    }
 
     // Apply changes
     user.role = finalRole;
@@ -95,12 +129,100 @@ export async function updateUserRole(
       after: { role: finalRole, isCoordinator },
     });
 
-    return user;
+    return { user, warning };
 
   } catch (error) {
     logger.error(`Failed to update user role for ${userId}:`, error);
     throw error;
   }
+}
+
+export class InstituteAdminTransferError extends CustomError {
+  constructor(code: string, message: string, statusCode = 400) {
+    super(message, statusCode, code);
+  }
+}
+
+/**
+ * MD13: the institute-side path to reassigning institute-admin — an atomic
+ * transfer (promote target, demote actor to faculty), never a plain role
+ * set, and never able to increase the institute-admin count. Rejects
+ * transfer-to-self, transfer to a student, and cross-institute transfer with
+ * specific errors.
+ *
+ * No DB transaction: the app's Mongo deployment isn't guaranteed to be a
+ * replica set (mongodb-memory-server's default test topology isn't one
+ * either — verified directly, `startTransaction` fails there). A single
+ * `bulkWrite`, ordered, **promote-target-first**: a transient window with two
+ * institute-admins is a bounded, self-correcting over-grant; a window with
+ * zero is a lockout. The plan already accepts this exact trade-off elsewhere
+ * (MD9, coordinator scoping) — never do it the other way around.
+ */
+export async function transferInstituteAdmin(
+  actorId: string,
+  actorInstituteId: string,
+  targetUserId: string
+): Promise<{ actor: IUser; target: IUser }> {
+  if (targetUserId === actorId) {
+    throw new InstituteAdminTransferError('TRANSFER_SELF', 'You are already this institute\'s admin.');
+  }
+
+  const target = await User.findById(targetUserId);
+  if (!target) {
+    throw new InstituteAdminTransferError('USER_NOT_FOUND', 'Target user not found', 404);
+  }
+  if (target.instituteId?.toString() !== actorInstituteId) {
+    throw new InstituteAdminTransferError('CROSS_INSTITUTE_TRANSFER', 'Cannot transfer institute-admin to a user outside your institute');
+  }
+  if (target.role === 'student') {
+    throw new InstituteAdminTransferError('STUDENT_CANNOT_BE_ADMIN', 'Students cannot be assigned the institute-admin role');
+  }
+
+  const result = await User.bulkWrite([
+    {
+      updateOne: {
+        filter: { _id: target._id, instituteId: new mongoose.Types.ObjectId(actorInstituteId), role: { $ne: 'student' } },
+        update: { $set: { role: 'institute-admin', isCoordinator: false } },
+      },
+    },
+    {
+      updateOne: {
+        filter: { _id: new mongoose.Types.ObjectId(actorId), role: 'institute-admin' },
+        update: { $set: { role: 'faculty', isCoordinator: false } },
+      },
+    },
+  ], { ordered: true });
+
+  if (result.modifiedCount !== 2) {
+    // A concurrent mutation raced one of the two filters above between our
+    // pre-checks and the write (e.g. the actor was already demoted by
+    // another request). Surface loudly rather than silently leaving a
+    // mismatched pair — no automatic compensating write, both ops already
+    // landed against a single collection so a partial failure here means
+    // the underlying state changed out from under us, not a transient blip.
+    throw new InstituteAdminTransferError(
+      'TRANSFER_FAILED',
+      'Transfer did not complete as expected — institute-admin state may have changed concurrently. Please retry.',
+      409
+    );
+  }
+
+  // bulkWrite bypasses document middleware — the post('save')/post(
+  // 'findOneAndUpdate') hooks that normally invalidate the auth-context
+  // cache never fire, so both entries are dropped explicitly. This is the
+  // one thing that makes "the demoted actor's next request resolves as
+  // faculty immediately" (MD13) actually true.
+  invalidateAuthContext(actorId);
+  invalidateAuthContext(target._id);
+
+  const [updatedActor, updatedTarget] = await Promise.all([
+    User.findById(actorId),
+    User.findById(target._id),
+  ]);
+
+  logger.info(`Institute-admin transferred: ${actorId} -> ${targetUserId} (institute ${actorInstituteId})`);
+
+  return { actor: updatedActor!, target: updatedTarget! };
 }
 
 /**

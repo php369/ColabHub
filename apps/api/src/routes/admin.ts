@@ -6,11 +6,14 @@ import {
   updateUserRole,
   getSystemStats,
   generateReports,
-  deleteUser
+  deleteUser,
+  transferInstituteAdmin,
+  InstituteAdminTransferError,
+  RoleUpdateError,
 } from '../services/adminService';
 // Cohort model removed - functionality disabled
 // Course model removed - functionality disabled
-import { asyncHandler } from '../middleware/errorHandler';
+import { asyncHandler, CustomError } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import { User } from '../models/User';
@@ -21,7 +24,7 @@ import {
   getEffectiveSystemConfig,
   invalidateSystemConfigCache,
 } from '../services/systemConfigService';
-import { getSoleInstitute, resolveInstituteByEmail, RESOLVABLE_STATUSES } from '../services/instituteService';
+import { getSoleInstitute, resolveInstituteByEmail, RESOLVABLE_STATUSES, assertSeatAvailable, SeatLimitError } from '../services/instituteService';
 import { audit } from '../services/auditService';
 import { Institute } from '../models/Institute';
 import { TermTrack } from '../models/TermTrack';
@@ -35,8 +38,27 @@ import { ensureEnrollment } from '../services/enrollmentService';
  * surfaces, resolve via an explicit `?instituteId=` query param when given,
  * else the sole provisioned institute. Throws a clear error once a second
  * institute exists and no explicit id was passed, rather than guessing a tenant.
+ *
+ * M1: institute-admin (notification-channels routes only — system-config
+ * stays admin-only) is never cross-institute, so it's pinned to its own
+ * session institute regardless of any `?instituteId=` it might pass — never
+ * trust a non-admin caller's query param here. Don't assume a non-admin
+ * always carries one: `instituteId` is optional in the User schema, and the
+ * pre-save self-heal (User.ts) has its own null-returning escape
+ * (getSoleInstitute() once >1 institute exists) — a doc written before that
+ * hook existed, or created via a raw update that bypasses document
+ * middleware, could still have it unset. Fail loudly rather than passing
+ * `undefined` through to a Mongo query, which would silently match the
+ * first SystemConfig in the collection instead of erroring.
  */
 async function resolveAdminInstituteId(req: Request): Promise<string> {
+  if (req.user?.role !== 'admin') {
+    if (!req.user?.instituteId) {
+      throw new CustomError('No institute associated with this account', 400, 'NO_INSTITUTE_SCOPE');
+    }
+    return req.user.instituteId;
+  }
+
   const explicit = typeof req.query.instituteId === 'string' ? req.query.instituteId : undefined;
   if (explicit) return explicit;
 
@@ -51,7 +73,7 @@ const router: Router = Router();
 
 // Validation schemas
 const userSearchSchema = z.object({
-  role: z.enum(['student', 'faculty', 'admin', 'view-only']).optional(),
+  role: z.enum(['student', 'faculty', 'admin', 'view-only', 'institute-admin']).optional(),
   department: z.string().optional(),
   year: z.string().transform(Number).optional(),
   search: z.string().optional(),
@@ -60,7 +82,12 @@ const userSearchSchema = z.object({
 });
 
 const updateRoleSchema = z.object({
-  role: z.enum(['student', 'faculty', 'coordinator', 'admin', 'view-only']),
+  // M1/MD13: 'institute-admin' is settable only via this global-admin route
+  // (Master Control) — updateUserRole rejects assigning it to a student and
+  // returns a non-blocking warning when it would create >1 or 0
+  // institute-admins for that institute. The institute-side transfer below
+  // is the only other path, and it's a distinct atomic swap, not a plain set.
+  role: z.enum(['student', 'faculty', 'coordinator', 'admin', 'view-only', 'institute-admin']),
 });
 
 // Cohort schemas removed - functionality disabled
@@ -166,7 +193,7 @@ const notificationChannelsSchema = z.object({
  * absent from SystemConfig defaults to {inApp:true, email:true} — matching
  * sendNotification's own fallback when a template has no matrix entry.
  */
-router.get('/notification-channels', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+router.get('/notification-channels', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const instituteId = await resolveAdminInstituteId(req);
   const config = await getEffectiveSystemConfig(instituteId);
   const keys = listTemplateKeys();
@@ -181,7 +208,7 @@ router.get('/notification-channels', authenticate, authorize('admin'), asyncHand
  * Replaces the whole matrix (the admin UI always sends the full set of
  * known template keys, so a partial PATCH semantic isn't needed here).
  */
-router.put('/notification-channels', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+router.put('/notification-channels', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const parsed = notificationChannelsSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({
@@ -332,7 +359,7 @@ router.patch('/users/:userId/role', authenticate, authorize('admin'), asyncHandl
   const { role } = validationResult.data;
 
   try {
-    const user = await updateUserRole(userId, role, adminId);
+    const { user, warning } = await updateUserRole(userId, role, adminId);
 
     logger.info(`User role updated: ${userId} to ${role} by admin ${adminId}`);
 
@@ -340,6 +367,7 @@ router.patch('/users/:userId/role', authenticate, authorize('admin'), asyncHandl
       success: true,
       data: {
         user,
+        warning,
         message: `User role updated to ${role}`,
       },
     });
@@ -357,6 +385,13 @@ router.patch('/users/:userId/role', authenticate, authorize('admin'), asyncHandl
       });
     }
 
+    if (error instanceof RoleUpdateError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        error: { code: error.code, message: error.message },
+      });
+    }
+
     res.status(500).json({
       success: false,
       error: {
@@ -364,6 +399,54 @@ router.patch('/users/:userId/role', authenticate, authorize('admin'), asyncHandl
         message: 'Failed to update user role',
       },
     });
+  }
+}));
+
+/**
+ * POST /admin/institute-admin/transfer
+ * M1/MD13: institute-side path to reassigning institute-admin — an atomic
+ * transfer (promote target + demote actor), never a plain role set. Only the
+ * currently-acting institute-admin can call this (authorize below), and it's
+ * always scoped to their own institute — cross-institute transfer, transfer
+ * to a student, and transfer-to-self are each rejected with a specific error.
+ * The global admin's Master Control (the PATCH /users/:userId/role route
+ * above) remains the only path that can *increase* the institute-admin count.
+ */
+router.post('/institute-admin/transfer', authenticate, authorize('institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+  const transferSchema = z.object({ targetUserId: z.string().min(1) });
+  const validationResult = transferSchema.safeParse(req.body);
+  if (!validationResult.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'A valid targetUserId is required', details: validationResult.error.errors },
+    });
+  }
+
+  try {
+    const { actor, target } = await transferInstituteAdmin(
+      req.user!.id,
+      req.user!.instituteId!,
+      validationResult.data.targetUserId,
+    );
+
+    await audit({
+      req,
+      action: 'user.institute-admin-transfer',
+      entity: 'User',
+      entityId: target._id,
+      before: { actorRole: 'institute-admin', targetRole: undefined },
+      after: { newInstituteAdmin: target._id.toString(), demotedActor: actor._id.toString() },
+    });
+
+    res.json({ success: true, data: { actor, target } });
+  } catch (error) {
+    if (error instanceof InstituteAdminTransferError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        error: { code: error.code, message: error.message },
+      });
+    }
+    throw error;
   }
 }));
 
@@ -532,6 +615,8 @@ router.post('/users/add', authenticate, authorize('admin'), asyncHandler(async (
         if (!user.instituteId) user.instituteId = institute._id;
         await user.save();
       } else {
+        // M1/MD6: only a genuinely new document consumes a seat.
+        await assertSeatAvailable(institute._id);
         user = await User.create({
           googleId: `pending-${email}`,
           email,
@@ -557,7 +642,12 @@ router.post('/users/add', authenticate, authorize('admin'), asyncHandler(async (
       results.push({ email, status: created ? 'created' : 'updated', message: created ? 'User created' : 'Existing user updated' });
     } catch (error: any) {
       logger.error(`Failed to add user ${email}:`, error);
-      results.push({ email, status: 'failed', message: error.code === 11000 ? 'A user with this email already exists' : 'Failed to add user' });
+      const message = error instanceof SeatLimitError
+        ? error.message
+        : error.code === 11000
+          ? 'A user with this email already exists'
+          : 'Failed to add user';
+      results.push({ email, status: 'failed', message });
     }
   }
 

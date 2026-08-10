@@ -4,6 +4,8 @@ import { authenticate, authorize } from '../middleware/auth';
 import { asyncHandler } from '../middleware/errorHandler';
 import { audit } from '../services/auditService';
 import { ProjectType } from '../models/ProjectType';
+import { Term } from '../models/Term';
+import { getInstituteIdForTrack } from '../services/instituteService';
 import {
   TermPlanError,
   createTerm,
@@ -26,7 +28,17 @@ import {
 
 const router: Router = Router();
 
+// ProjectType ("IDP"/"UROP"/"Capstone") is a global, cross-institute catalog
+// (globally-unique `code`, no instituteId field) — stays admin-only even
+// though it lives in this file. Never widen this one to institute-admin: a
+// single tenant mutating it would mutate what every other tenant sees.
 const adminOnly = [authenticate, authorize('admin')] as const;
+
+// M1/MD7: Term/Track CRUD is institute-scoped data, unlike ProjectType above —
+// institute-admin gets it. Ownership (which institute) is enforced per-route
+// below, never by this middleware alone (admin is cross-institute by design,
+// GD8; institute-admin is pinned to req.user.instituteId).
+const adminOrInstituteAdmin = [authenticate, authorize('admin', 'institute-admin')] as const;
 
 // ── Validation schemas ────────────────────────────────────────────────────────
 
@@ -107,6 +119,32 @@ function handleTermPlanError(res: Response, error: unknown): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * M1: 404s (not 403 — same "don't even confirm existence" precedent as
+ * GET /:id above) when a non-admin caller's own institute doesn't own the
+ * term/track a mutating route targets. Admin is cross-institute (GD8) and
+ * always passes.
+ */
+async function assertOwnsTerm(termId: string, req: Request, res: Response): Promise<boolean> {
+  if (req.user!.role === 'admin') return true;
+  const term = await Term.findById(termId).select('instituteId').lean();
+  if (!term || term.instituteId?.toString() !== req.user!.instituteId) {
+    res.status(404).json({ success: false, error: { code: 'TERM_NOT_FOUND', message: 'Term not found' } });
+    return false;
+  }
+  return true;
+}
+
+async function assertOwnsTrack(trackId: string, req: Request, res: Response): Promise<boolean> {
+  if (req.user!.role === 'admin') return true;
+  const owningInstituteId = await getInstituteIdForTrack(trackId);
+  if (!owningInstituteId || owningInstituteId !== req.user!.instituteId) {
+    res.status(404).json({ success: false, error: { code: 'TRACK_NOT_FOUND', message: 'Track not found' } });
+    return false;
+  }
+  return true;
 }
 
 function validationError(res: Response, parsed: { error?: z.ZodError }): void {
@@ -207,11 +245,18 @@ router.get('/:id', authenticate, asyncHandler(async (req: Request, res: Response
   }
 }));
 
-router.post('/', ...adminOnly, asyncHandler(async (req: Request, res: Response) => {
+router.post('/', ...adminOrInstituteAdmin, asyncHandler(async (req: Request, res: Response) => {
   const parsed = createTermSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
+  // M1: never trust a body-supplied instituteId from a non-admin caller —
+  // institute-admin is always pinned to its own institute (mirrors the GET /
+  // reads' existing role === 'admin' ? query : req.user.instituteId pattern).
+  const input = {
+    ...parsed.data,
+    instituteId: req.user!.role === 'admin' ? parsed.data.instituteId : req.user!.instituteId,
+  };
   try {
-    const term = await createTerm(parsed.data as import('../services/termPlanService').CreateTermInput);
+    const term = await createTerm(input as import('../services/termPlanService').CreateTermInput);
     await audit({
       req,
       action: 'term.create',
@@ -226,7 +271,8 @@ router.post('/', ...adminOnly, asyncHandler(async (req: Request, res: Response) 
   }
 }));
 
-router.post('/:id/activate', ...adminOnly, asyncHandler(async (req: Request, res: Response) => {
+router.post('/:id/activate', ...adminOrInstituteAdmin, asyncHandler(async (req: Request, res: Response) => {
+  if (!(await assertOwnsTerm(req.params.id, req, res))) return;
   try {
     const term = await activateTerm(req.params.id);
     await audit({
@@ -243,7 +289,8 @@ router.post('/:id/activate', ...adminOnly, asyncHandler(async (req: Request, res
   }
 }));
 
-router.post('/:id/archive', ...adminOnly, asyncHandler(async (req: Request, res: Response) => {
+router.post('/:id/archive', ...adminOrInstituteAdmin, asyncHandler(async (req: Request, res: Response) => {
+  if (!(await assertOwnsTerm(req.params.id, req, res))) return;
   try {
     const term = await archiveTerm(req.params.id);
     await audit({
@@ -262,7 +309,8 @@ router.post('/:id/archive', ...adminOnly, asyncHandler(async (req: Request, res:
 
 // ── Tracks ────────────────────────────────────────────────────────────────────
 
-router.post('/:id/tracks', ...adminOnly, asyncHandler(async (req: Request, res: Response) => {
+router.post('/:id/tracks', ...adminOrInstituteAdmin, asyncHandler(async (req: Request, res: Response) => {
+  if (!(await assertOwnsTerm(req.params.id, req, res))) return;
   const parsed = trackInputSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
   try {
@@ -281,7 +329,8 @@ router.post('/:id/tracks', ...adminOnly, asyncHandler(async (req: Request, res: 
   }
 }));
 
-router.patch('/tracks/:trackId', ...adminOnly, asyncHandler(async (req: Request, res: Response) => {
+router.patch('/tracks/:trackId', ...adminOrInstituteAdmin, asyncHandler(async (req: Request, res: Response) => {
+  if (!(await assertOwnsTrack(req.params.trackId, req, res))) return;
   const parsed = updateTrackSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
   try {
@@ -300,7 +349,8 @@ router.patch('/tracks/:trackId', ...adminOnly, asyncHandler(async (req: Request,
   }
 }));
 
-router.post('/tracks/:trackId/finalize', ...adminOnly, asyncHandler(async (req: Request, res: Response) => {
+router.post('/tracks/:trackId/finalize', ...adminOrInstituteAdmin, asyncHandler(async (req: Request, res: Response) => {
+  if (!(await assertOwnsTrack(req.params.trackId, req, res))) return;
   try {
     const track = await finalizeTrack(req.params.trackId);
     await audit({
@@ -318,7 +368,8 @@ router.post('/tracks/:trackId/finalize', ...adminOnly, asyncHandler(async (req: 
 }));
 
 // D4 destructive path: the only way to "change" a locked DOM
-router.post('/tracks/:trackId/archive', ...adminOnly, asyncHandler(async (req: Request, res: Response) => {
+router.post('/tracks/:trackId/archive', ...adminOrInstituteAdmin, asyncHandler(async (req: Request, res: Response) => {
+  if (!(await assertOwnsTrack(req.params.trackId, req, res))) return;
   try {
     const track = await archiveTrack(req.params.trackId);
     await audit({

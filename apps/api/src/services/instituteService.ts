@@ -1,11 +1,13 @@
 import dns from 'dns';
+import mongoose from 'mongoose';
 import { randomBytes } from 'crypto';
-import { Institute, IInstitute, IIdFormat } from '../models/Institute';
+import { Institute, IInstitute, IIdFormat, InstituteAccessState } from '../models/Institute';
 import { User } from '../models/User';
 import { Term } from '../models/Term';
 import { TermTrack } from '../models/TermTrack';
 import { logger } from '../utils/logger';
 import { matchesAnyDomain } from '../utils/emailDomain';
+import { CustomError } from '../middleware/errorHandler';
 
 /**
  * Institute (tenant) resolution — GD7's hardest mechanism: figuring out which
@@ -292,6 +294,49 @@ export async function runDnsVerificationCheck(institute: IInstitute): Promise<Dn
   }
 
   return getDnsVerificationStatus(institute);
+}
+
+/**
+ * M1/MD2: a missing/unset `accessState` (every legacy, pre-monetization
+ * institute) is grandfathered in as 'active' — never gated. Never trust a
+ * cached scalar for the gate itself; callers pass the freshest Institute doc
+ * they have (authenticate uses the 60s institute cache, invalidated on every
+ * write via invalidateInstituteCache(), same discipline as G14's DNS gate).
+ */
+export function getEffectiveAccessState(institute: Pick<IInstitute, 'accessState'> | null | undefined): InstituteAccessState {
+  return institute?.accessState ?? 'active';
+}
+
+/** M1/MD6: thrown by assertSeatAvailable — every user-creation path catches
+ * this by class, never by string-matching a message. */
+export class SeatLimitError extends CustomError {
+  constructor(seatLimit: number) {
+    super(
+      `This institute has reached its seat limit of ${seatLimit}. Contact your institute admin to request more seats.`,
+      403,
+      'SEAT_LIMIT_REACHED'
+    );
+  }
+}
+
+/**
+ * M1/MD6: the single seat-cap enforcement point, called immediately before
+ * every genuinely-new User document is created (eligibility upload, admin
+ * add-user, domain-match auto-provisioning at first Google login) — never
+ * only displayed client-side. `seatLimit` unset (legacy institutes, or an
+ * Institution-tier institute with no fixed cap) means uncapped. Counts every
+ * non-admin-role user on the institute — 'coordinator' isn't a separate
+ * stored role (it's a flag on 'faculty', D10) so it needs no separate term;
+ * 'admin' is cross-institute (GD8) and never carries this instituteId anyway.
+ */
+export async function assertSeatAvailable(instituteId: string | mongoose.Types.ObjectId): Promise<void> {
+  const institute = await Institute.findById(instituteId).select('seatLimit').lean();
+  if (!institute?.seatLimit) return;
+
+  const count = await User.countDocuments({ instituteId, role: { $ne: 'admin' } });
+  if (count >= institute.seatLimit) {
+    throw new SeatLimitError(institute.seatLimit);
+  }
 }
 
 export interface InstituteFleetStat {

@@ -233,6 +233,16 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
     }) as IUser | null;
 
     if (!user) {
+      // M1 finding, recorded so a later phase doesn't re-assume this: this
+      // branch is unreachable for any non-admin role. checkUserAuthorization
+      // only returns isAuthorized:true via config.ADMIN_EMAIL (no instituteId,
+      // never seat-capped) or an existing User doc — and an existing doc
+      // always matches the $or lookup above by email, landing in the `else`
+      // (update) branch instead. There is no live "domain-match
+      // auto-provisioning" path today despite MONETIZATION_PLAN.md's M1
+      // section assuming one — roster-based provisioning (eligibility
+      // upload / admin add-user, both seat-capped) is the only way a User
+      // row is born. No seat-cap check belongs here as a result.
       // Create new user with determined role
       user = new User({
         googleId: googleUser.googleId,
@@ -828,6 +838,8 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
     }) as IUser | null;
 
     if (!user) {
+      // M1 finding: see the identical comment in the /google handler above —
+      // this branch is unreachable for any non-admin (seat-capped) role.
       // Create new user
       user = new User({
         googleId: googleUser.googleId,

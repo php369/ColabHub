@@ -139,7 +139,7 @@ router.get('/upcoming', authenticate, async (req, res) => {
  * Create a new window
  * Accessible by: coordinator only
  */
-router.post('/', authenticate, authorize('coordinator'), async (req, res) => {
+router.post('/', authenticate, authorize('coordinator', 'institute-admin'), async (req, res) => {
     try {
         const { windowType, trackId, componentKey, startDate, endDate } = req.body;
 
@@ -227,7 +227,7 @@ router.post('/', authenticate, authorize('coordinator'), async (req, res) => {
  * Update a window
  * Accessible by: coordinator only
  */
-router.put('/:id', authenticate, authorize('coordinator'), async (req, res) => {
+router.put('/:id', authenticate, authorize('coordinator', 'institute-admin'), async (req, res) => {
     try {
         const { id } = req.params;
         const updates = req.body;
@@ -298,7 +298,7 @@ router.put('/:id', authenticate, authorize('coordinator'), async (req, res) => {
  * Delete multiple windows
  * Accessible by: coordinator only
  */
-router.delete('/bulk', authenticate, authorize('coordinator'), async (req, res) => {
+router.delete('/bulk', authenticate, authorize('coordinator', 'institute-admin'), async (req, res) => {
     try {
         const { ids } = req.body;
 
@@ -358,7 +358,7 @@ router.delete('/bulk', authenticate, authorize('coordinator'), async (req, res) 
  * Delete a window
  * Accessible by: coordinator only
  */
-router.delete('/:id', authenticate, authorize('coordinator'), async (req, res) => {
+router.delete('/:id', authenticate, authorize('coordinator', 'institute-admin'), async (req, res) => {
     try {
         const { id } = req.params;
 
@@ -411,7 +411,7 @@ router.delete('/:id', authenticate, authorize('coordinator'), async (req, res) =
  * Manually trigger window status update
  * Accessible by: coordinator, admin
  */
-router.post('/update-statuses', authenticate, authorize('coordinator', 'admin'), async (req, res) => {
+router.post('/update-statuses', authenticate, authorize('coordinator', 'admin', 'institute-admin'), async (req, res) => {
     try {
         await updateWindowStatuses();
 

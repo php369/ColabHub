@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { verifyAccessToken, extractTokenFromHeader } from '../services/jwtService';
 import { getAuthContext } from '../services/roleService';
 import type { EffectiveRole } from '../services/authService';
+import { getInstituteByIdCached, getEffectiveAccessState } from '../services/instituteService';
 import { logger } from '../utils/logger';
 
 // Extend Request interface to include user
@@ -61,6 +62,29 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     }
 
     req.user = { ...ctx };
+
+    // M1/MD2: re-derived every request, never trusted from a client claim or
+    // a stale value — same discipline as G14's isDnsVerificationComplete.
+    // Admin has no instituteId (GD8) and is never gated. A missing/unset
+    // accessState (every legacy institute) grandfathers in as 'active'.
+    // 'overdue' deliberately blocks nothing (MD4) — only these two states do.
+    if (ctx.instituteId) {
+      const institute = await getInstituteByIdCached(ctx.instituteId);
+      const accessState = getEffectiveAccessState(institute);
+      if (accessState === 'frozen-pending-dns' || accessState === 'suspended-non-payment') {
+        res.status(403).json({
+          success: false,
+          error: {
+            code: accessState === 'frozen-pending-dns' ? 'INSTITUTE_FROZEN_PENDING_DNS' : 'INSTITUTE_SUSPENDED_NON_PAYMENT',
+            message: accessState === 'frozen-pending-dns'
+              ? 'Your institute is pending DNS verification.'
+              : "Your institute's access is suspended due to non-payment. Contact your institute admin.",
+            timestamp: new Date().toISOString(),
+          },
+        });
+        return;
+      }
+    }
 
     next();
 
@@ -327,6 +351,21 @@ function getUserPermissions(role: string): string[] {
       'grades:read',
       'reports:read',
       'system:manage',
+      'eligibility:import',
+      'faculty:manage',
+    ],
+    // M1/MD7: institute-locked subset of admin's surfaces — term plan,
+    // eligibility upload, control panel, notification rules. No
+    // 'system:manage' (that's SystemConfig, not granted per MD7) and no
+    // 'users:delete' (institute-admin's user management is M3's scoped view,
+    // not this generic admin permission set).
+    'institute-admin': [
+      'users:read',
+      'users:update',
+      'assessments:read',
+      'submissions:read',
+      'grades:read',
+      'reports:read',
       'eligibility:import',
       'faculty:manage',
     ],

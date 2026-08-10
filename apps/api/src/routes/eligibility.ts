@@ -8,9 +8,22 @@ import {
   parseEmailCSV
 } from '../services/eligibilityUploadService';
 import { getEnrolledEmailsForTrack } from '../services/enrollmentService';
+import { getInstituteIdForTrack } from '../services/instituteService';
 import { asyncHandler } from '../middleware/errorHandler';
 import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
+
+/**
+ * M1/MD7: this route file is now institute-admin-reachable too. Admin passes
+ * an explicit instituteId (cross-institute by design, GD8); every other role
+ * (including institute-admin) is hard-pinned to its own session institute
+ * regardless of what the request body claims — mirrors terms.ts/control.ts's
+ * resolveWindowScopeInstituteId precedent. Never trust a body-supplied
+ * instituteId from a non-admin caller.
+ */
+function resolveUploadInstituteId(req: Request, bodyInstituteId?: string): string | undefined {
+  return req.user?.role === 'admin' ? bodyInstituteId : req.user?.instituteId;
+}
 
 const router: Router = Router();
 
@@ -39,7 +52,7 @@ const rosterUploadSchema = z.object({
  * POST /eligibility/upload
  * Upload student emails for a specific (term, track) — creates Enrollments
  */
-router.post('/upload', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+router.post('/upload', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const adminId = req.user!.id;
 
   // Validate request body
@@ -55,7 +68,8 @@ router.post('/upload', authenticate, authorize('admin'), asyncHandler(async (req
     });
   }
 
-  const { csvData, termId, trackId, instituteId } = validationResult.data;
+  const { csvData, termId, trackId } = validationResult.data;
+  const instituteId = resolveUploadInstituteId(req, validationResult.data.instituteId);
 
   try {
     // Parse CSV to extract emails
@@ -112,7 +126,7 @@ router.post('/upload', authenticate, authorize('admin'), asyncHandler(async (req
  * POST /eligibility/faculty/upload
  * Upload faculty emails
  */
-router.post('/faculty/upload', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+router.post('/faculty/upload', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const adminId = req.user!.id;
 
   // Validate request body
@@ -128,7 +142,8 @@ router.post('/faculty/upload', authenticate, authorize('admin'), asyncHandler(as
     });
   }
 
-  const { csvData, instituteId } = validationResult.data;
+  const { csvData } = validationResult.data;
+  const instituteId = resolveUploadInstituteId(req, validationResult.data.instituteId);
 
   try {
     // Parse CSV to extract emails
@@ -180,7 +195,7 @@ router.post('/faculty/upload', authenticate, authorize('admin'), asyncHandler(as
  * POST /eligibility/view-only/upload
  * Upload view-only (deans/HODs) emails — new provisioning category (D11)
  */
-router.post('/view-only/upload', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+router.post('/view-only/upload', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const adminId = req.user!.id;
 
   const validationResult = rosterUploadSchema.safeParse(req.body);
@@ -195,7 +210,8 @@ router.post('/view-only/upload', authenticate, authorize('admin'), asyncHandler(
     });
   }
 
-  const { csvData, instituteId } = validationResult.data;
+  const { csvData } = validationResult.data;
+  const instituteId = resolveUploadInstituteId(req, validationResult.data.instituteId);
 
   try {
     const emails = parseEmailCSV(csvData);
@@ -247,7 +263,7 @@ router.post('/view-only/upload', authenticate, authorize('admin'), asyncHandler(
  * this to flag re-uploads against the specific (term, track) selected, since
  * track membership lives in Enrollment, not the flat User.role (D2).
  */
-router.get('/track-roster/:trackId', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+router.get('/track-roster/:trackId', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const validationResult = objectIdParamSchema.safeParse(req.params);
   if (!validationResult.success) {
     return res.status(400).json({
@@ -261,6 +277,19 @@ router.get('/track-roster/:trackId', authenticate, authorize('admin'), asyncHand
   }
 
   const { trackId } = validationResult.data;
+
+  // M1: institute-admin (never admin, cross-institute by design) is pinned
+  // to its own institute — 404, not 403, mirrors terms.ts's precedent.
+  if (req.user!.role !== 'admin') {
+    const owningInstituteId = await getInstituteIdForTrack(trackId);
+    if (!owningInstituteId || owningInstituteId !== req.user!.instituteId) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'TRACK_NOT_FOUND', message: 'Track not found' },
+      });
+    }
+  }
+
   const emails = await getEnrolledEmailsForTrack(trackId);
 
   res.json({
