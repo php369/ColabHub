@@ -1,0 +1,253 @@
+# Premium Visual Refresh Plan
+
+**Created:** 2026-08-10 · **Owner:** Poojan Patel · **Executor:** Claude Code (phase-by-phase)
+
+The Design Refresh track (`DESIGN_REFRESH_PLAN.md`, `D0`–`D9.5`, DONE) already restyled the whole
+app once onto the Signal design system. This is a **second, more ambitious pass**: not a token
+swap, a genuine room-by-room redesign of every page's layout, hierarchy, states, and motion — new
+typography, a reworked landing/login/footer shell, and deeper-than-restyle polish across every
+role's pages — done responsively (375/768/1280) with dark mode intact throughout.
+
+This is a **fifth track**, independent of `MASTER_PLAN.md` (P\*), `DESIGN_REFRESH_PLAN.md` (D\*, the
+track this one supersedes in part — see VD1), and `GENERALIZATION_PLAN.md` (W\*/G\*). It uses
+`V`-prefixed phases and `VD`-numbered locked decisions — none of `V`/`VD` are used by any other
+track. It runs alongside its sibling `MONETIZATION_PLAN.md` (`M`\*/`MD`\*); the two are independent
+except where explicitly cross-referenced (this track's V0 is a prerequisite for the sibling plan's
+M6).
+
+**Guiding standard**: in an era where AI makes it trivial to stand up a working website, what
+justifies a premium price and earns the client's trust is the accumulation of small, deliberate
+touches — the interaction details, the states nobody forces you to design but you design anyway,
+the impression the product leaves in the first ten seconds. Every phase here is judged against that
+bar, not "does it look different."
+
+All work must continue to honor `CLAUDE.md`'s standing rules and, where superseded by a `VD`
+decision below, the parts of `docs/design/SIGNAL_DESIGN_SYSTEM.md` that remain in force.
+
+---
+
+## How to execute this plan (protocol)
+
+Same protocol as `DESIGN_REFRESH_PLAN.md` (this track inherits its UI-verification-heavy shape),
+applied to this track's own status file:
+
+1. The user triggers work with **"execute premium refresh phase N"** (or similar, unambiguous
+   reference to a V phase below).
+2. Read this file's locked decisions and the target phase's scope; read
+   `docs/design/SIGNAL_DESIGN_SYSTEM.md` for whatever tokens/patterns this track has *not*
+   superseded.
+3. Check [PREMIUM_UX_STATUS.md](PREMIUM_UX_STATUS.md) — confirm the prior phase is `DONE`,
+   spot-check its evidence bullets. Do not re-audit the whole codebase.
+4. Execute the phase. Invoke the `frontend-design`, `emil-design-eng`, and `web-typography` skills
+   as design guidance during execution — every phase, not just V0.
+5. Verify: `pnpm --filter web build:check` (real tsc + vite) must stay green. For every route
+   touched, run the dev server on **port 5173 only** and **actually look at it** — code-reading or
+   tsc-only verification is not sufficient for this track. If any `apps/api` file changed as part of
+   the phase, prompt the user to commit it to Render *before* visual verification, per `CLAUDE.md`.
+6. Verify responsively at 375/768/1280px **and** in both themes — this is a per-phase acceptance
+   criterion (VD5), not a trailing phase.
+7. Append an evidence entry to `PREMIUM_UX_STATUS.md`, mark the phase `DONE`, before starting the
+   next phase or ending the session.
+
+---
+
+## Research corrections / grounding (recorded so a cold session doesn't re-derive them)
+
+- **The typography choice was researched, not assumed.** "Google Sans" (the classic UI font) has
+  historically been proprietary and unavailable on Google Fonts — but the user's own download at
+  `apps/web/dist/assets/Google Sans/` includes `OFL.txt`: a genuine, current SIL Open Font License
+  release (variable font with GRAD/opsz/wght axes, plus static weights). Use these files directly —
+  convert the needed static weights to woff2, move into `apps/web/public/fonts/`, wire up exactly
+  like the existing self-hosted Manrope/Geist pattern (`@font-face` + preload in
+  `index.html`/`index.css`). `dist/` is a build-output folder; the woff2 outputs need to live
+  somewhere committed (`public/fonts/`).
+- **Never reintroduce a Google Fonts CDN `<link>`.** The app deliberately dropped that — a
+  documented perf fix, since the two-hop CSS→gstatic chain was blowing the pre-paint budget and
+  getting stuck on the fallback font under `font-display: optional`. Self-host only.
+- **Legacy `srm`/`terracotta` Tailwind tokens are dead weight, not a restyle risk**: only the
+  *definitions* remain in `tailwind.config.js` — zero class usages anywhere in `apps/web/src`
+  (confirmed via grep; the D-track's R18/R19 migration already removed all real usages). V0 just
+  deletes the dead definitions.
+- **No reusable `Footer.tsx` exists today** — landing and login each inline their own footer, which
+  is *why* the copyright name already drifted (`© Poojan Patel` on landing vs. `© ColabHub` on
+  login). VD6 fixes the root cause, not just the symptom.
+- **A real bug, found during research, not part of the original ask**: Privacy Policy and Terms of
+  Service currently load scrolled to their third section instead of the top (likely a missing
+  scroll-to-top on mount in `LegalPageLayout`/`PrivacyPolicyPage`/`TermsOfServicePage`, or a stale
+  scroll-restoration/anchor carried over from navigation). Root-cause and fix this as part of V2, not
+  just a visual pass over the same broken behavior.
+- **This track is exhaustive against the `App.tsx` route table**, including the easy-to-forget
+  routes: `AuthCallbackPage`, `CalendarCallbackPage`, `VerifyDocumentPage`, `NotFoundRedirect`, and
+  every per-role dashboard-home component (`StudentDashboard`, `FacultyDashboard`,
+  `CoordinatorDashboard`, `AdminDashboard`+`InstituteFleetSection`, `ViewOnlyDashboard`).
+
+---
+
+## Locked decisions (do not re-ask)
+
+| # | Decision |
+|---|----------|
+| VD1 | **Typography**: body = pure system-font stack (`system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`, zero web-font bytes); headings = **Google Sans**, self-hosted woff2 (the user's own OFL-licensed download), same preload/`font-display: swap` pattern as today's Manrope/Geist; wordmark = **Geist**, unified across every surface where "ColabHub" appears (landing, login, sidebar, onboarding/DNS screens) — fixes today's drift where the sidebar uses `font-heading`/Manrope and everywhere else uses `font-geist`. **Supersedes** `SIGNAL_DESIGN_SYSTEM.md`'s Manrope+JetBrains Mono lock — mark that entry `~~superseded by VD1, 2026-08-10~~` there, don't delete the history. |
+| VD2 | **This is deeper than a restyle.** Business logic, data, routes, and API contracts stay unchanged — non-negotiable. But layout, information hierarchy, empty/loading/error states, micro-interactions, and motion are all in scope for genuine redesign on every page, not just color/font swaps. This folds in CLAUDE.md's standing "handle edge cases and errors gracefully" instruction as a literal per-page acceptance criterion — every page's empty/loading/error states get actually designed, not left as whatever placeholder exists today. |
+| VD3 | Dead `srm`/`terracotta` Tailwind token *definitions* in `tailwind.config.js` (zero class usages remain) are deleted in V0. |
+| VD4 | **Landing nav**: brand left-aligned (logo height + wordmark size visually matched), right-aligned links Features / Pricing / FAQs / Login. **Pricing section** (Standard + Institution "Popular"), then a **FAQ section directly below it, 5–6 Q&As**. **Footer**: expanded, modern-SaaS multi-column layout — a punchline + "Enrol Now" (scrolls to pricing) / "Login" (routes to `/login`, or `/dashboard` if authenticated) button row, then link columns (**Product**: Features, Pricing, FAQs · **Support**: Contact · **Legal**: Privacy Policy, Terms of Service), then a bottom bar: `© {year} ColabHub. All rights reserved.` + a LinkedIn icon button → `https://www.linkedin.com/in/php369/` (new tab). Login page's footer gets the same copyright/contact update, no LinkedIn (matches its existing deliberate omission of repeated Privacy/Terms links). |
+| VD5 | **Responsive + dark-mode verification is a per-phase acceptance criterion** (375/768/1280px, both themes), not a trailing phase — same evidence bar as `DESIGN_REFRESH_STATUS.md`'s D8/D9 entries. |
+| VD6 | **Extract a real shared `Footer.tsx`** — none exists today. |
+| VD7 | **Settings merges into Profile** — one page, not two — an intentional information-architecture change (like the landing/login structural work), not a token-only change. Institute-admin's Billing page (`MONETIZATION_PLAN.md` M3/M4) is reachable from the same sidebar profile popover alongside the merged Profile/Settings. |
+| VD8 | **Every cross-page navigation transition gets audited and polished**: landing↔login, landing↔legal pages, landing→dashboard (already-authenticated visitors), landing↔institute-onboarding (both tiers), dashboard→landing (sidebar "ColabHub" wordmark becomes a clickable link to `/`), logout→landing redirect, and back-button/bfcache safety after logout (no flash of cached authenticated content). Motion follows `emil-design-eng`'s restraint — tasteful, respects `prefers-reduced-motion` — not decoration for its own sake. |
+| VD9 | **Contact interaction**: replace the current Sonner toast (email-copied confirmation) with an inline popover anchored to the button, not a corner toast. |
+
+---
+
+## Phases
+
+Tokens first, then shared chrome, then public surfaces, then role by role — restyling a page before
+the token layer is settled means restyling it twice.
+
+### Phase V0 — Typography + token finalization
+
+**Tasks:** implement VD1 (Google Sans self-hosted for headings, system stack for body, Geist unified
+for the wordmark everywhere) — in `tailwind.config.js`: `heading` → Google Sans stack, `sans` →
+pure system stack, `geist` unchanged; update `index.css` `@font-face` and `index.html` preloads
+accordingly. **Remove the Manrope `@font-face`, preload, and woff2 file entirely** — after VD1
+nothing references it, and shipping dead font bytes defeats the point of a system-font body. Delete
+dead `srm`/`terracotta` token definitions (VD3); mark `SIGNAL_DESIGN_SYSTEM.md`'s typography
+section superseded per VD1.
+
+**Verification:** `build:check` green; visually confirm the heading font renders correctly on a hard
+refresh (check for any flash-of-fallback-font regression, given the D-track's prior history of a
+"landing-page font-preload" bug class in this exact area).
+
+---
+
+### Phase V1 — Shared chrome
+
+**Prerequisite:** V0 `DONE`.
+
+**Tasks:** Sidebar (unify wordmark font per VD1, make the "ColabHub" wordmark a clickable link to
+`/` per VD8), `AppLayout`, extract shared `Footer.tsx` (VD6), landing nav restructure (VD4 nav half).
+
+**Verification:** live-verified at 375/768/1280px, both themes, on every page using the shared
+chrome (a sample across at least 3 different roles is sufficient — the component is shared).
+
+---
+
+### Phase V2 — Public surfaces
+
+**Prerequisite:** V1 `DONE`.
+
+**Tasks:** Landing page full redesign (hero, features, pricing-section visual layer coordinating
+with `MONETIZATION_PLAN.md` M6, FAQ section, new multi-column footer per VD4), Login page (footer
+consistency, contact-popover per VD9), legal pages (Privacy/Terms/`VerifyDocumentPage`) — **includes
+fixing the scroll-position bug found during research** (pages load scrolled to their third section
+instead of the top; root-cause and fix, not just a visual pass), `AuthCallbackPage`/
+`NotFoundRedirect` states.
+
+Ordering with `MONETIZATION_PLAN.md` M6 (pricing/FAQ data + wiring): either may run first —
+whichever runs second integrates with what the first built. If V2 runs first, it lays out the
+landing shell with the pricing/FAQ section anchors in place for M6 to fill.
+
+**Verification:** live-verified at 375/768/1280px, both themes; confirm Privacy/Terms load scrolled
+to the top on direct navigation and on in-app navigation from the footer.
+
+---
+
+### Phase V3 — Institute onboarding + DNS verification + frozen-dashboard screens
+
+**Prerequisite:** V2 `DONE`, and `MONETIZATION_PLAN.md`'s **M2** `DONE` (this phase restyles UI that
+M2 builds).
+
+**Tasks:** visual pass on the onboarding wizard (both tier modes), `DnsVerificationChallenge`, the
+new frozen-dashboard modal, and the `suspended-non-payment` lockout screen.
+
+**Verification:** live-verified at 375/768/1280px, both themes, for both tier modes and both
+blocking-screen states.
+
+---
+
+### Phase V4 — Student pages
+
+**Prerequisite:** V1 `DONE`.
+
+**Tasks:** `StudentDashboard` + Application, Submission, Assessment, Meetings.
+
+**Verification:** live-verified at 375/768/1280px, both themes, with seeded data covering at least
+one empty-state case per page.
+
+---
+
+### Phase V5 — Faculty/Coordinator pages
+
+**Prerequisite:** V1 `DONE`.
+
+**Tasks:** `FacultyDashboard` + Projects, Applications, Assessment, Meetings, Panel Duties, and the
+full Control Panel subtree (Analytics, Windows, Exports, Extension Approvals, Grade Release, Panels,
+wizards).
+
+**Verification:** live-verified at 375/768/1280px, both themes.
+
+---
+
+### Phase V6 — Admin + Institute-admin pages
+
+**Prerequisite:** V1 `DONE`, and `MONETIZATION_PLAN.md`'s **M3** `DONE` (which itself runs after
+M4 per that plan's execution order — so the Billing page and checkout both exist by then).
+
+**Tasks:** `AdminDashboard` + `InstituteFleetSection`, Master Control, Term Plan, Eligibility
+Upload, Notification Rules, Feedback, Institute Enrolments (the M2-redesigned version), new Billing
+page.
+
+**Verification:** live-verified at 375/768/1280px, both themes, for both the global-admin and
+institute-admin variants where they differ.
+
+---
+
+### Phase V7 — View-only pages
+
+**Prerequisite:** V1 `DONE`.
+
+**Tasks:** `ViewOnlyDashboard` + Student/Faculty Performance, Mark Distribution, Institute Registry.
+
+**Verification:** live-verified at 375/768/1280px, both themes.
+
+---
+
+### Phase V8 — Shared surfaces
+
+**Prerequisite:** V1 `DONE`.
+
+**Tasks:** merge Settings into Profile per VD7 (one page, not two — keep a redirect from the old
+`/dashboard/settings` route so bookmarks and in-app links don't 404); Notifications; Assessments/
+Submissions (shared routes); `CalendarCallbackPage`; the **user-onboarding modal flow**
+(`components/modals/onboarding/`) — a first-login surface that shapes the very first impression,
+easy to forget because it isn't a route.
+
+**Verification:** live-verified at 375/768/1280px, both themes; confirm no functionality lost in the
+Profile/Settings merge (every setting previously reachable is still reachable, and the old settings
+route redirects).
+
+---
+
+### Phase V9 — Navigation-transition audit and polish
+
+**Prerequisite:** V2, V3, V4, V5, V6, V7, V8 all `DONE` (needs every surface to exist in its final
+form to audit transitions between them).
+
+**Tasks:** every cross-page transition listed in VD8 — correctness (redirects, bfcache/back-button
+safety after logout) and motion polish, both in scope.
+
+**Verification:** manually walk every transition in VD8's list; confirm no flash of stale
+authenticated content after logout when using the browser back button.
+
+---
+
+### Phase V10 — Cross-cutting QA pass
+
+**Prerequisite:** all prior V-phases `DONE`.
+
+**Tasks:** full responsive sweep (375/768/1280) + dark-mode re-check across every role; confirm no
+font/token leftovers from the pre-V0 system; run the `react-doctor` skill for lint/a11y/architecture
+issues; final polish pass.
+
+**Verification:** `react-doctor` findings resolved or explicitly accepted with rationale; a full
+role-by-role sweep with no regressions found relative to each phase's own verification.
