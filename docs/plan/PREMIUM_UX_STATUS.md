@@ -222,5 +222,16 @@ V2's job. Revisit the landing page's body-text sizing/hierarchy as part of that 
   **V6** ("AdminDashboard + InstituteFleetSection"). User explicitly chose to leave it for V6 rather
   than a quick patch now.
 
+**User feedback (2026-08-10), flagged for V2, not fixed here:** the landing nav's `Features` link
+(and the `Login`/`Dashboard` link's own `#`-free case aside) uses a plain `href="#features"` anchor,
+which (a) pushes `#features` onto the URL as a real route/history entry instead of just scrolling in
+place, and (b) jumps instantly rather than scrolling smoothly — native anchor-jump behavior, no
+`scroll-behavior: smooth` or JS-driven easing applied. User explicitly OK'd deferring this. Fix
+belongs in V2 alongside the `Pricing`/`FAQs` anchors joining the same nav (V2 already owns building
+those sections) — replace all three with a single `scrollIntoView({behavior: 'smooth', block: '...'})`
+(or the existing Lenis instance used elsewhere in the app, e.g. `AppLayout.tsx`, if a landing-page
+instance makes sense) driven by `onClick` + `preventDefault`, not raw `href="#..."`, so the URL never
+changes and the motion matches the rest of the app's easing.
+
 No `apps/api` file changed, so `CLAUDE.md`'s commit-before-visual-verification rule didn't apply
 here.
