@@ -134,6 +134,7 @@ still permits the institute-admin's Billing page specifically.**
 | MD10 | **Email OTP for onboarding-form verification mirrors `InstitutePocOtpVerification.ts` exactly** (salted hash, TTL self-delete, 5-attempt cap) as a sibling model (`InstitutePocEmailOtpVerification`), not a new one-off scheme. |
 | MD11 | **We generate our own itemized invoice, always — never rely on Razorpay's receipt alone.** Razorpay only ever sees and receipts the final charged amount (e.g. ₹800); it has no concept of "Subtotal ₹1,000 − Promo ₹200 = ₹800." Every payment (both tiers, with or without a promo code) gets our own itemized invoice record (subtotal, discount line if any, tax, total) generated server-side and attached to the payment-receipt email, independent of whatever Razorpay's own standard receipt shows. |
 | MD12 | **Invoice addressing is a reimbursement-proof document**: the payer is typically a faculty member paying personally and claiming reimbursement, so the invoice must prove two things simultaneously — **who paid** (the user's name/email/mobile, shown as payment details) and **who the legal tax transaction belongs to** (the addressee). The onboarding form asks a **"bill to university (for reimbursement)?" checkbox**: if **yes** (the default expectation), University Legal Name + **University GSTIN (mandatory, regex-validated — 15-char GSTIN format, server-side validation as source of truth)** + University Billing Address (full official campus address, structured with state — the state drives CGST/SGST vs. IGST) are required, and the invoice is addressed to the university; if **no** (opt-out), the user's own address is collected instead and the invoice is addressed to the individual. Our **provider-side GSTIN/legal details appear on every invoice** (from env/config — `PROVIDER_GSTIN`, `PROVIDER_LEGAL_NAME`, `PROVIDER_ADDRESS` — never hardcoded). Tax split: CGST+SGST when the addressee's state matches the provider's, IGST otherwise. Issued invoices are **immutable point-in-time snapshots** — addressee/GSTIN details are copied onto the `PaymentRecord` at generation time, never re-derived from the live `Institute` later; billing-detail edits (Billing page, M3) affect future invoices only. Graceful edge case: a GSTIN's first two digits encode its state — cross-check against the billing address state and surface a mismatch as a clear inline error, not a silent acceptance or a 500. |
+| MD13 | **Exactly one institute-admin per institute, enforced server-side — with transfer, not duplication, as the institute-side path.** The self-serve flow creates one; no institute-side action can ever *increase* the count. The scoped user-management view (M3) offers "institute-admin" as a role-change option, but assigning it is an **atomic transfer**: the target is promoted and the acting institute-admin is simultaneously demoted to `faculty` in the same server-side operation (never a window with two, never a window with zero). The actor's client then forces an **immediate full-page hard refresh** so their session re-derives as faculty on the spot — no lingering admin UI. **Students can never be institute-admin** (server-side validation, not just a filtered dropdown). The only path to more than one institute-admin is the **global admin** manually assigning additional ones from global Master Control — deliberate, audited, and warned ("this institute will have N institute-admins"); if manually-assigned extras exist, a transfer by one of them still only swaps that one actor for the target (count unchanged). **Every role mutation from the institute-admin console is institute-scoped**: the target user's `instituteId` must match the actor's, re-derived server-side per request — cross-institute role changes are impossible even by direct API call. Graceful edge cases: transfer-to-self is rejected as a no-op; transfer to a student or to a user of another institute is rejected with a specific error; a global admin demoting the *only* institute-admin gets an explicit "this institute will be left with no admin" warning before proceeding; on any role change, the auth-context cache is invalidated so the old role dies immediately, not at TTL expiry. |
 
 ---
 
@@ -225,6 +226,15 @@ an enforced server-side gate for every request in an institute, not just a front
   gets provisioned; at the cap, this must fail with a friendly "seat limit reached, contact your
   institute admin" screen, not a 500). Server-side count against `seatLimit`; warn the
   institute-admin in-app as usage approaches the cap.
+- **Role-mutation rules (MD13)**, all server-side: every role change from an institute-admin
+  session validates the target's `instituteId` matches the actor's (cross-institute mutation
+  impossible even by direct API call); students can never be assigned `institute-admin`; the
+  institute-side path to assigning `institute-admin` is a single **atomic transfer operation**
+  (promote target + demote actor to `faculty` in one server-side step — reject transfer-to-self,
+  transfer-to-student, transfer-cross-institute with specific error codes); no institute-side
+  operation can increase the institute-admin count — only the global admin's Master Control can,
+  with an audit entry and an N-admins warning. Invalidate the auth-context cache on every role
+  change so the old role dies immediately, not at the 60s TTL.
 
 **Verification criteria:**
 - A test `institute-admin` cannot read/write another institute's data via direct API calls, even for
@@ -234,6 +244,11 @@ an enforced server-side gate for every request in an institute, not just a front
   institute-admin's Billing routes.
 - A test institute at its `seatLimit` rejects user creation on all three paths with a specific,
   friendly error; a legacy institute with no `accessState`/`seatLimit` set is entirely unaffected.
+- MD13 invariant tests: an institute-admin transfer atomically swaps actor↔target (count stays 1,
+  no intermediate state observable); transfer-to-self, transfer-to-student, and cross-institute
+  transfer are each rejected with their specific error; a direct API attempt by an institute-admin
+  to *add* (not transfer) a second institute-admin is rejected; immediately after transfer, the
+  demoted actor's next request resolves as `faculty` (cache invalidated, not stale for 60s).
 
 ---
 
@@ -328,10 +343,22 @@ institute.
   one choice).
 - In the user-add/edit flow, expose the coordinator-assignment choice explicitly per MD9: "all
   tracks" vs. a single-track picker — not a bare dropdown that silently means one thing.
+- **Role-change UI with the MD13 transfer flow**: the role dropdown includes `institute-admin` for
+  non-student targets only (students never see it offered — and the server rejects it regardless).
+  Selecting it opens an explicit, unmistakable confirmation ("You are transferring institute admin
+  to X. **You will immediately lose admin access and become faculty.** This cannot be undone from
+  your side.") — not a generic "Are you sure?". On confirmed success, force an **immediate
+  full-page hard refresh** (`window.location` reload, not a soft state update) so the demoted
+  actor's session re-derives as faculty with zero lingering admin UI; if the transfer request fails
+  mid-flight, surface the specific server error and change nothing client-side. The transferred-to
+  user sees their new role on their next request (cache invalidated server-side in M1).
 
 **Verification criteria:**
 - Seeded `institute-admin` account: every listed nav item reachable and correctly scoped; Institute
   Enrolments and Feedback are absent from nav and return 403 if hit directly by route.
+- Live-verified transfer flow: confirmation dialog wording shown, hard refresh fires on success,
+  the demoted actor lands in faculty UI with no admin nav remaining; a student row's role dropdown
+  never offers `institute-admin`.
 - Live-verified at 375/768/1280px, both themes.
 
 ---
