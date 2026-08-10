@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { ArrowRight, BookOpen, Users, GraduationCap, CalendarCheck2, ClipboardEdit, Warehouse } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { ROUTES } from '../../utils/constants';
 import { ScrollReveal as Reveal } from '../../components/ui/ScrollReveal';
 import { Badge } from '../../components/ui';
 import { getAcademicYear } from '../../utils/academicYear';
-import { copySupportEmail } from '../../utils/contact';
+import { Footer } from '../../components/layout/Footer';
 
 export function LandingPage() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -61,19 +61,32 @@ export function LandingPage() {
       */}
       <div className="relative flex flex-col w-full">
 
-        {/* 1. Navigation (z-10) */}
+        {/* 1. Navigation (z-10) — brand left, links right (VD4). Pricing/FAQs
+            join this list in V2 once those sections exist; shipping their
+            anchors now would be dead links. */}
         <nav className="w-full px-6 py-8 lg:px-12 flex items-center justify-between bg-transparent z-10 relative">
-          <div />
-
           <div className="flex items-center gap-1.5">
             <img
               src="/branding/ColabHub-Logo.svg"
-              alt="ColabHub"
+              alt=""
               className="h-8 w-8 object-contain animate-fade-in"
             />
             <span className="font-geist font-bold text-2xl tracking-tight text-text leading-none">
               ColabHub
             </span>
+          </div>
+
+          <div className="hidden md:flex items-center gap-8 text-sm font-semibold text-textSecondary">
+            <a href="#features" className="rounded-sm transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
+              Features
+            </a>
+            <a
+              href={isAuthenticated ? ROUTES.DASHBOARD : ROUTES.LOGIN}
+              onClick={(e) => handleNavigate(e, isAuthenticated ? ROUTES.DASHBOARD : ROUTES.LOGIN)}
+              className="rounded-sm transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            >
+              {isAuthenticated ? 'Dashboard' : 'Login'}
+            </a>
           </div>
         </nav>
 
@@ -236,18 +249,9 @@ export function LandingPage() {
           </div>
         </div>
 
-        {/* 5. Footer (z-20) */}
-        <footer className="relative z-20 w-full px-6 py-8 lg:px-12">
-          <div className="flex flex-wrap gap-x-4 gap-y-2 justify-center items-center text-xs text-textSecondary font-medium text-center">
-            <Link to="/privacy" className="hover:text-text transition-colors">Privacy Policy</Link>
-            <span className="text-border hidden sm:inline">•</span>
-            <Link to="/terms" className="hover:text-text transition-colors">Terms of Service</Link>
-            <span className="text-border hidden sm:inline">•</span>
-            <button type="button" onClick={copySupportEmail} className="hover:text-text transition-colors">Contact</button>
-            <span className="text-border hidden sm:inline">•</span>
-            <span>© {new Date().getFullYear()} Poojan Patel</span>
-          </div>
-        </footer>
+        {/* 5. Footer (z-20) — V2 replaces this with VD4's full multi-column
+            footer once the pricing/FAQ sections it links to exist. */}
+        <Footer variant="links" className="relative z-20 w-full px-6 py-8 lg:px-12" />
 
       </div>
     </div>

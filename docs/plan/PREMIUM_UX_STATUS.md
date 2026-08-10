@@ -12,7 +12,7 @@ legible, not a wall of text.
 | Phase | Scope | Status | Date | Commit |
 |---|---|---|---|---|
 | V0 | Typography + token finalization | DONE | 2026-08-10 | 411f6d4 |
-| V1 | Shared chrome | TODO | | |
+| V1 | Shared chrome | DONE | 2026-08-10 | |
 | V2 | Public surfaces | TODO | | |
 | V3 | Institute onboarding + DNS verification + frozen-dashboard screens | TODO | | |
 | V4 | Student pages | TODO | | |
@@ -116,3 +116,111 @@ system-font body text (VD1 — zero web-font bytes) reads as needing improvement
 particular. Not treated as a V0 defect — V0 owns the token/font-wiring layer only, not per-page
 type scale or layout, and the landing page's actual redesign (hero, features, pricing, footer) is
 V2's job. Revisit the landing page's body-text sizing/hierarchy as part of that pass.
+
+### V1 — Shared chrome (2026-08-10)
+
+**Files touched:**
+- `apps/web/src/components/layout/Footer.tsx` (new) — VD6's real shared footer, extracted from two
+  divergent inline copies. `variant="minimal"` (copyright + Contact only, used by `LoginPage`'s
+  mobile sheet and desktop card) and `variant="links"` (Privacy/Terms/Contact/copyright, used by
+  `LandingPage`). Both variants now render `© {year} ColabHub`, fixing the drift research flagged
+  (landing previously said "Poojan Patel"). V2 replaces the `links` variant with VD4's full
+  multi-column footer once the pricing/FAQ sections it references exist.
+- `apps/web/src/pages/auth/LoginPage.tsx` — both inline footer `<div>`s replaced with
+  `<Footer variant="minimal" className="..." />` (same className, same DOM shape, so no layout
+  change); dropped the now-unused `copySupportEmail` import.
+- `apps/web/src/pages/public/LandingPage.tsx` — nav restructured per VD4: brand left-aligned (was
+  effectively right-aligned via an empty spacer + `justify-between`), links right-aligned
+  (`Features` → `#features`, and a `Login`/`Dashboard` link reusing the existing
+  `isAuthenticated`-aware `handleNavigate` soft-transition already used by the hero CTA). **Deviation
+  from VD4's literal nav list, recorded per the advisor's flag**: `Pricing` and `FAQs` are not yet in
+  the nav — their sections don't exist until V2, and shipping anchors to nothing fails the plan's own
+  "no dead affordances" standard. They join the nav in V2 alongside the sections themselves. Footer
+  swapped to `<Footer variant="links" />`; logo `alt` emptied (decorative next to visible text).
+  Dropped the now-unused `Link` import (both Privacy/Terms links moved into `Footer.tsx`).
+- `apps/web/src/components/layout/Sidebar.tsx` — desktop wordmark `font-heading` → `font-geist`
+  (VD1: fixes the sidebar-vs-everywhere-else font drift the plan's grounding section called out);
+  wrapped logo+wordmark in a `<Link to={ROUTES.HOME}>` (VD8: dashboard→landing), logo `alt` emptied
+  to avoid a doubled accessible name ("ColabHub ColabHub") on the link, focus-visible ring added.
+- `apps/web/src/components/layout/AppLayout.tsx` — same treatment for the mobile header's wordmark
+  (`font-heading` → `font-geist`, wrapped in `<Link to={ROUTES.HOME}>`, `alt=""`, focus ring). **Also
+  fixed a logo/wordmark size mismatch the user caught live during verification**: the mobile header
+  had `w-8 h-8` logo next to `text-sm` (14px) wordmark text — a ~0.44 height ratio that read as the
+  text being a fraction of the logo's height, unlike the landing nav's confirmed-good `h-8 w-8` logo
+  + `text-2xl` (0.75 ratio) or the desktop sidebar's `w-6 h-6` + `text-xl` (0.83 ratio). Changed to
+  `w-7 h-7` logo + `text-xl` wordmark (0.71 ratio) — logo slightly down, text slightly up, matching
+  the approved landing-page proportions. This was a pre-existing mismatch (not introduced by this
+  phase's other edits, which only touched font-family and link-wrapping) but caught and fixed in the
+  same pass since it directly affects the chrome this phase owns.
+- Confirmed root-cause scope of VD6 before writing `Footer.tsx`: grepped `getFullYear\(\)|©` across
+  `apps/web/src` — only the landing and login copyright lines exist anywhere in the app, so the
+  two-variant `Footer` fully closes the drift (no other inline copyright to migrate or exclude).
+- Confirmed `ROUTES.HOME` (`/`) always renders `LandingPage` regardless of auth state (top-level
+  `<Route path={ROUTES.HOME} element={<LandingPage />} />` in `App.tsx`, no guard) before wiring the
+  VD8 wordmark links — an authenticated visit does not bounce back to `/dashboard`, so the new links
+  are a real, working affordance, not a no-op.
+
+**Verification:**
+- `pnpm --filter web build:check` (tsc + vite) — green, three times (initial diff, mobile header size
+  fix, role-branch revert below).
+- **Role coverage, corrected**: the browser session was authenticated as `admin` throughout, so the
+  live dashboard screenshots below are all the `user?.role === 'admin'` branch (single-line wordmark,
+  no Institution block in the desktop sidebar). Rather than claim "3 roles" without evidence, the
+  non-admin two-line branch (`AppLayout`'s wordmark + institution-name stack) was verified separately:
+  temporarily forced the ternary to its `false` arm, confirmed via zoomed screenshot at 375px that
+  "ColabHub" (text-xl) + "SRM UNIVERSITY AP" (text-[10px] uppercase) stack cleanly with no clipping
+  against the `h-16` header and no visual collision with the bell/hamburger, then reverted and
+  re-confirmed the admin single-line branch was restored, then re-ran `build:check` green. Note for
+  whoever next touches this: wrapping the institution name inside the `Link` means the link's
+  accessible name is now "ColabHub {institution}" for non-admin users, not just "ColabHub" — judged
+  acceptable (still describes the destination) but worth knowing.
+- Live-verified on the dev server (port 5173), across the admin dashboard chrome (Sidebar +
+  AppLayout) and both public pages' chrome:
+  - **Desktop (~1456px), light mode**: landing nav (brand left / Features / Login or Dashboard when
+    authenticated right), `#features` anchor scroll, footer (`© 2026 ColabHub`); dashboard sidebar
+    wordmark in Geist, clickable → landing.
+  - **Desktop, dark mode**: toggled via the in-app theme toggle (real UI interaction, confirmation
+    dialog and page reload included, not a DOM class hack) — sidebar wordmark and dashboard chrome
+    render correctly in dark.
+  - **375px (real browser resize by the user, not `resize_window` — see below)**: landing nav (brand
+    only, links intentionally hidden below `md` since there's no mobile menu yet — Login is still
+    reachable via the hero CTA), footer wraps to two lines cleanly; dashboard mobile header (hamburger
+    drawer opened via its `open-mobile-sidebar` custom event — the click-dispatch tool was hanging in
+    this session, confirmed unrelated to the app by using `find` + direct JS dispatch instead of a
+    synthetic click) renders the unchanged nav list/profile menu correctly; logo/wordmark ratio fix
+    confirmed by zoomed screenshot.
+  - **768px (same real-resize method)**: landing nav shows the `md:flex` link row (Features/Login);
+    footer one-line; dashboard still renders the mobile/hamburger chrome (intentional — the existing
+    `lg` (1024px) breakpoint, unrelated to this phase's diff) with the corrected logo/wordmark ratio;
+    dark mode re-checked at this width via a direct `documentElement.classList` toggle (same method
+    V0 used) since the theme-toggle's confirm-and-reload flow was slower to repeat per breakpoint.
+  - Confirmed `/login` and `/privacy`/`/terms` are force-light (`PublicRouteThemeGuard`'s
+    `FORCED_LIGHT_PATHS`), so "both themes" does not apply to the login footer or landing's
+    forced-light state — only the authenticated dashboard chrome (Sidebar/AppLayout) was dark-mode
+    checked, correctly.
+  - **`/login` was not actually rendered live** — the session was authenticated the whole time, so
+    every visit to `/login` redirect-bounced straight to `/dashboard` before paint (confirmed by URL
+    changing on screenshot). Forcing a real logout was skipped (no reliable click path this session —
+    see below — and cookie/session manipulation to force it artificially is out of scope for this
+    tool). This is N/A-by-construction the same way V0 called its responsive check N/A, not silently
+    swept in: the `LoginPage.tsx` edit is a markup-identical swap (same `<div>` wrapper, same
+    `className`, same children, just sourced from `Footer.tsx` instead of inlined) with zero new
+    classes or structural change, so the risk surface is low, but it has not been seen rendered in
+    this browser. Flagging for whoever next touches `/login` (V2 owns its full pass) to confirm on
+    first contact.
+- **`resize_window` tool is still non-functional in this session** (same limitation V0's evidence
+  flagged) — screenshots stayed pinned at the window's real size regardless of the requested
+  dimensions. Worked around by asking the user to resize the actual Chrome window by hand for the
+  375/768 checks above; this is user-verified, not tool-verified. Flagging again for V2 onward in
+  case the tool starts working, but the manual-resize fallback is proven to work.
+- **Known pre-existing bug found during verification, explicitly deferred to V6 per user decision**:
+  `AdminDashboard`'s `InstituteFleetSection` cards overflow horizontally at 375px — confirmed via a
+  DOM scan (`getBoundingClientRect`) showing card containers at ~562px wide inside a 375px viewport
+  (e.g. the "IIT Bombay" and "Vellore Institute of Technology..." cards), causing a horizontal
+  scrollbar/bottom overflow on the admin home page. Not introduced by this phase (V1 never touches
+  `AdminDashboard`/`InstituteFleetSection`); the plan assigns that component's responsive redesign to
+  **V6** ("AdminDashboard + InstituteFleetSection"). User explicitly chose to leave it for V6 rather
+  than a quick patch now.
+
+No `apps/api` file changed, so `CLAUDE.md`'s commit-before-visual-verification rule didn't apply
+here.

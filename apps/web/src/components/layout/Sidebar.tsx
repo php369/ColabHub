@@ -281,16 +281,22 @@ export function Sidebar() {
         {/* Logo and Brand */}
         <div className="px-6 pt-6 pb-6">
           <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2.5 min-w-0">
+            {/* VD8: clicking the wordmark takes an authenticated user back to
+                the public landing page (which itself renders a "Go to
+                Dashboard" CTA for them, so the trip is reversible). */}
+            <Link
+              to={ROUTES.HOME}
+              className="flex items-center space-x-2.5 min-w-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            >
               <img
                 src="/branding/ColabHub-Logo.svg"
-                alt="ColabHub"
+                alt=""
                 className="w-6 h-6 object-contain flex-shrink-0"
               />
-              <span className="font-heading font-bold text-xl tracking-tight text-text leading-none truncate">
+              <span className="font-geist font-bold text-xl tracking-tight text-text leading-none truncate">
                 ColabHub
               </span>
-            </div>
+            </Link>
             <ThemeToggle className="flex-shrink-0" />
           </div>
         </div>

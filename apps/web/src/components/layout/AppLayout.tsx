@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useState, Suspense, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Sidebar } from './Sidebar';
 import { ShellBackdrop } from './ShellBackdrop';
@@ -15,7 +15,7 @@ import { FeedbackWidget } from '../feedback/FeedbackWidget';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { TOUCH_TARGET_CLASS } from '../ui/responsive';
-import { getRoleNavColors, getActiveNavColorIndex } from '../../utils/constants';
+import { ROUTES, getRoleNavColors, getActiveNavColorIndex } from '../../utils/constants';
 import { RouteTransitionProvider } from '../../contexts/RouteTransitionContext';
 import { NavItemPositionsProvider, useNavItemPositions } from '../../contexts/NavItemPositionsContext';
 
@@ -139,23 +139,28 @@ function AppLayoutInner({ children }: AppLayoutProps) {
         {/* Mobile Header */}
         {isMobile && (
           <div className="sticky top-0 z-30 flex items-center justify-between px-4 h-16 bg-surface/80 backdrop-blur-md border-b border-border shadow-sm transition-all duration-200">
-            <div className="flex items-center gap-2.5">
-              <img src="/branding/ColabHub-Logo.svg" alt="ColabHub Logo" className="w-8 h-8 object-contain" />
+            {/* VD8: same clickable-wordmark-to-landing behavior as the
+                desktop Sidebar. */}
+            <Link
+              to={ROUTES.HOME}
+              className="flex items-center gap-2.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            >
+              <img src="/branding/ColabHub-Logo.svg" alt="" className="w-7 h-7 object-contain" />
               {/* Admin is the platform administrator, not scoped to one
                   institution the way a student/faculty/coordinator account
                   is — same reasoning as Sidebar's desktop "Institution"
                   block, kept consistent here. */}
               {user?.role === 'admin' ? (
-                <span className="text-sm font-heading font-bold text-text leading-tight">ColabHub</span>
+                <span className="text-xl font-geist font-bold text-text leading-tight">ColabHub</span>
               ) : (
                 <div className="flex flex-col">
-                  <span className="text-sm font-heading font-bold text-text leading-tight">ColabHub</span>
+                  <span className="text-xl font-geist font-bold text-text leading-tight">ColabHub</span>
                   <span className="text-[10px] font-semibold text-textSecondary uppercase tracking-wider truncate max-w-[150px]">
                     {instituteName || 'University'}
                   </span>
                 </div>
               )}
-            </div>
+            </Link>
             <div className="flex items-center gap-1">
               <ThemeToggle />
               {showNotificationBell && <NotificationBell />}

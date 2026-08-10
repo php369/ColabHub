@@ -7,7 +7,7 @@ import { GOOGLE_CLIENT_ID, ROUTES } from '../../utils/constants';
 import { AuthVisual } from '../../components/auth/AuthVisual';
 import { ArrowLeftIcon } from '../../components/ui/Icons';
 import { redirectToGoogleLogin } from '../../utils/googleOAuth';
-import { copySupportEmail } from '../../utils/contact';
+import { Footer } from '../../components/layout/Footer';
 
 function GoogleGlyph({ className }: { className?: string }) {
   return (
@@ -157,9 +157,7 @@ export function LoginPage() {
 
           <LoginFormBody rememberMe={rememberMe} setRememberMe={setRememberMe} onGoogleLogin={handleGoogleLogin} />
 
-          <div className="pt-6 pb-2 text-center text-xs text-textSecondary">
-            © {new Date().getFullYear()} ColabHub · <button type="button" onClick={copySupportEmail} className="hover:text-text transition-colors">Contact</button>
-          </div>
+          <Footer variant="minimal" className="pt-6 pb-2 text-center text-xs text-textSecondary" />
         </motion.div>
       </div>
 
@@ -205,9 +203,7 @@ export function LoginPage() {
           {/* Single footer line — copyright + contact only; Terms/Privacy
               already linked once above, not repeated here. No institution
               branding — this portal isn't tied to any one university. */}
-          <div className="pb-8 text-center text-xs text-textSecondary">
-            © {new Date().getFullYear()} ColabHub · <button type="button" onClick={copySupportEmail} className="hover:text-text transition-colors">Contact</button>
-          </div>
+          <Footer variant="minimal" className="pb-8 text-center text-xs text-textSecondary" />
         </div>
 
         <div className="flex flex-1 relative bg-surfaceAlt">
