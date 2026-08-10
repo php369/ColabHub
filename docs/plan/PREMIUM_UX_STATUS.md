@@ -11,7 +11,7 @@ legible, not a wall of text.
 
 | Phase | Scope | Status | Date | Commit |
 |---|---|---|---|---|
-| V0 | Typography + token finalization | DONE | 2026-08-10 | |
+| V0 | Typography + token finalization | DONE | 2026-08-10 | 411f6d4 |
 | V1 | Shared chrome | TODO | | |
 | V2 | Public surfaces | TODO | | |
 | V3 | Institute onboarding + DNS verification + frozen-dashboard screens | TODO | | |
@@ -108,9 +108,8 @@ size instead of weight.
   containing no responsive-affecting CSS, not on a viewport screenshot. Worth a real 375/768/1280
   sweep as part of V1 once chrome/layout is actually in scope.)
 
-**Not yet committed** — per this repo's convention (see `MONETIZATION_STATUS.md`'s M0/M1 entries),
-commit this phase's diff, then a short follow-up commit records the hash in the table above. No
-`apps/api` file changed, so `CLAUDE.md`'s commit-before-visual-verification rule didn't apply here.
+No `apps/api` file changed, so `CLAUDE.md`'s commit-before-visual-verification rule didn't apply
+here.
 
 **User feedback (2026-08-10), flagged for V2, not fixed here:** on visual review, the landing page's
 system-font body text (VD1 — zero web-font bytes) reads as needing improvement, size/hierarchy in
