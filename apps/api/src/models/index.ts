@@ -30,6 +30,9 @@ export { SigningCertificate } from './SigningCertificate';
 export { Institute } from './Institute';
 export { MobileOtpVerification } from './MobileOtpVerification';
 export { InstitutePocOtpVerification } from './InstitutePocOtpVerification';
+export { InstitutePocEmailOtpVerification } from './InstitutePocEmailOtpVerification';
+export { PromoCode } from './PromoCode';
+export { PaymentRecord } from './PaymentRecord';
 
 // Export types separately
 export type { IUser, UserRole } from './User';
@@ -59,9 +62,12 @@ export type { IPanel, IPanelMember } from './Panel';
 export type { IPanelAssignment, PanelSlot } from './PanelAssignment';
 export type { IExternalMark } from './ExternalMark';
 export type { ICarryForwardRequest, ICarryForwardMemberSnapshot } from './CarryForwardRequest';
-export type { IInstitute, InstituteStatus, IIdFormat } from './Institute';
+export type { IInstitute, InstituteStatus, IIdFormat, IBillingAddress, InstitutePlan, InstituteAccessState, InstituteBillingStatus } from './Institute';
 export type { IMobileOtpVerification } from './MobileOtpVerification';
 export type { IInstitutePocOtpVerification } from './InstitutePocOtpVerification';
+export type { IInstitutePocEmailOtpVerification } from './InstitutePocEmailOtpVerification';
+export type { IPromoCode, PromoDiscountType } from './PromoCode';
+export type { IPaymentRecord, PaymentRecordStatus, BilledTo, IInvoiceAddressee, IInvoicePayer } from './PaymentRecord';
 
 // Re-export mongoose types for convenience
 export { Types as MongooseTypes } from 'mongoose';

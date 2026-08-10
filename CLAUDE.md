@@ -51,7 +51,7 @@ When the user says "execute generalization phase N" (or similarly references ins
 multi-university, or the grade-visibility fix), follow the protocol at the top of
 `GENERALIZATION_PLAN.md`.
 
-## Monetization & institute-admin — fourth track, READ THIS TOO (task ended)
+## Monetization & institute-admin — fourth track, READ THIS TOO (task active)
 
 A fourth, independent initiative adds real monetization (Razorpay recurring billing, itemized
 invoicing, promo codes) and a new per-institute `institute-admin` role on top of the multi-tenancy
@@ -68,7 +68,7 @@ When the user says "execute monetization phase N" (or similarly references prici
 institute-admin, promo codes, or billing), follow the protocol at the top of
 `MONETIZATION_PLAN.md`.
 
-## Premium visual refresh — fifth track, READ THIS TOO (task ended)
+## Premium visual refresh — fifth track, READ THIS TOO (task active)
 
 A fifth, independent initiative is a second, more ambitious visual pass beyond the Design Refresh
 track above — new typography (Google Sans headings, system-font body), a reworked landing/login/

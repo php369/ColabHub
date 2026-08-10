@@ -3,7 +3,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  role: 'student' | 'faculty' | 'coordinator' | 'admin' | 'view-only';
+  role: 'student' | 'faculty' | 'coordinator' | 'admin' | 'view-only' | 'institute-admin';
   avatarUrl?: string;
   /** Absent for admin — cross-institute by design (GD8). */
   instituteId?: string;

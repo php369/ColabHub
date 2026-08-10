@@ -5,8 +5,10 @@ import { invalidateAuthContext } from '../services/authContextCache';
  * Base user roles (P1). Project-type membership is NOT a role: it resolves per-term
  * through Enrollment → TermTrack. Coordinator is a faculty flag (isCoordinator),
  * optionally tied to one project type (D10). 'view-only' is the deans/HODs role (D11).
+ * 'institute-admin' (M0/MD1): tenant-scoped admin, unlike 'admin' which is cross-institute
+ * (GD8) — always carries an instituteId, exactly one per institute enforced server-side (MD13).
  */
-export type UserRole = 'student' | 'faculty' | 'admin' | 'view-only';
+export type UserRole = 'student' | 'faculty' | 'admin' | 'view-only' | 'institute-admin';
 
 export interface IUser extends Document {
   _id: mongoose.Types.ObjectId;
@@ -82,7 +84,7 @@ const UserSchema = new Schema<IUser>({
   },
   role: {
     type: String,
-    enum: ['student', 'faculty', 'admin', 'view-only'],
+    enum: ['student', 'faculty', 'admin', 'view-only', 'institute-admin'],
     required: true,
     default: 'student'
   },

@@ -10,7 +10,7 @@ import { matchesAnyDomain } from '../utils/emailDomain';
  * flag (isCoordinator) surfaced as an effective role for RBAC convenience.
  * Project-type membership is NOT a role — it resolves through Enrollment.
  */
-export type EffectiveRole = 'student' | 'faculty' | 'coordinator' | 'admin' | 'view-only';
+export type EffectiveRole = 'student' | 'faculty' | 'coordinator' | 'admin' | 'view-only' | 'institute-admin';
 
 export interface AuthResult {
   isAuthorized: boolean;

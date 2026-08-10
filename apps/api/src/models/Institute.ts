@@ -27,6 +27,30 @@ export interface IIdFormat {
   example: string;
 }
 
+/** MD12: structured postal address — `state` is required because it drives CGST/SGST vs. IGST. */
+export interface IBillingAddress {
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  pin: string;
+}
+
+/** M0/MD5: Standard is the fixed self-serve tier; Institution is custom-priced, admin-mediated. */
+export type InstitutePlan = 'standard' | 'institution';
+
+/**
+ * M0/MD2: drives the payment/DNS/access state machine (MONETIZATION_PLAN.md's spine).
+ * Deliberately left with NO schema default — a missing/unset field on an existing
+ * (legacy, pre-monetization) institute must be distinguishable from an explicit
+ * value so the enforcement point (M1) can grandfather it in as 'active' without a
+ * migration. Never set a Mongoose `default` here.
+ */
+export type InstituteAccessState = 'frozen-pending-dns' | 'active' | 'overdue' | 'suspended-non-payment';
+
+/** M0/MD4: mirrors accessState's billing-relevant subset; M4 owns all transitions. */
+export type InstituteBillingStatus = 'none' | 'active' | 'failed' | 'suspended';
+
 export interface IInstitute extends Document {
   _id: mongoose.Types.ObjectId;
   name: string;
@@ -85,6 +109,35 @@ export interface IInstitute extends Document {
   approvedAt?: Date;
   approvedBy?: mongoose.Types.ObjectId;
   rejectionReason?: string;
+
+  // --- Monetization (M0/MD2-MD6/MD12) ---
+  /** Tier chosen/assigned. Unset for pre-monetization (legacy) institutes and institutes not yet through onboarding. */
+  plan?: InstitutePlan;
+  /** MD6 seat cap (Standard tier). No hardcoded default here — the 3,000 figure is MD5 config, applied by the service layer at enrollment time, not baked into the schema. */
+  seatLimit?: number;
+  /** MD3: tier requested on the onboarding form, before an Institution-tier deal is priced. */
+  requestedTier?: InstitutePlan;
+  /** MD3/MD5: Institution-tier only — manually set by the platform owner, never self-serve. */
+  adminSetPrice?: number;
+  /** MD2 state-machine field. No default — see IInstituteAccessState doc above. */
+  accessState?: InstituteAccessState;
+  /** M4-owned billing status; no default, mirrors accessState's no-default reasoning. */
+  billingStatus?: InstituteBillingStatus;
+  razorpaySubscriptionId?: string;
+  razorpayCustomerId?: string;
+  paymentMethodStatus?: string;
+  nextBillingDate?: Date;
+  /** MD4: set when a charge fails or a cycle rolls over with no payment method; drives the overdue -> suspended-non-payment transition. */
+  gracePeriodEndsAt?: Date;
+  /** MD12 reimbursement checkbox: true = invoice addressed to the university (legalName/gstin/billingAddress required), false = addressed to payerAddress. */
+  billToUniversity?: boolean;
+  legalName?: string;
+  /** 15-char GSTIN, regex-validated; mandatory when billToUniversity is true (service-layer conditional, not expressible in Mongoose). */
+  gstin?: string;
+  billingAddress?: IBillingAddress;
+  /** MD12 opt-out path: the individual payer's own address, used when billToUniversity is false. */
+  payerAddress?: IBillingAddress;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -126,6 +179,16 @@ CountRangeSchema.pre('validate', function (next) {
 const DnsVerificationSchema = new Schema<{ domain: string; verifiedAt: Date }>({
   domain: { type: String, trim: true, lowercase: true, required: true },
   verifiedAt: { type: Date, required: true },
+}, { _id: false });
+
+// MD12: shared shape for both billingAddress (university) and payerAddress (individual
+// opt-out) — state is required on both since it's one side of the CGST/SGST-vs-IGST check.
+const BillingAddressSchema = new Schema<IBillingAddress>({
+  line1: { type: String, required: true, trim: true, maxlength: 300 },
+  line2: { type: String, trim: true, maxlength: 300 },
+  city: { type: String, required: true, trim: true, maxlength: 100 },
+  state: { type: String, required: true, trim: true, maxlength: 100 },
+  pin: { type: String, required: true, trim: true, maxlength: 12 },
 }, { _id: false });
 
 const InstituteSchema = new Schema<IInstitute>({
@@ -219,6 +282,36 @@ const InstituteSchema = new Schema<IInstitute>({
   approvedAt: { type: Date },
   approvedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   rejectionReason: { type: String, trim: true, maxlength: 1000 },
+
+  // --- Monetization (M0) — no `default` on accessState/billingStatus/plan/seatLimit/
+  // requestedTier: an unset value must stay distinguishable from an explicit one so M1's
+  // per-request re-derivation can grandfather legacy institutes into 'active' (plan line 170).
+  plan: { type: String, enum: ['standard', 'institution'] },
+  seatLimit: { type: Number, min: 0 },
+  requestedTier: { type: String, enum: ['standard', 'institution'] },
+  adminSetPrice: { type: Number, min: 0 },
+  accessState: { type: String, enum: ['frozen-pending-dns', 'active', 'overdue', 'suspended-non-payment'] },
+  billingStatus: { type: String, enum: ['none', 'active', 'failed', 'suspended'] },
+  razorpaySubscriptionId: { type: String, trim: true, maxlength: 200 },
+  razorpayCustomerId: { type: String, trim: true, maxlength: 200 },
+  paymentMethodStatus: { type: String, trim: true, maxlength: 100 },
+  nextBillingDate: { type: Date },
+  gracePeriodEndsAt: { type: Date },
+  billToUniversity: { type: Boolean },
+  legalName: { type: String, trim: true, maxlength: 200 },
+  gstin: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    maxlength: 15,
+    validate: {
+      // 15-char GSTIN format: 2-digit state code, 10-char PAN, entity code, 'Z', checksum.
+      validator: (v: string) => !v || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(v),
+      message: 'GSTIN must be a valid 15-character GSTIN',
+    },
+  },
+  billingAddress: { type: BillingAddressSchema },
+  payerAddress: { type: BillingAddressSchema },
 }, {
   timestamps: true,
   toJSON: {
