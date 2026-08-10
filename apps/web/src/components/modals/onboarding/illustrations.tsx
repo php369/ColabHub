@@ -138,7 +138,7 @@ export function JourneyScene({ step, labels, className }: { step: number; labels
                             x={n.labelX} y={n.y + 4} textAnchor={n.anchor}
                             fontSize="12.5" fontWeight={current || done ? 700 : 500}
                             fill={current ? INK.cream : done ? 'rgba(243,237,226,0.85)' : 'rgba(243,237,226,0.45)'}
-                            style={{ fontFamily: 'Manrope, Inter, system-ui, sans-serif' }}
+                            style={{ fontFamily: '"Google Sans", system-ui, sans-serif' }}
                         >
                             {labels[i]}
                         </text>

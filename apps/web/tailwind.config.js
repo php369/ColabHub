@@ -43,23 +43,6 @@ export default {
   			'out-quint': 'cubic-bezier(0.22, 1, 0.36, 1)'
   		},
   		colors: {
-  			srm: {
-  				'50': '#fffbea',
-  				'100': '#fff7c2',
-  				'200': '#ffeaa3',
-  				'300': '#fcd34d',
-  				'400': '#f5bb3e',
-  				'500': '#e59b2e',
-  				'600': '#c49b60',
-  				'700': '#a1703e',
-  				'800': '#7d5232',
-  				'900': '#5a3b25'
-  			},
-  			terracotta: {
-  				light: '#F6E8E0',
-  				DEFAULT: '#B85C38',
-  				deep: '#9E4C2C'
-  			},
   			primary: {
   				DEFAULT: withOpacity('--primary'),
   				foreground: withOpacity('--primary-foreground')
@@ -114,16 +97,22 @@ export default {
   			}
   		},
   		fontFamily: {
+  			// VD1 — pure system-font stack, zero web-font bytes for body text.
   			sans: [
-  				'Manrope',
-  				'Inter',
   				'system-ui',
+  				'-apple-system',
+  				'"Segoe UI"',
+  				'Roboto',
   				'sans-serif'
   			],
+  			// VD1 — self-hosted Google Sans (user's own OFL-licensed download),
+  			// falls back to the system stack while it swaps in.
   			heading: [
-  				'Manrope',
-  				'Inter',
+  				'"Google Sans"',
   				'system-ui',
+  				'-apple-system',
+  				'"Segoe UI"',
+  				'Roboto',
   				'sans-serif'
   			],
   			geist: [

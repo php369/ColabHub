@@ -64,29 +64,19 @@
        hint, since they're above-the-fold on that route. -->
 
 
-  <!-- Manrope + Geist are both self-hosted (D7.0 item + post-D7.0
-       correction — see src/index.css's @font-face comments for the full
-       rationale). Both used to load from Google Fonts via the render-
-       blocking cross-origin stylesheet this comment used to sit above:
-       a two-hop chain (fetch this doc's Google Fonts CSS, parse it, THEN
-       discover and fetch the actual gstatic woff2) that had to land inside
-       a ~100ms display:optional budget before first paint, or the fallback
-       (system-ui, bold/blocky) rendered — and with `optional`, stayed
-       rendered for the rest of that document's lifetime, never swapping in
-       even once the real font finished downloading. Self-hosting +
-       preloading collapses each to a single same-origin request that
-       starts at the very top of <head>, before any cross-origin request
-       could even resolve DNS. Both @font-faces now use `font-display:
-       swap`, not `optional`, so even in the rare case the preload doesn't
-       land before first paint, the correct font still swaps in as soon as
-       it arrives instead of being stuck on the fallback for the whole SPA
-       session. Inter and JetBrains Mono (previously bundled into the same
-       Google Fonts request) were dropped entirely: Inter only ever sat
-       behind Manrope as a fallback that never triggers, and Tailwind's
-       config has no `mono` key so JetBrains Mono was never actually applied
-       to any `font-mono` usage in the app — both were downloaded on every
-       page load and used nowhere. -->
-  <link rel="preload" as="font" type="font/woff2" href="/fonts/manrope-variable.woff2" crossorigin>
+  <!-- Google Sans (headings, VD1) + Geist (wordmark) are both self-hosted —
+       see src/index.css's @font-face comments for the full swap/preload
+       rationale (originally established for Manrope, which VD1 replaced:
+       body text is now the pure system-font stack and ships zero web-font
+       bytes, so only the heading face needs this treatment). Both
+       @font-faces use `font-display: swap`, not `optional`: even in the
+       rare case the preload doesn't land before first paint, the correct
+       font still swaps in as soon as it arrives instead of being stuck on
+       the fallback for the whole SPA session. Never reintroduce a Google
+       Fonts CDN link here — that two-hop cross-origin chain (fetch this
+       doc's Google Fonts CSS, parse it, THEN discover and fetch the actual
+       gstatic woff2) is what self-hosting deliberately replaced. -->
+  <link rel="preload" as="font" type="font/woff2" href="/fonts/google-sans-variable.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="/fonts/geist-700-latin.woff2" crossorigin>
 
   <!-- Theme initialization script to prevent FOUC. Colors themselves live in

@@ -12,9 +12,13 @@ for what stays untouched per page.
 
 ## Fonts
 
-- Display / heading / body: **Manrope** (400/500/600/700/800)
+~~superseded by VD1, 2026-08-10~~ (`PREMIUM_UX_PLAN.md`) — body is now a pure system-font stack,
+headings are self-hosted **Google Sans**, the wordmark is unified on **Geist** everywhere. Kept
+below for history; do not implement against it.
+
+- ~~Display / heading / body: **Manrope** (400/500/600/700/800)~~
 - Mono / data / labels: **JetBrains Mono** (400/500/600)
-- Both via Google Fonts (`display=swap`).
+- ~~Both via Google Fonts (`display=swap`).~~
 
 ## Color tokens (OKLCH)
 
