@@ -292,3 +292,62 @@ anchor scrolls verified by end-position with the hidden-tab rAF gotcha documente
 No `apps/api` change, so the commit-to-Render rule didn't apply. Known scope note: dashboard
 in-app surfaces still carry Signal-era styling — V4–V8 roll the guide outward, and AppLayout's
 own Lenis instance was deliberately untouched.
+
+### V2 — Addendum: user-directed rework of public surfaces (2026-08-11)
+
+Two follow-up rounds after the initial V2 evidence above, both driven by direct owner feedback on
+the live pages (not a fresh audit). `docs/design/FRONTEND_DESIGN_GUIDE.md` was updated in place to
+match — see its "Corrected 2026-08-11, twice, same day" note for the full auth-visual back-story.
+
+**Round 1 — layout/brand/theme fixes:**
+- `LandingPage.tsx`: nav un-stickied (in-flow, scrolls away); nav rail widened to `max-w-[1400px]`
+  full-bleed (brand hard-left, links hard-right, larger link text); brand lockup rebalanced (logo
+  down, wordmark up); hero subhead widened (`max-w-2xl`→`max-w-3xl`) to stop a lone 3rd-line word;
+  `ProductFrame` rebuilt as a realistic macOS-Chrome-window faculty dashboard mock with taller
+  `min-h` (was reading short/wide, not laptop-proportioned); features grid → bento with a
+  cursor-spotlight hover and a new "How it works" section.
+- **Public-zone theme isolation** (`ThemeContext.tsx`, `PublicRouteThemeGuard.tsx`, `index.html`):
+  landing/login/auth-callback/legal/verify now default to **dark** and persist to their own
+  `colabhub_public_theme` key, fully isolated from the dashboard's `srm_portal_theme` — confirmed
+  live both directions (dashboard forced light → landing still dark; landing toggled light →
+  dashboard key untouched). Root-caused and fixed a same-commit mount-effect race that had been
+  silently writing the public zone's resolved class into the dashboard's own storage key (see the
+  guide's §6 gotcha write-up) — caught by testing on a real dark-system-preference machine where
+  the symptom was masked by coincidence until an explicit isolation test forced app-mode and
+  public-mode to opposite values.
+- `SRMPageLoader.tsx`: dropped "Initializing Portal"/"Securing connection..." copy, rebuilt as one
+  token-based ring + mark (was hardcoded slate colors, ignoring theme).
+- **Shared `PublicNav.tsx`** extracted (brand, section links, theme toggle, Login) and now used by
+  both `LandingPage` and `LegalPageLayout` — legal pages' old back/print/share bar is gone;
+  cross-page section links (`navigate('/#id')` + a hash-scroll mount effect in `LandingPage`)
+  verified working end to end from `/privacy`.
+- `LegalPageLayout.tsx`: eyebrow-above-title + right-aligned "Updated" meta line replaces the two
+  competing pill badges; real `Footer variant="links"` appended (was footerless); glass/gradient
+  intro card replaced with a primary-rule lead paragraph; last `chart-3` (amber) accents → `primary`.
+- `Sidebar.tsx` wordmark `text-xl`→`text-2xl` to match the new landing/login lockup ratio.
+
+**Round 2 — login page correction:**
+- Desktop split-panel column was mixed-alignment (left-aligned brand/heading, centered form) — now
+  one centered column throughout; removed the "Back to Home" chip (the wordmark itself is now the
+  home link, `Link to="/"`, on both mobile and desktop, `alt=""` on the adjacent logo to avoid a
+  doubled accessible name).
+- **`AuthShowcase` (a from-scratch SVG "orbit" illustration) was rejected outright** ("the worst
+  illustration") and replaced by restoring the original `AuthVisual.tsx` photograph
+  (`git checkout HEAD --` on both the component and `auth-visual.webp`, which V2's first round had
+  deleted) — corrects the guide's earlier claim that photos are banned on this surface; that ban is
+  scoped to scroll-jank-prone pages, not a static split-panel.
+- Mobile now uses a **separate crop**, `auth-visual - mobile.webp` (owner-supplied asset), positioned
+  `object-top` so its focal point sits in the strip actually visible above the bottom sheet
+  (`max-h-[88vh]`) instead of mostly hidden underneath it.
+- Both images preloaded via a `useEffect`-injected `<link rel="preload">` in `LoginPage.tsx`
+  (route-specific, not in shared `index.html`), sourced from one `encodeURI()`'d constant per asset
+  so the space in the mobile filename can't drift out of sync between the `<img src>` and the
+  preload `href`.
+
+**Verification:** `build:check` green after every change in both rounds (zero new warnings). Live
+on 5173: landing/login/legal in both themes (toggle exercised via real UI, isolation tested by
+forcing opposite values on each key); 375/768 via the disposable iframe harness (deleted before
+each commit) — zero horizontal overflow, mobile sheet renders opaque with the photo correctly
+positioned above it (a mid-entrance-animation screenshot briefly looked broken/transparent — not a
+real bug, confirmed by re-screenshotting after the sheet's `motion.div` settled). No `apps/api`
+file touched in either round, so the commit-to-Render rule didn't apply.

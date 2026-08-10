@@ -6,12 +6,13 @@ before any other frontend work that changes look, layout, motion, or scroll beha
 guide conflicts with `SIGNAL_DESIGN_SYSTEM.md`, this guide wins (that doc keeps token *values*;
 this one owns usage, typography, motion, scroll, and verification).
 
-**Reference implementation** (approved by the owner 2026-08-11 — match its quality bar, patterns,
-and restraint): the public surfaces — `pages/public/LandingPage.tsx`,
-`components/layout/Footer.tsx`, `pages/legal/LegalPageLayout.tsx` (+ `LegalPageSkeleton.tsx`),
-`pages/legal/VerifyDocumentPage.tsx`, `pages/auth/LoginPage.tsx`, `components/auth/LoginLayout.tsx`,
-`components/ui/{Reveal,ContactPopoverButton,ScrollProvider}.tsx`, `utils/smoothScroll.ts`.
-All paths relative to `apps/web/src/`.
+**Reference implementation** (approved by the owner 2026-08-11, refined same day — match its quality
+bar, patterns, and restraint): the public surfaces — `pages/public/LandingPage.tsx`,
+`components/layout/{Footer,PublicNav}.tsx`, `pages/legal/LegalPageLayout.tsx` (+
+`LegalPageSkeleton.tsx`), `pages/legal/VerifyDocumentPage.tsx`, `pages/auth/LoginPage.tsx`,
+`components/auth/{LoginLayout,AuthVisual}.tsx`, `components/common/SRMPageLoader.tsx`,
+`components/ui/{Reveal,ContactPopoverButton,ScrollProvider}.tsx`, `utils/smoothScroll.ts`,
+`contexts/ThemeContext.tsx`. All paths relative to `apps/web/src/`.
 
 ## Why this document exists
 
@@ -39,9 +40,29 @@ motion from the content outward. If the diff reads as "old page + new classes", 
   `background: radial-gradient(… color-mix(in oklch, var(--primary) 7%, transparent) …)` and grid
   lines from `color-mix(in oklch, var(--border) 60%, transparent)`. Copy the pattern from
   `LandingPage.tsx` / `LoginLayout.tsx`.
-- **Signature visuals are pure DOM.** The landing hero's macOS-Chrome faculty-dashboard mock
-  (`ProductFrame`) is the model: real markup on real tokens — crisp at any DPI, zero bytes, theme-
-  aware, and it *shows the actual product*. Never a screenshot or stock render.
+- **Signature visuals: prefer pure DOM for anything that has to *represent the product*.** The
+  landing hero's macOS-Chrome faculty-dashboard mock (`ProductFrame`) is the model: real markup on
+  real tokens, crisp at any DPI, zero bytes, theme-aware, *shows the actual product*. Use for
+  "this is what you get."
+  - **Corrected 2026-08-11, twice, same day** — record both misses so neither repeats. A vector
+    "orbit" illustration (`AuthShowcase`, since deleted) was tried for the login split-panel and
+    rejected outright ("the worst illustration") in favor of **restoring the original photograph**
+    (`AuthVisual.tsx`, `/branding/auth-visual.webp` desktop + a separate mobile-only crop). Lesson:
+    the pure-DOM-only rule is real for the *product* mock, but a **brand/mood visual on a secondary
+    surface (auth) can legitimately be a photo** — don't over-apply the no-raster rule from §5's
+    scroll-jank context (large images stacked with scroll-hijacking) to a static split-panel that
+    never scrolls. The floating-stat-cards variant tried in between was *also* rejected (clutter,
+    unrelated numbers reading as noise) — so the actual standing rule for this panel is "one
+    deliberate photographic or product visual, not a fabricated dashboard of invented stats."
+  - Route-specific images are never preloaded in the shared `index.html` (pollutes every other
+    route's preload list) — inject a `<link rel="preload">` via `useEffect` in the page that owns
+    the asset instead, mirroring `LoginPage.tsx`'s pattern (cleanup removes it on unmount). Filenames
+    with spaces route through one `encodeURI()`'d constant shared by both the `<img src>` and the
+    preload `href` so they can't drift out of sync.
+  - Mobile and desktop may need **different crops of the same photo**, not one image stretched to
+    fit both layouts — the mobile crop needs its focal point positioned for the *visible strip above
+    a bottom sheet* (`object-top`, since a sheet at `max-h-[88vh]` covers most of the frame), which
+    is a different composition than the desktop split-panel's full-height crop.
 
 ## 2 · Typography
 
@@ -59,13 +80,32 @@ motion from the content outward. If the diff reads as "old page + new classes", 
   text-primary`.
 - Fonts are **self-hosted woff2 + preload + `font-display: swap`, always**. Never a fonts.googleapis
   `<link>` (documented perf regression), never `optional` (strands routes on the fallback face).
+- **One brand-lockup ratio everywhere the wordmark appears with its logo**: `h-6 w-6` logo +
+  `text-2xl` wordmark (`PublicNav`'s pairing — landing nav, login's both breakpoints, dashboard
+  `Sidebar`). Don't let a surface drift to its own size (login previously ran `h-7 w-7`/`text-xl`
+  in one spot and `h-6 w-6`/`text-xl` in another — neither matched landing, and they didn't match
+  each other). When the wordmark is a link (home), the adjacent `<img>` gets `alt=""` — a visible
+  wordmark right next to it means the `<img>`'s own alt text would double the link's accessible name
+  ("ColabHub ColabHub").
 
 ## 3 · Layout
 
 - **Public pages share one rail:** `mx-auto w-full max-w-[1400px] px-5 sm:px-8 lg:px-12` (the `RAIL`
-  constant in `LandingPage.tsx`). Nav brand sits on the left rail edge, links on the right; the hero
-  frame and every section align to the same rails. Long-form reading (FAQ, legal body) narrows to
-  `max-w-2xl/3xl` *inside* the rail.
+  constant, `utils/publicLayout.ts`). Nav brand sits on the left rail edge, links on the right; the
+  hero frame and every section align to the same rails. Long-form reading (FAQ, legal body) narrows
+  to `max-w-2xl/3xl` *inside* the rail.
+- **One shared nav, `components/layout/PublicNav.tsx`, across every public page** — landing and
+  legal both render it; don't let a page grow its own "back + print + share" bar instead (the legal
+  pages' original top bar was replaced with this for exactly that reason). It scrolls away with the
+  page (no `sticky`/`fixed` — a deliberate call: a persistent nav wasn't worth the layout cost on
+  pages this short). `onSectionClick(id)` is host-supplied: on the landing page it scrolls in place
+  (`scrollToId`); everywhere else it must `navigate('/#'+id)` and let `LandingPage`'s own mount
+  effect (checks `location.hash`) finish the scroll once mounted — don't try to scroll a section
+  that doesn't exist on the current page.
+- **Split-panel auth layouts (login) are one alignment, not two.** A left column mixing left-aligned
+  headings with center-aligned form controls reads as unfinished — pick one (centered, here) for the
+  whole column. Don't add a secondary "back" affordance competing with the wordmark/footer for
+  attention; one clear way back is enough.
 - Section rhythm: `py-20 sm:py-28`, separated by `border-t border-border`, alternating
   `bg-surface/60` bands. Section header = eyebrow + H2 (`text-3xl sm:text-4xl font-bold
   tracking-tight`) + one-line sub, centered, `mb-12 sm:mb-16`.
@@ -113,9 +153,28 @@ motion from the content outward. If the diff reads as "old page + new classes", 
   painted through tokens; arbitrary colors use the `color-mix(in oklch, var(--token) N%,
   transparent)` inline-style pattern so dark mode is automatic. Fixed hex is allowed only for
   real-world artifacts (macOS traffic lights) and neutral black shadows.
-- Public routes are theme-aware with the toggle in the landing nav; **only `/login` and
-  `/auth/callback` remain force-light** (photo split + Google button). The force-light list lives in
-  *two* places that must stay in sync: `PublicRouteThemeGuard.tsx` and `index.html`'s FOUC script.
+- **Two fully isolated theme preferences, never shared** (`ThemeContext.tsx`, 2026-08-11 product
+  decision): the **public zone** (landing, login, auth-callback, legal, verify —
+  `PublicRouteThemeGuard.tsx`'s `PUBLIC_THEME_PATHS`) defaults to **dark**, own toggle, own
+  localStorage key (`STORAGE_KEYS.PUBLIC_THEME`); the **dashboard** keeps its own separate
+  preference (`STORAGE_KEYS.THEME`), defaulting to system preference as before. Toggling one must
+  never write the other's key — that's the whole point. The only route still hard-forced to light
+  regardless of either preference is the token-based institute-onboarding flow
+  (`useForceLightMode(true)` in `InstituteOnboardingPage.tsx`), which predates and is unrelated to
+  this zone system.
+- The zone list lives in **three** places that must stay in sync: `PublicRouteThemeGuard.tsx`
+  (`PUBLIC_THEME_PATHS`), `index.html`'s FOUC script (`isPublicThemePath`), and implicitly
+  `ThemeContext.tsx`'s `publicRouteActive` consumer logic.
+- **Gotcha, hard-won:** a `useEffect` that runs once on mount cannot branch on a *sibling* effect's
+  state update from the same commit — that update resolves in a later render, so the mount effect's
+  closure always sees the pre-update value regardless of DOM/declaration order. This bit
+  `ThemeContext`'s app-mode fallback (it tried to skip system-preference resolution when the public
+  zone was active, using `publicRouteActive`, which is always still `false` in that same-commit
+  closure — silently polluting the dashboard's stored preference with the public zone's resolved
+  class). Fix: don't read cross-effect state for a mount-time decision; call `matchMedia` directly
+  instead of trusting `documentElement.classList`. If two independent pieces of derived state need
+  to agree at mount, compute both from primary sources (localStorage/matchMedia), never from one
+  reading the other's effect output.
 
 ## 7 · Content & states
 
@@ -127,6 +186,9 @@ motion from the content outward. If the diff reads as "old page + new classes", 
   that no longer existed).
 - Confirmations anchor to their trigger (popover, `ContactPopoverButton`/`TierCta`), not corner
   toasts (VD9).
+- **Loaders don't narrate.** `SRMPageLoader`'s old "Initializing Portal" / "Securing connection..."
+  copy announced what the spinner already showed — cut it. A loading state's job is to look
+  deliberate while it waits, not explain itself; the mark + one ring is the whole message.
 
 ## 8 · Verification protocol (what "verified" means)
 

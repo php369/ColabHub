@@ -1,30 +1,30 @@
 import { Skeleton } from '../../components/ui/skeleton';
+import { RAIL } from '../../utils/publicLayout';
 
 /**
- * Mirrors LegalPageLayout's real structure (top action pills, hairline-
- * separated document header, left TOC rail, divided sections) so the
+ * Mirrors LegalPageLayout's real structure (nav bar, eyebrow + title +
+ * right-aligned "Updated" meta, left TOC rail, divided sections) so the
  * loading→loaded swap doesn't visibly change the page's shape.
  */
 export function LegalPageSkeleton() {
   return (
     <div className="min-h-screen bg-background text-text">
-      <div className="mx-auto w-full max-w-5xl px-6 py-8 sm:py-12">
-        {/* Top actions */}
-        <div className="flex items-center justify-between">
-          <Skeleton className="h-8 w-32 rounded-full" />
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-8 w-20 rounded-full" />
-            <Skeleton className="h-8 w-20 rounded-full" />
-          </div>
+      {/* Nav placeholder — same height/border as the real elevated PublicNav. */}
+      <div className="border-b border-border">
+        <div className={`${RAIL} flex h-20 items-center justify-between`}>
+          <Skeleton className="h-7 w-32 rounded-md" />
+          <Skeleton className="hidden h-9 w-64 rounded-full md:block" />
         </div>
+      </div>
 
+      <div className={`${RAIL} py-10 sm:py-14`}>
         {/* Document header */}
-        <div className="mt-10 border-b border-border pb-10 sm:mt-14">
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-6 w-36 rounded-full" />
-            <Skeleton className="h-6 w-40 rounded-full" />
+        <div className="border-b border-border pb-10">
+          <Skeleton className="h-4 w-40 rounded-md" />
+          <div className="mt-3 flex items-baseline justify-between gap-6">
+            <Skeleton className="h-11 w-3/4 max-w-md rounded-md sm:h-12" />
+            <Skeleton className="hidden h-4 w-28 rounded-md sm:block" />
           </div>
-          <Skeleton className="mt-5 h-11 w-3/4 max-w-md rounded-md sm:h-12" />
           <div className="mt-4 space-y-2">
             <Skeleton className="h-4 w-full max-w-xl rounded-md" />
             <Skeleton className="h-4 w-2/3 max-w-md rounded-md" />

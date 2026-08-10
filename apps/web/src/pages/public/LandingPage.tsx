@@ -2,30 +2,21 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight, ArrowLeft, BookOpen, Users, GraduationCap, CalendarCheck2, ClipboardEdit, Warehouse,
-  Check, ChevronDown, Mail, MessageCircle, Menu, X, Sun, Moon, Plus, RotateCw, Lock,
+  Check, ChevronDown, Mail, MessageCircle, Plus, RotateCw, Lock, X,
   LayoutDashboard, FileText, Inbox, UsersRound,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { useTheme } from '../../hooks/ui/useTheme';
 import { ROUTES } from '../../utils/constants';
 import { Reveal } from '../../components/ui/Reveal';
 import { Popover, PopoverTrigger, PopoverContent } from '../../components/ui/popover';
 import { getAcademicYear } from '../../utils/academicYear';
 import { Footer } from '../../components/layout/Footer';
+import { PublicNav } from '../../components/layout/PublicNav';
 import { scrollToId } from '../../utils/smoothScroll';
 import { SUPPORT_EMAIL } from '../../utils/contact';
 import { PRICING_TIERS, PRICING_ROLE_FEATURES, type PricingTier } from '../../utils/pricing';
+import { RAIL } from '../../utils/publicLayout';
 import { cn } from '../../utils/cn';
-
-const NAV_LINKS = [
-  { id: 'features', label: 'Features' },
-  { id: 'how-it-works', label: 'How it works' },
-  { id: 'pricing', label: 'Pricing' },
-  { id: 'faq', label: 'FAQs' },
-] as const;
-
-/** Shared horizontal rail — nav, hero frame, and every section align to it. */
-const RAIL = 'mx-auto w-full max-w-[1400px] px-5 sm:px-8 lg:px-12';
 
 const FAQS: { question: string; answer: string }[] = [
   {
@@ -217,11 +208,14 @@ function ProductFrame() {
           <Lock className="h-3 w-3" />
           projects.university.edu/dashboard
         </div>
-        <span className="flex h-5.5 w-5.5 h-6 w-6 items-center justify-center rounded-full bg-primary/15 text-[9px] font-bold text-primary">AM</span>
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/15 text-[9px] font-bold text-primary">AM</span>
       </div>
 
-      {/* App */}
-      <div className="flex">
+      {/* App — min-height tuned to read as an actual laptop-screen aspect
+          (a MacBook's display is taller relative to its width than the
+          first pass's auto-height content produced); flex row's default
+          stretch then carries that height into the sidebar automatically. */}
+      <div className="flex min-h-[440px] sm:min-h-[500px] lg:min-h-[580px]">
         {/* Sidebar */}
         <div className="hidden w-52 shrink-0 flex-col border-r border-border p-3 sm:flex">
           <div className="mb-3 flex items-center gap-1.5 px-2">
@@ -421,45 +415,26 @@ function FaqItem({
 
 export function LandingPage() {
   const { isAuthenticated, isLoading } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
-  const [menuOpen, setMenuOpen] = useState(false);
   const [openFaqId, setOpenFaqId] = useState<string | null>('faq-0');
 
+  // Cross-page section links (legal pages route here as `/#id` via
+  // PublicNav) land with a hash already in the URL — scroll to it once
+  // mounted. Local same-page clicks go straight through onSectionClick
+  // below and never touch the URL, so this only ever fires on a real
+  // cross-page arrival.
   useEffect(() => {
-    if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [menuOpen]);
+    const id = window.location.hash.slice(1);
+    if (!id) return;
+    const raf = requestAnimationFrame(() => scrollToId(id));
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   const go = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
     // Instant client-side navigation — no artificial fade delays.
     e.preventDefault();
-    setMenuOpen(false);
     navigate(path);
   };
-
-  const anchor = (id: string) => {
-    setMenuOpen(false);
-    scrollToId(id);
-  };
-
-  // The nav entry always reads "Login" (fixed label, per product decision);
-  // an already-authenticated visitor lands on the dashboard. Hero CTAs stay
-  // auth-aware ("Go to Dashboard") — that's deliberate, not a mismatch.
-  const loginPath = isAuthenticated ? ROUTES.DASHBOARD : ROUTES.LOGIN;
-
-  const themeToggle = (
-    <button
-      type="button"
-      onClick={toggleTheme}
-      aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-      className="flex h-9 w-9 items-center justify-center rounded-full text-textSecondary transition-colors hover:bg-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-    >
-      {isDark ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
-    </button>
-  );
 
   return (
     <div className="relative min-h-screen bg-background font-sans text-text">
@@ -483,74 +458,7 @@ export function LandingPage() {
         />
       </div>
 
-      {/* ---------- Nav (in-flow — scrolls away with the page) ---------- */}
-      <header className="relative z-40">
-        <nav className={cn(RAIL, 'flex h-20 items-center justify-between')}>
-          <a href="/" onClick={(e) => go(e, '/')} className="flex items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-            <img src="/branding/ColabHub-Logo.svg" alt="" className="h-6 w-6 object-contain" />
-            <span className="font-brand text-2xl font-bold leading-none tracking-tight text-text">ColabHub</span>
-          </a>
-
-          <div className="hidden items-center gap-8 md:flex">
-            {NAV_LINKS.map((link) => (
-              <a
-                key={link.id}
-                href={`#${link.id}`}
-                onClick={(e) => { e.preventDefault(); anchor(link.id); }}
-                className="rounded-sm text-[15px] font-medium text-textSecondary transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              >
-                {link.label}
-              </a>
-            ))}
-            {themeToggle}
-            <a
-              href={loginPath}
-              onClick={(e) => go(e, loginPath)}
-              className="rounded-sm text-[15px] font-semibold text-text transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-              Login
-            </a>
-          </div>
-
-          <div className="flex items-center gap-1 md:hidden">
-            {themeToggle}
-            <button
-              type="button"
-              aria-expanded={menuOpen}
-              aria-controls="landing-mobile-menu"
-              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-              onClick={() => setMenuOpen((v) => !v)}
-              className="flex h-9 w-9 items-center justify-center rounded-md text-text transition-colors hover:bg-muted"
-            >
-              {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
-          </div>
-        </nav>
-
-        {menuOpen && (
-          <div id="landing-mobile-menu" className="border-y border-border bg-background md:hidden animate-in fade-in slide-in-from-top-2 duration-200">
-            <div className={cn(RAIL, 'flex flex-col gap-1 py-4')}>
-              {NAV_LINKS.map((link) => (
-                <a
-                  key={link.id}
-                  href={`#${link.id}`}
-                  onClick={(e) => { e.preventDefault(); anchor(link.id); }}
-                  className="rounded-md px-3 py-2.5 text-sm font-medium text-text transition-colors hover:bg-muted"
-                >
-                  {link.label}
-                </a>
-              ))}
-              <a
-                href={loginPath}
-                onClick={(e) => go(e, loginPath)}
-                className="rounded-md px-3 py-2.5 text-sm font-semibold text-text transition-colors hover:bg-muted"
-              >
-                Login
-              </a>
-            </div>
-          </div>
-        )}
-      </header>
+      <PublicNav onSectionClick={scrollToId} />
 
       {/* ---------- Hero ---------- */}
       <section className={cn(RAIL, 'relative pb-24 pt-14 text-center sm:pb-32 sm:pt-20')}>
@@ -583,7 +491,12 @@ export function LandingPage() {
           on one platform.
         </h1>
 
-        <p className="mx-auto mt-7 max-w-2xl text-base leading-relaxed text-textSecondary opacity-0 animate-fade-in-up [animation-delay:160ms] [text-wrap:balance] sm:text-lg motion-reduce:animate-none motion-reduce:opacity-100">
+        {/* max-w-3xl (not the more typical 2xl): at this copy length,
+            65ch-ish measures forced a lone third line — text-wrap:balance
+            only redistributes words across however many lines already
+            wrapped, it can't merge a line back down. Widening the
+            container is what actually fits the sentence onto two. */}
+        <p className="mx-auto mt-7 max-w-3xl text-base leading-relaxed text-textSecondary opacity-0 animate-fade-in-up [animation-delay:160ms] [text-wrap:balance] sm:text-lg motion-reduce:animate-none motion-reduce:opacity-100">
           ColabHub is where universities run academic projects — students, faculty, coordinators,
           and administrators in one secure workflow, not a hundred email threads.
         </p>
@@ -601,7 +514,7 @@ export function LandingPage() {
               </a>
               <button
                 type="button"
-                onClick={() => anchor('pricing')}
+                onClick={() => scrollToId('pricing')}
                 className="inline-flex items-center justify-center rounded-full border border-border bg-surface px-7 py-3 text-sm font-semibold text-text transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-text/25 active:translate-y-0"
               >
                 See pricing
@@ -611,7 +524,7 @@ export function LandingPage() {
             <>
               <button
                 type="button"
-                onClick={() => anchor('pricing')}
+                onClick={() => scrollToId('pricing')}
                 className="group inline-flex items-center justify-center gap-2 rounded-full bg-primary px-7 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition-[transform,box-shadow,background-color] duration-200 hover:-translate-y-0.5 hover:bg-primary/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
               >
                 Enrol your institution

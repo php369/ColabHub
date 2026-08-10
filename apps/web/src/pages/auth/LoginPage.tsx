@@ -5,9 +5,14 @@ import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
 import { GOOGLE_CLIENT_ID, ROUTES } from '../../utils/constants';
 import { AuthVisual } from '../../components/auth/AuthVisual';
-import { ArrowLeftIcon } from '../../components/ui/Icons';
 import { redirectToGoogleLogin } from '../../utils/googleOAuth';
 import { Footer } from '../../components/layout/Footer';
+
+// Separate crop from the desktop AuthVisual panel's image — filename has a
+// literal space, so both consumers (img src, preload href) route through
+// this one encoded constant rather than risking a typo mismatch between them.
+const MOBILE_AUTH_VISUAL_SRC = encodeURI('/branding/auth-visual - mobile.webp');
+const DESKTOP_AUTH_VISUAL_SRC = '/branding/auth-visual.webp';
 
 function GoogleGlyph({ className }: { className?: string }) {
   return (
@@ -75,8 +80,8 @@ export function LoginPage() {
   const [rememberMe, setRememberMe] = useState(true);
 
   useEffect(() => {
-    // Force-light for this route is handled centrally by
-    // PublicRouteThemeGuard (R21) — nothing to do here.
+    // This route lives in the isolated public theme zone (default dark,
+    // its own toggle) — see ThemeContext.tsx / PublicRouteThemeGuard.tsx.
 
     // Debug auth configuration
     if (import.meta.env.DEV) {
@@ -91,10 +96,26 @@ export function LoginPage() {
     script.defer = true;
     document.head.appendChild(script);
 
+    // Preload both auth photos (mobile backdrop + desktop AuthVisual panel
+    // are separate crops, not the same asset) — route-specific, so injected
+    // here rather than in the shared index.html (a global preload for a
+    // route-specific asset sits unused on every other route).
+    const preloads = [MOBILE_AUTH_VISUAL_SRC, DESKTOP_AUTH_VISUAL_SRC].map((href) => {
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'image';
+      link.href = href;
+      document.head.appendChild(link);
+      return link;
+    });
+
     return () => {
       if (document.head.contains(script)) {
         document.head.removeChild(script);
       }
+      preloads.forEach((link) => {
+        if (document.head.contains(link)) document.head.removeChild(link);
+      });
     };
   }, []);
 
@@ -116,26 +137,25 @@ export function LoginPage() {
 
   return (
     <div className="min-h-screen w-full bg-background overflow-hidden relative">
-      {/* ============ MOBILE (< lg): full-bleed photo + bottom sheet ============ */}
+      {/* ============ MOBILE (< lg): backdrop + bottom sheet ============ */}
       <div className="lg:hidden min-h-screen relative flex flex-col">
-        {/* Full-screen artwork behind everything — crystal clear, no wash
-            (an 85%-opacity overlay made it look flat/whitish). Zoomed and
-            anchored to the bottom-center, the most interesting part of the
-            frame, rather than the plain sky at the top. The back-link chip
-            and sheet are both opaque already, so legibility doesn't depend
-            on dimming the photo. */}
-        <div className="fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+        {/* Same photo as the desktop panel — anchored so its upper region
+            sits in the strip that's actually visible above the bottom
+            sheet (the sheet covers up to 88vh), rather than a focal point
+            that would just sit hidden underneath it. */}
+        <div aria-hidden="true" className="fixed inset-0 z-0 overflow-hidden">
           <img
-            src="/branding/auth-visual.webp"
+            src={MOBILE_AUTH_VISUAL_SRC}
             alt=""
-            className="w-full h-full object-cover object-right-bottom scale-110"
+            fetchPriority="high"
+            className="w-full h-full object-cover object-top scale-110"
           />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/10 to-transparent" />
         </div>
 
         {/* No back button here — mobile users already have their OS/browser
             back gesture (edge swipe) or hardware/nav-bar back button;
-            duplicating it as an on-screen chip was redundant and looked
-            out of place over the full-bleed photo. */}
+            duplicating it as an on-screen chip was redundant. */}
 
         {/* Bottom-anchored sheet — full width, rounded top corners only,
             feels native rather than a small floating box mid-screen. */}
@@ -143,15 +163,15 @@ export function LoginPage() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          className="relative z-10 mt-auto w-full bg-surface rounded-t-[24px] shadow-[0_-8px_24px_oklch(0%_0_0/0.12)] px-6 pt-8 max-h-[88vh] overflow-y-auto"
+          className="relative z-10 mt-auto w-full bg-surface border-t border-border rounded-t-[24px] shadow-[0_-8px_24px_rgba(0,0,0,0.16)] px-6 pt-8 max-h-[88vh] overflow-y-auto"
           style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
         >
           <div className="mb-8 text-center flex flex-col items-center">
-            <div className="flex items-center justify-center gap-2 mb-6">
-              <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-8 w-8 object-contain" />
+            <Link to="/" className="flex items-center justify-center gap-2 mb-6 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+              <img src="/branding/ColabHub-Logo.svg" alt="" className="h-6 w-6 object-contain" />
               <span className="font-brand font-bold text-2xl tracking-tight text-text leading-none">ColabHub</span>
-            </div>
-            <h1 className="text-2xl font-bold text-text mb-2 tracking-tight">Welcome</h1>
+            </Link>
+            <h1 className="text-2xl font-bold text-text mb-2 tracking-tight">Welcome back</h1>
             <p className="text-textSecondary">Sign in with your institution email</p>
           </div>
 
@@ -161,40 +181,25 @@ export function LoginPage() {
         </motion.div>
       </div>
 
-      {/* ============ DESKTOP (lg+): existing split layout ============ */}
+      {/* ============ DESKTOP (lg+): split layout ============ */}
       <div className="hidden lg:flex min-h-screen w-full relative">
-        {/* Texture Overlay for Left Side */}
-        <div
-          className="absolute inset-0 opacity-[0.015] pointer-events-none z-50 mix-blend-multiply"
-          style={{
-            backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
-          }}
-        />
-
         <div className="w-[480px] xl:w-[560px] flex-shrink-0 flex flex-col px-16 xl:px-24 bg-background relative z-10">
-          <Link
-            to="/"
-            className="relative z-10 inline-flex items-center gap-1.5 pt-8 text-sm font-medium text-textSecondary hover:text-text transition-colors w-fit"
-          >
-            <ArrowLeftIcon className="w-4 h-4" />
-            Back to Home
-          </Link>
-
+          {/* No "Back to Home" chip — the wordmark below already links home,
+              and this panel reads cleaner as a single centered column
+              without a second, competing top-left affordance. */}
           <div className="flex-1 flex flex-col justify-center">
             <motion.div
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-md mx-auto bg-surface border border-border p-10 rounded-lg shadow-[0_8px_24px_oklch(0%_0_0/0.08)]"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+              className="w-full max-w-md mx-auto flex flex-col items-center text-center"
             >
-              <div className="mb-10 text-center flex flex-col items-center">
-                <div className="flex items-center justify-center gap-2 mb-8">
-                  <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-8 w-8 object-contain" />
-                  <span className="font-brand font-bold text-2xl tracking-tight text-text leading-none">ColabHub</span>
-                </div>
-                <h1 className="text-3xl font-bold text-text mb-3 tracking-tight">Welcome</h1>
-                <p className="text-textSecondary text-lg">Sign in with your institution email</p>
-              </div>
+              <Link to="/" className="mb-8 flex items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+                <img src="/branding/ColabHub-Logo.svg" alt="" className="h-6 w-6 object-contain" />
+                <span className="font-brand font-bold text-2xl tracking-tight text-text leading-none">ColabHub</span>
+              </Link>
+              <h1 className="text-3xl font-bold text-text mb-3 tracking-tight">Welcome back</h1>
+              <p className="text-textSecondary text-base mb-10">Sign in with your institution email to continue.</p>
 
               <LoginFormBody rememberMe={rememberMe} setRememberMe={setRememberMe} onGoogleLogin={handleGoogleLogin} />
             </motion.div>
@@ -206,7 +211,7 @@ export function LoginPage() {
           <Footer variant="minimal" className="pb-8 text-center text-xs text-textSecondary" />
         </div>
 
-        <div className="flex flex-1 relative bg-surfaceAlt">
+        <div className="flex flex-1 relative border-l border-border">
           <AuthVisual />
         </div>
       </div>

@@ -82,24 +82,27 @@
   <!-- Theme initialization script to prevent FOUC. Colors themselves live in
        src/index.css's :root/.dark blocks (Signal design system) — this only
        picks the right class before first paint so there's no flash of the
-       wrong theme. Must stay in sync with ThemeContext.tsx's own class-toggle
-       logic (same localStorage key, same class names) AND with
-       PublicRouteThemeGuard.tsx's FORCED_LIGHT_PATHS (R21 — public/
-       unauthenticated routes are strict light-mode only, even on a hard
-       load/refresh, regardless of stored/system preference). -->
+       wrong theme. Must stay in sync with ThemeContext.tsx's two isolated
+       preferences AND with PublicRouteThemeGuard.tsx's PUBLIC_THEME_PATHS.
+       2026-08-11: the public zone (landing/login/auth-callback/legal/verify)
+       is dark-by-default and never reads system preference or the
+       dashboard's own THEME key — a deliberate brand decision, not an
+       oversight. -->
   <script>
     (function () {
       try {
         const STORAGE_KEY = 'srm_portal_theme';
+        const PUBLIC_STORAGE_KEY = 'colabhub_public_theme';
         const path = window.location.pathname;
-        // 2026-08-11 premium-UX rework: landing/legal/verify are now fully
-        // theme-aware (token-driven, dark palette included) — only the auth
-        // flow stays strict-light (photo split + Google button tuned for it).
-        const isForcedLightPath = path === '/login' || path === '/auth/callback';
+        const isPublicThemePath = path === '/' || path === '/login' || path === '/auth/callback'
+          || path === '/privacy' || path === '/terms' || path.indexOf('/verify/') === 0;
 
         let mode = 'light';
 
-        if (!isForcedLightPath) {
+        if (isPublicThemePath) {
+          const storedPublic = localStorage.getItem(PUBLIC_STORAGE_KEY);
+          mode = (storedPublic === 'light' || storedPublic === 'dark') ? storedPublic : 'dark';
+        } else {
           const stored = localStorage.getItem(STORAGE_KEY);
           if (stored) {
             const parsed = JSON.parse(stored);

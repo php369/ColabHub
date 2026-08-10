@@ -40,53 +40,86 @@ interface ThemeProviderProps {
   defaultTheme?: ThemeMode;
 }
 
-// Theme provider component
+/**
+ * Two isolated theme preferences live here, never sharing state or storage:
+ *
+ * - `appMode` — the dashboard's own preference (STORAGE_KEYS.THEME),
+ *   defaults to system preference, exactly as before.
+ * - `publicMode` — landing/login/legal/verify's preference
+ *   (STORAGE_KEYS.PUBLIC_THEME), **defaults to dark** regardless of system
+ *   preference or whatever the user has the dashboard set to (2026-08-11
+ *   product decision — the public surfaces are a distinct, dark-first brand
+ *   moment, not a mirror of the logged-in app).
+ *
+ * `PublicRouteThemeGuard` flips `publicRouteActive` per route; while active,
+ * every consumer of `mode`/`toggleTheme`/`setTheme`/`isDark` (via `useTheme`
+ * in `hooks/ui/useTheme.ts`) transparently reads/writes `publicMode` instead
+ * of `appMode` — existing call sites (Sidebar's theme toggle, LandingPage's
+ * theme toggle) don't need to know which zone they're in.
+ */
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   children,
   defaultTheme = 'light'
 }) => {
-  const [mode, setMode] = useState<ThemeMode>(defaultTheme);
+  const [appMode, setAppMode] = useState<ThemeMode>(defaultTheme);
+  const [publicMode, setPublicMode] = useState<ThemeMode>('dark');
   const [isLoading, setIsLoading] = useState(true);
   const [forceLight, setForceLight] = useState(false);
+  const [publicRouteActive, setPublicRouteActive] = useState(false);
 
-  // Get current theme configuration
+  const mode: ThemeMode = publicRouteActive ? publicMode : appMode;
   const theme = mode === 'light' ? LIGHT_THEME : DARK_THEME;
 
-  // Load theme from localStorage on mount. The inline script in index.html
-  // already applied the correct class before first paint (FOUC prevention) —
-  // this just brings React's own state in sync with what's already on <html>,
-  // it must NOT override that class again on mount (that was the previous
-  // bug: this effect unconditionally forced `.light`, snapping any
-  // system-dark-mode user back to light a moment after first paint).
+  // Load both preferences from localStorage on mount. The inline script in
+  // index.html already applied the correct class before first paint (FOUC
+  // prevention) for whichever zone the current route is in — this just
+  // brings React's own state in sync, and must NOT override that class
+  // again on mount (that was a previous bug: forcing `.light` unconditionally
+  // snapped a system-dark-mode user back to light a moment after first paint).
   useEffect(() => {
-    const loadThemeFromStorage = () => {
-      try {
-        const storedTheme = localStorage.getItem(STORAGE_KEYS.THEME);
-        if (storedTheme) {
-          const parsedTheme = JSON.parse(storedTheme);
-          if (parsedTheme.mode === 'light' || parsedTheme.mode === 'dark') {
-            setMode(parsedTheme.mode);
-            return;
-          }
+    try {
+      const storedApp = localStorage.getItem(STORAGE_KEYS.THEME);
+      if (storedApp) {
+        const parsed = JSON.parse(storedApp);
+        if (parsed.mode === 'light' || parsed.mode === 'dark') {
+          setAppMode(parsed.mode);
         }
-        // No stored preference — read what the FOUC script already applied.
-        setMode(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
-      } catch (error) {
-        console.warn('Failed to load theme from localStorage:', error);
-        setMode(defaultTheme);
-      } finally {
-        setIsLoading(false);
+      } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        // No stored app preference — mirror index.html's FOUC script exactly
+        // (system preference). Deliberately NOT reading
+        // `documentElement.classList` here: on a mount that starts in the
+        // public zone, that class reflects the public zone's own dark-by-
+        // default resolution, not system preference — and `publicRouteActive`
+        // is still false in THIS effect's closure regardless of route (it
+        // can only flip true via a state update that resolves in a later
+        // render), so branching on it here can never work. Reading
+        // matchMedia directly sidesteps the race entirely.
+        setAppMode('dark');
       }
-    };
+    } catch (error) {
+      console.warn('Failed to load app theme from localStorage:', error);
+      setAppMode(defaultTheme);
+    }
 
-    loadThemeFromStorage();
-  }, [defaultTheme]);
+    try {
+      const storedPublic = localStorage.getItem(STORAGE_KEYS.PUBLIC_THEME);
+      if (storedPublic === 'light' || storedPublic === 'dark') {
+        setPublicMode(storedPublic);
+      }
+      // No stored value — publicMode already starts at its 'dark' default.
+    } catch (error) {
+      console.warn('Failed to load public theme from localStorage:', error);
+    }
 
-  // Apply theme to DOM when theme (or the R21 force-light override) changes.
-  // Colors themselves live entirely in index.css's :root/.dark blocks — this
-  // only ever toggles the class/attr. `forceLight` never touches `mode` or
-  // its persistence, so the user's real preference is intact the instant
-  // they leave a forced-light surface.
+    setIsLoading(false);
+    // Intentionally mount-only: publicRouteActive's initial value at mount
+    // time is what determines the app-zone fallback source above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Apply theme to DOM when the effective mode (or the forceLight override)
+  // changes. Colors themselves live entirely in index.css's :root/.dark
+  // blocks — this only ever toggles the class/attr.
   useEffect(() => {
     if (isLoading) return;
 
@@ -97,27 +130,37 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     root.classList.toggle('light', effectiveMode === 'light');
   }, [mode, isLoading, forceLight]);
 
-  // Persist to localStorage when it changes
+  // Persist each preference to its own key when it changes.
   useEffect(() => {
     if (isLoading) return;
     try {
-      localStorage.setItem(STORAGE_KEYS.THEME, JSON.stringify({ mode }));
+      localStorage.setItem(STORAGE_KEYS.THEME, JSON.stringify({ mode: appMode }));
     } catch (error) {
-      console.warn('Failed to persist theme to localStorage:', error);
+      console.warn('Failed to persist app theme to localStorage:', error);
     }
-  }, [mode, isLoading]);
+  }, [appMode, isLoading]);
 
-  // Keep in sync across tabs
+  useEffect(() => {
+    if (isLoading) return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.PUBLIC_THEME, publicMode);
+    } catch (error) {
+      console.warn('Failed to persist public theme to localStorage:', error);
+    }
+  }, [publicMode, isLoading]);
+
+  // Keep each preference in sync across tabs, independently.
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
-      if (e.key !== STORAGE_KEYS.THEME || !e.newValue) return;
-      try {
-        const parsed = JSON.parse(e.newValue);
-        if (parsed.mode === 'light' || parsed.mode === 'dark') {
-          setMode(parsed.mode);
+      if (e.key === STORAGE_KEYS.THEME && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (parsed.mode === 'light' || parsed.mode === 'dark') setAppMode(parsed.mode);
+        } catch {
+          // ignore malformed cross-tab payload
         }
-      } catch {
-        // ignore malformed cross-tab payloads
+      } else if (e.key === STORAGE_KEYS.PUBLIC_THEME && (e.newValue === 'light' || e.newValue === 'dark')) {
+        setPublicMode(e.newValue);
       }
     };
     window.addEventListener('storage', handleStorage);
@@ -125,14 +168,21 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   }, []);
 
   const toggleTheme = () => {
-    setMode(prev => (prev === 'light' ? 'dark' : 'light'));
+    if (publicRouteActive) {
+      setPublicMode(prev => (prev === 'light' ? 'dark' : 'light'));
+    } else {
+      setAppMode(prev => (prev === 'light' ? 'dark' : 'light'));
+    }
   };
 
   const setTheme = (newMode: ThemeMode) => {
-    setMode(newMode);
+    if (publicRouteActive) {
+      setPublicMode(newMode);
+    } else {
+      setAppMode(newMode);
+    }
   };
 
-  // Context value
   const contextValue: ThemeContextType = {
     theme,
     mode,
@@ -141,6 +191,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     isLoading,
     forceLight,
     setForceLight,
+    setPublicThemeActive: setPublicRouteActive,
   };
 
   return (

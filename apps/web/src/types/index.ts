@@ -214,6 +214,12 @@ export interface ThemeContextType {
    * user's actual stored preference. */
   forceLight: boolean;
   setForceLight: (forceLight: boolean) => void;
+  /** True while the current route is in the public theme zone (landing,
+   * login, legal, verify — see PublicRouteThemeGuard). While active, `mode`/
+   * `toggleTheme`/`setTheme` read and write the isolated public-theme
+   * preference (default dark) instead of the dashboard's own preference —
+   * the two never share state. */
+  setPublicThemeActive: (active: boolean) => void;
 }
 
 // Auth types

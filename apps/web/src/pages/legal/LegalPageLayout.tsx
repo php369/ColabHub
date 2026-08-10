@@ -1,8 +1,11 @@
 import { ReactNode, useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, Printer, Share2, Check, ShieldCheck, Clock } from 'lucide-react';
-import { toast } from 'sonner';
+import { useNavigate } from 'react-router-dom';
+import { Clock } from 'lucide-react';
+import { PublicNav } from '../../components/layout/PublicNav';
+import { Footer } from '../../components/layout/Footer';
+import { useAuth } from '../../contexts/AuthContext';
 import { scrollToId } from '../../utils/smoothScroll';
+import { RAIL } from '../../utils/publicLayout';
 import { cn } from '../../utils/cn';
 
 export interface TocItem {
@@ -22,8 +25,9 @@ interface LegalPageLayoutProps {
  * Crisp legal-document shell: ink typography on paper, hairline structure,
  * sticky TOC with scrollspy, thin reading-progress bar. Deliberately quiet —
  * a legal page earns trust by looking like a document, not a marketing
- * surface (the previous gradient-title/glass-card treatment is gone on
- * purpose). Native scroll throughout; see ScrollProvider.tsx.
+ * surface. Shares the landing page's own nav and footer (2026-08-11) so the
+ * whole public surface reads as one product; native scroll throughout (see
+ * ScrollProvider.tsx).
  */
 export function LegalPageLayout({
   title,
@@ -32,7 +36,8 @@ export function LegalPageLayout({
   tocItems = [],
   children,
 }: LegalPageLayoutProps) {
-  const [copied, setCopied] = useState(false);
+  const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
   const [activeSectionId, setActiveSectionId] = useState<string>('');
   const progressRef = useRef<HTMLDivElement>(null);
 
@@ -77,16 +82,6 @@ export function LegalPageLayout({
     return () => window.removeEventListener('scroll', onScroll);
   }, [tocItems]);
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
-    setCopied(true);
-    toast.success('Link copied to clipboard!');
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const actionButton =
-    'inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-textSecondary transition-colors hover:border-text/25 hover:text-text';
-
   return (
     <div className="min-h-screen bg-background text-text">
       {/* Reading progress line */}
@@ -97,44 +92,24 @@ export function LegalPageLayout({
         style={{ transform: 'scaleX(0)' }}
       />
 
-      <div className="mx-auto w-full max-w-5xl px-6 py-8 sm:py-12 opacity-0 animate-fade-in motion-reduce:animate-none motion-reduce:opacity-100">
-        {/* Top actions */}
-        <div className="flex items-center justify-between">
-          <Link
-            to="/"
-            className="group inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-textSecondary transition-colors hover:border-text/25 hover:text-text"
-          >
-            <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-x-0.5" />
-            Back to Home
-          </Link>
+      {/* Legal pages have no tall hero to scroll past, so the nav shows its
+          hairline/background from the start (elevated); section links route
+          to the landing page (navigate('/#id')) rather than scrolling here. */}
+      <PublicNav elevated onSectionClick={(id) => navigate(`/#${id}`)} />
 
-          <div className="flex items-center gap-2 print:hidden">
-            <button onClick={() => window.print()} className={actionButton} title="Print document">
-              <Printer className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Print</span>
-            </button>
-            <button onClick={handleCopyLink} className={actionButton} title="Copy link">
-              {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Share2 className="h-3.5 w-3.5" />}
-              <span className="hidden sm:inline">{copied ? 'Copied!' : 'Share'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Document header */}
-        <div className="mt-10 border-b border-border pb-10 sm:mt-14">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              {badge}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-medium text-textSecondary">
+      <div className={cn(RAIL, 'py-10 sm:py-14 opacity-0 animate-fade-in motion-reduce:animate-none motion-reduce:opacity-100')}>
+        {/* Document header — eyebrow above the title (same pattern as the
+            landing page's section headers), "Updated" as a quiet meta line
+            instead of a second competing pill. */}
+        <div className="border-b border-border pb-10">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">{badge}</p>
+          <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+            <h1 className="text-4xl font-bold tracking-tight text-text sm:text-5xl">{title}</h1>
+            <span className="flex items-center gap-1.5 text-xs font-medium text-textSecondary">
               <Clock className="h-3.5 w-3.5" />
               Updated {lastUpdated}
             </span>
           </div>
-
-          <h1 className="mt-5 text-4xl font-bold tracking-tight text-text sm:text-5xl">{title}</h1>
-
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-textSecondary sm:text-base">
             Please read this document carefully. It defines institutional compliance, user
             expectations, and privacy parameters for portal access.
@@ -180,6 +155,8 @@ export function LegalPageLayout({
           </div>
         </div>
       </div>
+
+      <Footer variant="links" isAuthenticated={isAuthenticated} className="relative border-t border-border bg-surface/60" />
     </div>
   );
 }
@@ -196,7 +173,7 @@ export function LegalSection({
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-20 py-8 first:pt-0 last:pb-0">
+    <section id={id} className="scroll-mt-24 py-8 first:pt-0 last:pb-0">
       <div className="flex items-center gap-2.5">
         {Icon ? <Icon className="h-[18px] w-[18px] shrink-0 text-primary" /> : null}
         <h2 className="text-lg font-semibold tracking-tight text-text sm:text-xl">{heading}</h2>

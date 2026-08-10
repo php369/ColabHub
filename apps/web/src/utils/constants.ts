@@ -219,5 +219,9 @@ export const STORAGE_KEYS = {
   REFRESH_TOKEN: 'srm_portal_refresh_token',
   USER_DATA: 'srm_portal_user',
   THEME: 'srm_portal_theme',
+  /** Isolated from THEME on purpose — public marketing/auth surfaces (landing,
+   * login, legal, verify) default to dark and never inherit or write the
+   * dashboard's own light/dark preference, and vice versa. */
+  PUBLIC_THEME: 'colabhub_public_theme',
   SIDEBAR_COLLAPSED: 'srm_portal_sidebar_collapsed',
 } as const;
