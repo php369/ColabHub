@@ -2,7 +2,45 @@
 
 Single-tenant, per-university project management portal. SRM University-AP is the first deployment.
 
-## For visual verification, it happens on port 5173 only becuase the backend is connected to this port, in terms of google auth and render. If there is already port being used, turn that off and start our server on 5173. But before that, if any api files are edited, then they need to be commited to render before visual verification, so please prompt me to first commit those and then proceed with visual verification.
+## For visual verification, it happens on port 5173 only becuase the backend is connected to this port, in terms of google auth and render. If there is already port being used, turn that off and start our server on 5173. But before that, if any api files are edited, then they need to be commited to render before visual verification, so please prompt me to first commit those and then proceed with visual verification. For multiple viewport test, use the viewport html to test all at once without me needing manual setting of dimension in developer console.
+
+**Before ANY frontend-touching work in the monetization or premium-refresh tracks (and any other
+look/layout/motion/scroll change), read `docs/design/FRONTEND_DESIGN_GUIDE.md` first** — it is the
+canonical design system + verification bar, with the approved public pages (landing/login/legal/
+verify) as the reference implementation.
+
+## Monetization & institute-admin — fourth track, READ THIS TOO (task active)
+
+A fourth, independent initiative adds real monetization (Razorpay recurring billing, itemized
+invoicing, promo codes) and a new per-institute `institute-admin` role on top of the multi-tenancy
+work above:
+
+- **Plan (canonical):** `docs/plan/MONETIZATION_PLAN.md` — phases M0–M8, locked decisions
+  MD1–MD11, the payment/DNS/access `Institute.accessState` state machine that the whole track hangs
+  off of.
+- **Execution trace:** `docs/plan/MONETIZATION_STATUS.md` — same protocol as the other status
+  files: verify the prerequisite phase is `DONE` before starting the next, spot-check its evidence,
+  update on completion.
+
+When the user says "execute monetization phase N" (or similarly references pricing, Razorpay,
+institute-admin, promo codes, or billing), follow the protocol at the top of
+`MONETIZATION_PLAN.md`.
+
+## Premium visual refresh — fifth track, READ THIS TOO (task active)
+
+A fifth, independent initiative is a second, more ambitious visual pass beyond the Design Refresh
+track above — new typography (Google Sans headings, system-font body), a reworked landing/login/
+footer shell, and deeper-than-restyle redesign (layout, states, motion, not just tokens) across
+every page, role by role:
+
+- **Plan (canonical):** `docs/plan/PREMIUM_UX_PLAN.md` — phases V0–V10, locked decisions VD1–VD9.
+  Supersedes `SIGNAL_DESIGN_SYSTEM.md`'s typography lock (VD1); everything else in that doc that
+  isn't explicitly superseded stays in force.
+- **Execution trace:** `docs/plan/PREMIUM_UX_STATUS.md` — same protocol as the other status files.
+
+When the user says "execute premium refresh phase N" (or similarly references the pricing page's
+visual design, the landing page redesign, or Google Sans typography), follow the protocol at the
+top of `PREMIUM_UX_PLAN.md`.
 
 ## Active refactor — READ THIS FIRST (task ended)
 
@@ -50,44 +88,6 @@ code:
 When the user says "execute generalization phase N" (or similarly references institute enrollment,
 multi-university, or the grade-visibility fix), follow the protocol at the top of
 `GENERALIZATION_PLAN.md`.
-
-## Monetization & institute-admin — fourth track, READ THIS TOO (task active)
-
-A fourth, independent initiative adds real monetization (Razorpay recurring billing, itemized
-invoicing, promo codes) and a new per-institute `institute-admin` role on top of the multi-tenancy
-work above:
-
-- **Plan (canonical):** `docs/plan/MONETIZATION_PLAN.md` — phases M0–M8, locked decisions
-  MD1–MD11, the payment/DNS/access `Institute.accessState` state machine that the whole track hangs
-  off of.
-- **Execution trace:** `docs/plan/MONETIZATION_STATUS.md` — same protocol as the other status
-  files: verify the prerequisite phase is `DONE` before starting the next, spot-check its evidence,
-  update on completion.
-
-When the user says "execute monetization phase N" (or similarly references pricing, Razorpay,
-institute-admin, promo codes, or billing), follow the protocol at the top of
-`MONETIZATION_PLAN.md`.
-
-## Premium visual refresh — fifth track, READ THIS TOO (task active)
-
-A fifth, independent initiative is a second, more ambitious visual pass beyond the Design Refresh
-track above — new typography (Google Sans headings, system-font body), a reworked landing/login/
-footer shell, and deeper-than-restyle redesign (layout, states, motion, not just tokens) across
-every page, role by role:
-
-- **Plan (canonical):** `docs/plan/PREMIUM_UX_PLAN.md` — phases V0–V10, locked decisions VD1–VD9.
-  Supersedes `SIGNAL_DESIGN_SYSTEM.md`'s typography lock (VD1); everything else in that doc that
-  isn't explicitly superseded stays in force.
-- **Execution trace:** `docs/plan/PREMIUM_UX_STATUS.md` — same protocol as the other status files.
-
-When the user says "execute premium refresh phase N" (or similarly references the pricing page's
-visual design, the landing page redesign, or Google Sans typography), follow the protocol at the
-top of `PREMIUM_UX_PLAN.md`.
-
-**Before ANY frontend-touching work in the monetization or premium-refresh tracks (and any other
-look/layout/motion/scroll change), read `docs/design/FRONTEND_DESIGN_GUIDE.md` first** — it is the
-canonical design system + verification bar, with the approved public pages (landing/login/legal/
-verify) as the reference implementation.
 
 ## Repo layout
 
