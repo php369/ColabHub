@@ -15,7 +15,7 @@ legible, not a wall of text.
 | V1 | Shared chrome | DONE | 2026-08-10 | eb99194 |
 | V2 | Public surfaces | DONE | 2026-08-11 | 797294c |
 | V3 | Institute onboarding + DNS verification + frozen-dashboard screens | TODO | | |
-| V4 | Student pages | DONE | 2026-08-11 | (uncommitted — see note) |
+| V4 | Student pages | DONE | 2026-08-11 | e901ab8 |
 | V5 | Faculty/Coordinator pages | TODO | | |
 | V6 | Admin + Institute-admin pages | TODO | | |
 | V7 | View-only pages | TODO | | |
@@ -586,6 +586,5 @@ all-roles chrome decision belonging to V9/V10, not a student-only redesign.
 - A second faculty-side action mid-flow (e.g. approving a join request live) to watch the student side
   update in real time.
 
-No `apps/api` file changed, so the commit-to-Render rule didn't apply. **Not yet committed** — per
-the standing instruction to only commit on explicit request; ask the user before creating the commit
-this evidence entry's hash will reference.
+No `apps/api` file changed, so the commit-to-Render rule didn't apply. Committed at `e901ab8` after
+the owner confirmed (asked explicitly per the standing no-auto-commit rule).
