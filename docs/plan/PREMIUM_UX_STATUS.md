@@ -351,3 +351,78 @@ each commit) — zero horizontal overflow, mobile sheet renders opaque with the 
 positioned above it (a mid-entrance-animation screenshot briefly looked broken/transparent — not a
 real bug, confirmed by re-screenshotting after the sheet's `motion.div` settled). No `apps/api`
 file touched in either round, so the commit-to-Render rule didn't apply.
+
+### V2 — Addendum 2: landing copy revamp (PAS), pricing repack, footer + popover rework (2026-08-11)
+
+Owner-directed content pass over the same V2 surfaces — no new phase, no visual-system change.
+Driven by the brief "the landing page reads student-facing and text-heavy; the buyer is a dean,
+HOD, coordinator, or administrator." Executed with the installed `copywriting`, `copy-editing`, and
+`pricing` skills. An initial pass was **rejected** as too conservative (a tightening, not a
+revamp); this entry is the accepted rework. Guide updated in place — see its §1 brand-marks bullet,
+§2 `balance` vs `pretty` correction, §7 CTA/pricing/landing-narrative rules, and §8 items 3–4.
+
+**Copy (PAS: problem → solution → capability → price → objection):**
+- New **problem section** between hero and features (`PROBLEMS`) — fragmentation, no visibility,
+  manual follow-up, matching the three pains the owner named. Deliberately flatter treatment than
+  the capability bento (plain bordered cards, no spotlight) so the beat reads as a different kind
+  of section. Features section re-eyebrowed `Capabilities` → `The solution`.
+- Hero moved from stating scope ("From proposal to grade release") to stating value — **"Complete
+  oversight of every project you run"** — visibility being the decision-maker's first question.
+- Capability copy recast to institutional consequence; `index.html` description/OG/Twitter meta
+  realigned to the same positioning.
+- **Every agitation line is a restatement of how the work runs without a system, never a
+  statistic** — there is no customer data, and PAS is where invented claims creep in.
+
+**Roles:** `PRICING_ROLE_FEATURES` and its 4-column grid **deleted** (only consumer was
+`LandingPage`); replaced by a roles FAQ entry rendered as a compact `dl`, placed second (buyers ask
+"who operates this?" straight after "is this for us?"). Adds **Institute Admin**, described as
+*scope* ("your own administrator, scoped to your institution") not a screen tour — M0/M1 are `DONE`
+so the role is real and server-enforced, but M3's dashboard is `TODO` and M4 billing is unbuilt, so
+neither is claimed. Global `admin` deliberately omitted: that's the platform operator account, not
+something an enrolling institution receives. `FaqItem.answer` widened to `ReactNode` (string
+answers keep the original `<p>` treatment).
+
+**Pricing (both tiers ship the identical product; seats are the only axis):** the two identical
+8-bullet lists were collapsed into one `PRICING_INCLUDED` block below both cards — cards now carry
+only price / seat range / who-it's-for / CTA. Badge "Recommended" → **"Institution-wide"**
+(defensible; the old label was an unevidenced claim). Per-tier `ctaLabel` added: "Start a pilot" /
+"Enrol your institution". **"Book a demo" was explicitly dropped by the owner mid-task** — there is
+no scheduling flow (M2/M6 `TODO`) and enrolment, not a demo, is the conversion goal. All prices
+interpolate `STANDARD_MONTHLY_PRICE_INR` / `STANDARD_SEAT_CAP` (owner changed the price to ₹40,000
+mid-task; it flowed through with no literal to chase).
+
+**Footer** rebuilt to the requested two sections: CTA (punchline + desc + both buttons) left with
+quick links right, then the one-line bottom bar. Standalone brand/description block removed. Social
+marks are now inlined **Simple Icons** paths (LinkedIn + X → `x.com/php369`) with **no circular
+enclosure** — lucide 0.294 has no X mark and its outline style clashed with a solid brand glyph.
+
+**Two bugs found and fixed (neither in scope, both real):**
+1. `ContactPopoverButton` armed its auto-dismiss timer *inside* the `clipboard.writeText` resolve
+   handler while rendering "Email copied" optimistically — so a rejected *or hung* clipboard write
+   left the confirmation on screen permanently with no address shown. Timer is now armed on open;
+   a confirmed failure cancels it and shows the address. Logic extracted to
+   `hooks/ui/useCopyEmailPopover.ts` and shared with `TierCta` (1s vs 1.5s).
+2. Footer section links (including the primary CTA) were **dead clicks on `/privacy` and `/terms`**
+   — they called `scrollToId` for sections that only exist on `/`. Now mirror `PublicNav`'s
+   cross-page pattern (`navigate('/#id')`); verified Enrol from `/terms` lands on `/#pricing`.
+
+**Wrapping (owner-reported):** section titles were spilling exactly one word onto a second line on
+a laptop. `SectionHeader` now uses **`[text-wrap:pretty]`, not `balance`** (balance evens to 50/50,
+which is wrong here — see guide §2), with the title on a wider measure (`max-w-4xl`) than its sub
+(`max-w-2xl`), plus two subs shortened to fit. Measured per width: **1024/1440 → every section
+title and sub on one line**; 768 → titles 2L / subs 1L; 390 → naturally distributed.
+
+**Viewport harness now committed:** `apps/web/public/__viewport.html` — same-origin iframes at true
+widths (390/768/1024/1440), CSS-transform-scaled so all four fit one screenshot, guarded to
+`localhost`/`127.0.0.1`. This ends the create-and-delete-a-throwaway cycle the earlier V2 entries
+describe. `resize_window` remains a confirmed no-op (tab renders on a fixed 1536px offscreen
+surface; `sm` always matches).
+
+**Verification:** `build:check` green after every change. Live on 5173 across all four widths via
+the harness; roles FAQ, pricing block, and both footers (landing + `/terms`) eyeballed; popover
+timing measured on both success and failure paths with a real click (success) and a scripted click
+(failure — no user activation, so `writeText` rejects). Three hidden-tab artifacts diagnosed rather
+than "fixed": lingering Radix popper node (exit transition needs rAF), ~1s `setTimeout` clamping,
+and script-click clipboard rejection — all now recorded in guide §8.4. **Not verified:** true mobile
+hardware; the harness is a breakpoint check, not a device check. No `apps/api` file touched, so the
+commit-to-Render rule didn't apply.

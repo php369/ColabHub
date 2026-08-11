@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Viewport matrix — ColabHub</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #0b0d10; color: #e6e8eb; font: 13px/1.4 ui-sans-serif, system-ui, sans-serif; }
+    header { padding: 10px 14px; border-bottom: 1px solid #23262b; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    header code { background: #16191d; padding: 2px 6px; border-radius: 4px; color: #9fb4ff; }
+    #stage { display: flex; align-items: flex-start; gap: 24px; padding: 16px; transform-origin: top left; }
+    .frame { display: flex; flex-direction: column; gap: 6px; flex: 0 0 auto; }
+    .label { font-weight: 600; letter-spacing: .04em; text-transform: uppercase; font-size: 11px; color: #8b93a1; }
+    iframe { border: 1px solid #2b2f36; background: #fff; display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Viewport matrix</strong>
+    <span>path <code id="p"></code></span>
+    <span>widths <code id="w"></code></span>
+    <span>scale <code id="s"></code></span>
+    <span style="color:#8b93a1">?path=/&amp;w=390,768,1024,1440&amp;h=1400</span>
+  </header>
+  <div id="stage"></div>
+
+  <script>
+    // Renders the app at several TRUE viewport widths at once. Each iframe is
+    // laid out at its real width so the app's media queries resolve exactly as
+    // they would on that device; the whole stage is then visually scaled with
+    // a CSS transform, which does not affect the iframes' internal layout
+    // width. That is what makes a single screenshot a valid multi-breakpoint
+    // check rather than a zoomed-out approximation.
+    // Dev-only tool. It lives in `public/` so Vite serves it same-origin with
+    // the app (which is what lets the harness reach into each iframe to scroll
+    // and measure); that also means it gets copied into `dist/`, so it hard
+    // stops anywhere but a local dev server rather than shipping a live page.
+    if (!['localhost', '127.0.0.1'].includes(location.hostname)) {
+      document.body.innerHTML = '<p style="padding:24px">Dev-only viewport harness.</p>';
+      throw new Error('viewport harness: localhost only');
+    }
+
+    const q = new URLSearchParams(location.search);
+    const path = q.get('path') || '/';
+    const widths = (q.get('w') || '390,768,1024,1440').split(',').map(n => parseInt(n, 10)).filter(Boolean);
+    const height = parseInt(q.get('h') || '1400', 10);
+
+    const stage = document.getElementById('stage');
+    for (const width of widths) {
+      const wrap = document.createElement('div');
+      wrap.className = 'frame';
+      const label = document.createElement('div');
+      label.className = 'label';
+      label.textContent = width + 'px';
+      const f = document.createElement('iframe');
+      f.src = path;
+      f.width = width;
+      f.height = height;
+      f.loading = 'eager';
+      wrap.append(label, f);
+      stage.append(wrap);
+    }
+
+    // Fit the row to the window without changing any iframe's layout width.
+    const GAP = 24, PAD = 32;
+    const total = widths.reduce((a, b) => a + b, 0) + GAP * (widths.length - 1) + PAD;
+    const scale = Math.min(1, (window.innerWidth - 8) / total);
+    stage.style.transform = 'scale(' + scale + ')';
+    document.body.style.height = (height * scale + 120) + 'px';
+
+    document.getElementById('p').textContent = path;
+    document.getElementById('w').textContent = widths.join(' / ');
+    document.getElementById('s').textContent = scale.toFixed(3);
+  </script>
+</body>
+</html>

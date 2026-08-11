@@ -35,6 +35,11 @@ motion from the content outward. If the diff reads as "old page + new classes", 
   a default (one deliberate accent-word gradient max, using the two-layer selectable-base +
   `aria-hidden` overlay trick in `LandingPage.tsx`), ambient blurred glow spheres, decorative
   full-viewport raster images, cream/terracotta palettes.
+- **Third-party brand marks come from Simple Icons (CC0), inlined as a `path` — never lucide.** The
+  pinned lucide (0.294) predates X's rebrand and ships only the old Twitter bird, and its outline
+  style reads as a UI icon sitting next to a solid brand mark rather than alongside one. Two paths
+  don't justify a dependency: see `BRAND_ICONS` in `Footer.tsx`. Brand marks get **no circular or
+  boxed enclosure** — bare glyph, `text-textSecondary` → `hover:text-text`, sized ~18px.
 - **Backdrops are CSS, not images:** radial brand tint + grid fade, painted through tokens so both
   themes get them free:
   `background: radial-gradient(… color-mix(in oklch, var(--primary) 7%, transparent) …)` and grid
@@ -72,8 +77,19 @@ motion from the content outward. If the diff reads as "old page + new classes", 
 | Headings (h1–h4 automatic) | Google Sans 400–700 variable | `font-heading` | Real weight range tops out at 700 — `font-extrabold/black` silently clamp; don't use them. |
 | Body / UI | System stack | `font-sans` | Zero web-font bytes. Don't fake light weights (`font-light` renders unreliably on system stacks). |
 
-- Display text gets `tracking-tight`, `leading-[1.05–1.1]`, and **`[text-wrap:balance]`** — a
-  headline must never orphan a single word onto its own line; widen the max-width or balance it.
+- Display text gets `tracking-tight`, `leading-[1.05–1.1]`, and a wrap mode — a headline must never
+  orphan a single word onto its own line; widen the max-width first, then pick the right mode.
+- **`balance` vs `pretty` is not interchangeable (corrected 2026-08-11).** `[text-wrap:balance]`
+  evens every line to roughly 50/50 — right for the hero's 2-line display type, wrong for section
+  headers, where it turns a nearly-full single line into two half-empty ones. Section headers use
+  **`[text-wrap:pretty]`**: lines stay greedily full and only pull back enough to kill the short
+  last line, so any remainder lands at ~20–25%. The owner-stated target is *one line on laptop
+  (≥1024px), a ~20–25% tail below that* — not an even split.
+- **Wrapping is a width problem before it is a CSS problem.** `SectionHeader` gives the title a
+  wider measure than its own sub (`max-w-4xl` wrapper, sub re-capped at `max-w-2xl`): at 36px the
+  title needs the room to hold one line on a laptop, while body copy still wants ~65ch. If a sub
+  still tails onto a second line at 1024px, **shorten the copy** — 1024px at `max-w-2xl` fits about
+  77 characters on one line, which is a useful budget when writing section subs.
 - Watch atomic inline-blocks in headlines: an `inline-block` accent span makes the position right
   after it a legal line-break even before punctuation — keep trailing punctuation *inside* the span.
 - Eyebrow pattern above section titles: `text-xs font-semibold uppercase tracking-[0.18em]
@@ -179,13 +195,35 @@ motion from the content outward. If the diff reads as "old page + new classes", 
 ## 7 · Content & states
 
 - Copy states what the product does, plainly — no invented stats, no testimonials that don't exist,
-  CTA labels match behavior (a button that only copies an email says "Talk to us", not
-  "Get Started"). British "enrol" per existing product copy.
+  no capability that isn't built. British "enrol"/"programme" per existing product copy.
+- **CTA labels name the commitment, not a flow that doesn't exist.** The pricing CTAs read
+  "Start a pilot" / "Enrol your institution" — both true of what the buyer is agreeing to, and both
+  honest about a button that copies an email, because the popover says so in one line. "Book a demo"
+  was explicitly rejected for this surface: there is no scheduling flow (M2/M6 are `TODO`), and a
+  demo label on a clipboard copy is a broken promise on the highest-intent click on the page.
+- **Landing copy runs problem → solution → capability → price → objection.** The public page sells
+  to institutional decision-makers (deans, HODs, coordinators, administrators), not students: lead
+  each capability with its institutional consequence ("so you can see exactly where any project
+  stands"), and keep agitation to restatements of how the work runs without a system — never a
+  statistic, since there is no customer data to support one.
+- **Pricing: tiers that ship the same product state the feature set once.** Standard and Institution
+  differ only by seats, so the shared list lives below both cards ("Every plan includes") instead of
+  being duplicated inside each — two identical bullet lists read as a bug and cost a pointless
+  comparison. Badges must be defensible: "Institution-wide" describes the tier, "Popular"/
+  "Recommended" would be an unevidenced claim.
 - Every page designs its empty/loading/error states (VD2). Skeletons must mirror the real layout
   they precede (`LegalPageSkeleton` after the rework is the example — the old one mimicked a layout
   that no longer existed).
 - Confirmations anchor to their trigger (popover, `ContactPopoverButton`/`TierCta`), not corner
-  toasts (VD9).
+  toasts (VD9), and **dismiss themselves** — 1s for a bare acknowledgement ("Email copied"), 1.5s
+  when there's a next step to read. Keep the success copy to a glance; anything longer is gone
+  before it can be read. Both share `hooks/ui/useCopyEmailPopover.ts`.
+- **Clipboard-confirmation gotcha (cost a real bug, 2026-08-11):** arm the dismiss timer when the
+  popover opens, **never inside the `clipboard.writeText` success handler**. `writeText` can reject
+  *or hang indefinitely* when the document isn't focused, and since the optimistic "copied" message
+  renders immediately, a timer that only exists on the resolve path leaves the confirmation stuck on
+  screen forever. A *confirmed* failure then cancels the timer and shows the address — the one state
+  that must stay readable.
 - **Loaders don't narrate.** `SRMPageLoader`'s old "Initializing Portal" / "Securing connection..."
   copy announced what the spinner already showed — cut it. A loading state's job is to look
   deliberate while it waits, not explain itself; the mark + one ring is the whole message.
@@ -195,17 +233,37 @@ motion from the content outward. If the diff reads as "old page + new classes", 
 1. `pnpm --filter web build:check` green (real tsc), zero new build warnings.
 2. **Look at every touched route live on port 5173** — code-reading is not verification. If any
    `apps/api` file changed, prompt the user to commit to Render first (CLAUDE.md).
-3. **375 / 768 / 1280 + both themes.** When window resizing is unavailable (this session's
-   `resize_window` is a known no-op), drop a temporary `apps/web/public/responsive-check.html` with
-   same-origin iframes at 375/768 — media queries resolve against the iframe viewport, so this is a
-   valid Tailwind-breakpoint check. **Delete the harness before committing.** Check
-   `scrollWidth − innerWidth ≤ 0` per frame (no horizontal overflow), open the mobile menu, and
-   toggle dark via the real UI control.
+3. **390 / 768 / 1024 / 1440 + both themes**, via the committed harness at
+   **`apps/web/public/__viewport.html`** (`?path=/&w=390,768,1024,1440&h=1500`). It renders the app
+   in same-origin iframes at those true widths — media queries resolve against each iframe's own
+   viewport, so it is a valid Tailwind-breakpoint check — then scales the whole row with a CSS
+   transform so every breakpoint fits one screenshot. Being same-origin, it also lets you reach into
+   `iframe.contentDocument` to scroll each frame to a section or measure rendered line counts
+   (`height / lineHeight`), which is how header wrapping is checked per width.
+   - **Do not delete it after use.** Earlier phases created and deleted a throwaway harness every
+     time; it is now committed and guarded to `localhost`/`127.0.0.1` so it renders nothing if it
+     ever reaches production.
+   - `resize_window` is a **known no-op** in this environment — the automated tab is rendered on a
+     fixed offscreen surface, so `innerWidth` stays pinned (1536px) and `sm` always matches. The
+     harness is the substitute, not a fallback.
+   - Still check `scrollWidth − innerWidth ≤ 0` per frame, open the mobile menu, and toggle dark via
+     the real UI control.
 4. **Hidden-tab gotcha:** Chrome suspends rAF, native smooth scrolling, *and* CSS
    transition/animation progress in background tabs — an automated tab mid-verification is usually
-   hidden. Inject `* { transition-duration:0s!important; animation-duration:0s!important;
+   hidden (`document.visibilityState === 'hidden'` even while screenshots render). Inject
+   `* { transition-duration:0s!important; animation-duration:0s!important;
    animation-delay:0s!important }` before screenshots of entrance states, and verify scroll
    *end-positions* via JS, not eased motion.
+   - **Assert on state, not on DOM presence.** A Radix popover set to `open=false` keeps its
+     `[data-radix-popper-content-wrapper]` node mounted in a hidden tab because the exit transition
+     never completes without rAF — which reads exactly like "the auto-dismiss is broken." Check
+     `aria-expanded` on the trigger or `data-state` on the content instead. (This masqueraded as a
+     bug for several rounds on 2026-08-11.)
+   - `setTimeout` is throttled to ~1s granularity in a hidden tab, so a 1000ms timer may not be
+     observably distinguishable from a 1500ms one — poll and report elapsed times rather than
+     asserting an exact delay.
+   - Script-driven `.click()` has no user activation, so `clipboard.writeText` rejects — that
+     exercises the *failure* path. Use a real `computer` click to test the success path.
 5. Self-critique against §1's banned list and the reference implementation before declaring done —
    "builds green and looks similar to before" is the documented failure mode, not success.
 

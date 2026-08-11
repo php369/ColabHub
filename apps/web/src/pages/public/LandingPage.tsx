@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight, ArrowLeft, BookOpen, Users, GraduationCap, CalendarCheck2, ClipboardEdit, Warehouse,
   Check, ChevronDown, Mail, MessageCircle, Plus, RotateCw, Lock, X,
-  LayoutDashboard, FileText, Inbox, UsersRound,
+  LayoutDashboard, FileText, Inbox, UsersRound, Shuffle, EyeOff, Hourglass,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { ROUTES } from '../../utils/constants';
@@ -14,34 +14,86 @@ import { Footer } from '../../components/layout/Footer';
 import { PublicNav } from '../../components/layout/PublicNav';
 import { scrollToId } from '../../utils/smoothScroll';
 import { SUPPORT_EMAIL } from '../../utils/contact';
-import { PRICING_TIERS, PRICING_ROLE_FEATURES, type PricingTier } from '../../utils/pricing';
+import { useCopyEmailPopover } from '../../hooks/ui/useCopyEmailPopover';
+import {
+  PRICING_TIERS, PRICING_INCLUDED, STANDARD_SEAT_CAP, STANDARD_MONTHLY_PRICE_INR, type PricingTier,
+} from '../../utils/pricing';
 import { RAIL } from '../../utils/publicLayout';
 import { cn } from '../../utils/cn';
 
-const FAQS: { question: string; answer: string }[] = [
+/** Roles the platform actually enforces, ordered by institutional authority.
+ * The global platform `admin` is deliberately absent — that is our operator
+ * account, not something an enrolling institution is given. */
+const ROLES: { role: string; detail: string }[] = [
+  { role: 'Institute Admin', detail: 'Your own administrator, scoped to your institution — manages users, terms, and configuration without waiting on us.' },
+  { role: 'Coordinator', detail: 'Owns a track end to end: panels, windows, extensions, and grade release.' },
+  { role: 'Faculty', detail: 'Supervises projects, mentors teams, runs reviews, and grades submissions.' },
+  { role: 'Student', detail: 'Applies to projects, forms teams, submits work, and tracks assessments.' },
+  { role: 'View-only', detail: 'Read-only performance and mark-distribution dashboards for deans, HODs, and stakeholders who need oversight, not operations.' },
+];
+
+/** Ordered as an institutional buyer reads: fit → who operates it → adoption
+ * risk → configurability → commercials → commercial risk → trust. */
+const FAQS: { question: string; answer: React.ReactNode }[] = [
   {
     question: 'Who is ColabHub built for?',
-    answer: 'Universities running structured academic project programs — final-year capstones, research projects, internships — where students, faculty, coordinators, and administrators all need one shared workflow instead of email threads and spreadsheets.',
+    answer: 'Universities running structured project programmes — final-year projects, research programmes, internships — where faculty, coordinators, and administrators need one shared workflow instead of email threads and spreadsheets.',
   },
   {
-    question: 'How is pricing calculated?',
-    answer: 'By seats — every active student, faculty, coordinator, and view-only account combined. Standard covers up to 3,000 seats at a fixed monthly price. Institution tier is custom-priced for anything larger.',
+    question: 'What roles does the platform support?',
+    answer: (
+      <dl className="space-y-3">
+        {ROLES.map((r) => (
+          <div key={r.role} className="sm:flex sm:gap-4">
+            <dt className="shrink-0 text-sm font-semibold text-text sm:w-36">{r.role}</dt>
+            {/* Stacked below `sm`, the row's own spacing sits on the wrapper,
+                so dt/dd would otherwise run flush into one another. */}
+            <dd className="mt-0.5 text-sm leading-relaxed text-textSecondary sm:mt-0">{r.detail}</dd>
+          </div>
+        ))}
+      </dl>
+    ),
   },
   {
     question: 'How long does setup take?',
-    answer: 'Our team provisions your institution and verifies your domain before go-live, so accounts are only ever created for people who actually belong to yours. Most institutions are up and running within a few working days of getting in touch.',
+    answer: 'We provision your institution and verify your domain before go-live, so accounts only ever belong to your people. Most institutions are live within a few working days.',
   },
   {
     question: 'Can we configure our own project types and departments?',
-    answer: 'Yes. Term tracks, project types, and assessment structures are configured per institution, not hardcoded — your program\'s own terminology and workflow, not a generic template.',
+    answer: 'Yes. Term tracks, project types, and assessment structures are configured per institution — your programme\'s own terminology and workflow, not a generic template.',
+  },
+  {
+    question: 'How is pricing calculated?',
+    answer: `By seats — every active student, faculty, coordinator, institute admin, and view-only account. Standard covers up to ${STANDARD_SEAT_CAP.toLocaleString('en-IN')} seats at a fixed ₹${STANDARD_MONTHLY_PRICE_INR.toLocaleString('en-IN')}/month + GST. Institution is priced to your seat count.`,
   },
   {
     question: 'What happens if we outgrow our seat limit?',
-    answer: 'You\'ll see a clear warning as you approach the cap, well before it blocks anything. Crossing it just means moving to Institution tier — no data migration, no downtime.',
+    answer: 'We notify you well before you reach it. Crossing the limit means we revise pricing to your new seat count and move you to Institution — no data migration, no downtime.',
   },
   {
     question: 'How is our data handled?',
-    answer: 'Google sign-in for identity, encrypted storage, and a full audit trail on every record change. The details are in our Privacy Policy and Terms of Service, linked in the footer below.',
+    answer: 'Google sign-in for identity, encrypted storage, and a full audit trail on every record change. Your data stays exportable at any time. Full details are in our Privacy Policy and Terms of Service, linked below.',
+  },
+];
+
+/** PAS "problem + agitation" beat. Every line is a restatement of how the
+ * work runs without a system — never a statistic, since we have no customer
+ * data to support one. */
+const PROBLEMS = [
+  {
+    icon: Shuffle,
+    title: 'The programme lives in five places',
+    desc: 'Proposals in email, teams in spreadsheets, reports in drives, grades in a file on somebody\'s laptop. No single record of who is doing what.',
+  },
+  {
+    icon: EyeOff,
+    title: 'Progress is invisible until review day',
+    desc: 'Status sits in individual faculty inboxes. Nobody above them can see which teams have stalled while there is still a term left to fix it.',
+  },
+  {
+    icon: Hourglass,
+    title: 'Coordination runs on manual follow-up',
+    desc: 'Chasing minutes, approvals, panel assignments, and mark sheets by hand — every review, every cohort, every term.',
   },
 ];
 
@@ -49,7 +101,7 @@ const HOW_IT_WORKS = [
   {
     step: '01',
     title: 'Enrol your institution',
-    desc: 'Pick a plan and share your institution\'s details — name, domains, and the programs you run.',
+    desc: 'Pick a plan and share your institution\'s name, domains, and the programmes you run.',
   },
   {
     step: '02',
@@ -59,7 +111,7 @@ const HOW_IT_WORKS = [
   {
     step: '03',
     title: 'Invite everyone',
-    desc: 'Upload your roster once. Students and faculty sign in with their institution Google account — no passwords.',
+    desc: 'Upload your roster. Students and faculty sign in with their institution Google account — no passwords.',
   },
 ];
 
@@ -67,12 +119,30 @@ const HOW_IT_WORKS = [
 /* Local building blocks                                              */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Wrapping is deliberate here, and `balance` is the wrong tool for it.
+ *
+ * At `max-w-2xl` these headings each spilled exactly one word onto a second
+ * line — the classic orphan. `text-wrap: balance` "fixes" that by evening the
+ * lines out at roughly 50/50, which on a laptop turns a nearly-full single
+ * line into two half-empty ones. `pretty` instead keeps lines greedily full
+ * and only pulls back enough to avoid the short last line, so the remainder
+ * lands at ~20–25% rather than half.
+ *
+ * The title also gets a wider measure than the body copy (`max-w-4xl` vs
+ * `max-w-2xl`): at 36px the headline needs the room to stay on one line on a
+ * laptop, while the sub still wants a readable ~65ch measure.
+ */
 function SectionHeader({ eyebrow, title, sub }: { eyebrow: string; title: string; sub?: string }) {
   return (
-    <div className="mx-auto mb-12 max-w-2xl text-center sm:mb-16">
+    <div className="mx-auto mb-12 max-w-4xl text-center sm:mb-16">
       <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-primary">{eyebrow}</p>
-      <h2 className="text-3xl font-bold tracking-tight text-text sm:text-4xl">{title}</h2>
-      {sub && <p className="mt-4 text-base leading-relaxed text-textSecondary sm:text-lg">{sub}</p>}
+      <h2 className="text-3xl font-bold tracking-tight text-text [text-wrap:pretty] sm:text-4xl">{title}</h2>
+      {sub && (
+        <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-textSecondary [text-wrap:pretty] sm:text-lg">
+          {sub}
+        </p>
+      )}
     </div>
   );
 }
@@ -191,7 +261,7 @@ function ProductFrame() {
         </div>
         <div className="ml-3 flex items-center gap-2 rounded-t-lg bg-surface px-4 py-2 text-[11px] font-medium text-text">
           <img src="/branding/ColabHub-Favicon.svg" alt="" className="h-3.5 w-3.5 object-contain" />
-          ColabHub — Faculty Dashboard
+          ColabHub
           <X className="ml-2 h-3 w-3 text-textSecondary" />
         </div>
         <Plus className="mb-2.5 ml-1 h-3.5 w-3.5 text-textSecondary" />
@@ -206,9 +276,9 @@ function ProductFrame() {
         </div>
         <div className="flex h-7 flex-1 items-center gap-1.5 rounded-full bg-muted px-3.5 text-[11px] text-textSecondary">
           <Lock className="h-3 w-3" />
-          projects.university.edu/dashboard
+          colabhub.in/dashboard
         </div>
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/15 text-[9px] font-bold text-primary">AM</span>
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/15 text-[9px] font-bold text-primary">PP</span>
       </div>
 
       {/* App — min-height tuned to read as an actual laptop-screen aspect
@@ -244,9 +314,9 @@ function ProductFrame() {
             ))}
           </div>
           <div className="mt-auto flex items-center gap-2 rounded-md border border-border px-2.5 py-2">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/15 text-[8px] font-bold text-primary">AM</span>
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/15 text-[8px] font-bold text-primary">PP</span>
             <span className="min-w-0">
-              <span className="block truncate text-[10px] font-semibold text-text">Dr. Ananya Mehta</span>
+              <span className="block truncate text-[10px] font-semibold text-text">Dr. Poojan Patel</span>
               <span className="block text-[9px] text-textSecondary">Faculty</span>
             </span>
           </div>
@@ -256,7 +326,7 @@ function ProductFrame() {
         <div className="min-w-0 flex-1 space-y-4 p-4 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-text sm:text-base">Good morning, Dr. Mehta</p>
+              <p className="text-sm font-semibold text-text sm:text-base">Good morning, Dr. Patel</p>
               <p className="mt-0.5 hidden text-[11px] text-textSecondary sm:block">Here's what needs your attention today.</p>
             </div>
             <span className="shrink-0 rounded-full border border-border px-2.5 py-1 text-[10px] font-medium text-textSecondary">
@@ -328,21 +398,15 @@ function ProductFrame() {
   );
 }
 
-function TierCta({ tier }: { tier: PricingTier }) {
-  const [open, setOpen] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
+/** Slightly longer than Contact's 1s — this popover carries a next step to
+ * read, not just an acknowledgement. */
+const TIER_CTA_AUTO_HIDE_MS = 1500;
 
-  const handleOpenChange = (next: boolean) => {
-    setOpen(next);
-    if (!next) return;
-    navigator.clipboard.writeText(SUPPORT_EMAIL).then(
-      () => setCopyFailed(false),
-      () => setCopyFailed(true)
-    );
-  };
+function TierCta({ tier }: { tier: PricingTier }) {
+  const { open, copyFailed, onOpenChange } = useCopyEmailPopover(TIER_CTA_AUTO_HIDE_MS);
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -354,18 +418,23 @@ function TierCta({ tier }: { tier: PricingTier }) {
           )}
         >
           <MessageCircle className="h-4 w-4" />
-          Talk to us
+          {tier.ctaLabel}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="center" sideOffset={10} className="w-64 rounded-lg border-border bg-surface p-4 text-center shadow-lg">
-        <p className="text-xs leading-relaxed text-textSecondary">
-          Self-serve sign-up is on its way. Reach out and we'll get {tier.name === 'Standard' ? 'your institution' : 'your rollout'} set up.
-        </p>
-        <div className="mt-3 flex items-center justify-center gap-1.5 text-xs font-semibold text-text">
+      {/* Kept short on purpose: the popover dismisses itself, so anything
+          longer than a glance would be gone before it could be read. */}
+      <PopoverContent align="center" sideOffset={10} className="w-auto max-w-[240px] rounded-lg border-border bg-surface px-3.5 py-3 text-center shadow-lg">
+        <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-text">
           {copyFailed ? <Mail className="h-3.5 w-3.5 shrink-0 text-primary" /> : <Check className="h-3.5 w-3.5 shrink-0 text-success" />}
-          <span>{copyFailed ? 'Reach us at' : 'Copied to clipboard'}</span>
+          <span>{copyFailed ? 'Reach us at' : 'Email copied'}</span>
         </div>
-        <p className="mt-1 break-all font-mono text-[11px] text-textSecondary">{SUPPORT_EMAIL}</p>
+        {copyFailed ? (
+          <p className="mt-1 break-all font-mono text-[11px] text-textSecondary">{SUPPORT_EMAIL}</p>
+        ) : (
+          <p className="mt-1.5 text-[11px] leading-relaxed text-textSecondary">
+            Send us your institution and seat count.
+          </p>
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -373,7 +442,7 @@ function TierCta({ tier }: { tier: PricingTier }) {
 
 function FaqItem({
   id, question, answer, isOpen, onToggle,
-}: { id: string; question: string; answer: string; isOpen: boolean; onToggle: () => void }) {
+}: { id: string; question: string; answer: React.ReactNode; isOpen: boolean; onToggle: () => void }) {
   return (
     <div className="border-b border-border">
       <h3>
@@ -402,7 +471,13 @@ function FaqItem({
         style={{ gridTemplateRows: isOpen ? '1fr' : '0fr' }}
       >
         <div className="overflow-hidden">
-          <p className="pb-5 pr-8 text-sm leading-relaxed text-textSecondary">{answer}</p>
+          {/* String answers keep the original paragraph treatment; richer
+              answers (the roles list) bring their own layout. */}
+          {typeof answer === 'string' ? (
+            <p className="pb-5 pr-8 text-sm leading-relaxed text-textSecondary">{answer}</p>
+          ) : (
+            <div className="pb-5 pr-8">{answer}</div>
+          )}
         </div>
       </div>
     </div>
@@ -472,23 +547,22 @@ export function LandingPage() {
         {/* [text-wrap:balance] keeps the headline on evenly-filled lines —
             never a one-word orphan on its own line. */}
         <h1 className="mx-auto mt-8 max-w-5xl text-[2.75rem] font-bold leading-[1.06] tracking-tight text-text opacity-0 animate-fade-in-up [animation-delay:80ms] [text-wrap:balance] sm:text-6xl lg:text-7xl motion-reduce:animate-none motion-reduce:opacity-100">
-          From proposal to{' '}
-          {/* The comma lives inside the accent span: the wrapper is an
-              atomic inline-block, and a bare comma after it becomes a legal
-              break opportunity — the exact orphaned-", on" line break this
-              guards against. */}
+          Complete oversight of{' '}
+          {/* Accent stays an atomic inline-block so the phrase can never be
+              split across lines; no trailing punctuation here, so the plain
+              word after it is a safe break opportunity. */}
           <span className="relative inline-block">
             {/* Selectable base in solid primary; gradient overlay is purely
                 decorative (::selection can't override transparent fill). */}
-            <span className="text-primary">final grade,</span>
+            <span className="text-primary">every project</span>
             <span
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 select-none bg-gradient-to-r from-primary to-chart-4 bg-clip-text text-transparent"
             >
-              final grade,
+              every project
             </span>
           </span>{' '}
-          on one platform.
+          you run.
         </h1>
 
         {/* max-w-3xl (not the more typical 2xl): at this copy length,
@@ -497,8 +571,8 @@ export function LandingPage() {
             wrapped, it can't merge a line back down. Widening the
             container is what actually fits the sentence onto two. */}
         <p className="mx-auto mt-7 max-w-3xl text-base leading-relaxed text-textSecondary opacity-0 animate-fade-in-up [animation-delay:160ms] [text-wrap:balance] sm:text-lg motion-reduce:animate-none motion-reduce:opacity-100">
-          ColabHub is where universities run academic projects — students, faculty, coordinators,
-          and administrators in one secure workflow, not a hundred email threads.
+          One system for proposals, mentorship, reviews, and grade release —
+          with an audit trail behind every academic decision.
         </p>
 
         <div className="mt-10 flex flex-col items-center justify-center gap-3 opacity-0 animate-fade-in-up [animation-delay:240ms] sm:flex-row motion-reduce:animate-none motion-reduce:opacity-100">
@@ -550,13 +624,40 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* ---------- Features (bento) ---------- */}
+      {/* ---------- Problem (PAS: problem + agitation) ---------- */}
+      {/* Deliberately a flatter treatment than the capability bento below —
+          plain bordered cards, no spotlight — so the problem beat reads as a
+          different kind of section rather than more feature cards. */}
+      <section className="border-t border-border">
+        <div className={cn(RAIL, 'py-20 sm:py-28')}>
+          <SectionHeader
+            eyebrow="The problem"
+            title="Project programmes outgrow email and spreadsheets"
+            sub="The workflow still runs — on the goodwill of whoever is willing to chase it."
+          />
+          <div className="mx-auto grid max-w-5xl gap-4 sm:grid-cols-3">
+            {PROBLEMS.map((p, i) => (
+              <Reveal key={p.title} delay={i * 70}>
+                <div className="h-full rounded-lg border border-border bg-surface/40 p-6">
+                  <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-md bg-muted text-textSecondary">
+                    <p.icon className="h-[18px] w-[18px]" />
+                  </div>
+                  <h3 className="mb-1.5 text-base font-semibold text-text">{p.title}</h3>
+                  <p className="text-sm leading-relaxed text-textSecondary">{p.desc}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- Features (bento) — PAS: solution ---------- */}
       <section id="features" className="scroll-mt-10 border-t border-border bg-surface/60">
         <div className={cn(RAIL, 'py-20 sm:py-28')}>
           <SectionHeader
-            eyebrow="Capabilities"
-            title="Everything a project program needs"
-            sub="Six core modules cover the full lifecycle — no plugins, no spreadsheets on the side."
+            eyebrow="The solution"
+            title="One system of record for the whole programme"
+            sub="Six modules cover the full lifecycle — no plugins, nothing bolted on the side."
           />
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12">
             <Reveal className="sm:col-span-2 lg:col-span-6">
@@ -566,8 +667,8 @@ export function LandingPage() {
                 </div>
                 <h3 className="mb-1.5 text-base font-semibold text-text">Academic Projects</h3>
                 <p className="max-w-md text-sm leading-relaxed text-textSecondary">
-                  Manage the entire lifecycle — proposals, team formation, staged reviews, and final
-                  evaluation — with every hand-off tracked.
+                  Every proposal, team, review, and final grade moves through one pipeline — so you
+                  can see exactly where any project stands.
                 </p>
                 <PipelineMotif />
               </SpotlightCard>
@@ -580,18 +681,18 @@ export function LandingPage() {
                 </div>
                 <h3 className="mb-1.5 text-base font-semibold text-text">Meetings & Reviews</h3>
                 <p className="max-w-md text-sm leading-relaxed text-textSecondary">
-                  Schedule reviews, keep minutes of meeting with sign-off and QR verification, and
-                  track approvals and action items.
+                  Reviews scheduled, minutes signed off with QR verification, actions tracked to
+                  closure. Nothing rests on someone remembering.
                 </p>
                 <MeetingsMotif />
               </SpotlightCard>
             </Reveal>
 
             {[
-              { icon: Users, title: 'Team Formation', desc: 'Create teams, invite members, and collaborate efficiently.' },
-              { icon: GraduationCap, title: 'Faculty Mentorship', desc: 'Connect students with supervisors, schedule meetings, and track progress.' },
-              { icon: ClipboardEdit, title: 'Assessments & Evaluation', desc: 'Rubrics, grading, reviewer assignments, approvals, and academic decisions.' },
-              { icon: Warehouse, title: 'Research Repository', desc: 'Store reports, presentations, and project documentation.' },
+              { icon: Users, title: 'Team Formation', desc: 'Teams form inside the platform, every membership on record — no side spreadsheet to reconcile.' },
+              { icon: GraduationCap, title: 'Faculty Mentorship', desc: 'Supervisor allocation, meetings, and progress in one place, with supervision load visible at a glance.' },
+              { icon: ClipboardEdit, title: 'Assessments & Evaluation', desc: 'Rubrics, reviewer assignment, approvals, and grade release — one defensible academic record.' },
+              { icon: Warehouse, title: 'Research Repository', desc: 'Reports, presentations, and documentation held centrally against the project, not in personal drives.' },
             ].map((feature, i) => (
               <Reveal key={feature.title} delay={(i % 4) * 60} className="lg:col-span-3">
                 <SpotlightCard className="h-full p-6">
@@ -613,7 +714,7 @@ export function LandingPage() {
           <SectionHeader
             eyebrow="Getting started"
             title="Live in a few working days"
-            sub="Enrolment to first sign-in is a short, guided path — no migration project, no consultants."
+            sub="No migration project. No consultants. Three steps and your first cohort is on."
           />
           <div className="mx-auto grid max-w-5xl gap-10 sm:grid-cols-3 sm:gap-8">
             {HOW_IT_WORKS.map((item, i) => (
@@ -637,8 +738,8 @@ export function LandingPage() {
         <div className={cn(RAIL, 'py-20 sm:py-28')}>
           <SectionHeader
             eyebrow="Pricing"
-            title="Simple, seat-based pricing"
-            sub="One plan for a single institution's rollout, one for anything larger. No per-role add-ons."
+            title="One product. Priced by scale, not by feature."
+            sub="Both plans ship the entire platform. Seats are the only difference."
           />
 
           <div className="mx-auto grid max-w-4xl gap-6 sm:grid-cols-2">
@@ -654,7 +755,7 @@ export function LandingPage() {
                 >
                   {tier.popular && (
                     <span className="absolute -top-2.5 left-8 rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-semibold text-primary-foreground">
-                      Popular
+                      Institution-wide
                     </span>
                   )}
 
@@ -669,32 +770,31 @@ export function LandingPage() {
                     {tier.seatLabel}
                   </span>
 
-                  <ul className="mt-6 flex-1 space-y-3">
-                    {tier.highlights.map((item) => (
-                      <li key={item} className="flex items-start gap-2.5 text-sm text-textSecondary">
-                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-
-                  <div className="mt-8">
-                    <TierCta tier={tier} />
-                  </div>
+                  <div className="mt-8 flex-1" />
+                  <TierCta tier={tier} />
                 </div>
               </Reveal>
             ))}
           </div>
 
-          {/* Same six capabilities, recast by who uses them day to day. */}
-          <Reveal className="mx-auto mt-16 max-w-6xl">
-            <div className="grid grid-cols-2 gap-x-8 gap-y-8 lg:grid-cols-4">
-              {PRICING_ROLE_FEATURES.map((f) => (
-                <div key={f.role} className="border-l-2 border-border pl-4">
-                  <h4 className="text-sm font-semibold text-text">{f.role}</h4>
-                  <p className="mt-1.5 text-[13px] leading-relaxed text-textSecondary">{f.detail}</p>
-                </div>
-              ))}
+          {/* Feature set stated once, below both cards: the tiers are
+              identical in capability, so two matching bullet lists would
+              read as an error and cost the reader a pointless comparison. */}
+          <Reveal className="mx-auto mt-10 max-w-4xl">
+            <div className="rounded-lg border border-border bg-surface/40 p-8">
+              <h3 className="text-sm font-semibold text-text">Every plan includes</h3>
+              <ul className="mt-5 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+                {PRICING_INCLUDED.map((item) => (
+                  <li key={item} className="flex items-start gap-2.5 text-sm text-textSecondary">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-6 border-t border-border pt-5 text-[13px] leading-relaxed text-textSecondary">
+                Seats count every active account — students, faculty, coordinators, institute
+                admins, and view-only. Billed monthly in INR, plus GST.
+              </p>
             </div>
           </Reveal>
         </div>

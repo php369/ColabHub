@@ -3,13 +3,8 @@
  * (Razorpay checkout wiring) reads the same constant instead of a second
  * hardcoded literal drifting from this one.
  */
-export const STANDARD_MONTHLY_PRICE_INR = 35000;
+export const STANDARD_MONTHLY_PRICE_INR = 40000;
 export const STANDARD_SEAT_CAP = 3000;
-
-export interface PricingRoleFeature {
-  role: string;
-  detail: string;
-}
 
 export interface PricingTier {
   id: 'standard' | 'institution';
@@ -19,7 +14,9 @@ export interface PricingTier {
   seatLabel: string;
   tagline: string;
   popular?: boolean;
-  highlights: string[];
+  /** Enrolment-focused CTA label — the conversion goal is an enrolled
+   * institution, so each tier names the commitment it actually asks for. */
+  ctaLabel: string;
 }
 
 export const PRICING_TIERS: PricingTier[] = [
@@ -29,34 +26,33 @@ export const PRICING_TIERS: PricingTier[] = [
     priceLabel: `₹${STANDARD_MONTHLY_PRICE_INR.toLocaleString('en-IN')}`,
     priceSuffix: '/month + GST',
     seatLabel: `Up to ${STANDARD_SEAT_CAP.toLocaleString('en-IN')} seats`,
-    tagline: 'For a single institution running its project workflow end to end.',
-    highlights: [
-      'Every role included — student, faculty, coordinator, view-only',
-      'Project lifecycle, meetings, assessments, and the research repository',
-      'Email notifications and a full audit trail',
-    ],
+    tagline: 'For one department, cohort, or academic year.',
+    ctaLabel: 'Start a pilot',
   },
   {
     id: 'institution',
     name: 'Institution',
-    priceLabel: 'Custom pricing',
-    seatLabel: 'Unlimited seats',
-    tagline: 'For universities beyond 3,000 seats, with a dedicated rollout.',
+    priceLabel: 'Custom',
+    seatLabel: `Beyond ${STANDARD_SEAT_CAP.toLocaleString('en-IN')} seats`,
+    tagline: 'Every department, every programme, priced on seat count.',
     popular: true,
-    highlights: [
-      'Everything in Standard',
-      'DNS-verified institutional domain',
-      'Dedicated onboarding and priority support',
-    ],
+    ctaLabel: 'Enrol your institution',
   },
 ];
 
-/** Same six capability areas as the landing page's Features section, recast
- * by who uses them — keeps the pricing section's claims grounded in
- * capabilities that actually exist rather than inventing new ones. */
-export const PRICING_ROLE_FEATURES: PricingRoleFeature[] = [
-  { role: 'Student', detail: 'Apply to projects, submit deliverables, track assessments and meeting minutes.' },
-  { role: 'Faculty', detail: 'Manage projects, mentor teams, run reviews, and grade submissions.' },
-  { role: 'Coordinator', detail: 'Oversee tracks, manage panels, approve extensions, and release grades.' },
-  { role: 'View-only', detail: 'Read-only performance and mark-distribution dashboards for stakeholders.' },
+/**
+ * Both tiers ship the identical product — seats are the only axis, so the
+ * feature set is stated once here instead of being duplicated inside each
+ * tier card (where two identical bullet lists read as a mistake and cost
+ * the reader a needless comparison).
+ */
+export const PRICING_INCLUDED: string[] = [
+  'Role-based access for every user type',
+  'The full project lifecycle — proposals to grade release',
+  'Meetings, minutes, and assessment records',
+  'In-app and email notifications',
+  'DNS-verified institutional domain',
+  'Dedicated onboarding and priority support',
+  'A full audit trail on every record change',
+  'Export your data at any time',
 ];

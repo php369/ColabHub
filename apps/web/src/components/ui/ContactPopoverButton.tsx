@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { Mail, Check } from 'lucide-react';
 import { Popover, PopoverTrigger, PopoverContent } from './popover';
+import { useCopyEmailPopover } from '../../hooks/ui/useCopyEmailPopover';
 import { SUPPORT_EMAIL } from '../../utils/contact';
 import { cn } from '../../utils/cn';
 
@@ -9,26 +10,23 @@ interface ContactPopoverButtonProps {
   className?: string;
 }
 
+/** How long the "Email copied" confirmation stays up before dismissing. */
+const AUTO_HIDE_MS = 1000;
+
 /**
  * VD9: the support-email confirmation lives in a popover anchored to the
  * trigger, not a corner toast — the trigger itself carries the answer to
  * "did that work" instead of sending the user's eyes elsewhere.
+ *
+ * Success is a single line that dismisses itself: the address is already on
+ * the clipboard, so printing it again is noise. Failure is the one case that
+ * still needs the address on screen, so that state persists.
  */
 export function ContactPopoverButton({ children, className }: ContactPopoverButtonProps) {
-  const [open, setOpen] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
-
-  const handleOpenChange = (next: boolean) => {
-    setOpen(next);
-    if (!next) return;
-    navigator.clipboard.writeText(SUPPORT_EMAIL).then(
-      () => setCopyFailed(false),
-      () => setCopyFailed(true)
-    );
-  };
+  const { open, copyFailed, onOpenChange } = useCopyEmailPopover(AUTO_HIDE_MS);
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <button type="button" className={className}>
           {children}
@@ -37,13 +35,16 @@ export function ContactPopoverButton({ children, className }: ContactPopoverButt
       <PopoverContent
         align="center"
         sideOffset={8}
-        className="w-auto min-w-0 max-w-[220px] rounded-xl border-border bg-surface p-3 text-center shadow-lg"
+        className={cn(
+          'w-auto min-w-0 rounded-xl border-border bg-surface px-3 py-2 text-center shadow-lg',
+          copyFailed && 'max-w-[220px] p-3'
+        )}
       >
         <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-text">
           {copyFailed ? <Mail className="h-3.5 w-3.5 shrink-0 text-primary" /> : <Check className="h-3.5 w-3.5 shrink-0 text-success" />}
-          <span>{copyFailed ? 'Reach us at' : 'Copied to clipboard'}</span>
+          <span>{copyFailed ? 'Reach us at' : 'Email copied'}</span>
         </div>
-        <p className="mt-1 font-mono text-[11px] text-textSecondary break-all">{SUPPORT_EMAIL}</p>
+        {copyFailed && <p className="mt-1 break-all font-mono text-[11px] text-textSecondary">{SUPPORT_EMAIL}</p>}
       </PopoverContent>
     </Popover>
   );
