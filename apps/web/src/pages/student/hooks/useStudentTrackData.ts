@@ -95,9 +95,12 @@ export function useStudentTrackData() {
     enabled: !!track,
     staleTime: staleTimes.standard,
     queryFn: async () => {
+      // Both fetches must be allowed to reject here — a real network/server
+      // failure needs to surface as bundleQuery.isError, not silently render
+      // as "no submissions yet"/"nothing graded yet" (see `isError` below).
       const [soloRes, evalRes] = await Promise.all([
-        api.get('/submissions/my').catch(() => null) as Promise<any>,
-        api.get('/student-evaluations/my').catch(() => null) as Promise<any>,
+        api.get('/submissions/my') as Promise<any>,
+        api.get('/student-evaluations/my') as Promise<any>,
       ]);
 
       // /submissions/my responds with { submissions, message } — no success/data
@@ -157,6 +160,11 @@ export function useStudentTrackData() {
     return map;
   }, [evaluations]);
 
+  const refetch = useCallback(() => {
+    dashboardQuery.refetch();
+    bundleQuery.refetch();
+  }, [dashboardQuery, bundleQuery]);
+
   return {
     user,
     initializing: dashboardQuery.isLoading,
@@ -175,6 +183,12 @@ export function useStudentTrackData() {
     groupSubmissions,
     evaluations,
     loadingSubmissions: bundleQuery.isLoading && !!track,
+    // A failed dashboard-summary or submission/evaluation-bundle fetch is a
+    // distinct state from "no data yet" (same principle as DashboardPage's O2
+    // fix) — SubmissionPage/AssessmentPage must show a real error+retry, not
+    // an empty-state that implies the student has nothing.
+    isError: dashboardQuery.isError || bundleQuery.isError,
+    refetch,
     submissionByComponent,
     evaluationComponentByKey,
     reload,

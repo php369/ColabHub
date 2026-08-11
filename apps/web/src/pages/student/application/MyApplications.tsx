@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { ProjectLineage } from '../../../components/common/ProjectLineage';
 import { useRevokeApplication, useOutgoingJoinRequests, useDecideJoinRequest } from './hooks';
@@ -52,11 +53,12 @@ export function MyApplications({ trackId, state, windowOpen }: {
   return (
     <div className="space-y-4">
       {pending.length === 0 && pendingJoinRequests.length === 0 && (
-        <GlassCard className="p-8 text-center">
-          <p className="text-sm text-muted-foreground">
-            No pending applications. Browse the marketplace to apply — you have {state.quota.remaining} of {state.quota.max} slots free.
-          </p>
-        </GlassCard>
+        <EmptyState
+          variant="empty"
+          size="sm"
+          title="No pending applications"
+          description={`Browse the marketplace to apply — you have ${state.quota.remaining} of ${state.quota.max} slots free.`}
+        />
       )}
 
       {pendingJoinRequests.map(r => (

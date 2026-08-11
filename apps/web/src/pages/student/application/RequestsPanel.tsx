@@ -2,6 +2,7 @@ import { Inbox, Send } from 'lucide-react';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { formatMeetingTime } from '../../../utils/meetingFormat';
 import { useIncomingJoinRequests, useOutgoingJoinRequests, useDecideJoinRequest } from './hooks';
 import { KIND_LABELS, type JoinRequestInfo, type PersonRef } from './types';
@@ -47,7 +48,9 @@ export function JoinRequestsPanel({ trackId, windowOpen }: { trackId: string; wi
           <Inbox className="h-5 w-5 text-primary" />
           <h3 className="text-sm font-semibold">Requests for you</h3>
         </div>
-        {!incoming?.length && <p className="text-sm text-muted-foreground">Nothing waiting on you.</p>}
+        {!incoming?.length && (
+          <EmptyState variant="empty" size="sm" title="Nothing waiting on you" description="Incoming team-up and join requests will show up here." />
+        )}
         <ul className="space-y-3">
           {incoming?.map(r => (
             <li key={r._id} className="rounded-lg border border-border p-3">
@@ -86,7 +89,9 @@ export function JoinRequestsPanel({ trackId, windowOpen }: { trackId: string; wi
           <Send className="h-5 w-5 text-primary" />
           <h3 className="text-sm font-semibold">Your requests</h3>
         </div>
-        {!outgoing?.length && <p className="text-sm text-muted-foreground">You haven't sent any requests.</p>}
+        {!outgoing?.length && (
+          <EmptyState variant="empty" size="sm" title="No requests sent" description="Requests you send to teammates or groups will show up here." />
+        )}
         <ul className="space-y-3">
           {outgoing?.map(r => (
             <li key={r._id} className="flex items-center justify-between rounded-lg border border-border p-3">

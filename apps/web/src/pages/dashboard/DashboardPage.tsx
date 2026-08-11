@@ -149,7 +149,7 @@ export function DashboardPage() {
         icon={<Rocket className="w-6 h-6" />}
         actions={
           <motion.div
-            className="flex items-center gap-3 bg-surface/70 border border-border shadow-sm rounded-xl p-3 backdrop-blur-md hover:border-text/20 transition-colors duration-200"
+            className="flex items-center gap-3 bg-surface border border-border shadow-sm rounded-xl p-3 hover:border-text/20 transition-colors duration-200"
           >
             <div className={`p-2.5 rounded-lg ${bgClass} flex items-center justify-center`}>
               <GreetingIcon className={`w-5 h-5 ${colorClass}`} />

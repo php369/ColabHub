@@ -227,7 +227,6 @@ export function MeetingsPage() {
           ) : meetingsQuery.isError ? (
             <EmptyState
               variant="error"
-              theme="cyan"
               title="Couldn't load meetings"
               description="Something went wrong while fetching your meetings."
               action={<Button onClick={() => meetingsQuery.refetch()}>Retry</Button>}

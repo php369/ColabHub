@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, MapPin, CalendarPlus, Eye, Check, Filter, Loader2 } from 'lucide-react';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { Search, MapPin, CalendarPlus, Eye, Check, Filter, Loader2, RotateCw } from 'lucide-react';
 import { Avatar } from '../../../components/ui/Avatar';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { Input } from '../../../components/ui/Input';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -36,7 +36,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
   const [department, setDepartment] = useState('');
   const [availability, setAvailability] = useState('');
   const [sort, setSort] = useState('faculty');
-  const { data: market, isLoading } = useMarketplace(trackId, { q, department, availability, sort });
+  const { data: market, isLoading, isError, refetch } = useMarketplace(trackId, { q, department, availability, sort });
   const [selected, setSelected] = useState<string[]>([]);
   const [applyOpen, setApplyOpen] = useState(false);
   const [meetingFaculty, setMeetingFaculty] = useState<MarketplaceFacultyEntry['faculty'] | null>(null);
@@ -78,6 +78,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
 
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const activeFilterCount = (department ? 1 : 0) + (availability ? 1 : 0) + (sort !== 'faculty' ? 1 : 0);
+  const hasActiveFilters = activeFilterCount > 0 || q.trim().length > 0;
 
   return (
     <div className="space-y-6">
@@ -215,6 +216,19 @@ export function Marketplace({ trackId, state, windowOpen }: {
         </div>
       )}
 
+      {isError && (
+        <EmptyState
+          variant="error"
+          title="Couldn't load projects"
+          description="Something went wrong while fetching the marketplace."
+          action={
+            <Button onClick={() => refetch()} className="gap-2">
+              <RotateCw className="w-4 h-4" /> Retry
+            </Button>
+          }
+        />
+      )}
+
       <div className="divide-y divide-border">
         {market?.faculty.map(entry => (
           <div key={entry.faculty._id} className="py-5 first:pt-0">
@@ -290,9 +304,27 @@ export function Marketplace({ trackId, state, windowOpen }: {
       </div>
 
       {market && market.faculty.length === 0 && (
-        <GlassCard hoverEffect={false} className="p-8 text-center">
-          <p className="text-sm text-muted-foreground">No projects match your filters.</p>
-        </GlassCard>
+        hasActiveFilters ? (
+          <EmptyState
+            variant="filtered-out"
+            title="No projects match your filters"
+            description="Try a different search term or clear the department/availability filters."
+            action={
+              <Button
+                variant="outline"
+                onClick={() => { setQ(''); setDepartment(''); setAvailability(''); setSort('faculty'); }}
+              >
+                Clear filters
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            variant="empty"
+            title="No projects posted yet"
+            description="Faculty haven't listed any projects for this track yet — check back soon."
+          />
+        )
       )}
 
       <ApplicationFormDialog

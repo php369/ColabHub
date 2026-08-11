@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FileText, Github, Award, Clock, CheckCircle, AlertCircle, ArrowRight, Presentation,
-  MessageSquare, EyeOff, Eye, Download, ShieldCheck,
+  MessageSquare, EyeOff, Eye, Download, ShieldCheck, RotateCw,
 } from 'lucide-react';
 import { TimelineStatus, TimelineStep } from './components/TimelineStatus';
 import { FinalGradeCard } from '../../components/assessment/FinalGradeCard';
@@ -10,6 +10,7 @@ import { GradingReferenceTrigger } from '../../components/assessment/GradingRefe
 import { openPDFModal, downloadFile } from '../../utils/pdfUtils';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
@@ -31,6 +32,8 @@ export function AssessmentPage() {
     submissionByComponent,
     evaluationComponentByKey,
     loadingSubmissions,
+    isError,
+    refetch,
   } = useStudentTrackData();
 
   const [showHistory, setShowHistory] = useState(false);
@@ -39,12 +42,32 @@ export function AssessmentPage() {
     return <DashboardPageSkeleton />;
   }
 
+  // A failed fetch is a distinct state from "nothing here yet" (VD2) — shown
+  // before the enrollment/components checks below, which would otherwise
+  // misread a failed request as "not enrolled".
+  if (isError) {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center">
+        <EmptyState
+          variant="error"
+          title="Couldn't load your assessments"
+          description="Something went wrong while fetching your grades and submissions."
+          action={
+            <Button onClick={() => refetch()} className="gap-2">
+              <RotateCw className="w-4 h-4" /> Retry
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
   if (!activeEnrollment) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center">
         <EmptyState
-          variant="empty"
-          theme="amber"
+          variant="not-yet-open"
+          theme="indigo"
           icon={ShieldCheck}
           subtitle="NOT ENROLLED"
           title="No Active Track"
@@ -59,7 +82,7 @@ export function AssessmentPage() {
       <div className="min-h-[70vh] flex items-center justify-center">
         <EmptyState
           variant="not-yet-open"
-          theme="amber"
+          theme="indigo"
           icon={Clock}
           subtitle="PENDING"
           title="No Assessment Components"
@@ -104,7 +127,7 @@ export function AssessmentPage() {
                 className={cn(
                   'px-3 py-1.5 rounded-full text-xs font-bold border transition-colors',
                   e._id === activeEnrollment._id
-                    ? 'bg-warning text-white border-warning'
+                    ? 'bg-primary text-primary-foreground border-primary'
                     : 'bg-surface border-border text-textSecondary'
                 )}
               >
@@ -133,7 +156,7 @@ export function AssessmentPage() {
       {!showHistory && (
         <div className="space-y-6">
           {primaryEvaluation && (
-            <GlassCard className="p-6 md:p-8 text-center space-y-2 border-warning/20">
+            <GlassCard className="p-6 md:p-8 text-center space-y-2 border-primary/20">
               <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground">
                 {isInternalExternalTrack ? 'Internal Total' : 'Overall Result'}
               </h3>
@@ -171,7 +194,7 @@ export function AssessmentPage() {
                 onClick={() => setShowHistory(true)}
                 className="flex items-center gap-2 px-8 py-3 bg-surface border border-border rounded-xl text-textSecondary font-bold hover:bg-surfaceAlt transition-colors shadow-sm"
               >
-                <ArrowRight className="w-4 h-4 text-warning" /> View Submission History & Feedback
+                <ArrowRight className="w-4 h-4 text-primary" /> View Submission History & Feedback
               </button>
             </div>
           )}
@@ -189,7 +212,7 @@ export function AssessmentPage() {
             </button>
             <div className="flex items-center gap-3 flex-1">
               <h2 className="text-lg font-semibold text-text flex items-center gap-2 whitespace-nowrap">
-                <FileText className="w-5 h-5 text-warning" /> Submission History
+                <FileText className="w-5 h-5 text-primary" /> Submission History
               </h2>
               <div className="h-px w-full bg-surfaceAlt" />
             </div>
@@ -199,7 +222,6 @@ export function AssessmentPage() {
             <div className="min-h-[280px] flex items-center justify-center">
               <EmptyState
                 variant="empty"
-                theme="amber"
                 icon={FileText}
                 subtitle="EMPTY"
                 title="No History Found"
@@ -240,13 +262,13 @@ function ComponentGradeCard({
   const released = !!evalComponent;
 
   return (
-    <GlassCard className="p-6 space-y-3 border-warning/15">
+    <GlassCard className="p-6 space-y-3 border-primary/15">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           {component.kind === 'external' ? (
-            <Award className="w-5 h-5 text-warning shrink-0" />
+            <Award className="w-5 h-5 text-primary shrink-0" />
           ) : (
-            <FileText className="w-5 h-5 text-warning shrink-0" />
+            <FileText className="w-5 h-5 text-primary shrink-0" />
           )}
           <h3 className="font-bold text-text truncate">{component.name}</h3>
         </div>
@@ -271,7 +293,7 @@ function ComponentGradeCard({
               )}
             </div>
             {evalComponent!.comments && (
-              <p className="text-xs text-textSecondary italic border-l-2 border-warning/30 pl-2">
+              <p className="text-xs text-textSecondary italic border-l-2 border-primary/30 pl-2">
                 "{evalComponent!.comments}"
               </p>
             )}
@@ -306,11 +328,11 @@ function SubmissionHistoryCard({
 
   return (
     <GlassCard className="overflow-hidden">
-      <div className="bg-warning/5 p-6 border-b border-warning/15">
+      <div className="bg-primary/5 p-6 border-b border-primary/15">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <h3 className="text-lg font-semibold mb-2 flex items-center gap-2 text-text">
-              {entry.type === 'group' ? <Award className="w-6 h-6 text-warning" /> : <FileText className="w-6 h-6 text-warning" />}
+              {entry.type === 'group' ? <Award className="w-6 h-6 text-primary" /> : <FileText className="w-6 h-6 text-primary" />}
               {component.name}
             </h3>
             <div className="flex flex-wrap items-center gap-3 text-sm text-textSecondary">
@@ -318,7 +340,7 @@ function SubmissionHistoryCard({
                 <Clock className="w-3.5 h-3.5" /> Submitted:
                 <span className="text-text font-bold ml-1">{formatDate(submittedAt)}</span>
               </span>
-              <span className="bg-warning/10 text-warning px-2 py-1 rounded-full text-xs font-semibold border border-warning/20">
+              <span className="bg-surfaceAlt text-textSecondary px-2 py-1 rounded-full text-xs font-semibold border border-border">
                 {entry.type === 'group' ? 'Group Submission' : 'Solo Submission'}
               </span>
             </div>
@@ -340,12 +362,12 @@ function SubmissionHistoryCard({
       <div className="p-6 space-y-6">
         <div>
           <h4 className="text-sm font-bold text-text uppercase tracking-wider mb-4 flex items-center gap-2">
-            <FileText className="w-4 h-4 text-warning" /> Submitted Artifacts
+            <FileText className="w-4 h-4 text-primary" /> Submitted Artifacts
           </h4>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
             {githubUrl && (
-              <div className="group bg-surface rounded-xl p-4 border border-border hover:border-warning/60 hover:shadow-md transition-all relative overflow-hidden">
-                <div className="absolute top-0 left-0 w-1 h-full bg-text group-hover:bg-warning transition-colors" />
+              <div className="group bg-surface rounded-xl p-4 border border-border hover:border-primary/60 hover:shadow-md transition-all relative overflow-hidden">
+                <div className="absolute top-0 left-0 w-1 h-full bg-text group-hover:bg-primary transition-colors" />
                 <div className="flex items-start justify-between mb-4 pl-3">
                   <div>
                     <h5 className="font-bold text-text">GitHub Repo</h5>
@@ -420,9 +442,9 @@ function SubmissionHistoryCard({
         {released && (evalComponent?.comments || record.facultyComments) && (
           <div>
             <h4 className="text-lg font-semibold mb-3 text-text flex items-center gap-2">
-              <MessageSquare className="w-5 h-5 text-warning" /> Faculty Feedback
+              <MessageSquare className="w-5 h-5 text-primary" /> Faculty Feedback
             </h4>
-            <div className="p-4 bg-warning/10 rounded-2xl border-l-4 border-warning">
+            <div className="p-4 bg-primary/5 rounded-2xl border-l-4 border-primary">
               <p className="text-textSecondary text-sm italic">
                 "{evalComponent?.comments || record.facultyComments}"
               </p>

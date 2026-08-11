@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
   FileText, Github, Presentation, CheckCircle, Loader, Users, ArrowRight, Shield,
-  Info, RefreshCw, ExternalLink, Lock, Clock, Eye, Download, MessageSquare, FileUp,
+  Info, RefreshCw, ExternalLink, Lock, Clock, Eye, Download, MessageSquare, FileUp, RotateCw,
 } from 'lucide-react';
 import { validateGitHubURL, validatePDF, validatePPT, formatFileSize } from '../../utils/fileValidator';
 import { api } from '../../utils/api';
@@ -45,6 +45,8 @@ export function SubmissionPage() {
     submissionByComponent,
     evaluationComponentByKey,
     reload,
+    isError,
+    refetch,
   } = useStudentTrackData();
 
   const { loading: loadingWindows, isOpen, findWindow } = useTrackWindows(trackId);
@@ -198,9 +200,29 @@ export function SubmissionPage() {
           </div>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <Skeleton className="h-[400px] rounded-[2.5rem] border border-border" />
-          <Skeleton className="h-[400px] rounded-[2.5rem] border border-border" />
+          <Skeleton className="h-[400px] rounded-2xl border border-border" />
+          <Skeleton className="h-[400px] rounded-2xl border border-border" />
         </div>
+      </div>
+    );
+  }
+
+  // A failed fetch is a distinct state from "nothing submitted yet" (VD2) —
+  // checked before the enrollment/component checks below so a network/server
+  // failure never gets misread as "not enrolled."
+  if (isError) {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center">
+        <EmptyState
+          variant="error"
+          title="Couldn't load your submissions"
+          description="Something went wrong while fetching your submission data."
+          action={
+            <Button onClick={() => refetch()} className="gap-2">
+              <RotateCw className="w-4 h-4" /> Retry
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -500,10 +522,10 @@ function RawUploadForm({
             onClick={onSubmit}
             disabled={submitting || progressStep < 2}
             className={cn(
-              'w-full h-14 rounded-2xl shadow-xl text-lg font-black tracking-tight transition-all relative overflow-hidden group',
+              'w-full h-14 rounded-2xl shadow-xl text-lg font-bold tracking-tight transition-all relative overflow-hidden group',
               submitting || progressStep < 2
                 ? 'bg-surfaceAlt text-muted-foreground shadow-none border border-border'
-                : 'bg-gradient-to-r from-primary to-secondary text-white hover:scale-[1.02] active:scale-[0.98] shadow-primary/30'
+                : 'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.98] shadow-primary/30'
             )}
           >
             {submitting ? (

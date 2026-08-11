@@ -47,10 +47,10 @@ export function GradingReferenceTrigger({ components, dom, className }: GradingR
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mx-auto flex w-full max-w-md items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-left shadow-sm transition-colors hover:border-warning/40 hover:bg-surfaceAlt"
+        className="mx-auto flex w-full max-w-md items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-surfaceAlt"
       >
         <span className="flex items-center gap-2.5 min-w-0">
-          <ClipboardList className="w-4 h-4 text-warning shrink-0" />
+          <ClipboardList className="w-4 h-4 text-primary shrink-0" />
           <span className="text-sm font-semibold text-text truncate">Grading rubrics &amp; mark distribution</span>
         </span>
         <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />

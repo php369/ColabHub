@@ -115,8 +115,11 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
         released: 'bg-surfaceAlt text-muted-foreground',
     } as const;
 
+    const applications = dashboardData?.applications ?? [];
+    const groupCount = tracks.filter(t => t.group).length;
+
     return (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-500">
+        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
             <ConfirmDialog
                 open={!!memberToRemove}
                 onOpenChange={(open) => !open && setMemberToRemove(null)}
@@ -130,6 +133,18 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
             {/* External evaluation panel (P6) — renders nothing until published */}
             <StudentPanelCard />
 
+            {/* At-a-glance strip: promoted from the old buried footer stats so the
+                headline numbers read in the first second, not after scrolling past
+                every track card. Only shown once there's something to summarize. */}
+            {(tracks.length > 0 || applications.length > 0) && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+                    <StatTile icon={GraduationCap} label="Active tracks" value={tracks.length} />
+                    <StatTile icon={Users} label="In a group" value={groupCount} />
+                    <StatTile icon={Inbox} label="Applications" value={dashboardData?.studentStatus?.applicationsCount ?? applications.length} />
+                    <StatTile icon={Award} label="Approved" value={dashboardData?.studentStatus?.approvedApplications ?? 0} accent="success" />
+                </div>
+            )}
+
             {tracks.length === 0 ? (
                 <EmptyState
                     variant="empty"
@@ -139,36 +154,40 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                     subDescription="Once a coordinator uploads eligibility for a track, it'll show up here."
                 />
             ) : (
-                tracks.map((track, i) => (
-                    <div
-                        key={track.enrollmentId}
-                        className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both"
-                        style={{ animationDelay: `${i * 80}ms`, animationDuration: '450ms' }}
-                    >
-                        <TrackCard
-                            track={track}
-                            user={user}
-                            onNavigateToApplication={() => navigate('/dashboard/application')}
-                            onRequestRemoveMember={(id, name) => track.group && setMemberToRemove({ groupId: track.group._id, id, name })}
-                        />
-                    </div>
-                ))
+                <div className="space-y-6">
+                    {tracks.map((track, i) => (
+                        <div
+                            key={track.enrollmentId}
+                            className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both"
+                            style={{ animationDelay: `${i * 80}ms`, animationDuration: '450ms' }}
+                        >
+                            <TrackCard
+                                track={track}
+                                user={user}
+                                onNavigateToApplication={() => navigate('/dashboard/application')}
+                                onRequestRemoveMember={(id, name) => track.group && setMemberToRemove({ groupId: track.group._id, id, name })}
+                            />
+                        </div>
+                    ))}
+                </div>
             )}
 
-            <div className="p-6 rounded-xl border border-border bg-surface shadow-sm">
-                <div className="flex items-center justify-between mb-6">
+            <div>
+                <div className="flex items-center justify-between mb-4">
                     <h3 className="text-lg font-semibold text-text">Recent Applications</h3>
-                    <span className="text-xs font-medium px-2 py-1 rounded-md bg-surfaceAlt text-textSecondary">
-                        Total: {dashboardData?.applications?.length || 0}
-                    </span>
+                    {applications.length > 0 && (
+                        <span className="text-xs font-medium px-2 py-1 rounded-md bg-surfaceAlt text-textSecondary">
+                            {applications.length} total
+                        </span>
+                    )}
                 </div>
 
-                {dashboardData?.applications?.length > 0 ? (
-                    <div className="space-y-4">
-                        {dashboardData.applications.map((application: any, i: number) => (
+                {applications.length > 0 ? (
+                    <div className="space-y-2">
+                        {applications.map((application: any, i: number) => (
                             <div
                                 key={application._id}
-                                className="p-4 rounded-xl bg-surfaceAlt border border-border transition-all duration-200 hover:border-text/20 hover:shadow-sm animate-in fade-in slide-in-from-bottom-1 fill-mode-both"
+                                className="p-4 rounded-xl bg-surface border border-border transition-all duration-200 hover:border-primary/30 hover:-translate-y-0.5 hover:shadow-sm animate-in fade-in slide-in-from-bottom-1 fill-mode-both"
                                 style={{ animationDelay: `${i * 60}ms`, animationDuration: '350ms' }}
                             >
                                 <div className="flex items-center justify-between gap-2 mb-2">
@@ -198,20 +217,27 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                         }
                     />
                 )}
-
-                {dashboardData?.studentStatus && (
-                    <div className="mt-6 pt-6 border-t border-border grid grid-cols-2 gap-4 text-center">
-                        <div>
-                            <p className="text-2xl font-bold text-primary">{dashboardData.studentStatus.approvedApplications}</p>
-                            <p className="text-xs text-textSecondary uppercase tracking-wider">Approved</p>
-                        </div>
-                        <div>
-                            <p className="text-2xl font-bold text-text">{dashboardData.studentStatus.applicationsCount}</p>
-                            <p className="text-xs text-textSecondary uppercase tracking-wider">Applied</p>
-                        </div>
-                    </div>
-                )}
             </div>
+        </div>
+    );
+}
+
+function StatTile({ icon: Icon, label, value, accent = 'primary' }: {
+    icon: React.ComponentType<{ className?: string }>;
+    label: string;
+    value: number;
+    accent?: 'primary' | 'success';
+}) {
+    return (
+        <div className="p-4 sm:p-5 rounded-xl border border-border bg-surface">
+            <div className={cn(
+                'w-9 h-9 rounded-lg flex items-center justify-center mb-3',
+                accent === 'success' ? 'bg-success/10 text-success' : 'bg-primary/10 text-primary'
+            )}>
+                <Icon className="w-4 h-4" />
+            </div>
+            <p className="text-2xl font-bold text-text leading-none">{value}</p>
+            <p className="text-xs text-textSecondary mt-1.5">{label}</p>
         </div>
     );
 }

@@ -23,12 +23,14 @@ export function GroupFormation({ trackId, state, windowOpen }: {
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<StudentLookupResult[]>([]);
   const [searching, setSearching] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
 
   const runLookup = async () => {
     if (search.trim().length < 2) return;
     setSearching(true);
     try {
       setResults(await lookupStudents(trackId, search.trim()));
+      setHasSearched(true);
     } finally {
       setSearching(false);
     }
@@ -102,7 +104,7 @@ export function GroupFormation({ trackId, state, windowOpen }: {
           <Input
             placeholder="Search students…"
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={e => { setSearch(e.target.value); setHasSearched(false); }}
             onKeyDown={e => e.key === 'Enter' && runLookup()}
           />
           <Button variant="outline" onClick={runLookup} disabled={searching || search.trim().length < 2}>
@@ -110,7 +112,7 @@ export function GroupFormation({ trackId, state, windowOpen }: {
           </Button>
         </div>
 
-        {results.length > 0 && (
+        {results.length > 0 ? (
           <ul className="mt-4 divide-y divide-border">
             {results.map(r => (
               <li key={r._id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -134,7 +136,9 @@ export function GroupFormation({ trackId, state, windowOpen }: {
               </li>
             ))}
           </ul>
-        )}
+        ) : hasSearched && !searching ? (
+          <p className="mt-4 text-sm text-muted-foreground">No students found matching "{search.trim()}".</p>
+        ) : null}
       </GlassCard>
 
       <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} />

@@ -15,7 +15,7 @@ legible, not a wall of text.
 | V1 | Shared chrome | DONE | 2026-08-10 | eb99194 |
 | V2 | Public surfaces | DONE | 2026-08-11 | 797294c |
 | V3 | Institute onboarding + DNS verification + frozen-dashboard screens | TODO | | |
-| V4 | Student pages | TODO | | |
+| V4 | Student pages | DONE | 2026-08-11 | (uncommitted — see note) |
 | V5 | Faculty/Coordinator pages | TODO | | |
 | V6 | Admin + Institute-admin pages | TODO | | |
 | V7 | View-only pages | TODO | | |
@@ -426,3 +426,166 @@ than "fixed": lingering Radix popper node (exit transition needs rAF), ~1s `setT
 and script-click clipboard rejection — all now recorded in guide §8.4. **Not verified:** true mobile
 hardware; the harness is a breakpoint check, not a device check. No `apps/api` file touched, so the
 commit-to-Render rule didn't apply.
+
+### V4 — Student pages (2026-08-11)
+
+Only V1 `DONE` was the prerequisite (per the plan, not V2/V3) — public-surface work stayed
+untouched. Scope trimmed by 3 (advisor call before starting): `CalendarCallbackPage` and
+`CalendarConnectCard` belong to V8/V5 respectively (the latter is never rendered by student
+`MeetingsPage`, only faculty Meetings + Settings); dead/orphaned legacy pages (`pages/submissions/
+SubmissionsPage.tsx`, `pages/assessments/AssessmentsPage.tsx`, and their exclusive dependents —
+found during research, confirmed zero real importers via grep, unreachable from the student nav)
+were left alone, not redesigned or deleted — **flagged here as a proposed follow-up for user
+sign-off**, not acted on unilaterally.
+
+**Files touched (16):**
+- **Shared primitives** (normalized first, per the guide's "loading state every page shows" ordering):
+  `components/ui/skeleton.tsx` (`bg-slate-200/60 dark:bg-slate-700/60` → `bg-muted`),
+  `components/common/DashboardSkeletons.tsx` (`bg-white/50`/`border-slate-200/60` → `bg-surface`/
+  `border-border` throughout), `pages/dashboard/DashboardPage.tsx` (greeting chip:
+  `bg-surface/70 backdrop-blur-md` → solid `bg-surface`, §1's banned-glass list) — all three render
+  on every role's dashboard; spot-checked live via a second `dev-login.ts --role faculty` session
+  (`gautamraju_angajala@srmap.edu.in`) — faculty `/dashboard` renders the same greeting chip and
+  skeleton primitives correctly (see Verification below).
+- **`pages/student/hooks/useStudentTrackData.ts`** — the systemic gap: `/submissions/my` and
+  `/student-evaluations/my` were `.catch(() => null)`'d inside the query, so a real fetch failure
+  rendered identically to "no submissions/grades yet" on both Submission and Assessment (the same
+  false-empty class `DashboardPage`'s own O2 fix already covers, never propagated here). Removed the
+  catches so `Promise.all` rejects into `bundleQuery.isError`; hook now also exposes `isError`
+  (`dashboardQuery.isError || bundleQuery.isError`) and a combined `refetch`.
+- **`pages/dashboard/StudentDashboard.tsx`** — promoted the buried footer stat pair (Applied/
+  Approved) into a top `StatTile` strip (tracks/in-a-group/applications/approved) shown once there's
+  something to summarize; Recent Applications rows switched from `bg-surfaceAlt` flat fill to the
+  guide's hairline-card hover language (`border-border` → `hover:border-primary/30
+  hover:-translate-y-0.5`).
+- **`pages/dashboard/StudentPanelCard.tsx`** — was `secondary` (a second brand hue, oklch hue 165 vs
+  primary's 262) throughout and silently `.catch(() => undefined)`'d its fetch. Rewrote as an
+  explicit `loading | ready | empty | error` state machine (`loading`/`empty` render nothing, matching
+  prior behavior for the common case; `error` now shows a dashed retry row instead of silently hiding
+  a real panel assignment); recolored `secondary` → `primary`.
+- **`pages/student/AssessmentPage.tsx`** — this page's *entire* accent was `warning`/amber (card
+  borders, section icons, the track-switcher pill, submission-history header wash, feedback callout),
+  not just its empty-state theme — a full second-brand-accent page, the most significant §1 violation
+  found this phase. Converted every decorative/structural use to `primary`; **kept** the two
+  genuinely semantic uses (`text-warning` on "Awaiting grade release" and the "Under Review" badge —
+  real pending-state signals, same convention as `WindowStatusRow`'s upcoming=amber). Added the
+  `isError` branch (model: `DashboardPage.tsx`'s O2 fix) before the "no active enrollment" check, so a
+  failed fetch can't be misread as "not enrolled". `EmptyState` theme overrides: `amber` → `indigo` for
+  the two "not-yet-open"-shaped screens (now matches `SubmissionPage`'s sibling convention for the
+  identical "no active track" scenario), dropped entirely (defaults to neutral `slate`) for "No
+  History Found".
+- **`components/assessment/GradingReferenceTrigger.tsx`** — its trigger button was also
+  `warning`-accented; recolored to `primary`. Correction to an initial (wrong) note written mid-phase:
+  grepped its importers before finishing this entry — it is **not** actually shared with faculty's
+  `AssessmentPage.tsx` (only `pages/student/AssessmentPage.tsx` imports it), so there was no
+  cross-role blast radius to spot-check here in the first place.
+- **`pages/student/SubmissionPage.tsx`** — the most heavily-styled file in the student surface
+  (11 `GlassCard`/`rounded-2xl` hits going in). Two concrete §1/layout fixes: the submit CTA's
+  `bg-gradient-to-r from-primary to-secondary` (two hues, banned gradient-as-default) → solid
+  `bg-primary hover:bg-primary/90`; the loading skeleton's `rounded-[2.5rem]` (outside the app's
+  8/10/14/`2xl` radius vocabulary, an outlier next to every sibling card) → `rounded-2xl`. Added the
+  same `isError`/retry branch as Assessment, wired to the same hook fix above.
+- **Application area** (`pages/student/application/`): `ApplicationPhasePage.tsx` gained an
+  `isError`/retry branch (`useMyEnrollments`/`usePhaseState` already threw real errors — just never
+  checked); `Marketplace.tsx` — added an `isError` branch, and split the single "no projects match
+  your filters" message into two: `filtered-out` (with a "Clear filters" action) when
+  search/department/availability/sort are active, `empty` ("no projects posted yet") otherwise —
+  previously both cases were indistinguishable. `GroupFormation.tsx`/`GroupCard.tsx` (application's
+  own, not the dashboard's) — teammate/invite search previously rendered nothing on zero results;
+  both now track `hasSearched` and show "No students found matching …" (reset on every keystroke so a
+  stale message can't linger over a new, not-yet-searched query). `MyApplications.tsx`/
+  `RequestsPanel.tsx` — the three bare-`<p>`-in-`GlassCard` empty texts converted to `EmptyState
+  size="sm"`, consolidating the folder's three empty-state patterns (component / plain text /
+  dashed-row) down to two (`EmptyState` at page/section level; `MeetingRequests.tsx`'s dashed-row
+  style — already `EmptyState`-based — and `MeetingsPage.tsx`'s `DashedEmptyRow` are the one
+  deliberate exception, kept for their inline-with-a-CTA shape). `PathChoice.tsx`,
+  `ApplicationWorkspace.tsx`, `ApplicationForm.tsx`, `MeetingRequests.tsx`, `CarryForwardPicker.tsx`
+  read as already current-style on inspection — no changes; `CarryForwardPicker`'s modal-internal
+  "no completed past projects" text left as plain inline text (dialog-scoped, judged too minor to
+  warrant the full `EmptyState` treatment).
+- **`pages/student/MeetingsPage.tsx`** — kept its existing flat hairline-row pattern as-is per the
+  plan's own note (it already **is** the guide's card language, evolving it further wasn't needed).
+  One correctness fix: the fetch-error `EmptyState` was `variant="error" theme="cyan"` — cyan/info is
+  semantically wrong for an error (the component's own `VARIANT_DEFAULTS` maps `error` → `rose`);
+  dropped the override. The rest of the page's cyan/amber/emerald/red/slate usage is legitimate
+  multi-state status differentiation (5+ meeting/request states need distinguishing colors, the same
+  precedent as `WindowStatusRow` elsewhere), not a rogue brand accent — left untouched.
+  `MeetingTypeFilter.tsx`/`MomPdfViewer.tsx` already current-style, no changes.
+
+**Known gap, not fixed this phase (flagged, not silently skipped):** `useMyMeetingRequests`,
+`useIncomingJoinRequests`, `useOutgoingJoinRequests`, `useEligibleSourceProjects` (all in
+`application/hooks.ts`) follow the same "swallow to `[]`" pattern `useStudentTrackData` had —
+a failed fetch renders identically to "nothing here". Not fixed here because these hooks have many
+call sites across both the Application area and (some) Meetings, and changing their error contract
+is a wider blast radius than this phase's effort budget covers safely without re-verifying every
+consumer. `useStudentTrackData` was the one explicitly prioritized (advisor call) since it's the
+single highest-traffic instance, feeding both Submission and Assessment.
+
+**Also flagged, out of scope:** the shared `Sidebar.tsx` nav gives each route its own accent color
+(Assessment's nav icon is amber even after this phase's page-content fix) — a cross-cutting,
+all-roles chrome decision belonging to V9/V10, not a student-only redesign.
+
+**Verification:**
+- `pnpm --filter web build:check` green after every area (Dashboard → hook fix → Assessment →
+  Submission → Meetings → Application) and again after the forced-state screenshot round below.
+- Live on port 5173 throughout, using `apps/api/src/scripts/dev-login.ts --role student` against a
+  real seeded student (`krishna_s@srmap.edu.in`) who happens to carry real populated data (accepted
+  UROP project, 3-member group, no submissions yet, no meetings yet, no external-panel assignment) —
+  giving simultaneous live coverage of both populated states (Dashboard's track/group/faculty/project
+  cards, Application's "My project"/"My group" accepted view) and empty states (Submission's
+  not-yet-open-per-component rail, Assessment's "not submitted yet" per component, Meetings' fully
+  empty active/history state) without needing a second fixture.
+- **Faculty spot-check** (advisor-required, since three shared primitives were touched): fresh
+  `dev-login.ts gunatit_jariwala@srmap.edu.in` session (this specific faculty rather than
+  `--role faculty`'s arbitrary first match, so the account actually supervising the student fixture's
+  data could be checked too). Faculty `/dashboard` confirmed live — greeting chip (no more
+  `backdrop-blur`), `DashboardPageSkeleton`/`Skeleton` render correctly. Faculty `/dashboard/assessment`
+  (`Internal Grading — CLA-1`) also confirmed live — a genuinely different component from the student
+  page, not a `GradingReferenceTrigger` consumer (see correction above).
+- **Both themes, all five areas** (VD5, not optional): dashboard theme set explicitly via the real
+  toggle each direction, then re-verified — dark: Dashboard (direct), Application/Submission/
+  Assessment/Meetings (`__viewport.html`, confirmed dark background + tokens at all 4 widths); light:
+  Dashboard (direct + toggle), Application (direct, accepted view + group roster), Submission/
+  Assessment/Meetings (`__viewport.html`, re-run after toggling the real theme control to light).
+  Every one of the five areas has now been seen in both themes, not just Dashboard.
+- **375/768/1024/1440 → superseded to 390/768/1024/1440 per the guide** (canonical over the plan's
+  literal 375/768/1280): all five areas checked via the committed `__viewport.html` harness in both
+  themes (above) — no horizontal overflow, mobile sidebar↔hamburger switch correct, component
+  rails/stat grids reflow cleanly at every width. (One session-local gotcha, not a product bug: rapid
+  re-navigation of the harness briefly queued requests behind the browser's per-host connection cap,
+  showing stuck skeletons for a few seconds on Assessment/Meetings — confirmed via
+  `read_network_requests` that every underlying API call had actually returned 200, and a longer wait
+  resolved it. Recorded here in case a future session hits the same false alarm.)
+- **Forced-state screenshots** for the states this student's fixture couldn't reach naturally (VD2 is
+  a per-phase acceptance criterion, so "nobody saw it" isn't good enough) — temporarily edited
+  `ApplicationWorkspace.tsx`'s `accepted` to `false` (reveals the Marketplace tab past this student's
+  already-accepted project) and, separately, `application/hooks.ts`'s `useMarketplace` to force-throw,
+  screenshotted, then reverted both (confirmed via `git diff --stat` showing zero diff on either file
+  before the final `build:check`) — same temporarily-force-and-revert method V1's evidence used for
+  its role-branch check:
+  - Marketplace's real project list (Gautam Raju Angajala's + Gunatit Jariwala's postings) renders.
+  - `filtered-out` empty state: searched `"zzzznomatch"` → `EmptyState` (FilterX icon, "No projects
+    match your filters", "Clear filters" action) rendered; clicking "Clear filters" correctly restored
+    the full list — the split from the plain `empty` variant is real, not just code that compiles.
+  - `isError` state: force-thrown `useMarketplace` → `EmptyState variant="error"` (rose `AlertTriangle`,
+    "Couldn't load projects", Retry) rendered correctly — taken as representative of the same
+    `isError`/retry pattern applied to `SubmissionPage`, `AssessmentPage`, `ApplicationPhasePage`, and
+    `StudentPanelCard` (not each individually re-forced and screenshotted).
+
+**Not verified this session, named explicitly (VD2 gap, not silently skipped):**
+- Marketplace's plain `empty` variant ("no projects posted yet" — zero postings, not filtered) —
+  only the `filtered-out` branch was reachable with real seeded project data.
+- `GroupFormation.tsx`/`GroupCard.tsx` zero-result search feedback ("No students found matching …") —
+  requires a pre-group-formation student or an admin-invite search with a genuine zero-match query;
+  the fixture student is already in an approved group.
+- `MyApplications.tsx`'s "No pending applications" `EmptyState` and `RequestsPanel.tsx`'s two
+  ("Nothing waiting on you" / "No requests sent") — the fixture student's applications are all
+  resolved (one approved, two released), so the zero-pending branch was never rendered.
+- A genuinely fresh/never-enrolled student's empty Application first-paint (`PathChoice`'s solo/group
+  picker) — the one seeded student available had already chosen a path.
+- A second faculty-side action mid-flow (e.g. approving a join request live) to watch the student side
+  update in real time.
+
+No `apps/api` file changed, so the commit-to-Render rule didn't apply. **Not yet committed** — per
+the standing instruction to only commit on explicit request; ask the user before creating the commit
+this evidence entry's hash will reference.

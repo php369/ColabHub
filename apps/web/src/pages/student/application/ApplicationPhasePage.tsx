@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { RotateCcw, GraduationCap } from 'lucide-react';
+import { RotateCcw, GraduationCap, RotateCw } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../../components/ui/EmptyState';
@@ -21,7 +21,7 @@ import { ApplicationWorkspace } from './ApplicationWorkspace';
  * is the destructive escape hatch (typed confirmation, server-audited).
  */
 export function ApplicationPhasePage() {
-  const { data: enrollments, isLoading: enrollmentsLoading } = useMyEnrollments();
+  const { data: enrollments, isLoading: enrollmentsLoading, isError: enrollmentsError, refetch: refetchEnrollments } = useMyEnrollments();
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
 
   const activeEnrollment: EnrollmentInfo | undefined = useMemo(() => {
@@ -33,13 +33,32 @@ export function ApplicationPhasePage() {
   }, [enrollments, selectedTrackId]);
 
   const trackId = activeEnrollment ? trackIdOf(activeEnrollment) : undefined;
-  const { data: state, isLoading: stateLoading } = usePhaseState(trackId);
+  const { data: state, isLoading: stateLoading, isError: stateError, refetch: refetchState } = usePhaseState(trackId);
   const { data: windowStatus } = useApplicationWindow(trackId);
   const restart = useRestartPhase(trackId);
   const [showRestart, setShowRestart] = useState(false);
 
   if (enrollmentsLoading || (trackId && stateLoading)) {
     return <DashboardPageSkeleton />;
+  }
+
+  // A failed fetch is a distinct state from "not enrolled" (VD2) — checked
+  // before the enrollment-count check below so it isn't misread as one.
+  if (enrollmentsError || stateError) {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center">
+        <EmptyState
+          variant="error"
+          title="Couldn't load your application"
+          description="Something went wrong while fetching your application status."
+          action={
+            <Button onClick={() => (enrollmentsError ? refetchEnrollments() : refetchState())} className="gap-2">
+              <RotateCw className="w-4 h-4" /> Retry
+            </Button>
+          }
+        />
+      </div>
+    );
   }
 
   if (!enrollments?.length || !activeEnrollment || !trackId) {

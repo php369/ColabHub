@@ -28,6 +28,8 @@ export function GroupCard({ trackId, state, windowOpen }: {
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<StudentLookupResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
 
   const cap = group.maxSizeOverride ?? state.track.groupRules.maxSize;
 
@@ -39,7 +41,13 @@ export function GroupCard({ trackId, state, windowOpen }: {
 
   const runLookup = async () => {
     if (search.trim().length < 2) return;
-    setResults(await lookupStudents(trackId, search.trim()));
+    setSearching(true);
+    try {
+      setResults(await lookupStudents(trackId, search.trim()));
+      setHasSearched(true);
+    } finally {
+      setSearching(false);
+    }
   };
 
   return (
@@ -91,12 +99,14 @@ export function GroupCard({ trackId, state, windowOpen }: {
             <Input
               placeholder="Search by name, email or reg no…"
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={e => { setSearch(e.target.value); setHasSearched(false); }}
               onKeyDown={e => e.key === 'Enter' && runLookup()}
             />
-            <Button variant="outline" onClick={runLookup} disabled={search.trim().length < 2}>Search</Button>
+            <Button variant="outline" onClick={runLookup} disabled={searching || search.trim().length < 2}>
+              {searching ? 'Searching…' : 'Search'}
+            </Button>
           </div>
-          {results.length > 0 && (
+          {results.length > 0 ? (
             <ul className="mt-3 divide-y divide-border">
               {results.map(r => (
                 <li key={r._id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -120,7 +130,9 @@ export function GroupCard({ trackId, state, windowOpen }: {
                 </li>
               ))}
             </ul>
-          )}
+          ) : hasSearched && !searching ? (
+            <p className="mt-3 text-sm text-muted-foreground">No students found matching "{search.trim()}".</p>
+          ) : null}
         </div>
       )}
 
