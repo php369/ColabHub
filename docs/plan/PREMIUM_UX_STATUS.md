@@ -352,7 +352,7 @@ positioned above it (a mid-entrance-animation screenshot briefly looked broken/t
 real bug, confirmed by re-screenshotting after the sheet's `motion.div` settled). No `apps/api`
 file touched in either round, so the commit-to-Render rule didn't apply.
 
-### V2 — Addendum 2: landing copy revamp (PAS), pricing repack, footer + popover rework (2026-08-11)
+### V2 — Addendum 2: landing copy revamp (PAS), pricing repack, footer + popover rework (2026-08-11, commit 1083dec)
 
 Owner-directed content pass over the same V2 surfaces — no new phase, no visual-system change.
 Driven by the brief "the landing page reads student-facing and text-heavy; the buyer is a dean,
