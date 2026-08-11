@@ -245,6 +245,26 @@
   }
 }
 
+/* Custom Loading Animation Keyframes - complete 360 ring sweep loop */
+@keyframes srmLoaderDash {
+  0% {
+    stroke-dasharray: 1, 251.33;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 242, 251.33;
+    stroke-dashoffset: -25;
+  }
+  100% {
+    stroke-dasharray: 242, 251.33;
+    stroke-dashoffset: -251.33;
+  }
+}
+
+.animate-loader-dash {
+  animation: srmLoaderDash 1.5s ease-in-out infinite;
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

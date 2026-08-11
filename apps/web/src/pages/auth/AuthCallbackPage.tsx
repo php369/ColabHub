@@ -120,12 +120,17 @@ export function AuthCallbackPage() {
               transition={{ duration: 0.3 }}
               className="text-center space-y-8"
             >
-              <div className="relative w-24 h-24 mx-auto">
-                <div className="absolute inset-0 rounded-full border-4 border-border"></div>
-                <div className="absolute inset-0 rounded-full border-4 border-t-primary border-r-transparent border-b-transparent border-l-transparent animate-spin"></div>
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <img src="/branding/ColabHub-Favicon.svg" alt="ColabHub" className="w-10 h-10 opacity-50" />
-                </div>
+              <div className="relative w-24 h-24 mx-auto flex items-center justify-center">
+                <div className="absolute inset-0 rounded-full bg-primary/10 blur-xl animate-pulse" />
+                <svg
+                  className="absolute inset-0 h-full w-full -rotate-90 animate-spin [animation-duration:1500ms]"
+                  viewBox="0 0 96 96"
+                  fill="none"
+                >
+                  <circle cx="48" cy="48" r="40" strokeWidth="3.5" className="stroke-border/60" />
+                  <circle cx="48" cy="48" r="40" strokeWidth="3.5" strokeLinecap="round" className="stroke-primary animate-loader-dash" />
+                </svg>
+                <img src="/branding/ColabHub-Favicon.svg" alt="ColabHub" className="w-11 h-11 object-contain" />
               </div>
               <div className="space-y-2">
                 <h2 className="text-xl font-semibold text-text">Verifying Credentials</h2>
