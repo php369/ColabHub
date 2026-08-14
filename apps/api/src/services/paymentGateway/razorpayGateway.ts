@@ -1,0 +1,218 @@
+import crypto from 'crypto';
+import { config } from '../../config/environment';
+import { logger } from '../../utils/logger';
+
+/**
+ * Razorpay gateway adapter (M4). Real REST calls (Basic Auth, `fetch` — no SDK dependency,
+ * matching this repo's existing external-API convention, see emailAdapter.ts/smsOtpAdapter.ts)
+ * when `RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET` are configured; log-only stub otherwise, same
+ * "absent credentials never crash the app" posture as every other adapter here.
+ *
+ * Design verified live against Razorpay's test API (2026-08-14, see MONETIZATION_PLAN.md M4):
+ * a Subscription's `addons` array funds a one-time cycle-1 charge (our server-computed,
+ * promo-discounted total) as part of the authentication transaction, while its `start_at` anchors
+ * the Plan's own full-price recurring billing from cycle 2 onward — MD8's first-cycle-only
+ * discount and MD4's rolling-anniversary billing both fall out of this one object. Razorpay
+ * Offers were checked and ruled out: they're dashboard-only, not API-creatable, incompatible with
+ * our dynamically-admin-generated PromoCode model.
+ */
+
+const RAZORPAY_API_BASE = 'https://api.razorpay.com/v1';
+
+export interface RazorpayPlanParams {
+  /** Integer paise. */
+  amountPaise: number;
+  name: string;
+  description?: string;
+}
+
+export interface RazorpayPlan {
+  id: string;
+}
+
+export interface RazorpaySubscriptionParams {
+  planId: string;
+  /** Unix seconds — becomes cycle 2's charge_at (the subscription's rolling anniversary, MD4). */
+  startAt: number;
+  totalCount: number;
+  /** Integer paise — the one-time cycle-1 charge (MD8's promo-discounted or full amount). */
+  cycleOneAmountPaise: number;
+  cycleOneDescription: string;
+  notes?: Record<string, string>;
+}
+
+export interface RazorpaySubscription {
+  id: string;
+  status: string;
+  shortUrl: string | null;
+  chargeAt: number | null;
+  startAt: number;
+  paidCount: number;
+  remainingCount: number;
+}
+
+export interface RazorpayGateway {
+  readonly mode: 'razorpay' | 'log-only';
+  createPlan(params: RazorpayPlanParams): Promise<RazorpayPlan>;
+  createSubscription(params: RazorpaySubscriptionParams): Promise<RazorpaySubscription>;
+  fetchSubscription(subscriptionId: string): Promise<RazorpaySubscription>;
+  cancelSubscription(subscriptionId: string): Promise<void>;
+  /** HMAC-SHA256 of the exact raw request body, hex-compared against X-Razorpay-Signature. */
+  verifyWebhookSignature(rawBody: string | Buffer, signature: string | undefined): boolean;
+}
+
+function mapSubscription(raw: any): RazorpaySubscription {
+  return {
+    id: raw.id,
+    status: raw.status,
+    shortUrl: raw.short_url ?? null,
+    chargeAt: raw.charge_at ?? null,
+    startAt: raw.start_at,
+    paidCount: raw.paid_count ?? 0,
+    remainingCount: raw.remaining_count ?? raw.total_count,
+  };
+}
+
+class LiveRazorpayGateway implements RazorpayGateway {
+  readonly mode = 'razorpay' as const;
+
+  constructor(private readonly keyId: string, private readonly keySecret: string, private readonly webhookSecret: string | undefined) {}
+
+  private authHeader(): string {
+    return `Basic ${Buffer.from(`${this.keyId}:${this.keySecret}`).toString('base64')}`;
+  }
+
+  private async request<T = any>(path: string, init: RequestInit): Promise<T> {
+    const response = await fetch(`${RAZORPAY_API_BASE}${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: this.authHeader(),
+        ...(init.headers ?? {}),
+      },
+    });
+    if (!response.ok) {
+      const body = await response.text().catch(() => '');
+      throw new Error(`Razorpay API error ${response.status} on ${path}: ${body.slice(0, 500)}`);
+    }
+    return response.json() as Promise<T>;
+  }
+
+  async createPlan(params: RazorpayPlanParams): Promise<RazorpayPlan> {
+    const data = await this.request<{ id: string }>('/plans', {
+      method: 'POST',
+      body: JSON.stringify({
+        period: 'monthly',
+        interval: 1,
+        item: {
+          name: params.name,
+          amount: params.amountPaise,
+          currency: 'INR',
+          description: params.description,
+        },
+      }),
+    });
+    return { id: data.id };
+  }
+
+  async createSubscription(params: RazorpaySubscriptionParams): Promise<RazorpaySubscription> {
+    const data = await this.request('/subscriptions', {
+      method: 'POST',
+      body: JSON.stringify({
+        plan_id: params.planId,
+        total_count: params.totalCount,
+        quantity: 1,
+        start_at: params.startAt,
+        customer_notify: 1,
+        notes: params.notes ?? {},
+        addons: [
+          {
+            item: {
+              name: params.cycleOneDescription,
+              amount: params.cycleOneAmountPaise,
+              currency: 'INR',
+            },
+          },
+        ],
+      }),
+    });
+    return mapSubscription(data);
+  }
+
+  async fetchSubscription(subscriptionId: string): Promise<RazorpaySubscription> {
+    const data = await this.request(`/subscriptions/${subscriptionId}`, { method: 'GET' });
+    return mapSubscription(data);
+  }
+
+  async cancelSubscription(subscriptionId: string): Promise<void> {
+    await this.request(`/subscriptions/${subscriptionId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ cancel_at_cycle_end: 0 }),
+    });
+  }
+
+  verifyWebhookSignature(rawBody: string | Buffer, signature: string | undefined): boolean {
+    if (!this.webhookSecret) {
+      logger.error('Razorpay webhook received but RAZORPAY_WEBHOOK_SECRET is not configured — rejecting (fail closed)');
+      return false;
+    }
+    if (!signature) return false;
+    const expected = crypto.createHmac('sha256', this.webhookSecret).update(rawBody).digest('hex');
+    // Constant-time comparison — a naive === leaks timing information about how many
+    // leading bytes matched, letting an attacker forge a valid signature byte-by-byte.
+    const expectedBuf = Buffer.from(expected, 'hex');
+    const actualBuf = Buffer.from(signature, 'hex');
+    if (expectedBuf.length !== actualBuf.length) return false;
+    return crypto.timingSafeEqual(expectedBuf, actualBuf);
+  }
+}
+
+class LogOnlyRazorpayGateway implements RazorpayGateway {
+  readonly mode = 'log-only' as const;
+
+  async createPlan(params: RazorpayPlanParams): Promise<RazorpayPlan> {
+    const id = `plan_logonly_${crypto.randomBytes(8).toString('hex')}`;
+    logger.info(`💳 [log-only razorpay] createPlan amount=${params.amountPaise} name="${params.name}" -> ${id}`);
+    return { id };
+  }
+
+  async createSubscription(params: RazorpaySubscriptionParams): Promise<RazorpaySubscription> {
+    const id = `sub_logonly_${crypto.randomBytes(8).toString('hex')}`;
+    logger.info(`💳 [log-only razorpay] createSubscription plan=${params.planId} cycleOne=${params.cycleOneAmountPaise} startAt=${params.startAt} -> ${id}`);
+    return { id, status: 'created', shortUrl: null, chargeAt: params.startAt, startAt: params.startAt, paidCount: 0, remainingCount: params.totalCount };
+  }
+
+  async fetchSubscription(subscriptionId: string): Promise<RazorpaySubscription> {
+    logger.info(`💳 [log-only razorpay] fetchSubscription ${subscriptionId}`);
+    return { id: subscriptionId, status: 'created', shortUrl: null, chargeAt: null, startAt: 0, paidCount: 0, remainingCount: 0 };
+  }
+
+  async cancelSubscription(subscriptionId: string): Promise<void> {
+    logger.info(`💳 [log-only razorpay] cancelSubscription ${subscriptionId}`);
+  }
+
+  verifyWebhookSignature(): boolean {
+    logger.warn('💳 [log-only razorpay] verifyWebhookSignature called with no real credentials configured — always false');
+    return false;
+  }
+}
+
+let gateway: RazorpayGateway | null = null;
+
+export function getRazorpayGateway(): RazorpayGateway {
+  if (!gateway) {
+    if (config.RAZORPAY_KEY_ID && config.RAZORPAY_KEY_SECRET) {
+      gateway = new LiveRazorpayGateway(config.RAZORPAY_KEY_ID, config.RAZORPAY_KEY_SECRET, config.RAZORPAY_WEBHOOK_SECRET);
+      logger.info('💳 Razorpay gateway: live API');
+    } else {
+      gateway = new LogOnlyRazorpayGateway();
+      logger.info('💳 Razorpay gateway: log-only (RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET not set)');
+    }
+  }
+  return gateway;
+}
+
+/** Test hook: reset the memoized gateway (e.g. after changing env). */
+export function resetRazorpayGateway(): void {
+  gateway = null;
+}

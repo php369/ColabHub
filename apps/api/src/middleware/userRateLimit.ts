@@ -49,7 +49,14 @@ export const userRateLimiter = rateLimit({
     if (req.path.startsWith('/health')) {
       return true;
     }
-    
+
+    // Skip for the Razorpay webhook (M4) — a legitimate retry burst from Razorpay's own IPs
+    // would otherwise share one anonymous-IP bucket and start getting 429'd; the route is
+    // already protected by HMAC signature verification, not this limiter.
+    if (req.path === '/api/v1/billing/webhook') {
+      return true;
+    }
+
     // Skip for admins (optional - be careful with this)
     if (req.user?.role === 'admin' && process.env.SKIP_ADMIN_RATE_LIMIT === 'true') {
       return true;

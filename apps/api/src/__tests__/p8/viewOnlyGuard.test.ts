@@ -48,6 +48,7 @@ import viewOnlyRoutes from '../../routes/viewOnly';
 import notificationRoutes from '../../routes/notifications';
 import instituteRoutes from '../../routes/institutes';
 import mobileVerificationRoutes from '../../routes/mobileVerification';
+import billingRoutes from '../../routes/billing';
 
 process.env.RESEND_API_KEY = '';
 
@@ -72,6 +73,7 @@ const MOUNTS: Array<[string, any]> = [
   ['/api/v1/notifications', notificationRoutes],
   ['/api/v1/institutes', instituteRoutes],
   ['/api/v1/mobile-verification', mobileVerificationRoutes],
+  ['/api/v1/billing', billingRoutes],
 ];
 
 /**
@@ -125,6 +127,12 @@ function getMountedApiPrefixes(): string[] {
  *    category as PATCH /users/me above — a view-only account still goes
  *    through the shared onboarding wizard, and the mandatory mobile-
  *    verification step (once active) applies to every role identically.
+ *  - POST /billing/webhook (M4): unauthenticated by design, same category as
+ *    the G14 DNS-verification routes above — Razorpay has no portal user
+ *    JWT to send, so `authenticate` is never applied. The route's own
+ *    authorization is HMAC signature verification (X-Razorpay-Signature),
+ *    not a role check; an unsigned/wrongly-signed request already gets
+ *    rejected with 400, just not via this test's 401/403 vocabulary.
  *
  *  google-calendar and notifications are deliberately NOT allowlisted —
  *  both routers carry their own view-only role block (router.use, see
@@ -148,6 +156,7 @@ const ALLOWLIST = new Set<string>([
   'POST /api/v1/institutes/onboarding/:token/verify-dns',
   'POST /api/v1/mobile-verification/send',
   'POST /api/v1/mobile-verification/verify',
+  'POST /api/v1/billing/webhook',
 ]);
 
 describe('P8 Wave D — view-only zero-write guard', () => {

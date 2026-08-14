@@ -29,4 +29,5 @@ export const STORAGE_FOLDERS = {
   GROUP_SUBMISSIONS: 'group_submissions',
   MOM_DOCUMENTS: 'mom_documents',
   SIGNATURES: 'signatures',
+  INVOICES: 'invoices',
 } as const;

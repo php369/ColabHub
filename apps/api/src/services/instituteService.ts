@@ -303,8 +303,21 @@ export async function runDnsVerificationCheck(institute: IInstitute): Promise<Dn
  * they have (authenticate uses the 60s institute cache, invalidated on every
  * write via invalidateInstituteCache(), same discipline as G14's DNS gate).
  */
-export function getEffectiveAccessState(institute: Pick<IInstitute, 'accessState'> | null | undefined): InstituteAccessState {
-  return institute?.accessState ?? 'active';
+/**
+ * M4/MD4: the lazy half of the grace-expiry transition — re-derives `suspended-non-payment` from
+ * a past-due `gracePeriodEndsAt` on every read, so the lockout is correct even if the worker job
+ * (gracePeriodJob.ts) never runs. The stored `accessState` field itself stays `'overdue'` until a
+ * webhook or the job actually writes `'suspended-non-payment'` — this function is the enforcement
+ * authority for read paths (the gate in middleware/auth.ts), not a substitute for the write.
+ */
+export function getEffectiveAccessState(
+  institute: Pick<IInstitute, 'accessState' | 'gracePeriodEndsAt'> | null | undefined
+): InstituteAccessState {
+  const stored = institute?.accessState ?? 'active';
+  if (stored === 'overdue' && institute?.gracePeriodEndsAt && institute.gracePeriodEndsAt.getTime() < Date.now()) {
+    return 'suspended-non-payment';
+  }
+  return stored;
 }
 
 /** M1/MD6: thrown by assertSeatAvailable — every user-creation path catches

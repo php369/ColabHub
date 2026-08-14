@@ -307,3 +307,31 @@ registerTemplate('digest.daily', (data) => {
 registerSimple('reminder.deadline',
   d => `Deadline reminder: ${d.componentName}`,
   d => `You haven't submitted "${d.componentName}" yet. The window closes ${formatDateTime(d.deadline)}. Submit from your dashboard before it closes.`);
+
+// ---------------------------------------------------------------------------
+// M4 — billing/subscription templates. The failure-path templates are
+// time-critical (2-day grace period, MD4) — SystemConfig must never route
+// them through digest mode, or the warning can arrive after access is
+// already suspended. Enforced by the caller (webhookService.ts /
+// gracePeriodJob), not by the template itself.
+// ---------------------------------------------------------------------------
+
+registerSimple('billing.payment-succeeded',
+  d => `Payment received — invoice ${d.invoiceNumber}`,
+  d => `We've received your payment of ${d.amount}. Invoice ${d.invoiceNumber} is attached to your billing page. Your next billing date is ${formatDateTime(d.nextBillingDate)}.`);
+
+registerSimple('billing.payment-failed',
+  () => `Action needed: payment failed`,
+  d => `Your scheduled payment of ${d.amount} could not be processed. Your institute's access is not affected yet, but please update your payment method within ${d.graceDays} days to avoid a suspension.`);
+
+registerSimple('billing.suspended',
+  () => `Institute access suspended — payment overdue`,
+  d => `Your institute's access has been suspended after ${d.graceDays} days of an unresolved payment failure. The billing page remains reachable so you can resolve this — every other page is blocked until payment succeeds.`);
+
+registerSimple('billing.reactivated',
+  () => `Institute access restored`,
+  d => `Your payment succeeded and full access has been restored. Your next billing date is ${formatDateTime(d.nextBillingDate)}.`);
+
+registerSimple('billing.subscription-completed',
+  () => `Subscription cycle limit reached`,
+  () => `Your institute's billing subscription has reached its cycle limit and will not auto-renew further. Contact support to set up continued billing.`);

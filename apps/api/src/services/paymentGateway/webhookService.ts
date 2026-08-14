@@ -1,0 +1,265 @@
+import { Institute, IInstitute } from '../../models/Institute';
+import { PaymentRecord } from '../../models/PaymentRecord';
+import { RazorpayWebhookEvent } from '../../models/RazorpayWebhookEvent';
+import { getRazorpayGateway } from './razorpayGateway';
+import { generateInvoiceForPayment } from './invoiceService';
+import { sendNotification } from '../notifications/notificationService';
+import { audit } from '../auditService';
+import { invalidateInstituteCache } from '../instituteService';
+import { logger } from '../../utils/logger';
+
+/**
+ * M4: Razorpay webhook handler — the single place that drives `accessState`/`billingStatus`
+ * transitions from real payment events. Capture-driven by design (keys off `subscription.charged`,
+ * never `subscription.activated`): correct regardless of whether the underlying rail settles
+ * synchronously (card/UPI) or asynchronously (bank-mandate rails like eNACH) — see
+ * MONETIZATION_PLAN.md M4 "Resolved design" for the reasoning.
+ */
+
+export class WebhookVerificationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'WebhookVerificationError';
+  }
+}
+
+// MD4: 2-day grace period before a billing failure escalates to a full lockout.
+const GRACE_PERIOD_MS = 2 * 24 * 60 * 60 * 1000;
+
+async function notifyInstituteAdmins(institute: IInstitute, templateKey: string, data: Record<string, string | number>) {
+  const email = institute.pointOfContact?.email;
+  if (!email) return;
+  await sendNotification({ email, templateKey, data, channels: ['in-app', 'email'] });
+}
+
+async function findInstituteBySubscription(subscriptionId: string): Promise<IInstitute | null> {
+  const institute = await Institute.findOne({ razorpaySubscriptionId: subscriptionId });
+  if (!institute) {
+    logger.warn(`Razorpay webhook: no institute found for subscription ${subscriptionId} — ignoring`);
+  }
+  return institute;
+}
+
+async function handleSubscriptionCharged(payload: any): Promise<void> {
+  const sub = payload.payload.subscription.entity;
+  const payment = payload.payload.payment.entity;
+  const institute = await findInstituteBySubscription(sub.id);
+  if (!institute) return;
+
+  const isCycleOne = sub.paid_count === 1;
+  let record = isCycleOne
+    ? await PaymentRecord.findOne({ razorpaySubscriptionId: sub.id, status: 'pending' })
+    : null;
+
+  if (isCycleOne && !record) {
+    logger.error(`Razorpay webhook: cycle-1 charge for subscription ${sub.id} but no pending PaymentRecord found — creating a reconstructed record`);
+  }
+
+  if (!record) {
+    // Cycle 2+ (or a missing cycle-1 record recovered defensively): rebuild from the
+    // full-price breakdown frozen at checkout time (institute.recurringCycleAmounts) — never
+    // re-derive GST/promo logic from a bare Razorpay payment amount.
+    const cycle = institute.recurringCycleAmounts;
+    if (!cycle) {
+      logger.error(`Razorpay webhook: subscription ${sub.id} charged but institute ${institute._id} has no recurringCycleAmounts — cannot build an invoice-accurate PaymentRecord`);
+      return;
+    }
+    if (cycle.total !== payment.amount) {
+      logger.error(`Razorpay webhook: subscription ${sub.id} charged ${payment.amount} paise but our stored recurring total is ${cycle.total} paise — mismatch recorded, using our own figure`);
+    }
+    record = new PaymentRecord({
+      instituteId: institute._id,
+      subtotal: cycle.subtotal,
+      discountAmount: 0,
+      taxAmount: { cgst: cycle.cgst, sgst: cycle.sgst, igst: cycle.igst },
+      total: cycle.total,
+      status: 'pending',
+      razorpaySubscriptionId: sub.id,
+      timestamp: new Date(),
+      billedTo: institute.billToUniversity ? 'university' : 'individual',
+      payer: {
+        name: institute.pointOfContact!.name,
+        email: institute.pointOfContact!.email,
+        mobile: institute.pointOfContact!.phone,
+      },
+      addressee: institute.billToUniversity
+        ? {
+            legalName: institute.legalName,
+            gstin: institute.gstin,
+            line1: institute.billingAddress!.line1,
+            line2: institute.billingAddress!.line2,
+            city: institute.billingAddress!.city,
+            state: institute.billingAddress!.state,
+            pin: institute.billingAddress!.pin,
+          }
+        : {
+            line1: institute.payerAddress!.line1,
+            line2: institute.payerAddress!.line2,
+            city: institute.payerAddress!.city,
+            state: institute.payerAddress!.state,
+            pin: institute.payerAddress!.pin,
+          },
+    });
+  }
+
+  record.status = 'success';
+  record.razorpayPaymentId = payment.id;
+  record.razorpayOrderId = payment.order_id;
+
+  const invoice = await generateInvoiceForPayment(record);
+  record.ourInvoiceNumber = invoice.invoiceNumber;
+  record.ourInvoiceUrl = invoice.url;
+  await record.save();
+
+  const wasOverdue = institute.accessState === 'overdue';
+  institute.billingStatus = 'active';
+  institute.nextBillingDate = sub.charge_at ? new Date(sub.charge_at * 1000) : institute.nextBillingDate;
+  institute.gracePeriodEndsAt = undefined;
+  if (isCycleOne || !institute.accessState) {
+    // MD3: Standard/Institution lands in frozen-pending-dns right after payment — the very
+    // first capture, not the subscription authorization.
+    institute.accessState = 'frozen-pending-dns';
+  } else if (wasOverdue) {
+    institute.accessState = 'active';
+  }
+  await institute.save();
+  invalidateInstituteCache();
+
+  await audit({
+    action: 'billing.payment-captured',
+    entity: 'PaymentRecord',
+    entityId: record._id,
+    after: { instituteId: String(institute._id), total: record.total, cycle: isCycleOne ? 1 : 'recurring' },
+  });
+
+  await notifyInstituteAdmins(institute, wasOverdue ? 'billing.reactivated' : 'billing.payment-succeeded', {
+    amount: `Rs. ${(record.total / 100).toFixed(2)}`,
+    invoiceNumber: invoice.invoiceNumber,
+    nextBillingDate: institute.nextBillingDate?.toISOString() ?? '',
+  });
+}
+
+async function handleSubscriptionPending(payload: any): Promise<void> {
+  const sub = payload.payload.subscription.entity;
+  const institute = await findInstituteBySubscription(sub.id);
+  if (!institute) return;
+
+  institute.billingStatus = 'failed';
+  const startingGrace = institute.accessState !== 'overdue';
+  if (startingGrace) {
+    institute.accessState = 'overdue';
+    institute.gracePeriodEndsAt = new Date(Date.now() + GRACE_PERIOD_MS);
+  }
+  await institute.save();
+  invalidateInstituteCache();
+
+  await audit({
+    action: 'billing.charge-failed',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { subscriptionId: sub.id, gracePeriodEndsAt: institute.gracePeriodEndsAt },
+  });
+
+  if (startingGrace) {
+    await notifyInstituteAdmins(institute, 'billing.payment-failed', {
+      amount: institute.recurringCycleAmounts ? `Rs. ${(institute.recurringCycleAmounts.total / 100).toFixed(2)}` : 'your subscription amount',
+      graceDays: 2,
+    });
+  }
+}
+
+async function handleSubscriptionHalted(payload: any): Promise<void> {
+  const sub = payload.payload.subscription.entity;
+  const institute = await findInstituteBySubscription(sub.id);
+  if (!institute) return;
+
+  // Razorpay's own retry schedule is exhausted. Our 2-day grace period (started on the first
+  // subscription.pending) is the enforcement authority for the actual lockout — handled lazily by
+  // middleware/auth.ts's per-request re-derivation and the grace-expiry worker job, not here.
+  institute.billingStatus = 'failed';
+  await institute.save();
+  invalidateInstituteCache();
+
+  await audit({
+    action: 'billing.retries-exhausted',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { subscriptionId: sub.id },
+  });
+}
+
+async function handleSubscriptionCompleted(payload: any): Promise<void> {
+  const sub = payload.payload.subscription.entity;
+  const institute = await findInstituteBySubscription(sub.id);
+  if (!institute) return;
+
+  logger.error(`Razorpay subscription ${sub.id} (institute ${institute._id}) reached its cycle limit and will not auto-renew — this should not happen under normal operation (MAX_TOTAL_COUNT is 100 years)`);
+
+  institute.billingStatus = 'suspended';
+  institute.accessState = 'suspended-non-payment';
+  await institute.save();
+  invalidateInstituteCache();
+
+  await audit({
+    action: 'billing.subscription-completed',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { subscriptionId: sub.id },
+  });
+
+  await notifyInstituteAdmins(institute, 'billing.subscription-completed', {});
+}
+
+const HANDLERS: Record<string, (payload: any) => Promise<void>> = {
+  'subscription.charged': handleSubscriptionCharged,
+  'subscription.pending': handleSubscriptionPending,
+  'subscription.halted': handleSubscriptionHalted,
+  'subscription.completed': handleSubscriptionCompleted,
+};
+
+/**
+ * Entry point called by the raw-body route (routes/billing.ts). `rawBody` must be the exact
+ * byte stream Razorpay sent — signature verification fails silently-wrong on a re-serialized
+ * JSON object, which is why this route is registered ahead of app.ts's global express.json().
+ */
+export async function processRazorpayWebhook(rawBody: Buffer, signature: string | undefined, eventId: string | undefined): Promise<void> {
+  const gateway = getRazorpayGateway();
+  if (!gateway.verifyWebhookSignature(rawBody, signature)) {
+    throw new WebhookVerificationError('Invalid or missing Razorpay webhook signature');
+  }
+  if (!eventId) {
+    throw new WebhookVerificationError('Missing X-Razorpay-Event-Id header');
+  }
+
+  const payload = JSON.parse(rawBody.toString('utf8'));
+  const eventType: string = payload.event;
+
+  // Dedupe via the unique index — a duplicate delivery hits E11000 and is a no-op, not an error.
+  // The row is a *claim*, not a completion record: if the handler below throws, it's deleted
+  // again before rethrowing, so a retry re-processes instead of finding a stale "already
+  // processed" row for work that never actually happened (payment captured, invoice generated,
+  // institute unlocked). Without this, a transient failure (an R2 blip, a Mongo hiccup) mid-handler
+  // would permanently lose the event — Razorpay's retry would hit the dedupe and return 200.
+  try {
+    await RazorpayWebhookEvent.create({ eventId, eventType });
+  } catch (err: any) {
+    if (err?.code === 11000) {
+      logger.info(`Razorpay webhook ${eventId} (${eventType}) already processed — skipping`);
+      return;
+    }
+    throw err;
+  }
+
+  const handler = HANDLERS[eventType];
+  if (!handler) {
+    logger.info(`Razorpay webhook: unhandled event type "${eventType}" — acknowledged, no action taken`);
+    return;
+  }
+
+  try {
+    await handler(payload);
+  } catch (err) {
+    await RazorpayWebhookEvent.deleteOne({ eventId });
+    throw err;
+  }
+}

@@ -15,6 +15,20 @@ process.env.FRONTEND_URL = 'http://localhost:3000';
 // before config/environment.ts's zod parse runs, same reasoning as the vars above.
 process.env.MOM_SIGNING_CERT_P12_BASE64 = require('./utils/testSigningCert').TEST_SIGNING_CERT.p12Base64;
 process.env.MOM_SIGNING_CERT_PASSPHRASE = require('./utils/testSigningCert').TEST_SIGNING_CERT.passphrase;
+// M4: dummy Razorpay credentials so getRazorpayGateway() resolves to the real (non-log-only)
+// adapter class in tests — verifyWebhookSignature is pure crypto (no network call), so webhook
+// tests can exercise real HMAC verification against a signature they compute themselves.
+// Nothing in the test suite calls the network-hitting methods (createPlan/createSubscription)
+// without mocking razorpayGateway.ts first.
+process.env.RAZORPAY_KEY_ID = 'rzp_test_dummy_key_id';
+process.env.RAZORPAY_KEY_SECRET = 'dummy_key_secret';
+process.env.RAZORPAY_WEBHOOK_SECRET = 'dummy_webhook_secret';
+process.env.PROVIDER_GSTIN = '27AAAAA0000A1Z5';
+process.env.PROVIDER_LEGAL_NAME = 'Test Provider Pvt Ltd';
+process.env.PROVIDER_ADDRESS_LINE1 = '1 Test Street';
+process.env.PROVIDER_ADDRESS_CITY = 'Mumbai';
+process.env.PROVIDER_ADDRESS_STATE = 'Maharashtra';
+process.env.PROVIDER_ADDRESS_PIN = '400001';
 
 // Increase timeout for database operations
 jest.setTimeout(30000);

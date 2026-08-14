@@ -81,6 +81,10 @@ export function createApp(): Express {
   app.use(userRateLimiter);
 
   app.use('/api/v1/eligibility', express.json({ limit: '8mb' }));
+  // Razorpay webhook signature verification (M4) needs the exact raw byte stream, not a
+  // re-serialized JSON object — registered ahead of the global express.json() below, same
+  // precedent as the eligibility override above.
+  app.use('/api/v1/billing/webhook', express.raw({ type: 'application/json', limit: '1mb' }));
   app.use(express.json({ limit: config.JSON_BODY_LIMIT }));
   app.use(express.urlencoded({ extended: true, limit: config.JSON_BODY_LIMIT }));
 

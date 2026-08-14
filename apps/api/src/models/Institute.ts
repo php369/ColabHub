@@ -117,8 +117,18 @@ export interface IInstitute extends Document {
   seatLimit?: number;
   /** MD3: tier requested on the onboarding form, before an Institution-tier deal is priced. */
   requestedTier?: InstitutePlan;
-  /** MD3/MD5: Institution-tier only — manually set by the platform owner, never self-serve. */
+  /** MD3/MD5: Institution-tier only — manually set by the platform owner, never self-serve.
+   * Integer paise (smallest currency unit), same unit as every PaymentRecord amount field. */
   adminSetPrice?: number;
+  /** M4: Institution-tier only — the Razorpay Plan created server-side (POST /v1/plans) at
+   * `adminSetPrice`, once, at approve-for-payment time. Standard tier shares one reusable
+   * fixed-price Plan instead (not stored per-institute). */
+  razorpayPlanId?: string;
+  /** M4: the full-price (never-discounted) cycle-2-onward tax breakdown, computed once at
+   * checkout time and reused verbatim by every later `subscription.charged` webhook — recurring
+   * cycles must produce byte-identical invoice math without re-deriving GST/promo logic from a
+   * bare Razorpay payment amount. Integer paise. */
+  recurringCycleAmounts?: { subtotal: number; cgst: number; sgst: number; igst: number; total: number };
   /** MD2 state-machine field. No default — see IInstituteAccessState doc above. */
   accessState?: InstituteAccessState;
   /** M4-owned billing status; no default, mirrors accessState's no-default reasoning. */
@@ -289,7 +299,19 @@ const InstituteSchema = new Schema<IInstitute>({
   plan: { type: String, enum: ['standard', 'institution'] },
   seatLimit: { type: Number, min: 0 },
   requestedTier: { type: String, enum: ['standard', 'institution'] },
-  adminSetPrice: { type: Number, min: 0 },
+  adminSetPrice: {
+    type: Number,
+    min: 0,
+    validate: { validator: Number.isInteger, message: 'adminSetPrice must be an integer (paise)' },
+  },
+  razorpayPlanId: { type: String, trim: true, maxlength: 200 },
+  recurringCycleAmounts: {
+    subtotal: { type: Number, min: 0 },
+    cgst: { type: Number, min: 0 },
+    sgst: { type: Number, min: 0 },
+    igst: { type: Number, min: 0 },
+    total: { type: Number, min: 0 },
+  },
   accessState: { type: String, enum: ['frozen-pending-dns', 'active', 'overdue', 'suspended-non-payment'] },
   billingStatus: { type: String, enum: ['none', 'active', 'failed', 'suspended'] },
   razorpaySubscriptionId: { type: String, trim: true, maxlength: 200 },

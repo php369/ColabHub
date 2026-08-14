@@ -36,6 +36,7 @@ import viewOnlyRoutes from './viewOnly';
 import notificationRoutes from './notifications';
 import instituteRoutes from './institutes';
 import mobileVerificationRoutes from './mobileVerification';
+import billingRoutes from './billing';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -176,6 +177,9 @@ export function setupRoutes(app: Express): void {
 
   // SMS OTP mobile verification (GD2, G13 — MSG91)
   app.use(`${API_PREFIX}/mobile-verification`, mobileVerificationRoutes);
+
+  // Razorpay checkout/subscriptions/webhooks + billing status (M4)
+  app.use(`${API_PREFIX}/billing`, billingRoutes);
 
   /**
    * @swagger

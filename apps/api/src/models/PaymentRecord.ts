@@ -34,6 +34,9 @@ export interface IInvoicePayer {
 export interface IPaymentRecord extends Document {
   _id: mongoose.Types.ObjectId;
   instituteId: mongoose.Types.ObjectId;
+  /** All money fields on this document are integer paise (smallest currency unit), matching
+   * Razorpay's own amount fields — never rupees, never a float. M4's tax-split invariant
+   * (subtotal - discountAmount + cgst + sgst + igst === total) is asserted in tests. */
   subtotal: number;
   discountAmount: number;
   promoCodeUsed?: string;
@@ -83,15 +86,15 @@ const PaymentRecordSchema = new Schema<IPaymentRecord>({
     required: true,
     index: true,
   },
-  subtotal: { type: Number, required: true, min: 0 },
-  discountAmount: { type: Number, required: true, default: 0, min: 0 },
+  subtotal: { type: Number, required: true, min: 0, validate: { validator: Number.isInteger, message: 'subtotal must be an integer (paise)' } },
+  discountAmount: { type: Number, required: true, default: 0, min: 0, validate: { validator: Number.isInteger, message: 'discountAmount must be an integer (paise)' } },
   promoCodeUsed: { type: String, trim: true, maxlength: 40 },
   taxAmount: {
-    cgst: { type: Number, required: true, default: 0, min: 0 },
-    sgst: { type: Number, required: true, default: 0, min: 0 },
-    igst: { type: Number, required: true, default: 0, min: 0 },
+    cgst: { type: Number, required: true, default: 0, min: 0, validate: { validator: Number.isInteger, message: 'cgst must be an integer (paise)' } },
+    sgst: { type: Number, required: true, default: 0, min: 0, validate: { validator: Number.isInteger, message: 'sgst must be an integer (paise)' } },
+    igst: { type: Number, required: true, default: 0, min: 0, validate: { validator: Number.isInteger, message: 'igst must be an integer (paise)' } },
   },
-  total: { type: Number, required: true, min: 0 },
+  total: { type: Number, required: true, min: 0, validate: { validator: Number.isInteger, message: 'total must be an integer (paise)' } },
   status: {
     type: String,
     enum: ['pending', 'success', 'failed', 'refunded'],
@@ -119,6 +122,17 @@ const PaymentRecordSchema = new Schema<IPaymentRecord>({
       return ret;
     },
   },
+});
+
+// M4 invariant: subtotal - discount + tax must equal total exactly, in integer paise — never a
+// rounding-drifted approximation. Callers must split cgst/sgst by flooring the combined tax first
+// (see invoiceService.ts) so this always holds; this hook is the schema-level backstop.
+PaymentRecordSchema.pre('validate', function (next) {
+  const computed = this.subtotal - this.discountAmount + this.taxAmount.cgst + this.taxAmount.sgst + this.taxAmount.igst;
+  if (computed !== this.total) {
+    this.invalidate('total', `total (${this.total}) must equal subtotal - discount + tax (${computed})`);
+  }
+  next();
 });
 
 PaymentRecordSchema.index({ instituteId: 1, timestamp: -1 });

@@ -1,0 +1,224 @@
+import mongoose from 'mongoose';
+import { Institute, IInstitute } from '../../models/Institute';
+import { PromoCode } from '../../models/PromoCode';
+import { PaymentRecord } from '../../models/PaymentRecord';
+import { PlatformBillingConfig } from '../../models/PlatformBillingConfig';
+import { getRazorpayGateway } from './razorpayGateway';
+import { computeCycleAmounts, gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE } from './pricingService';
+import { config } from '../../config/environment';
+import { audit } from '../auditService';
+import { invalidateInstituteCache } from '../instituteService';
+
+/**
+ * M4: server-side checkout orchestration. The client only ever supplies an institute id and an
+ * optional promo code — every amount is computed here, never trusted from the request body.
+ */
+
+export class CheckoutError extends Error {
+  constructor(public code: string, message: string) {
+    super(message);
+    this.name = 'CheckoutError';
+  }
+}
+
+// MD4: rolling anniversary billing from the subscription's own start date, not calendar-month
+// anchored. 30 days is the deliberate choice within MD4's "30/31-day" allowance.
+const BILLING_PERIOD_SECONDS = 30 * 24 * 60 * 60;
+// Razorpay's own ceiling for a monthly-interval subscription (100 years) — see MONETIZATION_PLAN
+// M4 "subscription.completed needs an explicit arm"; picking the max just keeps it a non-event
+// for any realistic institute lifetime.
+const MAX_TOTAL_COUNT = 1200;
+
+async function resolveStandardPlanId(): Promise<string> {
+  const existing = await PlatformBillingConfig.findById('singleton');
+  if (existing?.standardPlanId) return existing.standardPlanId;
+
+  const gateway = getRazorpayGateway();
+  const plan = await gateway.createPlan({
+    amountPaise: STANDARD_TIER_MONTHLY_PRICE_PAISE,
+    name: 'Standard tier — monthly',
+  });
+
+  // Race-tolerant: if a concurrent checkout already won, $setOnInsert is a no-op and we adopt
+  // the winner's id instead of ours — an unused orphan Plan on Razorpay's side is harmless.
+  const doc = await PlatformBillingConfig.findOneAndUpdate(
+    { _id: 'singleton' },
+    { $setOnInsert: { standardPlanId: plan.id } },
+    { upsert: true, new: true }
+  );
+  return doc.standardPlanId ?? plan.id;
+}
+
+async function resolveInstitutionPlanId(institute: IInstitute): Promise<string> {
+  if (institute.razorpayPlanId) return institute.razorpayPlanId;
+  if (!institute.adminSetPrice) {
+    throw new CheckoutError('PRICE_NOT_SET', 'Institution-tier price has not been set by the platform owner yet.');
+  }
+  const gateway = getRazorpayGateway();
+  const plan = await gateway.createPlan({
+    amountPaise: institute.adminSetPrice,
+    name: `${institute.name} — Institution tier`,
+  });
+  institute.razorpayPlanId = plan.id;
+  await institute.save();
+  invalidateInstituteCache();
+  return plan.id;
+}
+
+export interface CreateCheckoutInput {
+  instituteId: string;
+  promoCode?: string;
+}
+
+export interface CreateCheckoutResult {
+  paymentRecordId: string;
+  razorpaySubscriptionId: string;
+  razorpayKeyId: string | undefined;
+  cycleOneAmountPaise: number;
+  cycleTwoAmountPaise: number;
+}
+
+/** Validates a promo code against active/expiry/maxUses/tierRestriction (MD8) — throws
+ * CheckoutError on any rejection rather than silently ignoring an invalid code. */
+async function resolvePromoDiscount(code: string | undefined, tier: 'standard' | 'institution') {
+  if (!code) return undefined;
+  const promo = await PromoCode.findOne({ code: code.trim().toUpperCase() });
+  if (!promo || !promo.active) {
+    throw new CheckoutError('PROMO_INVALID', 'This promo code is not valid.');
+  }
+  if (promo.expiresAt && promo.expiresAt.getTime() < Date.now()) {
+    throw new CheckoutError('PROMO_EXPIRED', 'This promo code has expired.');
+  }
+  if (promo.maxUses !== undefined && promo.usedCount >= promo.maxUses) {
+    throw new CheckoutError('PROMO_EXHAUSTED', 'This promo code has reached its usage limit.');
+  }
+  if (promo.tierRestriction && promo.tierRestriction !== tier) {
+    throw new CheckoutError('PROMO_WRONG_TIER', 'This promo code does not apply to your plan.');
+  }
+  return { code: promo.code, discountType: promo.discountType, discountValue: promo.discountValue };
+}
+
+export async function createCheckout(input: CreateCheckoutInput): Promise<CreateCheckoutResult> {
+  const institute = await Institute.findById(input.instituteId);
+  if (!institute) throw new CheckoutError('INSTITUTE_NOT_FOUND', 'Institute not found.');
+
+  const tier = institute.plan ?? institute.requestedTier;
+  if (tier !== 'standard' && tier !== 'institution') {
+    throw new CheckoutError('TIER_NOT_SET', 'This institute has not selected a plan yet.');
+  }
+
+  // A double-click (or a retry against the throwaway admin-triggered entry point) must not
+  // orphan a live Razorpay subscription — createCheckout unconditionally overwrites
+  // razorpaySubscriptionId below, so without this guard the first subscription keeps billing
+  // with nobody tracking it.
+  if (institute.razorpaySubscriptionId && institute.billingStatus === 'active') {
+    throw new CheckoutError('ALREADY_SUBSCRIBED', 'This institute already has an active subscription.');
+  }
+
+  if (!institute.pointOfContact?.name || !institute.pointOfContact?.email || !institute.pointOfContact?.phone) {
+    throw new CheckoutError('CONTACT_INCOMPLETE', 'Point-of-contact personal details are incomplete.');
+  }
+  if (institute.billToUniversity === undefined) {
+    throw new CheckoutError('BILLING_CHOICE_MISSING', 'The reimbursement-billing choice has not been made yet.');
+  }
+  if (institute.billToUniversity) {
+    if (!institute.legalName || !institute.gstin || !institute.billingAddress) {
+      throw new CheckoutError('UNIVERSITY_DETAILS_INCOMPLETE', 'University billing details are incomplete.');
+    }
+    if (!gstinMatchesStateName(institute.gstin, institute.billingAddress.state)) {
+      throw new CheckoutError('GSTIN_STATE_MISMATCH', "The GSTIN's embedded state code does not match the billing address state.");
+    }
+  } else if (!institute.payerAddress) {
+    throw new CheckoutError('PAYER_ADDRESS_MISSING', 'Your billing address is incomplete.');
+  }
+
+  const providerState = config.PROVIDER_ADDRESS_STATE;
+  if (!providerState) {
+    throw new CheckoutError('PROVIDER_NOT_CONFIGURED', 'Payment provider identity is not configured.');
+  }
+  const addresseeState = institute.billToUniversity ? institute.billingAddress!.state : institute.payerAddress!.state;
+  const sameState = addresseeState.trim().toLowerCase() === providerState.trim().toLowerCase();
+
+  const monthlyAmountPaise = tier === 'standard' ? STANDARD_TIER_MONTHLY_PRICE_PAISE : institute.adminSetPrice!;
+  const planId = tier === 'standard' ? await resolveStandardPlanId() : await resolveInstitutionPlanId(institute);
+
+  const promo = await resolvePromoDiscount(input.promoCode, tier);
+  const cycleOne = computeCycleAmounts(monthlyAmountPaise, sameState, promo);
+  const cycleTwo = computeCycleAmounts(monthlyAmountPaise, sameState, undefined);
+
+  const gateway = getRazorpayGateway();
+  const startAt = Math.floor(Date.now() / 1000) + BILLING_PERIOD_SECONDS;
+  const subscription = await gateway.createSubscription({
+    planId,
+    startAt,
+    totalCount: MAX_TOTAL_COUNT,
+    cycleOneAmountPaise: cycleOne.total,
+    cycleOneDescription: promo ? `First cycle (promo ${promo.code})` : 'First cycle',
+    notes: { instituteId: String(institute._id) },
+  });
+
+  const record = await PaymentRecord.create({
+    instituteId: institute._id,
+    subtotal: cycleOne.subtotal,
+    discountAmount: cycleOne.discountAmount,
+    promoCodeUsed: promo?.code,
+    taxAmount: cycleOne.taxAmount,
+    total: cycleOne.total,
+    status: 'pending',
+    razorpaySubscriptionId: subscription.id,
+    timestamp: new Date(),
+    billedTo: institute.billToUniversity ? 'university' : 'individual',
+    payer: {
+      name: institute.pointOfContact.name,
+      email: institute.pointOfContact.email,
+      mobile: institute.pointOfContact.phone,
+    },
+    addressee: institute.billToUniversity
+      ? {
+          legalName: institute.legalName,
+          gstin: institute.gstin,
+          line1: institute.billingAddress!.line1,
+          line2: institute.billingAddress!.line2,
+          city: institute.billingAddress!.city,
+          state: institute.billingAddress!.state,
+          pin: institute.billingAddress!.pin,
+        }
+      : {
+          line1: institute.payerAddress!.line1,
+          line2: institute.payerAddress!.line2,
+          city: institute.payerAddress!.city,
+          state: institute.payerAddress!.state,
+          pin: institute.payerAddress!.pin,
+        },
+  });
+
+  institute.razorpaySubscriptionId = subscription.id;
+  institute.recurringCycleAmounts = {
+    subtotal: cycleTwo.subtotal,
+    cgst: cycleTwo.taxAmount.cgst,
+    sgst: cycleTwo.taxAmount.sgst,
+    igst: cycleTwo.taxAmount.igst,
+    total: cycleTwo.total,
+  };
+  await institute.save();
+  invalidateInstituteCache();
+
+  if (promo) {
+    await PromoCode.updateOne({ code: promo.code }, { $inc: { usedCount: 1 } });
+  }
+
+  await audit({
+    action: 'billing.checkout-created',
+    entity: 'PaymentRecord',
+    entityId: record._id,
+    after: { instituteId: String(institute._id), total: cycleOne.total, razorpaySubscriptionId: subscription.id },
+  });
+
+  return {
+    paymentRecordId: String(record._id),
+    razorpaySubscriptionId: subscription.id,
+    razorpayKeyId: config.RAZORPAY_KEY_ID,
+    cycleOneAmountPaise: cycleOne.total,
+    cycleTwoAmountPaise: cycleTwo.total,
+  };
+}

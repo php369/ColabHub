@@ -129,8 +129,8 @@ still permits the institute-admin's Billing page specifically.**
 | MD1 | **`institute-admin` is a new persisted `UserRole` value**, tenant-scoped via `instituteId`. `coordinator` remains flag-derived (unchanged, MD9) — a deliberate divergence, since institute-admin's scoping boundary (a tenant) differs in kind from coordinator's (a track flag within one tenant). |
 | MD2 | **Access is governed by `Institute.accessState`** per the state machine above. Payment gates creation of a frozen institute-admin account; DNS verification unlocks it; auto-debit failure never blocks access during the grace period; only grace-period expiry triggers a full institute-wide lockout, and even then the institute-admin retains billing-page access. |
 | MD3 | **Two enrollment paths, both ending in the same state machine**: **Standard** tier pays immediately as part of the onboarding form (fixed price, self-serve, no admin involvement) and lands in `frozen-pending-dns` right after payment. **Institution** tier submits a request with no payment yet; the platform owner manually sets a custom price and approves-for-payment in the redesigned `InstituteEnrolmentsPage`, which emails a tokenized payment link; once paid, it lands in the identical `frozen-pending-dns` state and unlocks the same way. |
-| MD4 | **Billing is monthly and auto-recurring via Razorpay Subscriptions** (UPI Autopay / eNACH / card mandate) — not manual. The cycle is a rolling **30/31-day period computed dynamically from the subscription's start date** (Razorpay's monthly-interval anniversary billing), *not* anchored to calendar-month start. On charge failure **or** a cycle rollover with no payment method on file: critical email + in-app notification, 2-day grace period (`overdue`, not blocked), then `suspended-non-payment` if unresolved. ⚠ Execution-time reality (M4): RBI's e-mandate rules require additional-factor authentication per debit above ₹15,000 on card/UPI Autopay rails — ₹35,000+GST will **not** silently auto-debit there; **eNACH (bank mandate)** is the rail that reliably works at this amount. Verify current limits against Razorpay's docs during M4 and steer the payment-method UI accordingly. |
-| MD5 | **Tiers: "Standard" (≤3,000 seats, fixed ₹35,000/month + GST) and "Institution" (>3,000 seats, custom price set manually per deal, no self-serve price shown, "Popular" tag).** |
+| MD4 | **Billing is monthly and auto-recurring via Razorpay Subscriptions** (UPI Autopay / eNACH / card mandate) — not manual. The cycle is a rolling **30/31-day period computed dynamically from the subscription's start date** (Razorpay's monthly-interval anniversary billing), *not* anchored to calendar-month start. On charge failure **or** a cycle rollover with no payment method on file: critical email + in-app notification, 2-day grace period (`overdue`, not blocked), then `suspended-non-payment` if unresolved. ⚠ Execution-time reality (M4): RBI's e-mandate rules require additional-factor authentication per debit above ₹15,000 on card/UPI Autopay rails — ₹40,000+GST will **not** silently auto-debit there; **eNACH (bank mandate)** is the rail that reliably works at this amount. Verify current limits against Razorpay's docs during M4 and steer the payment-method UI accordingly. |
+| MD5 | **Tiers: "Standard" (≤3,000 seats, fixed ₹40,000/month + GST) and "Institution" (>3,000 seats, custom price set manually per deal, no self-serve price shown, "Popular" tag).** |
 | MD6 | **Seats = all active users combined** (students + faculty + coordinators + view-only), capped at 3,000 for Standard — and **enforced server-side on every user-creation path** (eligibility bulk upload, admin add-user, and domain-match auto-provisioning at first login), not just displayed. Graceful UX: warn as the cap approaches, clear error + Institution-tier upsell at the cap (M1). |
 | MD7 | **`institute-admin` gets an institute-locked subset of today's global-admin surfaces**: Term Plan, Eligibility Upload, Control Panel, Notification Rules, a single-institute-scoped Master-Control-style view, and the new Billing page. Explicitly **excludes** Institute Enrolments and Feedback. Enforced server-side per route (G14-style re-derive), never client-side-only. |
 | MD8 | **Promo codes**: percent-or-flat discount, max-uses or single-use, expiry date, optional tier restriction, and an **active/inactive toggle** the platform owner can flip without deleting the code. Discount applies to the **first billing cycle only**, never a permanent recurring discount — a manually-shared code that silently discounts forever is an unrecoverable revenue leak. (Execution-time task: confirm Razorpay Subscriptions' API supports a first-cycle-only discount cleanly; if not, apply as a one-time credit/adjustment on the first invoice instead.) Generated manually via a small global-admin panel; redemption recorded on `Institute`. |
@@ -379,24 +379,118 @@ this section; the onboarding flow pays through this phase's infrastructure).
 PCI-scoped payment element, real recurring billing, and a correctly state-machine-driving webhook
 handler.
 
+**Account status (2026-08-14):** Razorpay business account created, GSTIN obtained, KYC/business
+verification submitted and **under review** (Live mode not yet available). Test-mode API key +
+secret already issued and usable immediately — M4 can be built and fully exercised in test mode
+today. **Going live is a pure env-var swap, no code change**: `RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET`
+get replaced with the Live-mode pair on Render once KYC clears. Two things are **not** automatic and
+need doing on the Razorpay Dashboard itself when that happens, not just an env update:
+- **Webhooks are configured separately per mode** (Test/Live toggle, top-left of the Dashboard) —
+  the Test-mode webhook set up for local/staging verification does **not** carry over. A new Live
+  webhook (URL + selected events + secret) must be created under Live mode, and its secret becomes
+  the production `RAZORPAY_WEBHOOK_SECRET` (distinct from the test one).
+- **Recurring-payment rails need their own enablement.** Card Recurring in particular is gated
+  behind a Razorpay Relationship Manager, not self-serve toggle-on — confirm with them whether
+  eNACH (the rail MD4 lands on for reliably auto-debiting ₹40,000+GST above the ₹15,000 AFA-free
+  threshold) is active on the account before M4's live cutover, since it may need a separate
+  activation request. Do this early — it can have its own turnaround time, independent of the core
+  KYC review.
+- Settlement bank account (for receiving payouts) is part of the same KYC/activation flow — confirm
+  it's on file once approved, nothing to configure in our code either way.
+- Multiple payment methods (cards/UPI/netbanking/wallets) are **not separate integrations** — one
+  Razorpay Checkout/Payment Element surfaces whichever methods are enabled on the account by
+  default. Nothing extra to build or toggle for non-recurring one-off methods; only the recurring
+  rail above needs explicit enablement.
+- Our own itemized invoice generation (MD11/MD12) is entirely our code (`PaymentRecord` +
+  server-side template) — Razorpay's dashboard has no role in it. Razorpay's own receipts are a
+  separate, unrelated document we deliberately don't rely on (MD11).
+
+**Resolved design (verified 2026-08-14 against Razorpay's own test-mode API — advisor-reviewed,
+see below for what's still open):**
+- **One Subscription object implements both the first-cycle discount (MD8) and the rolling
+  billing anchor (MD4) — no dashboard-only Offers, no plan-swap timing tricks.** Confirmed live
+  against the test account: `POST /v1/subscriptions` accepts `start_at` (a future Unix timestamp —
+  becomes cycle 2's `charge_at`, i.e. the subscription's own recurring anniversary, satisfying
+  MD4's "rolling 30/31-day period from the subscription's start date") **and** an `addons` array
+  (`[{ item: { amount, currency: 'INR', name } }]`) whose amount is charged **once**, immediately,
+  as part of the customer's authentication transaction — this is cycle 1. The `Plan`'s own
+  `item.amount` (server-created, full price) is what bills automatically from `charge_at` onward,
+  so cycle 2+ is always full price with zero extra code. Concretely: `addons[0].item.amount` =
+  our server-computed `subtotal − discount + tax` (paise) for cycle 1; the `Plan.item.amount` =
+  `subtotal + tax` (paise, no discount) for every cycle after. **Razorpay Offers were checked and
+  ruled out**: `POST /v1/offers` doesn't exist — Offers are dashboard-only, redemption-linked via
+  `offer_id`, incompatible with our dynamically-admin-generated `PromoCode` model (M5).
+- **`accessState` → `frozen-pending-dns` is capture-driven, not authorization-driven**: the
+  webhook handler transitions on `subscription.charged` (which carries `payload.payment.entity` at
+  `status: 'captured'`) with `payload.subscription.entity.paid_count === 1` identifying it as the
+  cycle-1/addon charge specifically — never on `subscription.activated` (mandate authorized, not
+  necessarily captured). This makes the transition correct regardless of whether the chosen payment
+  rail settles synchronously (card/UPI) or asynchronously (bank-mandate rails) — MD3's "Standard
+  lands in `frozen-pending-dns` right after payment" is satisfied either way, just at different
+  real-world latency depending on the rail the customer picked.
+- **Institution tier**: create one Razorpay `Plan` per institute, server-side, at the moment the
+  platform owner approves-for-payment (`adminSetPrice` is final by then) — `POST /v1/plans` is
+  confirmed API-creatable (unlike Offers). Store the id as a new `Institute.razorpayPlanId?: string`
+  field (M4-owned, same no-surprise-default posture as the other M0 billing fields).
+- **Real webhook payload shapes** (captured from Razorpay's own docs, not invented, since a wrong
+  guess here fails silently in production): `subscription.charged` and `subscription.completed`
+  both carry `payload.subscription.entity` (`id`, `status`, `paid_count`, `charge_at`,
+  `remaining_count`, `total_count`, `current_start`, `current_end`) **and** `payload.payment.entity`
+  (`id`, `amount`, `status`, `order_id`, `invoice_id`, `method`). `subscription.pending` (single
+  failed charge attempt, awaiting retry — maps to `overdue`) and `subscription.halted`
+  (`auth_attempts` exhausted, no more retries — maps to the grace-period-then-`suspended-non-payment`
+  path) carry `payload.subscription.entity` only, no payment object. Build the handler and its test
+  fixtures directly against these shapes.
+- **`subscription.completed` needs an explicit state-machine arm** (currently unmodeled in MD4):
+  fires when `remaining_count` hits 0. Monthly's Razorpay-side max `total_count` is 1200 (100
+  years) — use that ceiling so it's not a realistic near-term event, but the handler must still do
+  something sane (alert + treat as `suspended-non-payment`-equivalent, since no further auto-billing
+  will occur) rather than silently ignore an event type it doesn't recognize.
+- **Money is integer paise, everywhere** — `PaymentRecord.subtotal/discountAmount/taxAmount.*/total`
+  and `Institute.adminSetPrice` are all paise (document this on each field; Razorpay's amount fields
+  already are). Compute the GST split by rounding the *total* tax first, then splitting
+  CGST/SGST off that integer (`cgst = Math.floor(tax / 2); sgst = tax - cgst`) — never round each
+  half independently — so `subtotal − discount + cgst + sgst + igst === total` holds exactly; assert
+  this identity in a test.
+- **New `RazorpayWebhookEvent` model** for dedupe: unique index on Razorpay's event id, TTL-bounded
+  (same retention discipline as this repo's other TTL collections) — `PaymentRecord` has no natural
+  event-id field and none of the existing models fit.
+- **Billing routes are exempted from the `accessState` gate specifically under
+  `suspended-non-payment`** (MD2: "the institute-admin retains billing-page access" even after full
+  lockout) — M1 deliberately deferred this ("nothing exists to exempt until M3/M4 build it"); M4
+  owns it since it's the phase that creates the first billing routes.
+- **Open items — block live cutover, not this phase's test-mode build** (record here so a cold
+  session doesn't re-derive the need to ask): (1) whether an eNACH-authorized subscription's
+  addon-funded authentication transaction captures synchronously or only after bank confirmation —
+  ask the Relationship Manager directly; the capture-driven design above is correct either way, this
+  only affects how long a real customer waits. (2) whether the authentication transaction itself
+  (carrying the full cycle-1 addon amount, e.g. ₹47,200 — above the ₹15,000 AFA-free threshold) is
+  itself subject to AFA on card/UPI rails; if so, eNACH may be the *only* viable rail even at
+  signup, not just for recurring debits, which would narrow the checkout's payment-method UI.
+  Verify with Razorpay support before enabling non-eNACH methods live.
+
 **Tasks:**
 - Build a custom split-layout checkout (Stripe-style: cost/tax/promo-code breakdown on one side,
   Razorpay's own secure payment element for card/UPI/netbanking on the other). Actual card data
-  entry stays inside Razorpay's component — never custom-built, to stay out of PCI scope.
-- The checkout **displays, pre-filled and non-editable**, two sections sourced from the M2 form
-  (edits happen by going back to the form, not inline — the checkout is a confirmation surface):
-  **User Personal Details** (for account & payment verification: full name, email, mobile — all
-  already OTP-verified) and **University Details** (for tax compliance: University Legal Name,
-  University GSTIN, University Billing Address — the state within it drives CGST/SGST vs. IGST),
-  or the user's own address block when they opted out of reimbursement billing (MD12).
+  entry stays inside Razorpay's component — never custom-built, to stay out of PCI scope. **M2/M4
+  sequencing**: M4 runs before M2's onboarding form exists, but the checkout doesn't actually
+  depend on M2's React component — it resolves its pre-filled display fields **server-side** from
+  the `Institute` document (every MD12 field — `legalName`, `gstin`, `billingAddress`,
+  `payerAddress`, `billToUniversity` — already exists there from M0). Build the checkout as a
+  self-contained page keyed by an institute/checkout-session id; wire one throwaway (admin-only or
+  tokenized) entry point for this phase's own verification, which M2 replaces with the real
+  post-form handoff — don't build a placeholder form, that's the part that's actually throwaway.
+- The checkout **displays, pre-filled and non-editable**, two sections sourced from the `Institute`
+  document (edits happen by going back to the form, not inline — the checkout is a confirmation
+  surface): **User Personal Details** (for account & payment verification: full name, email,
+  mobile — all already OTP-verified) and **University Details** (for tax compliance: University
+  Legal Name, University GSTIN, University Billing Address — the state within it drives CGST/SGST
+  vs. IGST), or the user's own address block when they opted out of reimbursement billing (MD12).
 - Server-side order/subscription creation with a **server-computed amount** — never trust a
   client-submitted price. Validate promo codes against `active`/expiry/`maxUses`/`tierRestriction`;
-  apply first-cycle-only discount per MD8 (confirm Razorpay Subscriptions' API supports this
-  cleanly; fall back to a one-time first-invoice credit if not). Billing cycles are rolling
-  30/31-day periods from the subscription's start date (Razorpay's monthly-interval anniversary
-  billing — no calendar-month anchoring), per MD4. Per MD4's ⚠: verify current RBI e-mandate
-  AFA limits during this phase and steer the payment-method UI toward the rail that actually
-  auto-debits at ₹35,000+GST (likely eNACH).
+  apply the first-cycle-only discount via the `addons` mechanism above (MD8). Billing cycles are
+  rolling 30/31-day periods from the subscription's `start_at` (Razorpay's monthly-interval
+  anniversary billing — no calendar-month anchoring), per MD4.
 - Generate our own itemized invoice (subtotal / promo discount line / tax / total) server-side at
   payment-success time, per MD11/MD12, for every payment regardless of tier or promo code. The
   template is a **reimbursement-proof document**: addressed to the university (legal name, GSTIN,
@@ -406,33 +500,64 @@ handler.
   `PROVIDER_LEGAL_NAME`, `PROVIDER_ADDRESS` from env) on every invoice; CGST+SGST vs. IGST computed
   from the addressee's state vs. the provider's; sequential `ourInvoiceNumber`; all addressing
   fields snapshotted onto `PaymentRecord` at generation time (immutable thereafter).
-- Webhook handler: verify the `X-Razorpay-Signature` HMAC against `RAZORPAY_WEBHOOK_SECRET`,
-  dedupe by event id (idempotent), update `billingStatus`/`accessState`/`nextBillingDate`/
-  `gracePeriodEndsAt`/`PaymentRecord` per the state machine.
+- Webhook handler: **route registered with its own raw-body parser ahead of `app.ts`'s global
+  `express.json()`** (same precedent as the existing `/api/v1/eligibility` override) — HMAC
+  verification needs the exact byte stream, not a re-serialized JSON object. Verify the
+  `X-Razorpay-Signature` HMAC against `RAZORPAY_WEBHOOK_SECRET`, dedupe via `RazorpayWebhookEvent`
+  (idempotent), update `billingStatus`/`accessState`/`nextBillingDate`/`gracePeriodEndsAt`/
+  `PaymentRecord` per the state machine (including the `subscription.completed` arm above). The
+  route bypasses `authenticate` entirely (no user token — same free pass `/auth/me` already gets,
+  don't build an exemption mechanism), but confirm it isn't caught by the global `userRateLimiter`
+  (`app.ts`) — a Razorpay retry burst sharing one anonymous IP bucket returning 429 is a real
+  failure mode. Every webhook-driven mutation calls `audit()` with `actor: null` (system actor) —
+  `auditSafetyNet` is global and will flag an unaudited write otherwise.
 - Failure path: critical alert email + in-app notification → `overdue` (not blocked) → 2-day grace
-  → `suspended-non-payment` if unresolved. Implement the grace-expiry transition **twice over**:
-  lazily (M1's per-request re-derivation computes `suspended-non-payment` from a past
-  `gracePeriodEndsAt` — the enforcement authority, correct even if a job never runs) **and** via a
-  scheduled job in the existing worker (`worker/jobs.ts`, alongside the D23 retention job) whose
-  only role is sending the suspension notification/email at the moment of expiry — lazy derivation
-  alone can't send an email.
+  → `suspended-non-payment` if unresolved. Add the new notification-template keys this needs
+  (`renderTemplate` throws on an unknown key) and make sure the critical-alert template is not
+  routed through digest mode (`SystemConfig.notificationChannels[key].emailMode`) — a digested
+  grace-period email can arrive after the grace period has already ended. Implement the
+  grace-expiry transition **twice over**: lazily (M1's per-request re-derivation computes
+  `suspended-non-payment` from a past `gracePeriodEndsAt` — the enforcement authority, correct even
+  if a job never runs) **and** via a scheduled job in the existing worker (`worker/jobs.ts`,
+  alongside the D23 retention job) whose only role is sending the suspension notification/email at
+  the moment of expiry — lazy derivation alone can't send an email.
 - Env vars needed — Render (API): `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
   `RAZORPAY_WEBHOOK_SECRET`, plus the provider identity for invoices (MD12): `PROVIDER_GSTIN`,
-  `PROVIDER_LEGAL_NAME`, `PROVIDER_ADDRESS` (address includes the provider's state — one side of
-  the CGST/SGST-vs-IGST comparison). Vercel (web): `VITE_RAZORPAY_KEY_ID` only — the secret must
-  **never** go in a `VITE_`-prefixed var, since those compile into the client bundle.
+  `PROVIDER_LEGAL_NAME`, and the provider's own address as **structured fields**
+  (`PROVIDER_ADDRESS_LINE1`, `PROVIDER_ADDRESS_CITY`, `PROVIDER_ADDRESS_STATE`,
+  `PROVIDER_ADDRESS_PIN` — split rather than one opaque string because `state` is compared directly
+  against the addressee's state for CGST/SGST-vs-IGST, matching `IBillingAddress`'s own shape). All
+  optional/log-only-when-absent in `config/environment.ts`, same pattern as
+  `RESEND_API_KEY`/`TURNSTILE_SECRET` — dev/test environments without keys must not crash on boot.
+  **No `VITE_RAZORPAY_KEY_ID` needed on Vercel** — `createCheckout`'s response already carries the
+  public key id (`razorpayKeyId: config.RAZORPAY_KEY_ID`, a public value, safe over the wire) for
+  the frontend to hand to Razorpay Checkout.js, so there's exactly one source of truth (Render's
+  env) instead of two that could drift out of sync at a Test→Live cutover. The secret must never
+  go in a `VITE_`-prefixed var regardless, since those compile into the client bundle.
 
 **Verification criteria:**
-- Test-mode subscription created; a mock webhook correctly drives every state-machine transition
-  (`frozen-pending-dns` unaffected by billing events, `active` → `overdue` → `suspended-non-payment`
-  on simulated failures, back to `active` on a recovered payment).
+- Test-mode subscription created via the real API (not mocked) confirming `addons` + `start_at`
+  produce the expected split — verified via `GET /v1/invoices?subscription_id=...`: the
+  subscription's pending invoice shows `line_items[0].type: 'addon'` at the addon amount (not the
+  Plan's recurring amount) as `amount_due`, proving cycle 1 is genuinely priced independently of
+  cycle 2+, not just that the API accepted the request parameters. A mock webhook (built from the
+  captured real payload shapes above) correctly drives every state-machine transition
+  (`frozen-pending-dns` unaffected by billing events, `active` → `overdue` →
+  `suspended-non-payment` on simulated failures, back to `active` on a recovered payment,
+  `subscription.completed` handled explicitly rather than ignored) — plus a real supertest pass
+  through the actual route (not just the service function) proving the `suspended-non-payment`
+  billing-page exemption below.
 - Promo code correctly discounts the server-computed amount and rejects expired/exhausted/inactive
   codes; a tampered client-submitted amount is rejected server-side.
+- The paise/tax-split identity (`subtotal − discount + cgst + sgst + igst === total`) holds exactly
+  in a test, not just visually.
 - Our itemized invoice is generated and attached for every test payment, discounted or not — and
   addressed correctly: university-addressed with GSTIN + payer details when `billToUniversity`,
   individually-addressed on the opt-out path; CGST+SGST for a same-state test addressee, IGST for a
   different-state one; a GSTIN whose embedded state code contradicts the billing-address state is
   rejected with a clear inline error at form time, never accepted silently.
+- An institute-admin under `suspended-non-payment` can still reach the Billing page; every other
+  route stays blocked.
 
 ---
 

@@ -31,7 +31,7 @@ export class StorageService {
   static async uploadFile(
     buffer: Buffer,
     filename: string,
-    folder: 'solo' | 'group' | 'mom' | 'signatures',
+    folder: 'solo' | 'group' | 'mom' | 'signatures' | 'invoices',
     contentType: string = 'application/pdf'
   ): Promise<UploadResult> {
     try {
@@ -44,6 +44,7 @@ export class StorageService {
       const folderPath = folder === 'solo' ? STORAGE_FOLDERS.SOLO_SUBMISSIONS
         : folder === 'group' ? STORAGE_FOLDERS.GROUP_SUBMISSIONS
         : folder === 'mom' ? STORAGE_FOLDERS.MOM_DOCUMENTS
+        : folder === 'invoices' ? STORAGE_FOLDERS.INVOICES
         : STORAGE_FOLDERS.SIGNATURES;
       const filePath = `${folderPath}/${uniqueFilename}`;
 

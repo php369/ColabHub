@@ -71,6 +71,15 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     if (ctx.instituteId) {
       const institute = await getInstituteByIdCached(ctx.instituteId);
       const accessState = getEffectiveAccessState(institute);
+      // MD2/M4: the institute-admin retains billing-page access even under a full
+      // suspended-non-payment lockout — resolving the underlying payment problem requires
+      // reaching this page. `req.originalUrl` (not req.path) so the check is correct
+      // regardless of router-nesting depth — this middleware is shared across every route file.
+      const isBillingRoute = req.originalUrl.startsWith('/api/v1/billing') && !req.originalUrl.startsWith('/api/v1/billing/webhook');
+      if (accessState === 'suspended-non-payment' && isBillingRoute) {
+        next();
+        return;
+      }
       if (accessState === 'frozen-pending-dns' || accessState === 'suspended-non-payment') {
         res.status(403).json({
           success: false,

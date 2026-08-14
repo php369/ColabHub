@@ -33,6 +33,8 @@ export { InstitutePocOtpVerification } from './InstitutePocOtpVerification';
 export { InstitutePocEmailOtpVerification } from './InstitutePocEmailOtpVerification';
 export { PromoCode } from './PromoCode';
 export { PaymentRecord } from './PaymentRecord';
+export { RazorpayWebhookEvent } from './RazorpayWebhookEvent';
+export { PlatformBillingConfig } from './PlatformBillingConfig';
 
 // Export types separately
 export type { IUser, UserRole } from './User';
@@ -68,6 +70,8 @@ export type { IInstitutePocOtpVerification } from './InstitutePocOtpVerification
 export type { IInstitutePocEmailOtpVerification } from './InstitutePocEmailOtpVerification';
 export type { IPromoCode, PromoDiscountType } from './PromoCode';
 export type { IPaymentRecord, PaymentRecordStatus, BilledTo, IInvoiceAddressee, IInvoicePayer } from './PaymentRecord';
+export type { IRazorpayWebhookEvent } from './RazorpayWebhookEvent';
+export type { IPlatformBillingConfig } from './PlatformBillingConfig';
 
 // Re-export mongoose types for convenience
 export { Types as MongooseTypes } from 'mongoose';

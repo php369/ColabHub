@@ -1,0 +1,339 @@
+/**
+ * M4 — Razorpay webhook state machine (docs/plan/MONETIZATION_PLAN.md).
+ * Payload shapes below are copied verbatim (field names/nesting) from Razorpay's own webhook
+ * payload documentation — see MONETIZATION_PLAN.md M4 "Resolved design" — not invented, per the
+ * advisor's explicit "don't infer field names, get one real payload" guidance.
+ *
+ * Covers: capture-driven frozen-pending-dns unlock (not authorization-driven), cycle-1 vs
+ * cycle-2+ PaymentRecord construction, overdue -> suspended-non-payment grace period (lazy
+ * derivation), recovery back to active, subscription.completed's explicit arm, webhook
+ * signature rejection, and event-id dedupe.
+ */
+import crypto from 'crypto';
+import mongoose from 'mongoose';
+import { connectDatabase } from '../../config/database';
+import { Institute } from '../../models/Institute';
+import { PaymentRecord } from '../../models/PaymentRecord';
+import { RazorpayWebhookEvent } from '../../models/RazorpayWebhookEvent';
+import { invalidateInstituteCache, getEffectiveAccessState } from '../../services/instituteService';
+import { processRazorpayWebhook, WebhookVerificationError } from '../../services/paymentGateway/webhookService';
+import { StorageService } from '../../services/storageService';
+
+const WEBHOOK_SECRET = 'dummy_webhook_secret'; // matches __tests__/setup.ts
+
+function sign(body: string): string {
+  return crypto.createHmac('sha256', WEBHOOK_SECRET).update(body).digest('hex');
+}
+
+function eventIdFor(name: string): string {
+  return `evt_test_${name}_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+}
+
+function subscriptionChargedPayload(opts: { subscriptionId: string; paymentId: string; paidCount: number; amount: number; chargeAt: number }) {
+  return {
+    entity: 'event',
+    account_id: 'acc_test',
+    event: 'subscription.charged',
+    contains: ['subscription', 'payment'],
+    payload: {
+      subscription: {
+        entity: {
+          id: opts.subscriptionId, entity: 'subscription', plan_id: 'plan_test', customer_id: 'cust_test',
+          status: 'active', type: 2, current_start: 1570213800, current_end: 1572892200, ended_at: null,
+          quantity: 1, notes: {}, charge_at: opts.chargeAt, start_at: 1570213800, end_at: 2102178600,
+          auth_attempts: 0, total_count: 1200, paid_count: opts.paidCount, customer_notify: true,
+          created_at: 1567689895, expire_by: null, short_url: null, has_scheduled_changes: false,
+          change_scheduled_at: null, source: 'api', remaining_count: 1200 - opts.paidCount,
+        },
+      },
+      payment: {
+        entity: {
+          id: opts.paymentId, entity: 'payment', amount: opts.amount, currency: 'INR', status: 'captured',
+          order_id: 'order_test', invoice_id: 'inv_rzp_test', international: false, method: 'card',
+          amount_refunded: 0, amount_transferred: 0, refund_status: null, captured: '1',
+          description: 'Recurring Payment via Subscription', email: 'poc@example.com', contact: '+919876543210',
+          customer_id: 'cust_test', notes: [], fee: 100, tax: 0, error_code: null, error_description: null,
+          created_at: 1567690382,
+        },
+      },
+    },
+    created_at: 1567690383,
+  };
+}
+
+function subscriptionPendingPayload(subscriptionId: string) {
+  return {
+    entity: 'event', account_id: 'acc_test', event: 'subscription.pending', contains: ['subscription'],
+    payload: {
+      subscription: {
+        entity: {
+          id: subscriptionId, entity: 'subscription', plan_id: 'plan_test', customer_id: 'cust_test',
+          status: 'pending', type: 2, current_start: 1572892200, current_end: 1575484200, ended_at: null,
+          quantity: 1, notes: {}, charge_at: 1575484200, start_at: 1570213800, end_at: 2102178600,
+          auth_attempts: 1, total_count: 1200, paid_count: 1, customer_notify: true, created_at: 1567689895,
+          expire_by: null, short_url: null, has_scheduled_changes: false, change_scheduled_at: null,
+          source: 'api', remaining_count: 1199,
+        },
+      },
+    },
+    created_at: 1567691000,
+  };
+}
+
+function subscriptionHaltedPayload(subscriptionId: string) {
+  return {
+    entity: 'event', account_id: 'acc_test', event: 'subscription.halted', contains: ['subscription'],
+    payload: {
+      subscription: {
+        entity: {
+          id: subscriptionId, entity: 'subscription', plan_id: 'plan_test', customer_id: 'cust_test',
+          status: 'halted', type: 2, current_start: 1572892200, current_end: 1575484200, ended_at: null,
+          quantity: 1, notes: {}, charge_at: 1575484200, start_at: 1570213800, end_at: 2102178600,
+          auth_attempts: 4, total_count: 1200, paid_count: 1, customer_notify: true, created_at: 1567689895,
+          expire_by: null, short_url: null, has_scheduled_changes: false, change_scheduled_at: null,
+          source: 'api', remaining_count: 1199,
+        },
+      },
+    },
+    created_at: 1567691269,
+  };
+}
+
+function subscriptionCompletedPayload(subscriptionId: string) {
+  return {
+    entity: 'event', account_id: 'acc_test', event: 'subscription.completed', contains: ['subscription', 'payment'],
+    payload: {
+      subscription: {
+        entity: {
+          id: subscriptionId, entity: 'subscription', plan_id: 'plan_test', customer_id: 'cust_test',
+          status: 'completed', type: 2, current_start: 1599244200, current_end: 1601836200,
+          ended_at: 1599244200, quantity: 1, notes: {}, charge_at: null, start_at: 1570213800,
+          end_at: 1599244200, auth_attempts: 0, total_count: 1200, paid_count: 1200, customer_notify: true,
+          created_at: 1567689895, expire_by: null, short_url: null, has_scheduled_changes: false,
+          change_scheduled_at: null, source: 'api', remaining_count: 0,
+        },
+      },
+      payment: {
+        entity: {
+          id: 'pay_last', entity: 'payment', amount: 4720000, currency: 'INR', status: 'captured',
+          order_id: 'order_last', invoice_id: 'inv_last', international: false, method: 'card',
+          amount_refunded: 0, amount_transferred: 0, refund_status: null, captured: '1',
+          description: 'Recurring Payment via Subscription', email: 'poc@example.com', contact: '+919876543210',
+          customer_id: 'cust_test', notes: [], fee: 100, tax: 0, error_code: null, error_description: null,
+          created_at: 1567692144,
+        },
+      },
+    },
+    created_at: 1567692150,
+  };
+}
+
+describe('M4 — webhookService (Razorpay state machine)', () => {
+  let instituteId: mongoose.Types.ObjectId;
+  const domain = () => `m4-webhook-${Date.now()}-${Math.floor(Math.random() * 1e6)}.example`;
+
+  beforeAll(async () => {
+    await connectDatabase();
+  });
+
+  afterAll(async () => {
+    await mongoose.connection.close();
+  });
+
+  beforeEach(async () => {
+    // jest.config's resetMocks:true wipes mock implementations before every test, so this must
+    // be re-applied here (a beforeAll-only setup would only survive the first test in the file).
+    (StorageService.uploadFile as jest.Mock).mockResolvedValue({ url: 'r2://invoices/test.pdf', path: 'invoices/test.pdf', size: 100 });
+    const institute = await Institute.create({
+      name: 'M4 Webhook Test University',
+      status: 'active',
+      emailDomains: [domain()],
+      timezone: 'Asia/Kolkata',
+      plan: 'standard',
+      billToUniversity: true,
+      legalName: 'Test University Legal',
+      gstin: '27AAAAA0000A1Z5',
+      billingAddress: { line1: '1 Campus Rd', city: 'Mumbai', state: 'Maharashtra', pin: '400001' },
+      pointOfContact: { name: 'Jane POC', email: 'poc@example.com', phone: '9876543210' },
+      recurringCycleAmounts: { subtotal: 40_00_000, cgst: 3_60_000, sgst: 3_60_000, igst: 0, total: 47_20_000 },
+    });
+    instituteId = institute._id;
+    invalidateInstituteCache();
+  });
+
+  afterEach(async () => {
+    await PaymentRecord.deleteMany({ instituteId });
+    await RazorpayWebhookEvent.deleteMany({});
+    await Institute.deleteMany({ _id: instituteId });
+    invalidateInstituteCache();
+    jest.clearAllMocks();
+  });
+
+  it('rejects a webhook with an invalid signature', async () => {
+    const body = JSON.stringify(subscriptionChargedPayload({ subscriptionId: 'sub_x', paymentId: 'pay_x', paidCount: 1, amount: 100, chargeAt: 1 }));
+    await expect(
+      processRazorpayWebhook(Buffer.from(body), 'not-a-real-signature', eventIdFor('bad-sig'))
+    ).rejects.toThrow(WebhookVerificationError);
+  });
+
+  it('rejects a webhook with no X-Razorpay-Event-Id header', async () => {
+    const body = JSON.stringify(subscriptionChargedPayload({ subscriptionId: 'sub_x', paymentId: 'pay_x', paidCount: 1, amount: 100, chargeAt: 1 }));
+    await expect(
+      processRazorpayWebhook(Buffer.from(body), sign(body), undefined)
+    ).rejects.toThrow(WebhookVerificationError);
+  });
+
+  it('cycle-1 charge (paid_count=1) unlocks frozen-pending-dns, matches a pending PaymentRecord, and generates an invoice', async () => {
+    const subId = `sub_${instituteId}`;
+    await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: subId });
+    invalidateInstituteCache();
+
+    const pending = await PaymentRecord.create({
+      instituteId, subtotal: 40_00_000, discountAmount: 4_00_000, taxAmount: { cgst: 3_24_000, sgst: 3_24_000, igst: 0 },
+      total: 42_48_000, status: 'pending', razorpaySubscriptionId: subId, timestamp: new Date(),
+      billedTo: 'university',
+      payer: { name: 'Jane POC', email: 'poc@example.com', mobile: '9876543210' },
+      addressee: { legalName: 'Test University Legal', gstin: '27AAAAA0000A1Z5', line1: '1 Campus Rd', city: 'Mumbai', state: 'Maharashtra', pin: '400001' },
+    });
+
+    const body = JSON.stringify(subscriptionChargedPayload({ subscriptionId: subId, paymentId: 'pay_cycle1', paidCount: 1, amount: 42_48_000, chargeAt: 1789299797 }));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('cycle1'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(getEffectiveAccessState(institute!)).toBe('frozen-pending-dns');
+    expect(institute!.billingStatus).toBe('active');
+
+    const record = await PaymentRecord.findById(pending._id);
+    expect(record!.status).toBe('success');
+    expect(record!.razorpayPaymentId).toBe('pay_cycle1');
+    expect(record!.ourInvoiceNumber).toMatch(/^INV-\d{4}-\d{6}$/);
+    expect(record!.ourInvoiceUrl).toBe('r2://invoices/test.pdf');
+  });
+
+  it('recurring charge (paid_count>1) builds a fresh PaymentRecord from recurringCycleAmounts, not a discount', async () => {
+    const subId = `sub_${instituteId}_recur`;
+    await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active' });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionChargedPayload({ subscriptionId: subId, paymentId: 'pay_cycle2', paidCount: 2, amount: 47_20_000, chargeAt: 2 }));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('cycle2'));
+
+    const records = await PaymentRecord.find({ instituteId, razorpaySubscriptionId: subId });
+    expect(records).toHaveLength(1);
+    expect(records[0].discountAmount).toBe(0);
+    expect(records[0].total).toBe(47_20_000);
+    expect(records[0].status).toBe('success');
+  });
+
+  it('a failed charge (subscription.pending) starts the 2-day grace period without blocking access (overdue)', async () => {
+    const subId = `sub_${instituteId}_fail`;
+    await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active' });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionPendingPayload(subId));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('pending'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBe('overdue');
+    expect(getEffectiveAccessState(institute!)).toBe('overdue'); // not yet expired
+    expect(institute!.gracePeriodEndsAt).toBeDefined();
+    expect(institute!.gracePeriodEndsAt!.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('lazily re-derives suspended-non-payment once gracePeriodEndsAt has passed, without a job running', async () => {
+    const institute = await Institute.findByIdAndUpdate(
+      instituteId,
+      { accessState: 'overdue', gracePeriodEndsAt: new Date(Date.now() - 1000) },
+      { new: true }
+    );
+    expect(getEffectiveAccessState(institute!)).toBe('suspended-non-payment');
+  });
+
+  it('subscription.halted does not itself force suspension (the lazy grace-period derivation is the authority)', async () => {
+    const subId = `sub_${instituteId}_halt`;
+    await Institute.updateOne({ _id: instituteId }, {
+      razorpaySubscriptionId: subId, accessState: 'overdue', gracePeriodEndsAt: new Date(Date.now() + 60_000),
+    });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionHaltedPayload(subId));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('halted'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.billingStatus).toBe('failed');
+    expect(institute!.accessState).toBe('overdue'); // still within grace — not force-suspended
+  });
+
+  it('a recovered payment (was overdue) restores accessState to active', async () => {
+    const subId = `sub_${instituteId}_recover`;
+    await Institute.updateOne({ _id: instituteId }, {
+      razorpaySubscriptionId: subId, accessState: 'overdue', gracePeriodEndsAt: new Date(Date.now() + 60_000), billingStatus: 'failed',
+    });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionChargedPayload({ subscriptionId: subId, paymentId: 'pay_recover', paidCount: 3, amount: 47_20_000, chargeAt: 3 }));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('recover'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBe('active');
+    expect(institute!.billingStatus).toBe('active');
+    expect(institute!.gracePeriodEndsAt).toBeUndefined();
+  });
+
+  it('subscription.completed is handled explicitly, not silently ignored', async () => {
+    const subId = `sub_${instituteId}_complete`;
+    await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active' });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionCompletedPayload(subId));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('completed'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBe('suspended-non-payment');
+    expect(institute!.billingStatus).toBe('suspended');
+  });
+
+  it('a handler failure releases the dedupe claim so a retry re-processes instead of being silently swallowed', async () => {
+    const subId = `sub_${instituteId}_retry`;
+    await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active' });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionChargedPayload({ subscriptionId: subId, paymentId: 'pay_retry', paidCount: 7, amount: 47_20_000, chargeAt: 7 }));
+    const id = eventIdFor('retry');
+
+    // First delivery: invoice storage fails transiently — the whole handler must throw, not
+    // silently swallow the payment.
+    (StorageService.uploadFile as jest.Mock).mockRejectedValueOnce(new Error('R2 blip'));
+    await expect(processRazorpayWebhook(Buffer.from(body), sign(body), id)).rejects.toThrow('R2 blip');
+
+    let records = await PaymentRecord.find({ instituteId, razorpaySubscriptionId: subId });
+    expect(records).toHaveLength(0); // nothing persisted from the failed attempt
+
+    // Redelivery with the SAME event id must re-process, not be treated as "already handled".
+    (StorageService.uploadFile as jest.Mock).mockResolvedValue({ url: 'r2://invoices/retry.pdf', path: 'invoices/retry.pdf', size: 100 });
+    await processRazorpayWebhook(Buffer.from(body), sign(body), id);
+
+    records = await PaymentRecord.find({ instituteId, razorpaySubscriptionId: subId });
+    expect(records).toHaveLength(1);
+    expect(records[0].status).toBe('success');
+  });
+
+  it('an unrecognized event type is acknowledged without throwing', async () => {
+    const body = JSON.stringify({ entity: 'event', event: 'payment.dispute.created', payload: {} });
+    await expect(processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('unknown'))).resolves.not.toThrow();
+  });
+
+  it('dedupes a redelivered event by X-Razorpay-Event-Id — second delivery is a no-op', async () => {
+    const subId = `sub_${instituteId}_dedupe`;
+    await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active' });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionChargedPayload({ subscriptionId: subId, paymentId: 'pay_dedupe', paidCount: 5, amount: 47_20_000, chargeAt: 5 }));
+    const id = eventIdFor('dedupe');
+    await processRazorpayWebhook(Buffer.from(body), sign(body), id);
+    await processRazorpayWebhook(Buffer.from(body), sign(body), id); // redelivery, same event id
+
+    const records = await PaymentRecord.find({ instituteId, razorpaySubscriptionId: subId });
+    expect(records).toHaveLength(1); // not created twice
+  });
+});

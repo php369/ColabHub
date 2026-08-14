@@ -60,7 +60,10 @@ export function payloadGuard(options: PayloadGuardOptions = {}) {
   const baseLimit = options.maxStringLength ?? DEFAULT_MAX_STRING_LENGTH;
 
   return (req: Request, res: Response, next: NextFunction) => {
-    if (!req.body || typeof req.body !== 'object') {
+    // A Buffer (raw-body routes, e.g. the Razorpay webhook, M4) is `typeof === 'object'` but its
+    // byte-indexed numeric keys are not user-supplied JSON structure — walking it here would be
+    // both meaningless and, for a megabyte-scale body, extremely slow.
+    if (!req.body || typeof req.body !== 'object' || Buffer.isBuffer(req.body)) {
       return next();
     }
 

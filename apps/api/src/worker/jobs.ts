@@ -2,6 +2,7 @@ import { WindowService } from '../services/windowService';
 import { purgeExpiredNotifications } from '../services/notifications/retentionService';
 import { runDigestJob } from '../services/notifications/digestService';
 import { runDeadlineReminders } from '../services/deadlineReminderService';
+import { runGracePeriodExpiryCheck } from '../services/paymentGateway/gracePeriodJob';
 import { acquireJobLock } from './jobLock';
 import { logger } from '../utils/logger';
 
@@ -72,6 +73,17 @@ const jobs: JobDefinition[] = [
       const result = await runDeadlineReminders();
       if (result.remindersSent > 0) {
         logger.info(`Deadline reminders: ${result.remindersSent} sent`);
+      }
+    },
+  },
+  {
+    name: 'billing-grace-period-expiry',
+    schedule: '*/15 * * * *', // every 15 min — timely enough against a 2-day grace window (MD4)
+    fallbackIntervalMs: 15 * 60 * 1000,
+    run: async () => {
+      const result = await runGracePeriodExpiryCheck();
+      if (result.suspended > 0) {
+        logger.info(`Grace period expiry: suspended ${result.suspended} institute(s) for non-payment`);
       }
     },
   },

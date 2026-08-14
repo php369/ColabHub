@@ -95,6 +95,22 @@ const envSchema = z.object({
   MSG91_AUTH_KEY: z.string().optional().transform(v => v || undefined),
   MSG91_TEMPLATE_ID: z.string().optional().transform(v => v || undefined),
   MSG91_SENDER_ID: z.string().optional().transform(v => v || undefined),
+
+  // Razorpay (M4) — absent key/secret means the gateway adapter runs log-only
+  // (no real order/subscription/webhook-verify calls), same "log-only when
+  // absent" pattern as RESEND_API_KEY/MSG91_AUTH_KEY. RAZORPAY_WEBHOOK_SECRET
+  // is separate per Test/Live mode on Razorpay's own dashboard — swapping to
+  // Live means swapping all three together, not just the key pair.
+  RAZORPAY_KEY_ID: z.string().optional().transform(v => v || undefined),
+  RAZORPAY_KEY_SECRET: z.string().optional().transform(v => v || undefined),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional().transform(v => v || undefined),
+  // Provider identity for our own itemized invoices (MD11/MD12) — never hardcoded.
+  PROVIDER_GSTIN: z.string().optional().transform(v => v || undefined),
+  PROVIDER_LEGAL_NAME: z.string().optional().transform(v => v || undefined),
+  PROVIDER_ADDRESS_LINE1: z.string().optional().transform(v => v || undefined),
+  PROVIDER_ADDRESS_CITY: z.string().optional().transform(v => v || undefined),
+  PROVIDER_ADDRESS_STATE: z.string().optional().transform(v => v || undefined),
+  PROVIDER_ADDRESS_PIN: z.string().optional().transform(v => v || undefined),
 });
 
 // Validate environment variables
@@ -168,4 +184,13 @@ export const {
   MSG91_AUTH_KEY,
   MSG91_TEMPLATE_ID,
   MSG91_SENDER_ID,
+  RAZORPAY_KEY_ID,
+  RAZORPAY_KEY_SECRET,
+  RAZORPAY_WEBHOOK_SECRET,
+  PROVIDER_GSTIN,
+  PROVIDER_LEGAL_NAME,
+  PROVIDER_ADDRESS_LINE1,
+  PROVIDER_ADDRESS_CITY,
+  PROVIDER_ADDRESS_STATE,
+  PROVIDER_ADDRESS_PIN,
 } = config;
