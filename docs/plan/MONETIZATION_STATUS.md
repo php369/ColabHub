@@ -18,7 +18,7 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M1 | Server-side authorization + institute-wide access gating | DONE | 2026-08-10 | c385e48 |
 | M2 | Redesigned self-serve onboarding, payment, and DNS-unlock flow | TODO | | |
 | M3 | Institute-admin dashboard, nav, and scoped user-management UI | TODO | | |
-| M4 | Razorpay integration: checkout UI + recurring subscriptions + webhooks | TODO | | |
+| M4 | Razorpay integration: checkout UI + recurring subscriptions + webhooks | DONE | 2026-08-16 | 8afc82a |
 | M5 | Global-admin promo-code management panel | TODO | | |
 | M6 | Landing page pricing + FAQ section | TODO | | |
 | M7 | Platform hygiene (AuditLog retention + MoM streaming) | TODO | | |
@@ -133,3 +133,96 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
   build, 4074 modules — no web-side changes needed beyond M0's already-landed type mirror).
 - Full API suite re-run: 38 suites / 289 tests, all passing — zero regressions (267 pre-existing + 22
   new).
+
+### M4 — Razorpay integration: checkout UI + recurring subscriptions + webhooks (2026-08-16)
+
+- **Advisor (Opus 5) consulted three times**: before execution (flagged the M2/M4 UI-sequencing
+  question, a missing Billing-route accessState exemption, a missing webhook-dedupe schema, and
+  the paise/money-unit gap — all resolved in that pass); mid-implementation after live Razorpay
+  API experiments (validated the `addons`+`start_at` single-Subscription design, ruled out
+  Offers, flagged real payload-shape and `subscription.completed` gaps); before marking `DONE`
+  (caught a real bug — see below — plus two unmet verification criteria, both since satisfied).
+- **Design verified live against Razorpay's own test-mode API** (not simulated): `POST /plans` +
+  `POST /subscriptions` with `addons`/`start_at` confirmed structurally; `GET /v1/invoices?
+  subscription_id=...` on a real created subscription showed the addon line item
+  (`type: 'addon'`, `amount_due` = the addon amount) as a distinct pending invoice from the
+  Plan's own recurring amount — proof cycle 1 is genuinely priced independently, not just that
+  the API accepted the parameters. Razorpay Offers confirmed dashboard-only (no `POST /offers`) —
+  ruled out for MD8, replaced by the addon mechanism.
+- **Real bug found and fixed during the final advisor pass**: `RazorpayWebhookEvent`'s dedupe
+  claim was written *before* the handler ran — a transient failure mid-handler (R2 error, Mongo
+  hiccup) would leave the claim in place, so Razorpay's retry would hit the dedupe check and be
+  silently dropped, permanently losing the payment (no success record, institute never unlocks).
+  Fixed: the claim is deleted on handler failure so a retry re-processes
+  (`webhookService.ts:processRazorpayWebhook`). Covered by a new test that fails the handler
+  mid-flight and asserts the redelivery completes correctly.
+- **Backend**: `services/paymentGateway/{razorpayGateway,checkoutService,webhookService,
+  invoiceService,pricingService,gracePeriodJob}.ts`. Gateway is `fetch`-based (no SDK dependency,
+  matching this repo's existing external-API convention), log-only-when-absent-credentials
+  (matching `RESEND_API_KEY`'s pattern). New models: `RazorpayWebhookEvent` (event-id dedupe,
+  TTL-bounded), `PlatformBillingConfig` (singleton, the one shared Standard-tier Plan id).
+  `Institute` extended with `razorpayPlanId`, `recurringCycleAmounts` (the full-price cycle-2+
+  breakdown frozen at checkout time, reused verbatim by every later `subscription.charged`
+  webhook rather than re-deriving GST/promo logic from a bare Razorpay payment amount).
+  `PaymentRecord` gained integer-paise validators plus a schema-level `pre('validate')` hook
+  asserting `subtotal - discount + cgst + sgst + igst === total` exactly.
+- **Webhook handler is capture-driven, not authorization-driven**: transitions
+  `frozen-pending-dns` on `subscription.charged` with `paid_count === 1`, never on
+  `subscription.activated` — correct regardless of whether the customer's chosen rail settles
+  synchronously (card/UPI) or asynchronously (bank-mandate rails like eNACH). Handles
+  `subscription.pending` (starts the MD4 2-day grace, `overdue`), `subscription.halted`
+  (records `billingStatus: 'failed'`, doesn't force suspension — the lazy grace-period
+  re-derivation is the sole enforcement authority per M1's original design, now actually
+  implemented in `instituteService.getEffectiveAccessState` since M1 never set `gracePeriodEndsAt`
+  to a real value), and `subscription.completed` (explicit arm, MD4 previously had none).
+- **Billing-route `suspended-non-payment` exemption** (MD2) lives in `middleware/auth.ts`, keyed
+  off `req.originalUrl` (not `req.path`, which `auditSafetyNet.ts`'s own comment documents as
+  unreliable across nested routers) — verified with a real supertest pass through the actual
+  route (not just the service function): a suspended institute-admin reaches `/billing/status`
+  and `/billing/invoices` (200), every other route still 403s, and `frozen-pending-dns` is
+  confirmed *not* exempted (only `suspended-non-payment` is, per MD2's literal wording).
+- **Invoice generation**: `pdf-lib` (already a dependency, used for MoM signing), stored via
+  `StorageService` under a new `invoices` R2 folder, sequential `INV-<year>-<seq>` numbering via
+  the same atomic-counter pattern as `projectIdService.ts`'s `nextSequence`.
+- **Frontend**: `pages/admin/billing/AdminCheckoutPage.tsx` at `/dashboard/admin/billing/checkout`
+  — admin-only throwaway entry point (M2 replaces the trigger, not the checkout surface itself),
+  restrained per the advisor's explicit read of FRONTEND_DESIGN_GUIDE.md for transactional
+  surfaces (no Reveal/motion, no backdrop, no bento — hairline cards, `font-heading`,
+  primary-only accent). Razorpay Checkout.js loads and opens a real payment modal (confirmed live
+  — no CSP blocks it, `apps/web` ships none). `razorpayKeyId` comes from the checkout API
+  response, not a `VITE_`-prefixed env var — one source of truth across Test→Live cutover.
+- **Live-verified on port 5173** against a real local API instance (dev-login-minted admin JWT,
+  same production MongoDB Render uses — no test-data isolation difference, only which process
+  handled the HTTP requests) with a throwaway test institute, fully deleted afterward (0 leftover
+  institutes/PaymentRecords/PlatformBillingConfig docs confirmed post-cleanup): full checkout →
+  breakdown → Razorpay modal flow works end-to-end in log-only-gateway mode; `__viewport.html` at
+  390/768/1024/1440 in both themes — zero horizontal overflow at every width
+  (`scrollWidth - innerWidth === 0` programmatically confirmed), correct 1-column→2-column
+  layout shift, tokens flip correctly light↔dark with no page-specific theme code needed.
+- New test suite `apps/api/src/__tests__/m4/{pricingService,checkoutService,webhookService,
+  billingRouteGating}.test.ts` — 41 tests, all passing: paise/tax-split identity including odd-paise
+  rounding, GSTIN-state cross-validation (including legacy/current Andhra Pradesh code aliasing),
+  promo rejection paths (inactive/expired/exhausted/wrong-tier/bogus), double-subscription guard,
+  the full webhook state machine against Razorpay's own documented payload shapes, the
+  handler-failure-releases-dedupe-claim fix, and the billing-route gating supertest pass.
+- Also fixed along the way: `p8/viewOnlyGuard.test.ts`'s router-inventory + allowlist (a real
+  safety net correctly catching an unlisted new router — not a bug in the net); a `Buffer`
+  raw-body route would otherwise be walked byte-by-byte by `payloadGuard.ts`'s object-recursion
+  guard (`Buffer.isBuffer` check added, general correctness fix for any future raw-body route,
+  not just this one).
+- `tsc -p apps/api/tsconfig.build.json` green; `pnpm --filter web build:check` green. Full API
+  suite: 42 suites / 329 tests (267 pre-existing + 22 M1 + 40 new M4), zero regressions. One
+  pre-existing, unrelated flaky test (`p6/externalEvaluation.test.ts`, panel-distribution
+  counts) confirmed untouched by this diff (`git status` shows no local modification) and passed
+  on a subsequent full-suite run — timing-flaky, not something this phase broke.
+- **Deferred to M3/M6, recorded not fixed**: `recurringCycleAmounts` freezes the CGST/SGST-vs-IGST
+  split at checkout time — an institute that changes its billing-address state after signup gets
+  a stale tax split on recurring invoices until M3's billing-edit UI exists to address it.
+  Generated invoices aren't yet attached to the payment-receipt email (`OutboundEmail` has no
+  attachment field) — MD11 calls for this; recorded as a gap, not implemented this phase.
+  `promo.usedCount` increments at checkout creation, not at capture, so an abandoned checkout
+  burns a redemption; MD8's "redemption recorded on `Institute`" also isn't implemented.
+- **Open items blocking live (not test-mode) cutover only** — see MONETIZATION_PLAN.md M4's
+  "Resolved design" section: whether an eNACH-authorized subscription's addon-funded
+  authentication transaction captures synchronously (ask Razorpay's Relationship Manager); whether
+  that same authentication transaction is itself subject to AFA on card/UPI rails at signup.
