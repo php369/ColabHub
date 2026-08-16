@@ -6,6 +6,7 @@ import { generateInvoiceForPayment } from './invoiceService';
 import { sendNotification } from '../notifications/notificationService';
 import { audit } from '../auditService';
 import { invalidateInstituteCache } from '../instituteService';
+import { provisionInstituteOnFirstPayment } from '../instituteProvisioningService';
 import { logger } from '../../utils/logger';
 
 /**
@@ -125,10 +126,14 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   }
 
   const wasOverdue = institute.accessState === 'overdue';
+  const isFirstEverAccessState = !institute.accessState;
   institute.billingStatus = 'active';
   institute.nextBillingDate = sub.charge_at ? new Date(sub.charge_at * 1000) : institute.nextBillingDate;
   institute.gracePeriodEndsAt = undefined;
-  if (isCycleOne || !institute.accessState) {
+  if (isCycleOne || isFirstEverAccessState) {
+    // M2: dependent records (SystemConfig, institute-admin User) before the flip — same G14
+    // ordering as admin/:id/approve. Idempotent no-op if a prior delivery already provisioned.
+    await provisionInstituteOnFirstPayment(institute);
     // MD3: Standard/Institution lands in frozen-pending-dns right after payment — the very
     // first capture, not the subscription authorization.
     institute.accessState = 'frozen-pending-dns';
@@ -148,6 +153,7 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   await notifyInstituteAdmins(institute, wasOverdue ? 'billing.reactivated' : 'billing.payment-succeeded', {
     amount: `Rs. ${(record.total / 100).toFixed(2)}`,
     invoiceNumber: invoice.invoiceNumber,
+    invoiceUrl: invoice.url,
     nextBillingDate: institute.nextBillingDate?.toISOString() ?? '',
   });
 }

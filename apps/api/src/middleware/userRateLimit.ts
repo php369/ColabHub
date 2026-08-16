@@ -198,6 +198,91 @@ export const dnsVerifyRateLimiter = rateLimit({
 });
 
 /**
+ * M2: authenticated DNS re-check limiter for the frozen-dashboard modal (/institutes/me/verify-dns)
+ * — user-id-keyed, unlike dnsVerifyRateLimiter's token+IP shape, since this route has no
+ * enrollment token in its params.
+ */
+export const meDnsVerifyRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+
+  keyGenerator: (req: Request) => (req.user?.id ? `user:${req.user.id}` : `ip:${req.ip}`),
+
+  handler: (req, res) => {
+    logger.warn('Authenticated DNS verify rate limit exceeded', { userId: req.user?.id, ip: req.ip });
+
+    res.status(429).json({
+      success: false,
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many verification attempts. Please try again in 15 minutes.',
+        retryAfter: 900,
+      },
+    });
+  },
+
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/**
+ * M2: self-serve enrollment-start limiter — the new public, no-token, no-admin entry point that
+ * mints an Institute row per call. IP-keyed (there's no token yet, that's what this route hands
+ * out) and tighter than the token-scoped limiters above since each call is a real row/DB write,
+ * not just a lookup.
+ */
+export const enrollmentStartRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+
+  keyGenerator: (req: Request) => `ip:${req.ip}`,
+
+  handler: (req, res) => {
+    logger.warn('Enrollment start rate limit exceeded', { ip: req.ip });
+
+    res.status(429).json({
+      success: false,
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many enrollment attempts. Please try again in 15 minutes.',
+        retryAfter: 900,
+      },
+    });
+  },
+
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/**
+ * M2: token-scoped checkout limiter — mirrors pocOtpSendRateLimiter's token+IP shape. Each call
+ * creates a real Razorpay subscription, so it needs its own (tighter) ceiling independent of the
+ * OTP/DNS limiters on the same /onboarding/:token/* surface.
+ */
+export const onboardingCheckoutRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+
+  keyGenerator: (req: Request) => `token:${req.params.token}:ip:${req.ip}`,
+
+  handler: (req, res) => {
+    logger.warn('Onboarding checkout rate limit exceeded', { token: req.params.token, ip: req.ip });
+
+    res.status(429).json({
+      success: false,
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many checkout attempts. Please try again in 15 minutes.',
+        retryAfter: 900,
+      },
+    });
+  },
+
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/**
  * API-specific rate limiter for expensive operations
  * Use for file uploads, bulk operations, etc.
  */

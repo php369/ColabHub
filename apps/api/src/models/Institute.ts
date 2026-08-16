@@ -70,6 +70,8 @@ export interface IInstitute extends Document {
     phone?: string;
     /** G13/enrollment-form SMS OTP: set once this phone number is confirmed. */
     phoneVerified?: boolean;
+    /** M2/MD10: set once this email address is confirmed via InstitutePocEmailOtpVerification. */
+    emailVerified?: boolean;
   };
   studentIdFormat?: IIdFormat;
   facultyIdFormat?: IIdFormat;
@@ -252,6 +254,7 @@ const InstituteSchema = new Schema<IInstitute>({
     email: { type: String, trim: true, lowercase: true, maxlength: 200 },
     phone: { type: String, trim: true, maxlength: 30 },
     phoneVerified: { type: Boolean, default: false },
+    emailVerified: { type: Boolean, default: false },
   },
   studentIdFormat: { type: IdFormatSchema },
   facultyIdFormat: { type: IdFormatSchema },

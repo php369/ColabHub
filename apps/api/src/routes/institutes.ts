@@ -17,6 +17,7 @@ import {
   getDnsVerificationStatus,
   isDnsVerificationComplete,
   runDnsVerificationCheck,
+  getEffectiveAccessState,
   DNS_VERIFICATION_TXT_PREFIX,
 } from '../services/instituteService';
 import {
@@ -24,10 +25,21 @@ import {
   DEFAULT_RESEARCH_AREAS,
   BOOTSTRAP_DEFAULTS,
 } from '../services/systemConfigService';
+import { unlockInstituteIfDnsComplete } from '../services/instituteProvisioningService';
 import { getTurnstileVerifier } from '../services/turnstileService';
 import { isMobileVerificationRouteAvailable } from '../services/smsOtpAdapter';
 import { requestInstitutePocOtp, verifyInstitutePocOtp, toIndianE164, InstitutePocOtpError } from '../services/institutePocOtpService';
-import { pocOtpSendRateLimiter, dnsVerifyRateLimiter } from '../middleware/userRateLimit';
+import { requestInstitutePocEmailOtp, verifyInstitutePocEmailOtp, InstitutePocEmailOtpError } from '../services/institutePocEmailOtpService';
+import { createCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
+import { gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE } from '../services/paymentGateway/pricingService';
+import { sendNotification } from '../services/notifications/notificationService';
+import {
+  pocOtpSendRateLimiter,
+  dnsVerifyRateLimiter,
+  meDnsVerifyRateLimiter,
+  enrollmentStartRateLimiter,
+  onboardingCheckoutRateLimiter,
+} from '../middleware/userRateLimit';
 
 /**
  * Institute Enrolment admin flow (G2). Two audiences:
@@ -62,13 +74,25 @@ const countRangeSchema = z.object({
   max: z.number().int().min(0),
 }).refine((data) => data.max >= data.min, { message: 'Max must be at least min', path: ['max'] });
 
+// MD12: same shape/caps as Institute.ts's BillingAddressSchema.
+const billingAddressInputSchema = z.object({
+  line1: z.string().trim().min(1).max(300),
+  line2: z.string().trim().max(300).optional(),
+  city: z.string().trim().min(1).max(100),
+  state: z.string().trim().min(1).max(100),
+  pin: z.string().trim().min(1).max(12),
+});
+
 const submitSchema = z.object({
   name: z.string().trim().min(1).max(200),
   shortName: z.string().trim().min(1).max(50),
   website: z.string().trim().max(500).regex(WEBSITE_REGEX, 'Enter a full URL, e.g. https://university.edu'),
   emailDomains: z.array(z.string().trim().toLowerCase().regex(DOMAIN_REGEX, 'Enter a valid domain')).min(1).max(20),
-  expectedStudentCount: countRangeSchema,
-  expectedFacultyCount: countRangeSchema,
+  // M2: dropped entirely from the Standard-tier wizard (MD3) — only Institution tier collects
+  // these, so they're optional at the schema level and required manually below, conditioned on
+  // the institute's own requestedTier (never a client-supplied tier claim).
+  expectedStudentCount: countRangeSchema.optional(),
+  expectedFacultyCount: countRangeSchema.optional(),
   pointOfContact: z.object({
     name: z.string().trim().min(1).max(200),
     email: z.string().trim().toLowerCase().max(200).regex(EMAIL_REGEX, 'Enter a valid email address'),
@@ -79,6 +103,14 @@ const submitSchema = z.object({
   timezone: z.string().trim().min(1).max(100),
   // G13: country calling code for SMS OTP delivery.
   mobileCountryCode: z.string().trim().regex(/^\+\d{1,4}$/, 'Must look like "+91"'),
+  // MD12: the reimbursement checkbox + its two conditional branches. Cross-field requiredness
+  // (legalName/gstin/billingAddress when true, payerAddress when false) is enforced manually
+  // below, not via zod .refine() — the resulting error needs a specific field path per branch.
+  billToUniversity: z.boolean(),
+  legalName: z.string().trim().max(200).optional(),
+  gstin: z.string().trim().toUpperCase().max(15).regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, 'Enter a valid 15-character GSTIN').optional(),
+  billingAddress: billingAddressInputSchema.optional(),
+  payerAddress: billingAddressInputSchema.optional(),
   // Not a user-filled field — supplied automatically by the Turnstile widget
   // in the browser. Stays optional at the schema level so the log-only
   // verifier (no TURNSTILE_SECRET configured) can still be exercised in
@@ -230,6 +262,73 @@ router.post('/admin/:id/approve', authenticate, authorize('admin'), asyncHandler
   res.json({ success: true, data: { institute } });
 }));
 
+const setPriceAndApproveSchema = z.object({
+  adminSetPriceRupees: z.number().positive(),
+}).strict();
+
+/**
+ * POST /institutes/admin/:id/set-price-and-approve — MD3's Institution-tier happy path: the
+ * platform owner prices a submitted request and emails the *same* enrollmentToken URL back to
+ * the point of contact as a tokenized payment link (no new token — the onboarding wizard's own
+ * GET /onboarding/:token response already resolves an Institution-tier row with a price set
+ * straight to a payment step, see the wizard's tier-state branching). Distinct from the older
+ * `/admin/:id/approve` above, which stays as the manual, payment-free override for pilots/comps
+ * (task list: "retain a manual admin override") — this route is the new default path.
+ */
+router.post('/admin/:id/set-price-and-approve', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const parsed = setPriceAndApproveSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'A positive price (in rupees) is required', details: parsed.error.errors },
+    });
+  }
+
+  const institute = await Institute.findById(req.params.id);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+  if (institute.requestedTier !== 'institution') {
+    return res.status(400).json({ success: false, error: { code: 'NOT_INSTITUTION_TIER', message: 'This route only applies to Institution-tier requests' } });
+  }
+  if (institute.status !== 'pending' || !institute.submittedAt) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'NOT_YET_SUBMITTED', message: 'This institute has not submitted its enrollment request yet' },
+    });
+  }
+  if (!institute.pointOfContact?.email) {
+    return res.status(400).json({ success: false, error: { code: 'NO_CONTACT_EMAIL', message: 'This institute has no point-of-contact email on file' } });
+  }
+
+  const before = { adminSetPrice: institute.adminSetPrice };
+  institute.adminSetPrice = Math.round(parsed.data.adminSetPriceRupees * 100);
+  await institute.save();
+  invalidateInstituteCache();
+
+  await audit({
+    req,
+    action: 'institute.set-price-and-approve',
+    entity: 'Institute',
+    entityId: institute._id,
+    before,
+    after: { adminSetPrice: institute.adminSetPrice },
+  });
+
+  await sendNotification({
+    email: institute.pointOfContact.email,
+    templateKey: 'enrollment.payment-link',
+    data: {
+      instituteName: institute.name,
+      amount: `Rs. ${(institute.adminSetPrice / 100).toLocaleString('en-IN')}`,
+      link: `${config.FRONTEND_URL}/institute-onboarding/${institute.enrollmentToken}`,
+    },
+    channels: ['email'],
+  });
+
+  res.json({ success: true, data: { institute } });
+}));
+
 /**
  * POST /institutes/admin/:id/reject — clears the enrollment token so the
  * shareable link goes inert (plan: "link deactivates").
@@ -341,6 +440,58 @@ router.patch('/admin/:id/mobile-country-code', authenticate, authorize('admin'),
   res.json({ success: true, data: { institute } });
 }));
 
+const startSchema = z.object({
+  tier: z.enum(['standard', 'institution']),
+  turnstileToken: z.string().optional(),
+}).strict();
+
+/**
+ * POST /institutes/onboarding/start — M2's self-serve replacement for
+ * admin/generate-link: mints a fresh pending Institute row (placeholder
+ * name, overwritten at /submit) and enrollment token with no admin
+ * involvement, Turnstile-protected (GD11 extended to this new public
+ * entry point) and IP-rate-limited since each call is a real row write.
+ * `name` starts as a placeholder — the wizard's own "basics" step always
+ * overwrites it at /submit, same as the admin-generated-link flow already did.
+ */
+router.post('/onboarding/start', enrollmentStartRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+  const parsed = startSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'Invalid request data', details: parsed.error.errors },
+    });
+  }
+
+  const verified = await getTurnstileVerifier().verify(parsed.data.turnstileToken, req.ip);
+  if (!verified) {
+    return res.status(400).json({ success: false, error: { code: 'TURNSTILE_VERIFICATION_FAILED', message: 'Verification failed. Please try again.' } });
+  }
+
+  const token = crypto.randomBytes(24).toString('hex');
+  const institute = await Institute.create({
+    name: '(unnamed enrollment)',
+    status: 'pending',
+    enrollmentToken: token,
+    requestedTier: parsed.data.tier,
+    // M2/MD3: DNS ownership verification is now the paid-institute unlock mechanism
+    // (frozen-pending-dns -> active), not just the legacy pre-payment admin-approve gate —
+    // every self-serve row requires it, unlike admin-generated links (which default off).
+    requireDnsVerification: true,
+    dnsVerificationToken: generateDnsVerificationToken(),
+  });
+
+  await audit({
+    req,
+    action: 'institute.enrollment-start',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { requestedTier: parsed.data.tier },
+  });
+
+  res.status(201).json({ success: true, data: { token } });
+}));
+
 /**
  * GET /institutes/onboarding/:token — unauthenticated. Returns only enough
  * for the public form to render the right state (blank form / already
@@ -379,6 +530,25 @@ router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response
       // earlier than the UI that uses it would ever render.
       dnsVerificationToken: institute.requireDnsVerification && institute.submittedAt ? institute.dnsVerificationToken : undefined,
       dnsVerificationStatus: institute.submittedAt ? getDnsVerificationStatus(institute) : [],
+      // M2: tier-aware wizard branching + the payment/DNS state machine's public-facing shape.
+      // `requestedTier` drives the wizard before a price exists; `plan` is unset until checkout
+      // actually succeeds (checkoutService reads whichever of the two is set).
+      requestedTier: institute.requestedTier,
+      plan: institute.plan,
+      accessState: institute.accessState,
+      billingStatus: institute.billingStatus,
+      // Institution-tier only: unset until the platform owner prices the deal (M2's
+      // set-price-and-approve). Standard's fixed price is a platform constant, not per-row.
+      adminSetPriceRupees: institute.adminSetPrice ? institute.adminSetPrice / 100 : undefined,
+      standardTierMonthlyPriceRupees: STANDARD_TIER_MONTHLY_PRICE_PAISE / 100,
+      pointOfContactEmailVerified: institute.pointOfContact?.emailVerified === true,
+      // M2: so the payment step can show a read-only summary of what was collected on the
+      // form, same as AdminCheckoutPage's own display-only panel.
+      billToUniversity: institute.billToUniversity,
+      legalName: institute.legalName,
+      gstin: institute.gstin,
+      billingAddress: institute.billingAddress,
+      payerAddress: institute.payerAddress,
     },
   });
 }));
@@ -446,6 +616,84 @@ router.post('/onboarding/:token/mobile/verify', asyncHandler(async (req: Request
   }
 }));
 
+const pocEmailOtpSendSchema = z.object({
+  email: z.string().trim().toLowerCase().max(200).regex(EMAIL_REGEX, 'Enter a valid email address'),
+}).strict();
+
+/**
+ * POST /institutes/onboarding/:token/email/send — MD10 email OTP for the
+ * point of contact's email (Standard tier). Same unauthenticated,
+ * token-authorized, rate-limited shape as /mobile/send.
+ */
+router.post('/onboarding/:token/email/send', pocOtpSendRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+  const institute = await resolveInstituteByToken(req.params.token, res);
+  if (!institute) return;
+
+  const parsed = pocEmailOtpSendSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Enter a valid email address', details: parsed.error.errors } });
+  }
+
+  try {
+    const result = await requestInstitutePocEmailOtp(institute, parsed.data.email, req);
+    res.json({ success: true, data: { sent: true, loggedOnly: result.loggedOnly } });
+  } catch (error) {
+    if (error instanceof InstitutePocEmailOtpError) {
+      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+    }
+    throw error;
+  }
+}));
+
+router.post('/onboarding/:token/email/verify', asyncHandler(async (req: Request, res: Response) => {
+  const institute = await resolveInstituteByToken(req.params.token, res);
+  if (!institute) return;
+
+  const parsed = pocOtpVerifySchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Enter the 6-digit code', details: parsed.error.errors } });
+  }
+
+  try {
+    await verifyInstitutePocEmailOtp(institute, parsed.data.code, req);
+    res.json({ success: true, data: { verified: true } });
+  } catch (error) {
+    if (error instanceof InstitutePocEmailOtpError) {
+      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+    }
+    throw error;
+  }
+}));
+
+const onboardingCheckoutSchema = z.object({ promoCode: z.string().trim().max(40).optional() }).strict();
+
+/**
+ * POST /institutes/onboarding/:token/checkout — M2's real handoff into M4's payment core,
+ * replacing billing.ts's throwaway admin-only entry point. Public/token-authorized because no
+ * institute-admin User exists yet at this point in the flow (that's created on payment success,
+ * see instituteProvisioningService.ts) — createCheckout() itself is unaware of the caller's auth
+ * shape, it only ever needs an instituteId.
+ */
+router.post('/onboarding/:token/checkout', onboardingCheckoutRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+  const institute = await resolveInstituteByToken(req.params.token, res);
+  if (!institute) return;
+
+  const parsed = onboardingCheckoutSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid request data', details: parsed.error.errors } });
+  }
+
+  try {
+    const result = await createCheckout({ instituteId: String(institute._id), promoCode: parsed.data.promoCode });
+    res.status(201).json({ success: true, data: result });
+  } catch (error) {
+    if (error instanceof CheckoutError) {
+      return res.status(400).json({ success: false, error: { code: error.code, message: error.message } });
+    }
+    throw error;
+  }
+}));
+
 /**
  * POST /institutes/onboarding/:token/verify-dns — re-checks every unverified
  * domain's `_colabhub-verify.<domain>` TXT record. Unauthenticated (same
@@ -472,15 +720,18 @@ router.post('/onboarding/:token/verify-dns', dnsVerifyRateLimiter, asyncHandler(
   }
 
   const status = await runDnsVerificationCheck(institute);
+  // M2/MD3: a self-serve institute that already paid unlocks frozen-pending-dns -> active right
+  // here — a no-op for the legacy G2 pre-payment path (accessState is unset there).
+  await unlockInstituteIfDnsComplete(institute);
 
   await audit({
     action: 'institute.verify-dns',
     entity: 'Institute',
     entityId: institute._id,
-    after: { dnsVerificationStatus: status, complete: isDnsVerificationComplete(institute) },
+    after: { dnsVerificationStatus: status, complete: isDnsVerificationComplete(institute), accessState: institute.accessState },
   });
 
-  res.json({ success: true, data: { status, complete: isDnsVerificationComplete(institute) } });
+  res.json({ success: true, data: { status, complete: isDnsVerificationComplete(institute), accessState: institute.accessState } });
 }));
 
 /**
@@ -515,27 +766,61 @@ router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: 
     return res.status(400).json({ success: false, error: { code: 'TURNSTILE_VERIFICATION_FAILED', message: 'Verification failed. Please try again.' } });
   }
 
+  // M2/MD3: expected ranges are dropped entirely from the self-serve Standard-tier wizard —
+  // required for everything else (Institution tier, and legacy admin-generated links, which
+  // never carry a requestedTier at all). Never trusted from the request body's own tier claim.
+  const rangesRequired = institute.requestedTier !== 'standard';
+  if (rangesRequired && (!data.expectedStudentCount || !data.expectedFacultyCount)) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'Expected student/faculty counts are required for this enrollment' },
+    });
+  }
+
+  // MD12: cross-field requiredness the schema itself can't express, plus the GSTIN-state
+  // cross-check — surfaced as a specific inline error, not a silent acceptance or a 500.
+  if (data.billToUniversity) {
+    if (!data.legalName || !data.gstin || !data.billingAddress) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'UNIVERSITY_DETAILS_INCOMPLETE', message: 'University legal name, GSTIN, and billing address are required' },
+      });
+    }
+    if (!gstinMatchesStateName(data.gstin, data.billingAddress.state)) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'GSTIN_STATE_MISMATCH', message: "The GSTIN's embedded state code does not match the billing address state" },
+      });
+    }
+  } else if (!data.payerAddress) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'PAYER_ADDRESS_MISSING', message: 'Your billing address is required' },
+    });
+  }
+
   institute.name = data.name;
   institute.shortName = data.shortName;
   institute.website = data.website;
   institute.emailDomains = data.emailDomains;
-  // Cast: same zod-refine-vs-strictNullChecks-off quirk as pointOfContact below —
-  // countRangeSchema's .refine() widens the inferred type's fields to optional
-  // even though min/max are both non-optional z.number() at runtime.
-  institute.expectedStudentCount = data.expectedStudentCount as { min: number; max: number };
-  institute.expectedFacultyCount = data.expectedFacultyCount as { min: number; max: number };
-  // Same "compare, don't just overwrite" reasoning as G13's User.mobileVerified
-  // reset bug: an earlier step in this same wizard (mobile/verify below) may
-  // already have set pointOfContact.phoneVerified on this Institute doc — a
-  // wholesale overwrite here would silently wipe it even when the phone
-  // number never changed. Only keeps the flag when the number is unchanged.
+  // Cast: same zod-refine-vs-strictNullChecks-off quirk noted below — countRangeSchema's
+  // .refine() widens the inferred type's fields to optional even though min/max are both
+  // non-optional z.number() at runtime, and the `if` above already guards presence.
+  if (data.expectedStudentCount) institute.expectedStudentCount = data.expectedStudentCount as { min: number; max: number };
+  if (data.expectedFacultyCount) institute.expectedFacultyCount = data.expectedFacultyCount as { min: number; max: number };
+  // Same "compare, don't just overwrite" reasoning as G13's User.mobileVerified reset bug:
+  // an earlier step in this same wizard (mobile/verify, email/verify below) may already have
+  // set pointOfContact.phoneVerified/emailVerified on this Institute doc — a wholesale
+  // overwrite here would silently wipe it even when the number/address never changed.
   const phoneVerified = institute.pointOfContact?.phoneVerified === true
     && institute.pointOfContact?.phone === data.pointOfContact.phone;
+  const emailVerified = institute.pointOfContact?.emailVerified === true
+    && institute.pointOfContact?.email === data.pointOfContact.email;
   // Cast: apps/api's tsconfig.build.json runs with strict/strictNullChecks
   // off, which makes zod's inferred required-field types read as optional to
   // TS's structural check here — data.pointOfContact.name/.email are both
   // runtime-validated non-empty by submitSchema regardless.
-  institute.pointOfContact = { ...data.pointOfContact, phoneVerified } as { name: string; email: string; phone?: string; phoneVerified?: boolean };
+  institute.pointOfContact = { ...data.pointOfContact, phoneVerified, emailVerified } as { name: string; email: string; phone?: string; phoneVerified?: boolean; emailVerified?: boolean };
   institute.studentIdFormat = {
     mask: data.studentIdFormat.mask,
     pattern: buildIdFormatPattern(data.studentIdFormat.mask),
@@ -548,19 +833,48 @@ router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: 
   };
   institute.timezone = data.timezone;
   institute.mobileCountryCode = data.mobileCountryCode;
+  institute.billToUniversity = data.billToUniversity;
+  institute.legalName = data.billToUniversity ? data.legalName : undefined;
+  institute.gstin = data.billToUniversity ? data.gstin : undefined;
+  // Cast: same schema-optionality-vs-runtime-required quirk — the MD12 branch check above
+  // (UNIVERSITY_DETAILS_INCOMPLETE/PAYER_ADDRESS_MISSING) already guarantees whichever address
+  // is kept here is fully present.
+  institute.billingAddress = data.billToUniversity ? (data.billingAddress as { line1: string; city: string; state: string; pin: string; line2?: string }) : undefined;
+  institute.payerAddress = data.billToUniversity ? undefined : (data.payerAddress as { line1: string; city: string; state: string; pin: string; line2?: string });
+  // MD6: Standard's fixed 3,000-seat cap, applied at the service layer (never a schema
+  // default) the moment the tier is actually confirmed by a real submission. Institution tier
+  // is left uncapped (seatLimit unset) unless the platform owner sets one later — MD5 describes
+  // no fixed cap for custom deals.
+  if (institute.requestedTier === 'standard' && !institute.seatLimit) {
+    institute.seatLimit = 3000;
+  }
   institute.submittedAt = new Date();
 
   try {
     await institute.save();
   } catch (error: any) {
     if (error.code === 11000) {
-      return res.status(409).json({
-        success: false,
-        error: { code: 'DOMAIN_ALREADY_CLAIMED', message: 'One or more of these email domains is already registered to another institute' },
-      });
+      const healed = await tryReleaseStaleDomainClaim(data.emailDomains, institute._id);
+      if (healed) {
+        try {
+          await institute.save();
+        } catch (retryError: any) {
+          if (retryError.code !== 11000) { logger.error('Institute enrollment submission retry failed:', retryError); throw retryError; }
+          return res.status(409).json({
+            success: false,
+            error: { code: 'DOMAIN_ALREADY_CLAIMED', message: 'One or more of these email domains is already registered to another institute' },
+          });
+        }
+      } else {
+        return res.status(409).json({
+          success: false,
+          error: { code: 'DOMAIN_ALREADY_CLAIMED', message: 'One or more of these email domains is already registered to another institute' },
+        });
+      }
+    } else {
+      logger.error('Institute enrollment submission failed:', error);
+      throw error;
     }
-    logger.error('Institute enrollment submission failed:', error);
-    throw error;
   }
 
   await audit({
@@ -571,6 +885,103 @@ router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: 
   });
 
   res.json({ success: true, data: { status: institute.status, submitted: true } });
+}));
+
+/**
+ * M2: a self-serve prospect's domain conflict is often not real contention — it's their own
+ * earlier attempt that never paid. Distinguishes "claimed by a provisioned/paid institute" (a
+ * real conflict, left alone) from "claimed by a self-serve row that was submitted 24h+ ago and
+ * never reached an accessState" (abandoned, never paid) — deletes the latter and lets the
+ * caller retry the save, instead of dead-ending a legitimate new prospect on someone else's
+ * abandoned checkout. Deliberately narrow: only ever touches self-serve rows (requestedTier
+ * set — i.e. created via /onboarding/start), never an admin-generated link someone is actively
+ * using, and only once truly abandoned (accessState never got set at all, meaning payment never
+ * succeeded even once).
+ */
+async function tryReleaseStaleDomainClaim(domains: string[], excludeId: mongoose.Types.ObjectId): Promise<boolean> {
+  const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+  const conflicting = await Institute.findOne({
+    _id: { $ne: excludeId },
+    emailDomains: { $in: domains },
+  });
+  if (!conflicting) return false;
+  if (!conflicting.requestedTier) return false;
+  if (conflicting.accessState) return false;
+  if (!conflicting.submittedAt || Date.now() - conflicting.submittedAt.getTime() < STALE_AFTER_MS) return false;
+
+  await Institute.deleteOne({ _id: conflicting._id });
+  invalidateInstituteCache();
+  await audit({
+    action: 'institute.stale-enrollment-released',
+    entity: 'Institute',
+    entityId: conflicting._id,
+    before: { name: conflicting.name, emailDomains: conflicting.emailDomains },
+  });
+  return true;
+}
+
+function resolveMeInstituteId(req: Request): string | undefined {
+  return req.user!.role === 'admin' ? (req.query.instituteId as string | undefined) : req.user!.instituteId;
+}
+
+/**
+ * GET /institutes/me/dns-status — authenticated equivalent of the public
+ * GET /onboarding/:token DNS fields, for the frozen-dashboard modal
+ * (M2/MD2): the institute-admin has a JWT, not the original enrollment
+ * token, by the time they're looking at this screen.
+ */
+router.get('/me/dns-status', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+  const instituteId = resolveMeInstituteId(req);
+  if (!instituteId) {
+    return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
+  }
+  const institute = await Institute.findById(instituteId);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+
+  res.json({
+    success: true,
+    data: {
+      name: institute.name,
+      accessState: getEffectiveAccessState(institute),
+      dnsVerificationTxtHost: DNS_VERIFICATION_TXT_PREFIX,
+      dnsVerificationToken: institute.dnsVerificationToken,
+      dnsVerificationStatus: getDnsVerificationStatus(institute),
+      complete: isDnsVerificationComplete(institute),
+    },
+  });
+}));
+
+/**
+ * POST /institutes/me/verify-dns — authenticated equivalent of the public
+ * /onboarding/:token/verify-dns, reachable through the frozen-pending-dns
+ * accessState gate exemption in middleware/auth.ts (this route and the one
+ * above are the only two carved out — everything else on an
+ * institute-admin's session stays blocked until this unlocks it).
+ */
+router.post('/me/verify-dns', authenticate, authorize('admin', 'institute-admin'), meDnsVerifyRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+  const instituteId = resolveMeInstituteId(req);
+  if (!instituteId) {
+    return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
+  }
+  const institute = await Institute.findById(instituteId);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+
+  const status = await runDnsVerificationCheck(institute);
+  await unlockInstituteIfDnsComplete(institute);
+
+  await audit({
+    req,
+    action: 'institute.verify-dns',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { dnsVerificationStatus: status, complete: isDnsVerificationComplete(institute), accessState: institute.accessState },
+  });
+
+  res.json({ success: true, data: { status, complete: isDnsVerificationComplete(institute), accessState: getEffectiveAccessState(institute) } });
 }));
 
 export default router;

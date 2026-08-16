@@ -316,9 +316,25 @@ registerSimple('reminder.deadline',
 // gracePeriodJob), not by the template itself.
 // ---------------------------------------------------------------------------
 
-registerSimple('billing.payment-succeeded',
-  d => `Payment received — invoice ${d.invoiceNumber}`,
-  d => `We've received your payment of ${d.amount}. Invoice ${d.invoiceNumber} is attached to your billing page. Your next billing date is ${formatDateTime(d.nextBillingDate)}.`);
+// MD11: our own itemized invoice, always linked — never rely on Razorpay's own receipt.
+// A dedicated (non-simple) template so the HTML body can carry a real link to invoiceUrl;
+// registerSimple's escapeHtml-everything body can't express an <a href>.
+registerTemplate('billing.payment-succeeded', (d) => {
+  const subject = `Payment received — invoice ${d.invoiceNumber}`;
+  const invoiceUrl = d.invoiceUrl ? String(d.invoiceUrl) : undefined;
+  const text = `We've received your payment of ${d.amount}. Invoice ${d.invoiceNumber}${invoiceUrl ? ` (${invoiceUrl})` : ''} is on your billing page. Your next billing date is ${formatDateTime(d.nextBillingDate)}.`;
+  const invoiceLine = invoiceUrl
+    ? `Invoice <a href="${escapeHtml(invoiceUrl)}">${escapeHtml(d.invoiceNumber)}</a> is attached to your billing page.`
+    : `Invoice ${escapeHtml(d.invoiceNumber)} is attached to your billing page.`;
+  return {
+    subject,
+    text,
+    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto">`
+      + `<p>We've received your payment of ${escapeHtml(d.amount)}. ${invoiceLine}</p>`
+      + `<p>Your next billing date is ${escapeHtml(formatDateTime(d.nextBillingDate))}.</p>`
+      + `</div>`,
+  };
+});
 
 registerSimple('billing.payment-failed',
   () => `Action needed: payment failed`,
@@ -335,3 +351,45 @@ registerSimple('billing.reactivated',
 registerSimple('billing.subscription-completed',
   () => `Subscription cycle limit reached`,
   () => `Your institute's billing subscription has reached its cycle limit and will not auto-renew further. Contact support to set up continued billing.`);
+
+// ---------------------------------------------------------------------------
+// M2 — self-serve/admin-mediated enrollment templates.
+// ---------------------------------------------------------------------------
+
+/** MD10: onboarding-form POC email verification. Not a "simple" template — a raw 6-digit code
+ * benefits from monospaced/large rendering, which escapeHtml-wrapped plain text can't give it. */
+registerTemplate('onboarding.email-otp', (d) => {
+  const code = String(d.code ?? '');
+  const subject = 'Your ColabHub verification code';
+  return {
+    subject,
+    text: `Your verification code is ${code}. It expires in 10 minutes.`,
+    html: `<div style="font-family:sans-serif;max-width:480px;margin:0 auto">`
+      + `<p>Your verification code is:</p>`
+      + `<p style="font-size:28px;font-weight:700;letter-spacing:0.1em;margin:12px 0">${escapeHtml(code)}</p>`
+      + `<p style="color:#666">It expires in 10 minutes. If you didn't request this, you can ignore it.</p>`
+      + `</div>`,
+  };
+});
+
+/** MD3: fired once the frozen-pending-dns -> active transition completes (DNS ownership
+ * verified) — deliberately distinct from billing.payment-succeeded (fires earlier, at payment). */
+registerSimple('enrollment.welcome',
+  d => `${d.instituteName ?? 'Your institute'} is live on ColabHub`,
+  () => `Domain ownership verified — your institute is fully active. Sign in to start adding term plans, uploading eligibility, and inviting your team.`);
+
+/** MD3: Institution-tier "set price and approve" — emails the same enrollmentToken URL used
+ * throughout onboarding, now resolving to a payment step instead of a review-pending screen. */
+registerTemplate('enrollment.payment-link', (d) => {
+  const link = String(d.link ?? '');
+  const amount = String(d.amount ?? '');
+  const subject = `${d.instituteName ?? 'Your institute'} — payment link ready`;
+  return {
+    subject,
+    text: `Your Institution-tier plan is priced at ${amount}/month. Complete payment to unlock your institute: ${link}`,
+    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto">`
+      + `<p>Your Institution-tier plan is priced at <strong>${escapeHtml(amount)}/month</strong>.</p>`
+      + `<p><a href="${escapeHtml(link)}">Complete payment to unlock your institute</a>.</p>`
+      + `</div>`,
+  };
+});

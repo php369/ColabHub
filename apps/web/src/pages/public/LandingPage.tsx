@@ -2,19 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight, ArrowLeft, BookOpen, Users, GraduationCap, CalendarCheck2, ClipboardEdit, Warehouse,
-  Check, ChevronDown, Mail, MessageCircle, Plus, RotateCw, Lock, X,
+  Check, ChevronDown, Plus, RotateCw, Lock, X,
   LayoutDashboard, FileText, Inbox, UsersRound, Shuffle, EyeOff, Hourglass,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { ROUTES } from '../../utils/constants';
 import { Reveal } from '../../components/ui/Reveal';
-import { Popover, PopoverTrigger, PopoverContent } from '../../components/ui/popover';
 import { getAcademicYear } from '../../utils/academicYear';
 import { Footer } from '../../components/layout/Footer';
 import { PublicNav } from '../../components/layout/PublicNav';
 import { scrollToId } from '../../utils/smoothScroll';
-import { SUPPORT_EMAIL } from '../../utils/contact';
-import { useCopyEmailPopover } from '../../hooks/ui/useCopyEmailPopover';
 import {
   PRICING_TIERS, PRICING_INCLUDED, STANDARD_SEAT_CAP, STANDARD_MONTHLY_PRICE_INR, type PricingTier,
 } from '../../utils/pricing';
@@ -398,45 +395,25 @@ function ProductFrame() {
   );
 }
 
-/** Slightly longer than Contact's 1s — this popover carries a next step to
- * read, not just an acknowledgement. */
-const TIER_CTA_AUTO_HIDE_MS = 1500;
-
+/** M6: routes straight into M2's tier-mode-aware self-serve onboarding — the tier is
+ * preselected via query param so the visitor doesn't have to re-choose it on /enroll. */
 function TierCta({ tier }: { tier: PricingTier }) {
-  const { open, copyFailed, onOpenChange } = useCopyEmailPopover(TIER_CTA_AUTO_HIDE_MS);
+  const navigate = useNavigate();
 
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            'inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-[transform,background-color,border-color,box-shadow] duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2',
-            tier.popular
-              ? 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow-md'
-              : 'border border-border bg-surface text-text hover:border-text/25'
-          )}
-        >
-          <MessageCircle className="h-4 w-4" />
-          {tier.ctaLabel}
-        </button>
-      </PopoverTrigger>
-      {/* Kept short on purpose: the popover dismisses itself, so anything
-          longer than a glance would be gone before it could be read. */}
-      <PopoverContent align="center" sideOffset={10} className="w-auto max-w-[240px] rounded-lg border-border bg-surface px-3.5 py-3 text-center shadow-lg">
-        <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-text">
-          {copyFailed ? <Mail className="h-3.5 w-3.5 shrink-0 text-primary" /> : <Check className="h-3.5 w-3.5 shrink-0 text-success" />}
-          <span>{copyFailed ? 'Reach us at' : 'Email copied'}</span>
-        </div>
-        {copyFailed ? (
-          <p className="mt-1 break-all font-mono text-[11px] text-textSecondary">{SUPPORT_EMAIL}</p>
-        ) : (
-          <p className="mt-1.5 text-[11px] leading-relaxed text-textSecondary">
-            Send us your institution and seat count.
-          </p>
-        )}
-      </PopoverContent>
-    </Popover>
+    <button
+      type="button"
+      onClick={() => navigate(`/enroll?tier=${tier.id}`)}
+      className={cn(
+        'inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-[transform,background-color,border-color,box-shadow] duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2',
+        tier.popular
+          ? 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:shadow-md'
+          : 'border border-border bg-surface text-text hover:border-text/25'
+      )}
+    >
+      {tier.ctaLabel}
+      <ArrowRight className="h-4 w-4" />
+    </button>
   );
 }
 
@@ -731,9 +708,8 @@ export function LandingPage() {
       </section>
 
       {/* ---------- Pricing ---------- */}
-      {/* CTAs open a "talk to us" popover rather than routing into self-serve
-          onboarding: that flow is MONETIZATION_PLAN.md M2, and M6 swaps
-          TierCta for real routing once it exists. Label matches behavior. */}
+      {/* M6: each tier's CTA routes into /enroll (MONETIZATION_PLAN.md M2's tier-mode-aware
+          self-serve onboarding), tier preselected via query param. */}
       <section id="pricing" className="scroll-mt-10 border-t border-border bg-surface/60">
         <div className={cn(RAIL, 'py-20 sm:py-28')}>
           <SectionHeader

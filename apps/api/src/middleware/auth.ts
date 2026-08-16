@@ -80,6 +80,15 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
         next();
         return;
       }
+      // M2: the frozen-dashboard modal's own DNS-check routes must stay reachable while frozen —
+      // otherwise the institute-admin has no way to ever clear frozen-pending-dns. Keyed to these
+      // two exact routes (not a router prefix) so nothing else on /institutes/* is unlocked.
+      const isFrozenDnsRoute = req.originalUrl.startsWith('/api/v1/institutes/me/dns-status')
+        || req.originalUrl.startsWith('/api/v1/institutes/me/verify-dns');
+      if (accessState === 'frozen-pending-dns' && isFrozenDnsRoute) {
+        next();
+        return;
+      }
       if (accessState === 'frozen-pending-dns' || accessState === 'suspended-non-payment') {
         res.status(403).json({
           success: false,

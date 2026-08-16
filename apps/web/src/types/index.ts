@@ -7,6 +7,9 @@ export interface User {
   avatarUrl?: string;
   /** Absent for admin — cross-institute by design (GD8). */
   instituteId?: string;
+  /** M2/MD2: unset for every legacy (pre-monetization) institute — only self-serve/paid
+   * institutes ever carry a gating value. Presentation only; the real gate is server-side. */
+  accessState?: 'frozen-pending-dns' | 'active' | 'overdue' | 'suspended-non-payment';
   department?: string;
   studentId?: string;
   facultyId?: string;

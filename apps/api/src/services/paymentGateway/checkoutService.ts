@@ -115,6 +115,24 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
     throw new CheckoutError('ALREADY_SUBSCRIBED', 'This institute already has an active subscription.');
   }
 
+  // M2: checkout is now reachable by the self-serve prospect directly (public, token-scoped —
+  // no admin gatekeeping the way the throwaway admin page had it). A reload-and-retry before the
+  // first payment ever captures must reuse the still-pending attempt rather than minting a
+  // second real Razorpay subscription, a second pending PaymentRecord, and burning a second
+  // promo redemption — never reachable from the admin-only entry point, but is now.
+  if (institute.razorpaySubscriptionId) {
+    const pendingRecord = await PaymentRecord.findOne({ instituteId: institute._id, razorpaySubscriptionId: institute.razorpaySubscriptionId, status: 'pending' });
+    if (pendingRecord) {
+      return {
+        paymentRecordId: String(pendingRecord._id),
+        razorpaySubscriptionId: institute.razorpaySubscriptionId,
+        razorpayKeyId: config.RAZORPAY_KEY_ID,
+        cycleOneAmountPaise: pendingRecord.total,
+        cycleTwoAmountPaise: institute.recurringCycleAmounts?.total ?? pendingRecord.total,
+      };
+    }
+  }
+
   if (!institute.pointOfContact?.name || !institute.pointOfContact?.email || !institute.pointOfContact?.phone) {
     throw new CheckoutError('CONTACT_INCOMPLETE', 'Point-of-contact personal details are incomplete.');
   }

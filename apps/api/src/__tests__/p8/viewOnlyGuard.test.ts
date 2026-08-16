@@ -116,12 +116,15 @@ function getMountedApiPrefixes(): string[] {
  *    view-only account still goes through the same first-login onboarding
  *    wizard as every other role (name/contact/department on file for future
  *    use), even though the role never writes portal domain data.
- *  - POST /institutes/onboarding/:token/submit, /mobile/send, /mobile/verify,
- *    /verify-dns (G2/enrollment-form phone verification, G14/DNS domain-
- *    ownership verification): unauthenticated by design, same category as
- *    the auth routes above — this is the public institute-enrollment form,
- *    filled in by a point of contact who has no portal account (and no
- *    session) at all. The route's own authorization is the unguessable
+ *  - POST /institutes/onboarding/start, /:token/submit, /mobile/send,
+ *    /mobile/verify, /email/send, /email/verify, /verify-dns, /checkout
+ *    (G2/enrollment-form phone+email verification, G14/DNS domain-ownership
+ *    verification, M2/self-serve start + payment handoff): unauthenticated
+ *    by design, same category as the auth routes above — this is the public
+ *    institute-enrollment form, filled in by a point of contact who has no
+ *    portal account (and no session) at all. /start's own authorization is
+ *    Turnstile + rate-limiting (no token exists yet — it hands one out);
+ *    every :token/* route's authorization is that unguessable
  *    crypto.randomBytes token, not a role check.
  *  - POST /mobile-verification/send and /verify (G13): same self-scoped
  *    category as PATCH /users/me above — a view-only account still goes
@@ -150,10 +153,14 @@ const ALLOWLIST = new Set<string>([
   'POST /api/v1/application-phase/join-requests/:id/cancel',
   'PATCH /api/v1/users/me',
   'PUT /api/v1/users/name',
+  'POST /api/v1/institutes/onboarding/start',
   'POST /api/v1/institutes/onboarding/:token/submit',
   'POST /api/v1/institutes/onboarding/:token/mobile/send',
   'POST /api/v1/institutes/onboarding/:token/mobile/verify',
+  'POST /api/v1/institutes/onboarding/:token/email/send',
+  'POST /api/v1/institutes/onboarding/:token/email/verify',
   'POST /api/v1/institutes/onboarding/:token/verify-dns',
+  'POST /api/v1/institutes/onboarding/:token/checkout',
   'POST /api/v1/mobile-verification/send',
   'POST /api/v1/mobile-verification/verify',
   'POST /api/v1/billing/webhook',

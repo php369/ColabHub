@@ -16,9 +16,8 @@ import { DOMAIN_REGEX, EMAIL_REGEX, matchesAnyDomain } from '../../../utils/emai
 import { WEBSITE_REGEX } from '../../../utils/urlValidation';
 import { cn } from '../../../lib/utils';
 
-type StepId = 'welcome' | 'basics' | 'contact' | 'idFormats' | 'review';
-const STEPS: StepId[] = ['welcome', 'basics', 'contact', 'idFormats', 'review'];
-const DATA_STEPS: StepId[] = ['basics', 'contact', 'idFormats', 'review'];
+type StepId = 'welcome' | 'basics' | 'contact' | 'idFormats' | 'billing' | 'review';
+type WizardTier = 'standard' | 'institution' | undefined;
 
 interface WizardForm {
   name: string;
@@ -38,6 +37,19 @@ interface WizardForm {
   studentExample: string;
   facultyMask: string;
   facultyExample: string;
+  billToUniversity: 'university' | 'individual' | '';
+  legalName: string;
+  gstin: string;
+  billingLine1: string;
+  billingLine2: string;
+  billingCity: string;
+  billingState: string;
+  billingPin: string;
+  payerLine1: string;
+  payerLine2: string;
+  payerCity: string;
+  payerState: string;
+  payerPin: string;
 }
 
 const EMPTY_FORM: WizardForm = {
@@ -46,6 +58,9 @@ const EMPTY_FORM: WizardForm = {
   expectedStudentMin: '', expectedStudentMax: '', expectedFacultyMin: '', expectedFacultyMax: '',
   contactName: '', contactEmail: '', contactPhone: '',
   studentMask: '', studentExample: '', facultyMask: '', facultyExample: '',
+  billToUniversity: '', legalName: '', gstin: '',
+  billingLine1: '', billingLine2: '', billingCity: '', billingState: '', billingPin: '',
+  payerLine1: '', payerLine2: '', payerCity: '', payerState: '', payerPin: '',
 };
 
 const stepSpring = { type: 'spring' as const, stiffness: 420, damping: 38 };
@@ -53,11 +68,20 @@ const stepSpring = { type: 'spring' as const, stiffness: 420, damping: 38 };
 interface InstituteOnboardingWizardProps {
   token: string;
   prefillName?: string;
+  tier: WizardTier;
   mobileVerificationEnabled: boolean;
   onSubmitted: () => void;
 }
 
-export function InstituteOnboardingWizard({ token, prefillName, mobileVerificationEnabled, onSubmitted }: InstituteOnboardingWizardProps) {
+export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVerificationEnabled, onSubmitted }: InstituteOnboardingWizardProps) {
+  // M2/MD3: Standard tier drops the expected-range fields entirely; every other case (Institution
+  // tier, and a legacy admin-generated link with no tier at all) keeps them, same as before M2.
+  const dropsExpectedRanges = tier === 'standard';
+  // M2/MD10: email OTP is a Standard-tier-only collection step per the plan's task list.
+  const collectsEmailOtp = tier === 'standard';
+  const STEPS: StepId[] = ['welcome', 'basics', 'contact', 'idFormats', 'billing', 'review'];
+  const DATA_STEPS: StepId[] = ['basics', 'contact', 'idFormats', 'billing', 'review'];
+
   const [form, setForm] = useState<WizardForm>(() => (prefillName ? { ...EMPTY_FORM, name: prefillName } : EMPTY_FORM));
   const [stepIndex, setStepIndex] = useState(0);
   const [direction, setDirection] = useState(1);
@@ -135,6 +159,51 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
     verifyOtpMutation.mutate({ code: otpCode });
   };
 
+  // M2/MD10: email OTP, Standard tier only — same shape as the mobile OTP block above.
+  const [emailOtpStage, setEmailOtpStage] = useState<'idle' | 'sent'>('idle');
+  const [emailOtpCode, setEmailOtpCode] = useState('');
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [isSendingEmailOtp, setIsSendingEmailOtp] = useState(false);
+
+  const sendEmailOtpMutation = useApiMutation<{ sent: boolean; loggedOnly: boolean }, void>(
+    () => api.post(`/institutes/onboarding/${token}/email/send`, { email: form.contactEmail.trim() }),
+    {
+      onSuccess: (data) => {
+        setEmailOtpStage('sent');
+        setEmailOtpCode('');
+        toast.success(data.loggedOnly ? 'Verification code generated (dev mode — check server logs)' : 'Verification code sent via email');
+      },
+    }
+  );
+  const verifyEmailOtpMutation = useApiMutation<{ verified: boolean }, { code: string }>(
+    (vars) => api.post(`/institutes/onboarding/${token}/email/verify`, vars),
+    {
+      onSuccess: () => {
+        setEmailVerified(true);
+        toast.success('Email address verified');
+      },
+    }
+  );
+
+  const handleSendEmailOtp = async () => {
+    if (!EMAIL_REGEX.test(form.contactEmail.trim())) {
+      touch('contactEmail');
+      return;
+    }
+    setIsSendingEmailOtp(true);
+    try {
+      await sendEmailOtpMutation.mutateAsync();
+    } catch {
+      // useApiMutation already surfaced an error toast
+    } finally {
+      setIsSendingEmailOtp(false);
+    }
+  };
+  const handleVerifyEmailOtp = () => {
+    if (!/^\d{6}$/.test(emailOtpCode)) return;
+    verifyEmailOtpMutation.mutate({ code: emailOtpCode });
+  };
+
   const submitMutation = useApiMutation<{ status: string }, Record<string, unknown>>(
     (payload) => api.post(`/institutes/onboarding/${token}/submit`, payload),
     { onSuccess: () => onSubmitted() }
@@ -150,10 +219,12 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
     else if (domainsList.some((d) => !DOMAIN_REGEX.test(d))) e.emailDomains = 'Enter valid domains, e.g. university.edu (comma-separated)';
     if (!form.timezone) e.timezone = 'Please select a timezone';
     if (!form.mobileCountryCode.trim()) e.mobileCountryCode = 'Country code is required';
-    if (!form.expectedStudentMin || !form.expectedStudentMax) e.expectedStudentCount = 'Fill in both min and max';
-    else if (Number(form.expectedStudentMax) < Number(form.expectedStudentMin)) e.expectedStudentCount = 'Max must be at least min';
-    if (!form.expectedFacultyMin || !form.expectedFacultyMax) e.expectedFacultyCount = 'Fill in both min and max';
-    else if (Number(form.expectedFacultyMax) < Number(form.expectedFacultyMin)) e.expectedFacultyCount = 'Max must be at least min';
+    if (!dropsExpectedRanges) {
+      if (!form.expectedStudentMin || !form.expectedStudentMax) e.expectedStudentCount = 'Fill in both min and max';
+      else if (Number(form.expectedStudentMax) < Number(form.expectedStudentMin)) e.expectedStudentCount = 'Max must be at least min';
+      if (!form.expectedFacultyMin || !form.expectedFacultyMax) e.expectedFacultyCount = 'Fill in both min and max';
+      else if (Number(form.expectedFacultyMax) < Number(form.expectedFacultyMin)) e.expectedFacultyCount = 'Max must be at least min';
+    }
     return e;
   };
 
@@ -167,6 +238,8 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
     return e;
   };
 
+  const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
   const getIdFormatErrors = (): Record<string, string> => {
     const e: Record<string, string> = {};
     if (!form.studentMask.trim()) e.studentMask = 'Required';
@@ -178,7 +251,28 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
     return e;
   };
 
-  const allErrors: Record<string, string> = { ...getBasicsErrors(), ...getContactErrors(), ...getIdFormatErrors() };
+  // MD12: the reimbursement checkbox + its two conditional branches — mirrors the server's own
+  // cross-field requiredness (institutes.ts submit route) so the error surfaces here first.
+  const getBillingErrors = (): Record<string, string> => {
+    const e: Record<string, string> = {};
+    if (!form.billToUniversity) { e.billToUniversity = 'Choose who this should be billed to'; return e; }
+    if (form.billToUniversity === 'university') {
+      if (!form.legalName.trim()) e.legalName = 'Required';
+      if (!GSTIN_REGEX.test(form.gstin.trim())) e.gstin = 'Enter a valid 15-character GSTIN';
+      if (!form.billingLine1.trim()) e.billingLine1 = 'Required';
+      if (!form.billingCity.trim()) e.billingCity = 'Required';
+      if (!form.billingState.trim()) e.billingState = 'Required';
+      if (!form.billingPin.trim()) e.billingPin = 'Required';
+    } else {
+      if (!form.payerLine1.trim()) e.payerLine1 = 'Required';
+      if (!form.payerCity.trim()) e.payerCity = 'Required';
+      if (!form.payerState.trim()) e.payerState = 'Required';
+      if (!form.payerPin.trim()) e.payerPin = 'Required';
+    }
+    return e;
+  };
+
+  const allErrors: Record<string, string> = { ...getBasicsErrors(), ...getContactErrors(), ...getIdFormatErrors(), ...getBillingErrors() };
   const shown = (field: string): string | undefined =>
     (touched[field] || attemptedSteps[currentStep]) ? allErrors[field] : undefined;
 
@@ -194,12 +288,19 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
       setAttemptedSteps((s) => ({ ...s, contact: true }));
       if (Object.keys(getContactErrors()).length > 0) return;
       if (mobileVerificationEnabled && !phoneVerified) return;
+      if (collectsEmailOtp && !emailVerified) return;
       goToStep('idFormats', 1);
       return;
     }
     if (currentStep === 'idFormats') {
       setAttemptedSteps((s) => ({ ...s, idFormats: true }));
       if (Object.keys(getIdFormatErrors()).length > 0) return;
+      goToStep('billing', 1);
+      return;
+    }
+    if (currentStep === 'billing') {
+      setAttemptedSteps((s) => ({ ...s, billing: true }));
+      if (Object.keys(getBillingErrors()).length > 0) return;
       goToStep('review', 1);
     }
   };
@@ -213,11 +314,14 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
     const basicsErrors = getBasicsErrors();
     const contactErrors = getContactErrors();
     const idFormatErrors = getIdFormatErrors();
-    setAttemptedSteps((s) => ({ ...s, basics: true, contact: true, idFormats: true }));
+    const billingErrors = getBillingErrors();
+    setAttemptedSteps((s) => ({ ...s, basics: true, contact: true, idFormats: true, billing: true }));
     if (Object.keys(basicsErrors).length > 0) { toast.error('Please fix the institution details'); goToStep('basics', -1); return; }
     if (Object.keys(contactErrors).length > 0) { toast.error('Please fix the point-of-contact details'); goToStep('contact', -1); return; }
     if (mobileVerificationEnabled && !phoneVerified) { toast.error('Please verify the contact phone number'); goToStep('contact', -1); return; }
+    if (collectsEmailOtp && !emailVerified) { toast.error('Please verify the contact email address'); goToStep('contact', -1); return; }
     if (Object.keys(idFormatErrors).length > 0) { toast.error('Please fix the ID formats'); goToStep('idFormats', -1); return; }
+    if (Object.keys(billingErrors).length > 0) { toast.error('Please fix the billing details'); goToStep('billing', -1); return; }
 
     setIsSubmitting(true);
     try {
@@ -226,8 +330,12 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
         shortName: form.shortName.trim(),
         website: form.website.trim(),
         emailDomains: domainsList,
-        expectedStudentCount: { min: Number(form.expectedStudentMin), max: Number(form.expectedStudentMax) },
-        expectedFacultyCount: { min: Number(form.expectedFacultyMin), max: Number(form.expectedFacultyMax) },
+        // M2/MD3: omitted entirely for Standard tier — the server drops the requirement based on
+        // the institute's own requestedTier, never a client-supplied claim.
+        ...(dropsExpectedRanges ? {} : {
+          expectedStudentCount: { min: Number(form.expectedStudentMin), max: Number(form.expectedStudentMax) },
+          expectedFacultyCount: { min: Number(form.expectedFacultyMin), max: Number(form.expectedFacultyMax) },
+        }),
         pointOfContact: {
           name: form.contactName.trim(),
           email: form.contactEmail.trim(),
@@ -240,6 +348,27 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
         facultyIdFormat: { mask: form.facultyMask.trim(), example: form.facultyExample.trim() },
         timezone: form.timezone,
         mobileCountryCode: form.mobileCountryCode.trim(),
+        // MD12: the reimbursement checkbox + its two conditional branches.
+        billToUniversity: form.billToUniversity === 'university',
+        ...(form.billToUniversity === 'university' ? {
+          legalName: form.legalName.trim(),
+          gstin: form.gstin.trim().toUpperCase(),
+          billingAddress: {
+            line1: form.billingLine1.trim(),
+            line2: form.billingLine2.trim() || undefined,
+            city: form.billingCity.trim(),
+            state: form.billingState.trim(),
+            pin: form.billingPin.trim(),
+          },
+        } : {
+          payerAddress: {
+            line1: form.payerLine1.trim(),
+            line2: form.payerLine2.trim() || undefined,
+            city: form.payerCity.trim(),
+            state: form.payerState.trim(),
+            pin: form.payerPin.trim(),
+          },
+        }),
         turnstileToken,
       });
     } catch {
@@ -253,6 +382,7 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
     basics: { title: 'Tell us about your institution', subtitle: 'The basics — name, domains, and where you are.' },
     contact: { title: 'Who should we reach?', subtitle: 'The point of contact for this enrollment.' },
     idFormats: { title: 'Registration number formats', subtitle: 'So the portal can validate student and faculty IDs correctly.' },
+    billing: { title: 'Billing details', subtitle: 'Who should the invoice be addressed to?' },
     review: { title: 'Ready to submit?', subtitle: 'One last look before it goes to review.' },
   };
   const stepNumber = DATA_STEPS.indexOf(currentStep) + 1;
@@ -347,22 +477,28 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
                             <p className="mt-1 pl-1 text-[11px] text-[#A8A094]">Comma-separated — e.g. university.edu, cs.university.edu</p>
                           </div>
                           <CountryCodeCombobox label="SMS OTP country code" value={form.mobileCountryCode} onChange={(v) => { set('mobileCountryCode', v); touch('mobileCountryCode'); }} onBlur={() => touch('mobileCountryCode')} error={shown('mobileCountryCode')} />
-                          <div>
-                            <GroupLabel>Expected students (rough range)</GroupLabel>
-                            <div className="grid grid-cols-2 gap-3">
-                              <FloatingInput label="Min" type="number" min="0" value={form.expectedStudentMin} onChange={(e) => set('expectedStudentMin', e.target.value)} onBlur={() => touch('expectedStudentCount')} />
-                              <FloatingInput label="Max" type="number" min="0" value={form.expectedStudentMax} onChange={(e) => set('expectedStudentMax', e.target.value)} onBlur={() => touch('expectedStudentCount')} />
-                            </div>
-                            <FieldError message={shown('expectedStudentCount')} />
-                          </div>
-                          <div>
-                            <GroupLabel>Expected faculty (rough range)</GroupLabel>
-                            <div className="grid grid-cols-2 gap-3">
-                              <FloatingInput label="Min" type="number" min="0" value={form.expectedFacultyMin} onChange={(e) => set('expectedFacultyMin', e.target.value)} onBlur={() => touch('expectedFacultyCount')} />
-                              <FloatingInput label="Max" type="number" min="0" value={form.expectedFacultyMax} onChange={(e) => set('expectedFacultyMax', e.target.value)} onBlur={() => touch('expectedFacultyCount')} />
-                            </div>
-                            <FieldError message={shown('expectedFacultyCount')} />
-                          </div>
+                          {/* M2/MD3: Standard tier drops these entirely — its seat cap is fixed
+                              (3,000) regardless of what's actually expected. */}
+                          {!dropsExpectedRanges && (
+                            <>
+                              <div>
+                                <GroupLabel>Expected students (rough range)</GroupLabel>
+                                <div className="grid grid-cols-2 gap-3">
+                                  <FloatingInput label="Min" type="number" min="0" value={form.expectedStudentMin} onChange={(e) => set('expectedStudentMin', e.target.value)} onBlur={() => touch('expectedStudentCount')} />
+                                  <FloatingInput label="Max" type="number" min="0" value={form.expectedStudentMax} onChange={(e) => set('expectedStudentMax', e.target.value)} onBlur={() => touch('expectedStudentCount')} />
+                                </div>
+                                <FieldError message={shown('expectedStudentCount')} />
+                              </div>
+                              <div>
+                                <GroupLabel>Expected faculty (rough range)</GroupLabel>
+                                <div className="grid grid-cols-2 gap-3">
+                                  <FloatingInput label="Min" type="number" min="0" value={form.expectedFacultyMin} onChange={(e) => set('expectedFacultyMin', e.target.value)} onBlur={() => touch('expectedFacultyCount')} />
+                                  <FloatingInput label="Max" type="number" min="0" value={form.expectedFacultyMax} onChange={(e) => set('expectedFacultyMax', e.target.value)} onBlur={() => touch('expectedFacultyCount')} />
+                                </div>
+                                <FieldError message={shown('expectedFacultyCount')} />
+                              </div>
+                            </>
+                          )}
                         </div>
                       )}
 
@@ -374,7 +510,10 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
                               label="Email"
                               type="email"
                               value={form.contactEmail}
-                              onChange={(e) => set('contactEmail', e.target.value)}
+                              onChange={(e) => {
+                                set('contactEmail', e.target.value);
+                                if (collectsEmailOtp) { setEmailOtpStage('idle'); setEmailOtpCode(''); setEmailVerified(false); }
+                              }}
                               onBlur={() => touch('contactEmail')}
                               error={shown('contactEmail')}
                             />
@@ -440,6 +579,49 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
                               )}
                             </div>
                           )}
+                          {/* M2/MD10: email OTP, Standard tier only. */}
+                          {collectsEmailOtp && (
+                            <div className="rounded-xl border border-[#E7E0D4] bg-[#F9F6EF] px-4 py-3.5">
+                              {emailVerified ? (
+                                <div className="flex items-center gap-2 text-[13px] font-semibold text-emerald-700"><ShieldCheck className="h-4 w-4" /> Email address verified</div>
+                              ) : emailOtpStage === 'idle' ? (
+                                <button
+                                  type="button"
+                                  onClick={handleSendEmailOtp}
+                                  disabled={!EMAIL_REGEX.test(form.contactEmail.trim()) || isSendingEmailOtp || sendEmailOtpMutation.isPending}
+                                  className="flex items-center gap-2 text-[13px] font-bold text-[#B85C38] disabled:opacity-50"
+                                >
+                                  {(isSendingEmailOtp || sendEmailOtpMutation.isPending) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+                                  Send verification code via email
+                                </button>
+                              ) : (
+                                <div className="space-y-2.5">
+                                  <p className="text-[12px] font-medium text-[#7A736A]">Enter the 6-digit code sent to that address</p>
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      inputMode="numeric"
+                                      maxLength={6}
+                                      value={emailOtpCode}
+                                      onChange={(e) => setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                      className="h-10 w-28 rounded-lg border border-[#E7E0D4] bg-white px-3 text-[15px] font-semibold tracking-[0.2em] focus:outline-none focus:ring-2 focus:ring-[#B85C38]/30"
+                                      placeholder="000000"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={handleVerifyEmailOtp}
+                                      disabled={emailOtpCode.length !== 6 || verifyEmailOtpMutation.isPending}
+                                      className="flex h-10 items-center gap-1.5 rounded-lg bg-[#B85C38] px-3.5 text-[13px] font-bold text-white disabled:opacity-50"
+                                    >
+                                      {verifyEmailOtpMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Verify
+                                    </button>
+                                  </div>
+                                  <button type="button" onClick={handleSendEmailOtp} disabled={isSendingEmailOtp || sendEmailOtpMutation.isPending} className="text-[11.5px] font-semibold text-[#7A736A] underline decoration-dotted underline-offset-2 disabled:opacity-50">
+                                    Resend code
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -470,16 +652,77 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
                         </div>
                       )}
 
+                      {currentStep === 'billing' && (
+                        <div className="space-y-4">
+                          <div>
+                            <GroupLabel>Bill this to</GroupLabel>
+                            <div className="grid grid-cols-2 gap-3">
+                              <button
+                                type="button"
+                                onClick={() => set('billToUniversity', 'university')}
+                                className={cn(
+                                  'rounded-xl border px-4 py-3 text-left text-[13px] font-semibold transition-colors',
+                                  form.billToUniversity === 'university' ? 'border-[#B85C38] bg-[#FFF8F2] text-[#2E2A26]' : 'border-[#E7E0D4] bg-white text-[#7A736A] hover:border-[#C9BFAF]'
+                                )}
+                              >
+                                The university<span className="block text-[11px] font-normal text-[#A8A094]">for reimbursement — needs GSTIN</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => set('billToUniversity', 'individual')}
+                                className={cn(
+                                  'rounded-xl border px-4 py-3 text-left text-[13px] font-semibold transition-colors',
+                                  form.billToUniversity === 'individual' ? 'border-[#B85C38] bg-[#FFF8F2] text-[#2E2A26]' : 'border-[#E7E0D4] bg-white text-[#7A736A] hover:border-[#C9BFAF]'
+                                )}
+                              >
+                                Me<span className="block text-[11px] font-normal text-[#A8A094]">invoice addressed to you</span>
+                              </button>
+                            </div>
+                            <FieldError message={shown('billToUniversity')} />
+                          </div>
+
+                          {form.billToUniversity === 'university' && (
+                            <div className="space-y-3">
+                              <FloatingInput label="University legal name" value={form.legalName} onChange={(e) => set('legalName', e.target.value)} onBlur={() => touch('legalName')} error={shown('legalName')} />
+                              <FloatingInput label="GSTIN" value={form.gstin} onChange={(e) => set('gstin', e.target.value.toUpperCase())} onBlur={() => touch('gstin')} error={shown('gstin')} />
+                              <FloatingInput label="Address line 1" value={form.billingLine1} onChange={(e) => set('billingLine1', e.target.value)} onBlur={() => touch('billingLine1')} error={shown('billingLine1')} />
+                              <FloatingInput label="Address line 2 (optional)" value={form.billingLine2} onChange={(e) => set('billingLine2', e.target.value)} />
+                              <div className="grid grid-cols-2 gap-3">
+                                <FloatingInput label="City" value={form.billingCity} onChange={(e) => set('billingCity', e.target.value)} onBlur={() => touch('billingCity')} error={shown('billingCity')} />
+                                <FloatingInput label="State" value={form.billingState} onChange={(e) => set('billingState', e.target.value)} onBlur={() => touch('billingState')} error={shown('billingState')} />
+                              </div>
+                              <FloatingInput label="PIN code" value={form.billingPin} onChange={(e) => set('billingPin', e.target.value)} onBlur={() => touch('billingPin')} error={shown('billingPin')} />
+                              <p className="pl-1 text-[11px] text-[#A8A094]">The GSTIN's state must match the address above — we check this before payment.</p>
+                            </div>
+                          )}
+                          {form.billToUniversity === 'individual' && (
+                            <div className="space-y-3">
+                              <FloatingInput label="Address line 1" value={form.payerLine1} onChange={(e) => set('payerLine1', e.target.value)} onBlur={() => touch('payerLine1')} error={shown('payerLine1')} />
+                              <FloatingInput label="Address line 2 (optional)" value={form.payerLine2} onChange={(e) => set('payerLine2', e.target.value)} />
+                              <div className="grid grid-cols-2 gap-3">
+                                <FloatingInput label="City" value={form.payerCity} onChange={(e) => set('payerCity', e.target.value)} onBlur={() => touch('payerCity')} error={shown('payerCity')} />
+                                <FloatingInput label="State" value={form.payerState} onChange={(e) => set('payerState', e.target.value)} onBlur={() => touch('payerState')} error={shown('payerState')} />
+                              </div>
+                              <FloatingInput label="PIN code" value={form.payerPin} onChange={(e) => set('payerPin', e.target.value)} onBlur={() => touch('payerPin')} error={shown('payerPin')} />
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                       {currentStep === 'review' && (
                         <div className="space-y-4">
                           <div className="space-y-2 rounded-xl border border-[#E7E0D4] bg-[#F9F6EF] p-4 text-[13px]">
                             <ReviewRow label="Institution" value={form.name} />
                             <ReviewRow label="Domains" value={domainsList.join(', ')} />
                             <ReviewRow label="Timezone" value={form.timezone} />
-                            <ReviewRow label="Point of contact" value={`${form.contactName} · ${form.contactEmail}`} />
+                            <ReviewRow label="Point of contact" value={`${form.contactName} · ${form.contactEmail}${collectsEmailOtp && emailVerified ? ' ✓' : ''}`} />
                             <ReviewRow label="Phone" value={`+91 ${form.contactPhone}${phoneVerified ? ' ✓' : ''}`} />
                             <ReviewRow label="Student ID format" value={`${form.studentMask} (e.g. ${form.studentExample})`} />
                             <ReviewRow label="Faculty ID format" value={`${form.facultyMask} (e.g. ${form.facultyExample})`} />
+                            <ReviewRow
+                              label="Billed to"
+                              value={form.billToUniversity === 'university' ? (form.legalName || 'the university') : `${form.contactName || 'you'} (individual)`}
+                            />
                           </div>
                           <TurnstileWidget onVerify={setTurnstileToken} />
                         </div>
@@ -506,13 +749,17 @@ export function InstituteOnboardingWizard({ token, prefillName, mobileVerificati
                         disabled={isSubmitting}
                         className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-[15px] font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] disabled:opacity-60"
                       >
-                        {isSubmitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Submitting…</> : <><Mail className="h-4 w-4" /> Submit for review</>}
+                        {isSubmitting
+                          ? <><Loader2 className="h-4 w-4 animate-spin" /> Submitting…</>
+                          : dropsExpectedRanges
+                            ? <><ArrowRight className="h-4 w-4" /> Continue to payment</>
+                            : <><Mail className="h-4 w-4" /> Submit for review</>}
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={handleNext}
-                        disabled={currentStep === 'contact' && mobileVerificationEnabled && !phoneVerified}
+                        disabled={currentStep === 'contact' && ((mobileVerificationEnabled && !phoneVerified) || (collectsEmailOtp && !emailVerified))}
                         className="group flex h-[52px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-[15px] font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] disabled:opacity-50"
                       >
                         Continue <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />

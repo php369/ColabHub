@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Sidebar } from './Sidebar';
 import { ShellBackdrop } from './ShellBackdrop';
 import { UserOnboardingModal } from '../modals/UserOnboardingModal';
+import { InstituteFrozenDnsModal } from '../modals/InstituteFrozenDnsModal';
 import { useAuth } from '../../contexts/AuthContext';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
 import Lenis from 'lenis';
@@ -39,6 +40,11 @@ function AppLayoutInner({ children }: AppLayoutProps) {
   // everyone else — profile self-write is allowed for onboarding data
   // collection even though the role is otherwise zero-write (D11).
   const needsOnboarding = !!user && !user.name;
+  // M2/MD2: shown on every login while frozen — the dashboard behind it stays mounted
+  // (unlike the onboarding modal above, which replaces the shell entirely) since the plan calls
+  // for "visually present but inert," not hidden. Never gates admin (accessState is never set
+  // for a cross-institute admin, GD8).
+  const isFrozenPendingDns = user?.accessState === 'frozen-pending-dns';
   // View-only accounts (D11) never connect Calendar or receive notifications
   // — both are personal productivity features, not institute-wide read
   // access, so the bell that drives both is simply not shown to them.
@@ -123,6 +129,7 @@ function AppLayoutInner({ children }: AppLayoutProps) {
       <ShellBackdrop colors={navColors} activeIndex={activeColorIndex} itemPositions={navItemPositions} />
       {/* User Onboarding Modal - user name check */}
       <UserOnboardingModal isOpen={needsOnboarding && !isCalendarCallbackRoute} />
+      <InstituteFrozenDnsModal isOpen={!needsOnboarding && isFrozenPendingDns} />
 
       {needsOnboarding && isCalendarCallbackRoute && (
         <div className="flex-1">{children}</div>

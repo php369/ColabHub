@@ -65,6 +65,7 @@ const NotificationChannelsPage = lazy(() => import('./pages/admin/NotificationCh
 const InstituteEnrolmentsPage = lazy(() => import('./pages/admin/InstituteEnrolmentsPage').then(m => ({ default: m.InstituteEnrolmentsPage })));
 const AdminCheckoutPage = lazy(() => import('./pages/admin/billing/AdminCheckoutPage').then(m => ({ default: m.AdminCheckoutPage })));
 const InstituteOnboardingPage = lazy(() => import('./pages/public/InstituteOnboardingPage').then(m => ({ default: m.InstituteOnboardingPage })));
+const InstituteEnrollLandingPage = lazy(() => import('./pages/public/InstituteEnrollLandingPage').then(m => ({ default: m.InstituteEnrollLandingPage })));
 const ProfilePage = lazy(() => import('./pages/profile/ProfilePage').then(m => ({ default: m.ProfilePage })));
 const SettingsPage = lazy(() => import('./pages/profile/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const ViewOnlyStudentPerformancePage = lazy(() => import('./pages/dashboard/ViewOnlyStudentPerformancePage').then(m => ({ default: m.ViewOnlyStudentPerformancePage })));
@@ -311,6 +312,11 @@ function App() {
                       <Route path="/institute-onboarding/:token" element={
                         <Suspense fallback={<LegalPageSkeleton />}>
                           <InstituteOnboardingPage />
+                        </Suspense>
+                      } />
+                      <Route path="/enroll" element={
+                        <Suspense fallback={<LegalPageSkeleton />}>
+                          <InstituteEnrollLandingPage />
                         </Suspense>
                       } />
 

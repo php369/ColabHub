@@ -17,6 +17,7 @@ import {
 } from '../services/jwtService';
 import { checkUserAuthorization } from '../services/authService';
 import { getEffectiveSystemConfig } from '../services/systemConfigService';
+import { getInstituteByIdCached, getEffectiveAccessState } from '../services/instituteService';
 import { asyncHandler } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
 import { serializeUserFields } from '../utils/serializeUser';
@@ -307,6 +308,17 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
     // Log successful authentication
     logger.info(`User authenticated successfully: ${user.email} (${authResult.role})`);
 
+    // M2: same reasoning as /auth/me — this is the login response the frontend actually
+    // hydrates its user store from (checkAuth/refreshUserData poll /auth/me separately, but
+    // the fresh-login path below does not), so the frozen-dashboard modal needs accessState
+    // here too or a just-provisioned institute-admin's first login shows an unlocked dashboard
+    // for up to 5 minutes (until the next poll) instead of "on every login" per the plan.
+    let accessState: string | undefined;
+    if (authResult.instituteId) {
+      const loginInstitute = await getInstituteByIdCached(authResult.instituteId);
+      accessState = getEffectiveAccessState(loginInstitute);
+    }
+
     res.json({
       success: true,
       data: {
@@ -316,6 +328,7 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
         user: {
           id: user._id.toString(),
           role: authResult.role, // Return the actual role including coordinator
+          accessState,
           ...serializeUserFields(user),
         },
       },
@@ -479,12 +492,23 @@ router.get('/me', asyncHandler(async (req: Request, res: Response) => {
       });
     }
 
+    // M2: the frozen-dashboard modal's only source of accessState — /auth/me does its own
+    // manual token check and never goes through `authenticate`, so it stays reachable under
+    // every accessState (M1's original finding) and is the one place the frontend can safely
+    // learn "am I frozen" before the gate would otherwise 403 every other request.
+    let accessState: string | undefined;
+    if (authResult.instituteId) {
+      const institute = await getInstituteByIdCached(authResult.instituteId);
+      accessState = getEffectiveAccessState(institute);
+    }
+
     res.json({
       success: true,
       data: {
         user: {
           id: user._id.toString(),
           role: authResult.role, // Use current role from authorization check
+          accessState,
           ...serializeUserFields(user),
         },
         permissions: getUserPermissions(authResult.role),

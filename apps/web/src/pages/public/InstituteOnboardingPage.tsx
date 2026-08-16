@@ -7,6 +7,7 @@ import { useApiQuery } from '../../hooks/api/useApiQuery';
 import { useForceLightMode } from '../../hooks/useForceLightMode';
 import { InstituteOnboardingWizard } from './instituteOnboarding/InstituteOnboardingWizard';
 import { InstituteOnboardingSkeleton } from './instituteOnboarding/InstituteOnboardingSkeleton';
+import { InstituteOnboardingCheckout } from './instituteOnboarding/InstituteOnboardingCheckout';
 import { EnrollmentSubmitted } from './instituteOnboarding/illustrations';
 import { DnsVerificationChallenge } from './instituteOnboarding/DnsVerificationChallenge';
 
@@ -22,6 +23,19 @@ interface OnboardingState {
   dnsVerificationTxtHost: string;
   dnsVerificationToken?: string;
   dnsVerificationStatus: { domain: string; verified: boolean; verifiedAt?: string }[];
+  // M2: tier-aware branching + payment/DNS state machine.
+  requestedTier?: 'standard' | 'institution';
+  plan?: 'standard' | 'institution';
+  accessState?: 'frozen-pending-dns' | 'active' | 'overdue' | 'suspended-non-payment';
+  billingStatus?: string;
+  adminSetPriceRupees?: number;
+  standardTierMonthlyPriceRupees: number;
+  pointOfContactEmailVerified: boolean;
+  billToUniversity?: boolean;
+  legalName?: string;
+  gstin?: string;
+  billingAddress?: { line1: string; city: string; state: string; pin: string };
+  payerAddress?: { line1: string; city: string; state: string; pin: string };
 }
 
 function TerminalShell({ children }: { children: React.ReactNode }) {
@@ -78,6 +92,21 @@ export function InstituteOnboardingPage() {
     );
   }
 
+  // M2/MD3: a paid-but-not-yet-DNS-verified institute must see the DNS challenge, not the
+  // generic "already set up" screen below — status flips to 'active' at payment-success time
+  // (instituteProvisioningService), well before accessState clears frozen-pending-dns.
+  if (state.accessState === 'frozen-pending-dns' || (state.requireDnsVerification && state.submitted && state.status === 'pending')) {
+    return (
+      <DnsVerificationChallenge
+        token={token!}
+        name={state.name}
+        txtHost={state.dnsVerificationTxtHost}
+        dnsToken={state.dnsVerificationToken}
+        initialStatus={state.dnsVerificationStatus}
+      />
+    );
+  }
+
   if (state.status === 'active' || state.status === 'approved') {
     return (
       <TerminalShell>
@@ -89,24 +118,40 @@ export function InstituteOnboardingPage() {
   }
 
   if (state.submitted) {
-    // GD12: the DNS challenge only has domains to show once the form is
-    // submitted — it's the outer state machine's job, not the wizard's.
-    if (state.requireDnsVerification) {
+    // M2: Standard tier pays right after submit; Institution tier pays once the platform owner
+    // has set a price (adminSetPriceRupees) — both funnel into the same checkout surface.
+    const readyToPay = !state.accessState && (
+      state.requestedTier === 'standard'
+        ? true
+        : state.requestedTier === 'institution' && state.adminSetPriceRupees !== undefined
+    );
+    if (readyToPay) {
       return (
-        <DnsVerificationChallenge
+        <InstituteOnboardingCheckout
           token={token!}
           name={state.name}
-          txtHost={state.dnsVerificationTxtHost}
-          dnsToken={state.dnsVerificationToken}
-          initialStatus={state.dnsVerificationStatus}
+          amountRupees={state.requestedTier === 'standard' ? state.standardTierMonthlyPriceRupees : state.adminSetPriceRupees!}
+          billing={{
+            billToUniversity: state.billToUniversity,
+            legalName: state.legalName,
+            gstin: state.gstin,
+            billingAddress: state.billingAddress,
+            payerAddress: state.payerAddress,
+          }}
+          onPaid={() => stateQuery.refetch()}
         />
       );
     }
+
     return (
       <TerminalShell>
         <EnrollmentSubmitted className="mx-auto mb-2 w-full max-w-[220px]" />
         <h2 className="font-heading text-lg font-bold text-[#2E2A26]">Thanks — your request is in review</h2>
-        <p className="mt-1 text-sm text-[#7A736A]">An admin will approve or follow up soon.</p>
+        <p className="mt-1 text-sm text-[#7A736A]">
+          {state.requestedTier === 'institution'
+            ? "We're pricing your plan — you'll get a payment link by email once it's ready."
+            : 'An admin will approve or follow up soon.'}
+        </p>
       </TerminalShell>
     );
   }
@@ -115,6 +160,7 @@ export function InstituteOnboardingPage() {
     <InstituteOnboardingWizardGate
       token={token!}
       name={state.name}
+      tier={state.requestedTier}
       mobileVerificationEnabled={state.mobileVerificationEnabled}
       onSubmitted={() => stateQuery.refetch()}
     />
@@ -129,7 +175,7 @@ export function InstituteOnboardingPage() {
  * above. This is what lets that branch show the DNS challenge instead of a
  * static "thanks" screen without the wizard needing to know anything about it.
  */
-function InstituteOnboardingWizardGate({ token, name, mobileVerificationEnabled, onSubmitted }: { token: string; name?: string; mobileVerificationEnabled: boolean; onSubmitted: () => void }) {
+function InstituteOnboardingWizardGate({ token, name, tier, mobileVerificationEnabled, onSubmitted }: { token: string; name?: string; tier?: 'standard' | 'institution'; mobileVerificationEnabled: boolean; onSubmitted: () => void }) {
   const [transitioning, setTransitioning] = useState(false);
 
   if (transitioning) {
@@ -144,9 +190,9 @@ function InstituteOnboardingWizardGate({ token, name, mobileVerificationEnabled,
     <InstituteOnboardingWizard
       token={token}
       prefillName={name}
+      tier={tier}
       mobileVerificationEnabled={mobileVerificationEnabled}
       onSubmitted={() => { setTransitioning(true); onSubmitted(); }}
     />
   );
 }
-

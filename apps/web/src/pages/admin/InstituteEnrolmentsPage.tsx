@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Building2, Link as LinkIcon, Copy, Check, X, Loader2, Info, Trash2, Search, ShieldCheck } from 'lucide-react';
+import { Building2, Link as LinkIcon, Copy, Check, X, Loader2, Info, Trash2, Search, ShieldCheck, IndianRupee, CreditCard, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
@@ -54,6 +54,12 @@ interface InstituteRow {
   requireDnsVerification: boolean;
   dnsVerifiedAt?: string;
   dnsVerifications?: { domain: string; verifiedAt: string }[];
+  // M2: tier-aware self-serve/admin-mediated funnel.
+  requestedTier?: 'standard' | 'institution';
+  plan?: 'standard' | 'institution';
+  accessState?: 'frozen-pending-dns' | 'active' | 'overdue' | 'suspended-non-payment';
+  billingStatus?: string;
+  adminSetPrice?: number;
 }
 
 function dnsStatusFor(inst: InstituteRow): 'not-required' | 'pending' | 'verified' {
@@ -71,6 +77,38 @@ const STATUS_VARIANT: Record<InstituteRow['status'], 'default' | 'success' | 'wa
   suspended: 'default',
 };
 
+// M2: MONETIZATION_PLAN.md's M2 funnel — Institution: Awaiting Price -> Awaiting Payment ->
+// Awaiting DNS -> Active; Standard: Awaiting Payment -> Awaiting DNS -> Active; both: Suspended /
+// Rejected. "Awaiting Submission" isn't in the plan's list but is real (a self-serve row from
+// /onboarding/start that never got past the wizard) — surfaced so it isn't silently invisible.
+type FunnelStage = 'awaiting-submission' | 'awaiting-price' | 'awaiting-payment' | 'awaiting-dns' | 'active' | 'suspended' | 'rejected';
+
+const STAGE_ORDER: FunnelStage[] = ['awaiting-submission', 'awaiting-price', 'awaiting-payment', 'awaiting-dns', 'active', 'suspended', 'rejected'];
+const STAGE_LABEL: Record<FunnelStage, string> = {
+  'awaiting-submission': 'Awaiting submission',
+  'awaiting-price': 'Awaiting price',
+  'awaiting-payment': 'Awaiting payment',
+  'awaiting-dns': 'Awaiting DNS verification',
+  active: 'Active',
+  suspended: 'Suspended',
+  rejected: 'Rejected',
+};
+
+function funnelStage(inst: InstituteRow): FunnelStage {
+  if (inst.status === 'rejected') return 'rejected';
+  if (inst.accessState === 'suspended-non-payment') return 'suspended';
+  if (inst.accessState === 'frozen-pending-dns') return 'awaiting-dns';
+  if (inst.accessState === 'active' || inst.status === 'active' || inst.status === 'approved') return 'active';
+  if (!inst.submittedAt) return 'awaiting-submission';
+  if (inst.requestedTier === 'institution' && !inst.adminSetPrice) return 'awaiting-price';
+  return 'awaiting-payment';
+}
+
+function formatPaise(paise?: number): string | undefined {
+  if (!paise) return undefined;
+  return `₹${(paise / 100).toLocaleString('en-IN')}/month`;
+}
+
 export function InstituteEnrolmentsPage() {
   const institutesQuery = useApiQuery<{ institutes: InstituteRow[] }>(
     queryKeys.admin.institutes(),
@@ -85,6 +123,8 @@ export function InstituteEnrolmentsPage() {
   const [detailsTarget, setDetailsTarget] = useState<InstituteRow | null>(null);
   const [mobileCountryCodeDraft, setMobileCountryCodeDraft] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<InstituteRow | null>(null);
+  const [priceTarget, setPriceTarget] = useState<InstituteRow | null>(null);
+  const [priceDraft, setPriceDraft] = useState('');
   const [search, setSearch] = useState('');
 
   const visibleInstitutes = search.trim()
@@ -95,6 +135,10 @@ export function InstituteEnrolmentsPage() {
           || inst.emailDomains.some((d) => d.toLowerCase().includes(q));
       })
     : institutes;
+
+  const standardRows = visibleInstitutes.filter((i) => i.requestedTier === 'standard');
+  const institutionRows = visibleInstitutes.filter((i) => i.requestedTier === 'institution');
+  const legacyRows = visibleInstitutes.filter((i) => !i.requestedTier);
 
   // G2 UX fix: a blank "Generate Link" would create an untitled row —
   // there was no way to tell which outstanding link belonged to which
@@ -124,6 +168,15 @@ export function InstituteEnrolmentsPage() {
     {
       successMessage: 'Institute approved — it can now sign in',
       invalidates: [queryKeys.admin.institutes()],
+    }
+  );
+
+  const setPriceMutation = useApiMutation<{ institute: InstituteRow }, { id: string; adminSetPriceRupees: number }>(
+    ({ id, adminSetPriceRupees }) => api.post(`/institutes/admin/${id}/set-price-and-approve`, { adminSetPriceRupees }),
+    {
+      successMessage: 'Priced — a payment link has been emailed to the point of contact',
+      invalidates: [queryKeys.admin.institutes()],
+      onSuccess: () => { setPriceTarget(null); setPriceDraft(''); },
     }
   );
 
@@ -183,7 +236,7 @@ export function InstituteEnrolmentsPage() {
       />
 
       <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-6xl mx-auto space-y-4">
+        <div className="max-w-6xl mx-auto space-y-6">
           {institutes.length > 0 && (
             <div className="relative max-w-sm">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-textSecondary" />
@@ -208,7 +261,7 @@ export function InstituteEnrolmentsPage() {
             <EmptyState
               variant="empty"
               title="No institutes yet"
-              description="Generate a shareable link to start a new institute's enrollment request."
+              description="Institutes appear here once someone self-enrolls at /enroll, or you generate a shareable link below."
             />
           ) : visibleInstitutes.length === 0 ? (
             <EmptyState
@@ -217,83 +270,106 @@ export function InstituteEnrolmentsPage() {
               description={`No institute matches "${search}".`}
             />
           ) : (
-            <div className="space-y-3">
-              {visibleInstitutes.map((inst) => {
-                const received = inst.status === 'pending' && !!inst.submittedAt;
-                const awaitingSubmission = inst.status === 'pending' && !inst.submittedAt;
-                return (
-                  <div key={inst._id} className="rounded-xl border border-border bg-surface p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="font-bold text-text">{inst.name}</h3>
-                          <Badge variant={STATUS_VARIANT[inst.status]} size="sm">
-                            {received ? 'received' : inst.status}
-                          </Badge>
-                          {inst.requireDnsVerification && (
-                            <Badge variant={dnsStatusFor(inst) === 'verified' ? 'success' : 'warning'} size="sm" className="gap-1">
-                              <ShieldCheck className="w-3 h-3" />
-                              DNS {dnsStatusFor(inst) === 'verified' ? 'verified' : 'pending'}
-                            </Badge>
-                          )}
+            <>
+              <TierSection
+                title="Standard"
+                subtitle="Fixed-price, self-serve"
+                rows={standardRows}
+                onDetails={(inst) => { setDetailsTarget(inst); setMobileCountryCodeDraft(inst.mobileCountryCode ?? ''); }}
+                onPrice={undefined}
+              />
+              <TierSection
+                title="Institution"
+                subtitle="Custom-priced, admin-mediated"
+                rows={institutionRows}
+                onDetails={(inst) => { setDetailsTarget(inst); setMobileCountryCodeDraft(inst.mobileCountryCode ?? ''); }}
+                onPrice={(inst) => { setPriceTarget(inst); setPriceDraft(''); }}
+              />
+
+              {legacyRows.length > 0 && (
+                <div>
+                  <h2 className="font-heading text-sm font-bold text-text mb-1">Admin-generated links</h2>
+                  <p className="text-xs text-textSecondary mb-3">Pre-monetization enrollment links — manually vetted, no payment involved.</p>
+                  <div className="space-y-3">
+                    {legacyRows.map((inst) => {
+                      const received = inst.status === 'pending' && !!inst.submittedAt;
+                      const awaitingSubmission = inst.status === 'pending' && !inst.submittedAt;
+                      return (
+                        <div key={inst._id} className="rounded-xl border border-border bg-surface p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h3 className="font-bold text-text">{inst.name}</h3>
+                                <Badge variant={STATUS_VARIANT[inst.status]} size="sm">
+                                  {received ? 'received' : inst.status}
+                                </Badge>
+                                {inst.requireDnsVerification && (
+                                  <Badge variant={dnsStatusFor(inst) === 'verified' ? 'success' : 'warning'} size="sm" className="gap-1">
+                                    <ShieldCheck className="w-3 h-3" />
+                                    DNS {dnsStatusFor(inst) === 'verified' ? 'verified' : 'pending'}
+                                  </Badge>
+                                )}
+                              </div>
+                              {inst.emailDomains.length > 0 && (
+                                <p className="text-xs text-textSecondary mt-1">{inst.emailDomains.join(', ')}</p>
+                              )}
+                              {inst.pointOfContact && (
+                                <p className="text-xs text-textSecondary mt-0.5">
+                                  {inst.pointOfContact.name} · {inst.pointOfContact.email}
+                                </p>
+                              )}
+                              {inst.status === 'rejected' && inst.rejectionReason && (
+                                <p className="text-xs text-error mt-1">Reason: {inst.rejectionReason}</p>
+                              )}
+                              {awaitingSubmission && inst.expectedContactEmail && (
+                                <p className="text-xs text-textSecondary mt-0.5">Sent to {inst.expectedContactEmail}</p>
+                              )}
+                              {awaitingSubmission && inst.enrollmentToken && (
+                                <button
+                                  type="button"
+                                  onClick={() => copyLink(`${window.location.origin}/institute-onboarding/${inst.enrollmentToken}`)}
+                                  className="mt-1 flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                                >
+                                  <Copy className="w-3 h-3" /> Copy enrollment link
+                                </button>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {inst.submittedAt && (
+                                <Button size="sm" variant="ghost" onClick={() => { setDetailsTarget(inst); setMobileCountryCodeDraft(inst.mobileCountryCode ?? ''); }} className="gap-1.5">
+                                  <Info className="w-3.5 h-3.5" /> Details
+                                </Button>
+                              )}
+                              {received && (
+                                <>
+                                  <Button size="sm" variant="outline" onClick={() => setRejectTarget(inst)} className="gap-1.5">
+                                    <X className="w-3.5 h-3.5" /> Reject
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    onClick={() => setApproveTarget(inst)}
+                                    disabled={dnsStatusFor(inst) === 'pending'}
+                                    title={dnsStatusFor(inst) === 'pending' ? 'Waiting on DNS TXT verification — the server refuses Approve until every domain is verified' : undefined}
+                                    className="gap-1.5"
+                                  >
+                                    <Check className="w-3.5 h-3.5" /> Approve
+                                  </Button>
+                                </>
+                              )}
+                              {awaitingSubmission && (
+                                <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(inst)} className="gap-1.5 text-error hover:text-error">
+                                  <Trash2 className="w-3.5 h-3.5" /> Delete
+                                </Button>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                        {inst.emailDomains.length > 0 && (
-                          <p className="text-xs text-textSecondary mt-1">{inst.emailDomains.join(', ')}</p>
-                        )}
-                        {inst.pointOfContact && (
-                          <p className="text-xs text-textSecondary mt-0.5">
-                            {inst.pointOfContact.name} · {inst.pointOfContact.email}
-                          </p>
-                        )}
-                        {inst.status === 'rejected' && inst.rejectionReason && (
-                          <p className="text-xs text-error mt-1">Reason: {inst.rejectionReason}</p>
-                        )}
-                        {awaitingSubmission && inst.expectedContactEmail && (
-                          <p className="text-xs text-textSecondary mt-0.5">Sent to {inst.expectedContactEmail}</p>
-                        )}
-                        {awaitingSubmission && inst.enrollmentToken && (
-                          <button
-                            type="button"
-                            onClick={() => copyLink(`${window.location.origin}/institute-onboarding/${inst.enrollmentToken}`)}
-                            className="mt-1 flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                          >
-                            <Copy className="w-3 h-3" /> Copy enrollment link
-                          </button>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {inst.submittedAt && (
-                          <Button size="sm" variant="ghost" onClick={() => { setDetailsTarget(inst); setMobileCountryCodeDraft(inst.mobileCountryCode ?? ''); }} className="gap-1.5">
-                            <Info className="w-3.5 h-3.5" /> Details
-                          </Button>
-                        )}
-                        {received && (
-                          <>
-                            <Button size="sm" variant="outline" onClick={() => setRejectTarget(inst)} className="gap-1.5">
-                              <X className="w-3.5 h-3.5" /> Reject
-                            </Button>
-                            <Button
-                              size="sm"
-                              onClick={() => setApproveTarget(inst)}
-                              disabled={dnsStatusFor(inst) === 'pending'}
-                              title={dnsStatusFor(inst) === 'pending' ? 'Waiting on DNS TXT verification — the server refuses Approve until every domain is verified' : undefined}
-                              className="gap-1.5"
-                            >
-                              <Check className="w-3.5 h-3.5" /> Approve
-                            </Button>
-                          </>
-                        )}
-                        {awaitingSubmission && (
-                          <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(inst)} className="gap-1.5 text-error hover:text-error">
-                            <Trash2 className="w-3.5 h-3.5" /> Delete
-                          </Button>
-                        )}
-                      </div>
-                    </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -322,8 +398,18 @@ export function InstituteEnrolmentsPage() {
               <DetailRow label="Contact email" value={detailsTarget.pointOfContact?.email} />
               <DetailRow label="Contact phone" value={detailsTarget.pointOfContact?.phone} />
             </div>
-            <div className="pt-2 border-t border-border grid grid-cols-2 gap-3">
+            {detailsTarget.requestedTier && (
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border">
+                <DetailRow label="Tier" value={detailsTarget.requestedTier === 'standard' ? 'Standard' : 'Institution'} />
+                <DetailRow label="Price" value={detailsTarget.requestedTier === 'institution' ? formatPaise(detailsTarget.adminSetPrice) ?? 'Not set yet' : '₹40,000/month'} />
+                <DetailRow label="Access state" value={detailsTarget.accessState ?? 'not paid yet'} />
+                <DetailRow label="Billing status" value={detailsTarget.billingStatus ?? 'none'} />
+              </div>
+            )}
+            <div className="pt-2 border-t border-border">
               <IdFormatDetail label="Student registration number" format={detailsTarget.studentIdFormat} />
+            </div>
+            <div>
               <IdFormatDetail label="Faculty employee ID" format={detailsTarget.facultyIdFormat} />
             </div>
             {detailsTarget.requireDnsVerification && (
@@ -370,7 +456,9 @@ export function InstituteEnrolmentsPage() {
 
       <Modal isOpen={generateFormOpen} onClose={() => setGenerateFormOpen(false)} title="Generate enrollment link">
         <p className="text-sm text-textSecondary mb-3">
-          Name it after the university you're sending this to — that's how you'll tell outstanding links apart later.
+          For a manual, payment-free override (pilots, comps, edge cases) — the self-serve funnel
+          at /enroll is the default path for everyone else. Name it after the university you're
+          sending this to.
         </p>
         <div className="space-y-3">
           <div>
@@ -444,6 +532,39 @@ export function InstituteEnrolmentsPage() {
         </div>
       </Modal>
 
+      <Modal isOpen={!!priceTarget} onClose={() => { setPriceTarget(null); setPriceDraft(''); }} title="Price this institute" size="sm">
+        <p className="text-sm text-textSecondary mb-3">
+          Sets the monthly price and emails {priceTarget?.pointOfContact?.email ?? 'the point of contact'} a payment
+          link — the same enrollment link they already used, now resolving straight to checkout.
+        </p>
+        <div>
+          <Label className="mb-1 block">Monthly price (₹, excl. GST)</Label>
+          <div className="relative">
+            <IndianRupee className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-textSecondary" />
+            <Input
+              type="number"
+              min="1"
+              value={priceDraft}
+              onChange={(e) => setPriceDraft(e.target.value)}
+              placeholder="e.g. 150000"
+              className="pl-8"
+              autoFocus
+            />
+          </div>
+        </div>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="outline" onClick={() => { setPriceTarget(null); setPriceDraft(''); }}>Cancel</Button>
+          <Button
+            disabled={!priceDraft || Number(priceDraft) <= 0 || setPriceMutation.isPending}
+            onClick={() => priceTarget && setPriceMutation.mutate({ id: priceTarget._id, adminSetPriceRupees: Number(priceDraft) })}
+            className="gap-2"
+          >
+            {setPriceMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+            Price & send payment link
+          </Button>
+        </div>
+      </Modal>
+
       <ConfirmDialog
         open={!!approveTarget}
         onOpenChange={(open) => !open && setApproveTarget(null)}
@@ -486,6 +607,100 @@ export function InstituteEnrolmentsPage() {
         </div>
       </Modal>
     </>
+  );
+}
+
+function TierSection({ title, subtitle, rows, onDetails, onPrice }: {
+  title: string;
+  subtitle: string;
+  rows: InstituteRow[];
+  onDetails: (inst: InstituteRow) => void;
+  onPrice: ((inst: InstituteRow) => void) | undefined;
+}) {
+  if (rows.length === 0) return null;
+
+  const byStage = new Map<FunnelStage, InstituteRow[]>();
+  for (const inst of rows) {
+    const stage = funnelStage(inst);
+    byStage.set(stage, [...(byStage.get(stage) ?? []), inst]);
+  }
+
+  return (
+    <div>
+      <div className="mb-3 flex items-baseline gap-2">
+        <h2 className="font-heading text-sm font-bold text-text">{title}</h2>
+        <span className="text-xs text-textSecondary">{subtitle}</span>
+        <Badge variant="default" size="sm">{rows.length}</Badge>
+      </div>
+      <div className="space-y-5">
+        {STAGE_ORDER.filter((s) => byStage.has(s)).map((stage) => (
+          <div key={stage}>
+            <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wide text-textSecondary">{STAGE_LABEL[stage]}</h3>
+            <div className="space-y-3">
+              {byStage.get(stage)!.map((inst) => (
+                <InstituteFunnelRow key={inst._id} inst={inst} stage={stage} onDetails={onDetails} onPrice={onPrice} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function InstituteFunnelRow({ inst, stage, onDetails, onPrice }: {
+  inst: InstituteRow;
+  stage: FunnelStage;
+  onDetails: (inst: InstituteRow) => void;
+  onPrice: ((inst: InstituteRow) => void) | undefined;
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-surface p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="font-bold text-text">{inst.name}</h3>
+            {stage === 'awaiting-dns' && (
+              <Badge variant="warning" size="sm" className="gap-1"><ShieldCheck className="w-3 h-3" /> DNS pending</Badge>
+            )}
+            {stage === 'suspended' && <Badge variant="error" size="sm" className="gap-1"><Lock className="w-3 h-3" /> Suspended</Badge>}
+            {stage === 'active' && <Badge variant="success" size="sm">Active</Badge>}
+            {inst.requestedTier === 'institution' && inst.adminSetPrice !== undefined && (
+              <Badge variant="default" size="sm" className="gap-1"><IndianRupee className="w-3 h-3" /> {formatPaise(inst.adminSetPrice)}</Badge>
+            )}
+          </div>
+          {inst.emailDomains.length > 0 && (
+            <p className="text-xs text-textSecondary mt-1">{inst.emailDomains.join(', ')}</p>
+          )}
+          {inst.pointOfContact && (
+            <p className="text-xs text-textSecondary mt-0.5">{inst.pointOfContact.name} · {inst.pointOfContact.email}</p>
+          )}
+          {stage === 'awaiting-submission' && inst.enrollmentToken && (
+            <button
+              type="button"
+              onClick={() => navigator.clipboard.writeText(`${window.location.origin}/institute-onboarding/${inst.enrollmentToken}`).then(
+                () => toast.success('Link copied'), () => toast.error('Could not copy — copy it manually')
+              )}
+              className="mt-1 flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+            >
+              <Copy className="w-3 h-3" /> Copy enrollment link
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {inst.submittedAt && (
+            <Button size="sm" variant="ghost" onClick={() => onDetails(inst)} className="gap-1.5">
+              <Info className="w-3.5 h-3.5" /> Details
+            </Button>
+          )}
+          {stage === 'awaiting-price' && onPrice && (
+            <Button size="sm" onClick={() => onPrice(inst)} className="gap-1.5">
+              <CreditCard className="w-3.5 h-3.5" /> Set Price & Approve
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 

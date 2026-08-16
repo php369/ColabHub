@@ -116,6 +116,8 @@ describe('Institute enrollment — point-of-contact mobile OTP (log-only)', () =
       facultyIdFormat: { mask: 'FAC###', example: 'FAC123' },
       timezone: 'Asia/Kolkata',
       mobileCountryCode: '+91',
+      billToUniversity: false,
+      payerAddress: { line1: '1 Test Street', city: 'Amaravati', state: 'Andhra Pradesh', pin: '522001' },
     });
     expect(submitRes.status).toBe(200);
     expect(submitRes.body.data.submitted).toBe(true);
