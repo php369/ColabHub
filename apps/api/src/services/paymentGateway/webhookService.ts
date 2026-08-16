@@ -47,9 +47,17 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   if (!institute) return;
 
   const isCycleOne = sub.paid_count === 1;
-  let record = isCycleOne
-    ? await PaymentRecord.findOne({ razorpaySubscriptionId: sub.id, status: 'pending' })
-    : null;
+
+  // Idempotency: a retry (dedupe claim released because a *later* step in a previous
+  // delivery failed, e.g. institute.save()) must not re-match on status:'pending' — that
+  // record is already 'success' from the earlier attempt. Match on the actual Razorpay
+  // payment id first so a retry reuses it instead of reconstructing a second record.
+  let record = await PaymentRecord.findOne({ razorpaySubscriptionId: sub.id, razorpayPaymentId: payment.id });
+  const alreadyRecorded = !!record;
+
+  if (!record && isCycleOne) {
+    record = await PaymentRecord.findOne({ razorpaySubscriptionId: sub.id, status: 'pending' });
+  }
 
   if (isCycleOne && !record) {
     logger.error(`Razorpay webhook: cycle-1 charge for subscription ${sub.id} but no pending PaymentRecord found — creating a reconstructed record`);
@@ -102,14 +110,19 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
     });
   }
 
-  record.status = 'success';
-  record.razorpayPaymentId = payment.id;
-  record.razorpayOrderId = payment.order_id;
+  let invoice: { invoiceNumber: string; url: string };
+  if (!alreadyRecorded) {
+    record.status = 'success';
+    record.razorpayPaymentId = payment.id;
+    record.razorpayOrderId = payment.order_id;
 
-  const invoice = await generateInvoiceForPayment(record);
-  record.ourInvoiceNumber = invoice.invoiceNumber;
-  record.ourInvoiceUrl = invoice.url;
-  await record.save();
+    invoice = await generateInvoiceForPayment(record);
+    record.ourInvoiceNumber = invoice.invoiceNumber;
+    record.ourInvoiceUrl = invoice.url;
+    await record.save();
+  } else {
+    invoice = { invoiceNumber: record.ourInvoiceNumber ?? '', url: record.ourInvoiceUrl ?? '' };
+  }
 
   const wasOverdue = institute.accessState === 'overdue';
   institute.billingStatus = 'active';

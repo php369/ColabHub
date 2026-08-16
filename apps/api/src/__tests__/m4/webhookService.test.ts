@@ -318,6 +318,44 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     expect(records[0].status).toBe('success');
   });
 
+  it('an institute-save failure after the PaymentRecord is already saved does not double-record on retry', async () => {
+    const subId = `sub_${instituteId}_partial`;
+    await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active' });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionChargedPayload({ subscriptionId: subId, paymentId: 'pay_partial', paidCount: 3, amount: 47_20_000, chargeAt: 3 }));
+    const id = eventIdFor('partial');
+
+    // First delivery: PaymentRecord + invoice succeed, but the institute write fails after —
+    // the dedupe claim gets released (handler threw) even though a PaymentRecord now exists.
+    const saveSpy = jest.spyOn(Institute.prototype, 'save').mockImplementationOnce(() => {
+      throw new Error('institute save blip');
+    });
+    try {
+      await expect(processRazorpayWebhook(Buffer.from(body), sign(body), id)).rejects.toThrow('institute save blip');
+    } finally {
+      saveSpy.mockRestore();
+    }
+
+    let records = await PaymentRecord.find({ instituteId, razorpaySubscriptionId: subId });
+    expect(records).toHaveLength(1);
+    expect(records[0].status).toBe('success');
+    const firstInvoiceNumber = records[0].ourInvoiceNumber;
+
+    // Redelivery with the SAME event id must reuse that record (matched by razorpayPaymentId,
+    // not the now-stale status:'pending' lookup) and only retry the institute-side update —
+    // never mint a second PaymentRecord or a second invoice number.
+    await processRazorpayWebhook(Buffer.from(body), sign(body), id);
+
+    records = await PaymentRecord.find({ instituteId, razorpaySubscriptionId: subId });
+    expect(records).toHaveLength(1);
+    expect(records[0].status).toBe('success');
+    expect(records[0].ourInvoiceNumber).toBe(firstInvoiceNumber);
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.billingStatus).toBe('active');
+  });
+
   it('an unrecognized event type is acknowledged without throwing', async () => {
     const body = JSON.stringify({ entity: 'event', event: 'payment.dispute.created', payload: {} });
     await expect(processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('unknown'))).resolves.not.toThrow();

@@ -191,14 +191,18 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
   primary-only accent). Razorpay Checkout.js loads and opens a real payment modal (confirmed live
   — no CSP blocks it, `apps/web` ships none). `razorpayKeyId` comes from the checkout API
   response, not a `VITE_`-prefixed env var — one source of truth across Test→Live cutover.
-- **Live-verified on port 5173** against a real local API instance (dev-login-minted admin JWT,
-  same production MongoDB Render uses — no test-data isolation difference, only which process
-  handled the HTTP requests) with a throwaway test institute, fully deleted afterward (0 leftover
-  institutes/PaymentRecords/PlatformBillingConfig docs confirmed post-cleanup): full checkout →
-  breakdown → Razorpay modal flow works end-to-end in log-only-gateway mode; `__viewport.html` at
-  390/768/1024/1440 in both themes — zero horizontal overflow at every width
+- **Verified on port 5173** against a local API instance (`tsx watch`, uncommitted-safe working
+  tree, dev-login-minted admin JWT) pointed at the same MongoDB Render's deployed API uses, with a
+  throwaway test institute fully deleted afterward (0 leftover institutes/PaymentRecords/
+  PlatformBillingConfig docs confirmed post-cleanup). This confirms the UI renders and behaves
+  correctly, the breakdown math is right, and Razorpay Checkout.js loads and opens a real modal
+  with no CSP block — it does **not** confirm the deployed Render API/frontend serve the same
+  behavior, since the local process runs the working tree, not the deployed artifact, and the
+  gateway was in log-only stub mode (no real Razorpay call left this process). `__viewport.html`
+  at 390/768/1024/1440 in both themes — zero horizontal overflow at every width
   (`scrollWidth - innerWidth === 0` programmatically confirmed), correct 1-column→2-column
-  layout shift, tokens flip correctly light↔dark with no page-specific theme code needed.
+  layout shift, tokens flip correctly light↔dark with no page-specific theme code needed. The
+  deployed-Render checkout path itself remains unverified.
 - New test suite `apps/api/src/__tests__/m4/{pricingService,checkoutService,webhookService,
   billingRouteGating}.test.ts` — 41 tests, all passing: paise/tax-split identity including odd-paise
   rounding, GSTIN-state cross-validation (including legacy/current Andhra Pradesh code aliasing),
@@ -211,10 +215,25 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
   guard (`Buffer.isBuffer` check added, general correctness fix for any future raw-body route,
   not just this one).
 - `tsc -p apps/api/tsconfig.build.json` green; `pnpm --filter web build:check` green. Full API
-  suite: 42 suites / 329 tests (267 pre-existing + 22 M1 + 40 new M4), zero regressions. One
+  suite: 42 suites / 330 tests (267 pre-existing + 22 M1 + 41 new M4), zero regressions. One
   pre-existing, unrelated flaky test (`p6/externalEvaluation.test.ts`, panel-distribution
   counts) confirmed untouched by this diff (`git status` shows no local modification) and passed
   on a subsequent full-suite run — timing-flaky, not something this phase broke.
+- **Post-DONE follow-up fix (2026-08-16, same-day advisor re-review):** the dedupe-release fix
+  above (delete the `RazorpayWebhookEvent` claim on handler failure) had a second-order gap the
+  advisor caught on a fresh pass: `handleSubscriptionCharged` saves the `PaymentRecord` as
+  `success` *before* `institute.save()`. If `institute.save()` itself is what fails, the claim
+  still gets released, but the retry's cycle-1 lookup matched on `status: 'pending'` — which no
+  longer matches, since the record is now `success` — so the retry fell into the reconstruction
+  branch and would have minted a **second** `PaymentRecord` (and a second invoice number) from
+  `institute.recurringCycleAmounts`, silently duplicating a genuine payment. Fixed by matching
+  first on `{razorpaySubscriptionId, razorpayPaymentId}` — the actual Razorpay payment id — before
+  falling back to the `status:'pending'` lookup; when a match is found, the record/invoice write
+  is skipped entirely and only the institute-side update (idempotent) retries. New regression test
+  `'an institute-save failure after the PaymentRecord is already saved does not double-record on
+  retry'` mocks `Institute.prototype.save` to throw once, confirms exactly one `PaymentRecord`
+  survives across both delivery attempts with the same invoice number. Full suite re-run clean
+  (330/330).
 - **Deferred to M3/M6, recorded not fixed**: `recurringCycleAmounts` freezes the CGST/SGST-vs-IGST
   split at checkout time — an institute that changes its billing-address state after signup gets
   a stale tax split on recurring invoices until M3's billing-edit UI exists to address it.
