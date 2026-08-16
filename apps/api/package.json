@@ -36,7 +36,8 @@
     "delete-grade-release-windows": "tsx src/scripts/delete-grade-release-windows.ts",
     "migrate-institute-model": "tsx src/scripts/migrate-institute-model.ts",
     "migrate-id-format-to-mask": "tsx src/scripts/migrate-id-format-to-mask.ts",
-    "backfill-feedback-institute": "tsx src/scripts/backfill-feedback-institute.ts"
+    "backfill-feedback-institute": "tsx src/scripts/backfill-feedback-institute.ts",
+    "fix-institute-email-domains-index": "tsx src/scripts/fix-institute-email-domains-index.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1090.0",
