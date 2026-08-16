@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowRight, ArrowLeft, BookOpen, Users, GraduationCap, CalendarCheck2, ClipboardEdit, Warehouse,
   Check, ChevronDown, Plus, RotateCw, Lock, X,
@@ -395,15 +396,15 @@ function ProductFrame() {
   );
 }
 
-/** M6: routes straight into M2's tier-mode-aware self-serve onboarding — the tier is
- * preselected via query param so the visitor doesn't have to re-choose it on /enroll. */
-function TierCta({ tier }: { tier: PricingTier }) {
-  const navigate = useNavigate();
-
+/** M6: routes into M2's tier-mode-aware self-serve onboarding — the tier is preselected via
+ * query param so the visitor doesn't have to re-choose it on /enroll. Hands the actual
+ * navigation to the page-level fade transition (this page can be dark, /enroll is light-only)
+ * rather than jumping there directly. */
+function TierCta({ tier, onSelect }: { tier: PricingTier; onSelect: (path: string) => void }) {
   return (
     <button
       type="button"
-      onClick={() => navigate(`/enroll?tier=${tier.id}`)}
+      onClick={() => onSelect(`/enroll?tier=${tier.id}`)}
       className={cn(
         'inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-[transform,background-color,border-color,box-shadow] duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2',
         tier.popular
@@ -469,6 +470,19 @@ export function LandingPage() {
   const { isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
   const [openFaqId, setOpenFaqId] = useState<string | null>('faq-0');
+  // M6: this page can be dark; /enroll (and the whole onboarding funnel past it) is
+  // deliberately light-only. A same-tab hard cut between those two backgrounds reads as a
+  // glitch, not a page change — this is the one deliberate exception to "no artificial
+  // delays" above, scoped to exactly this one theme boundary, and kept short (~180ms) so it
+  // reads as a real transition, not a stall.
+  const [onboardingTransitionTo, setOnboardingTransitionTo] = useState<string | null>(null);
+  const handleTierSelect = (path: string) => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      navigate(path);
+      return;
+    }
+    setOnboardingTransitionTo(path);
+  };
 
   // Cross-page section links (legal pages route here as `/#id` via
   // PublicNav) land with a hash already in the URL — scroll to it once
@@ -747,7 +761,7 @@ export function LandingPage() {
                   </span>
 
                   <div className="mt-8 flex-1" />
-                  <TierCta tier={tier} />
+                  <TierCta tier={tier} onSelect={handleTierSelect} />
                 </div>
               </Reveal>
             ))}
@@ -802,6 +816,21 @@ export function LandingPage() {
 
       {/* ---------- Footer (VD4) ---------- */}
       <Footer variant="links" isAuthenticated={isAuthenticated} />
+
+      {/* M6: fades to the onboarding funnel's own light background before the route swap
+          lands, so a dark session never sees a hard cut straight to white. */}
+      <AnimatePresence>
+        {onboardingTransitionTo && (
+          <motion.div
+            key="onboarding-transition"
+            className="fixed inset-0 z-[200] bg-[#FAF7F2]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.18, ease: 'easeInOut' }}
+            onAnimationComplete={() => navigate(onboardingTransitionTo)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -1,7 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { toast } from 'sonner';
 import { ArrowRight, Check, Loader2, Sparkles } from 'lucide-react';
 import { api } from '../../utils/api';
 import { useApiMutation } from '../../hooks/api/useApiQuery';
@@ -9,16 +8,14 @@ import { useForceLightMode } from '../../hooks/useForceLightMode';
 import { TurnstileWidget } from '../../components/common/TurnstileWidget';
 
 /**
- * M2: the self-serve tier-selection landing page — replaces "an admin must
- * generate a link before any lead can do anything" (MONETIZATION_PLAN.md
- * M2 objective). Picking a tier here calls POST /institutes/onboarding/start,
- * which mints a fresh Institute row + enrollment token with no admin
- * involvement, then hands off into the existing token-scoped wizard at
- * /institute-onboarding/:token — everything past this screen is the same
- * flow an admin-generated link already used.
- *
- * MD5 pricing: Standard is a fixed, self-serve price; Institution is
- * custom-priced (no self-serve price shown), tagged "Popular".
+ * M2/M6: the self-serve enrollment entry point. A tier arriving via `?tier=` (the landing
+ * page's pricing-card CTA, MONETIZATION_PLAN.md M6) means the visitor already chose a plan —
+ * this page must not make them choose again. It runs Turnstile (GD11 — the row-creation write
+ * below is now public, unlike the old admin-only flow) and fires POST /institutes/onboarding/start
+ * the instant both a selection and a Turnstile pass exist, with no button to click for the
+ * preselected path, landing straight in the wizard. The two-tier picker only ever renders for
+ * a bare, un-preselected visit to /enroll (e.g. a bookmarked link) — picking there is the first
+ * and only selection, not a repeat of one already made.
  */
 
 type Tier = 'standard' | 'institution';
@@ -55,44 +52,87 @@ function isTier(value: string | null): value is Tier {
   return value === 'standard' || value === 'institution';
 }
 
+function Wordmark() {
+  return (
+    <div className="flex items-center gap-2.5">
+      <img src="/branding/ColabHub-Logo.svg" alt="" className="h-6 w-6 object-contain" />
+      <span className="font-brand text-2xl font-bold leading-none tracking-tight text-[#2E2A26]">ColabHub</span>
+    </div>
+  );
+}
+
+// Same env var TurnstileWidget itself reads — checked directly here so this page can tell
+// "not configured, onVerify will never fire" apart from "configured but taking a moment",
+// which need different fallbacks (fire immediately vs. keep waiting).
+const TURNSTILE_CONFIGURED = !!(import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined);
+const STUCK_AFTER_MS = 8000;
+
 export function InstituteEnrollLandingPage() {
   useForceLightMode(true);
   const navigate = useNavigate();
-  // M6: the landing page's pricing-section CTAs preselect a tier via ?tier= so a visitor who
-  // already picked one there doesn't have to choose it again here.
   const [searchParams] = useSearchParams();
-  const [selected, setSelected] = useState<Tier | null>(() => {
-    const requested = searchParams.get('tier');
-    return isTier(requested) ? requested : null;
-  });
+  const preselected = isTier(searchParams.get('tier')) ? (searchParams.get('tier') as Tier) : null;
+
+  const [selected, setSelected] = useState<Tier | null>(preselected);
   const [turnstileToken, setTurnstileToken] = useState<string | undefined>();
-  const [isStarting, setIsStarting] = useState(false);
+  const [stuck, setStuck] = useState(false);
+  const startedRef = useRef(false);
 
   const startMutation = useApiMutation<{ token: string }, { tier: Tier; turnstileToken?: string }>(
     (payload) => api.post('/institutes/onboarding/start', payload),
     {
-      onSuccess: (data) => navigate(`/institute-onboarding/${data.token}`),
+      onSuccess: (data) => navigate(`/institute-onboarding/${data.token}`, { replace: true }),
+      onError: () => { startedRef.current = false; },
     }
   );
 
-  const handleStart = async () => {
-    if (!selected) return;
-    setIsStarting(true);
-    try {
-      await startMutation.mutateAsync({ tier: selected, turnstileToken });
-    } catch {
-      toast.error("Couldn't start your enrollment — try again in a moment.");
-    } finally {
-      setIsStarting(false);
+  // The single place /start actually fires: as soon as a tier is selected (preselected via
+  // query param, or picked from the fallback grid) and either Turnstile has actually passed,
+  // or it's clearly not configured in this environment (onVerify would never fire at all) —
+  // never fires on a bare timeout while Turnstile is configured but just slow, which would
+  // send a token-less request a real verifier rejects outright.
+  useEffect(() => {
+    if (!selected || startedRef.current) return;
+    if (turnstileToken || !TURNSTILE_CONFIGURED) {
+      startedRef.current = true;
+      startMutation.mutate({ tier: selected, turnstileToken });
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, turnstileToken]);
+
+  // Only meaningful when Turnstile IS configured and genuinely hasn't resolved (network
+  // blocked, ad-blocker, script failure) — surfaces a way out instead of a silent hang.
+  useEffect(() => {
+    if (!selected || !TURNSTILE_CONFIGURED || turnstileToken) return;
+    const timer = setTimeout(() => setStuck(true), STUCK_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [selected, turnstileToken]);
+
+  if (preselected) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF7F2] px-4">
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: 'easeOut' }} className="flex flex-col items-center gap-5 text-center">
+          <Wordmark />
+          <Loader2 className="h-6 w-6 animate-spin text-[#B85C38]" />
+          <div>
+            <p className="text-sm font-semibold text-[#2E2A26]">Setting up your {preselected === 'standard' ? 'Standard' : 'Institution'} plan enrollment…</p>
+            <p className="mt-1 text-xs text-[#A8A094]">
+              {stuck ? 'Taking longer than expected — check your connection or disable content blockers, then refresh.' : 'This only takes a moment.'}
+            </p>
+          </div>
+          {/* Invisible unless Cloudflare needs an explicit interactive check — most visitors
+              never see this render anything. */}
+          <TurnstileWidget onVerify={setTurnstileToken} />
+        </motion.div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FAF7F2] px-4 py-14 sm:py-20">
       <div className="mx-auto max-w-3xl">
-        <div className="mb-3 flex items-center justify-center gap-2.5">
-          <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-7 w-7 object-contain" />
-          <span className="font-brand text-lg font-bold tracking-tight text-[#2E2A26]">ColabHub</span>
+        <div className="mb-3 flex items-center justify-center">
+          <Wordmark />
         </div>
         <div className="text-center">
           <h1 className="font-heading text-2xl font-extrabold tracking-tight text-[#2E2A26] sm:text-3xl">Bring your institution onto ColabHub</h1>
@@ -107,10 +147,11 @@ export function InstituteEnrollLandingPage() {
                 key={tier.id}
                 type="button"
                 onClick={() => setSelected(tier.id)}
+                disabled={startMutation.isPending}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.35, ease: 'easeOut' }}
-                className={`relative rounded-2xl border p-6 text-left transition-colors ${
+                className={`relative rounded-2xl border p-6 text-left transition-colors disabled:opacity-60 ${
                   isSelected ? 'border-[#B85C38] bg-[#FFF8F2] shadow-[0_12px_28px_-16px_rgba(184,92,56,0.4)]' : 'border-[#E7E0D4] bg-[#FFFDF9] hover:border-[#C9BFAF]'
                 }`}
               >
@@ -123,7 +164,7 @@ export function InstituteEnrollLandingPage() {
                   <h2 className="font-heading text-lg font-bold text-[#2E2A26]">{tier.name}</h2>
                   {isSelected && (
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#B85C38] text-white">
-                      <Check className="h-3 w-3" />
+                      {startMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
                     </span>
                   )}
                 </div>
@@ -140,22 +181,22 @@ export function InstituteEnrollLandingPage() {
                     </li>
                   ))}
                 </ul>
+                <span className="mt-4 flex items-center gap-1 text-[12.5px] font-bold text-[#B85C38]">
+                  Select {tier.name} <ArrowRight className="h-3.5 w-3.5" />
+                </span>
               </motion.button>
             );
           })}
         </div>
 
-        <div className="mt-8 flex flex-col items-center gap-4">
+        <div className="mt-8 flex flex-col items-center gap-3">
           <TurnstileWidget onVerify={setTurnstileToken} />
-          <button
-            type="button"
-            onClick={handleStart}
-            disabled={!selected || isStarting}
-            className="group flex h-[52px] w-full max-w-xs items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-[15px] font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] disabled:opacity-50"
-          >
-            {isStarting ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Continue <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" /></>}
-          </button>
-          {selected === 'institution' && (
+          {selected && stuck && (
+            <p className="max-w-sm text-center text-[12px] text-[#BE4D3A]">
+              Taking longer than expected — check your connection or disable content blockers, then refresh.
+            </p>
+          )}
+          {selected === 'institution' && !stuck && (
             <p className="max-w-sm text-center text-[12px] text-[#A8A094]">
               No payment yet — submit your details and we'll price your plan before anything is charged.
             </p>

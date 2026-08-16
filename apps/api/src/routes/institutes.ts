@@ -468,18 +468,38 @@ router.post('/onboarding/start', enrollmentStartRateLimiter, asyncHandler(async 
     return res.status(400).json({ success: false, error: { code: 'TURNSTILE_VERIFICATION_FAILED', message: 'Verification failed. Please try again.' } });
   }
 
-  const token = crypto.randomBytes(24).toString('hex');
-  const institute = await Institute.create({
-    name: '(unnamed enrollment)',
-    status: 'pending',
-    enrollmentToken: token,
-    requestedTier: parsed.data.tier,
-    // M2/MD3: DNS ownership verification is now the paid-institute unlock mechanism
-    // (frozen-pending-dns -> active), not just the legacy pre-payment admin-approve gate —
-    // every self-serve row requires it, unlike admin-generated links (which default off).
-    requireDnsVerification: true,
-    dnsVerificationToken: generateDnsVerificationToken(),
-  });
+  // Retried up to 3x on a bare duplicate-key error: astronomically unlikely as an actual
+  // crypto.randomBytes(24) token collision, but MongoDB's default retryable-writes behavior
+  // can resend an insert after a transient network blip between this process and Atlas — if
+  // the first attempt actually landed, the resend collides on _id and the driver surfaces it
+  // as a normal 11000, which the global error handler would otherwise turn into a raw 409 for
+  // a request that, from the caller's perspective, never got a response at all. Each retry
+  // mints entirely fresh random values, so it's never a real collision worth investigating.
+  let institute: IInstitute | undefined;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3 && !institute; attempt++) {
+    try {
+      institute = await Institute.create({
+        name: '(unnamed enrollment)',
+        status: 'pending',
+        enrollmentToken: crypto.randomBytes(24).toString('hex'),
+        requestedTier: parsed.data.tier,
+        // M2/MD3: DNS ownership verification is now the paid-institute unlock mechanism
+        // (frozen-pending-dns -> active), not just the legacy pre-payment admin-approve gate —
+        // every self-serve row requires it, unlike admin-generated links (which default off).
+        requireDnsVerification: true,
+        dnsVerificationToken: generateDnsVerificationToken(),
+      });
+    } catch (error: any) {
+      lastError = error;
+      if (error?.code !== 11000) throw error;
+      logger.warn(`Institute enrollment-start hit a duplicate-key retry on attempt ${attempt + 1}`);
+    }
+  }
+  if (!institute) {
+    logger.error('Institute enrollment-start failed after 3 duplicate-key retries:', lastError);
+    return res.status(503).json({ success: false, error: { code: 'START_FAILED', message: 'Something went wrong starting your enrollment — please try again.' } });
+  }
 
   await audit({
     req,
@@ -489,7 +509,7 @@ router.post('/onboarding/start', enrollmentStartRateLimiter, asyncHandler(async 
     after: { requestedTier: parsed.data.tier },
   });
 
-  res.status(201).json({ success: true, data: { token } });
+  res.status(201).json({ success: true, data: { token: institute.enrollmentToken } });
 }));
 
 /**

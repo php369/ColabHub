@@ -402,13 +402,22 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
         <div>
           <div className="mb-3 h-[2px] w-8 rounded-full bg-[#B85C38]" />
           <p className="font-heading text-lg font-semibold leading-snug text-[#F3EDE2]">Bring your institution onto ColabHub.</p>
-          <p className="mt-2 text-xs font-medium text-[#9FC1CB]/80">Institute enrollment</p>
+          <div className="mt-3 flex items-center gap-2">
+            <p className="text-xs font-medium text-[#9FC1CB]/80">Institute enrollment</p>
+            {/* M2/M6: the plan was already chosen on the pricing/enroll screen — this
+                replaces re-confirming it as a decision, just keeps it visible. */}
+            {tier && (
+              <span className="rounded-full bg-[#B85C38]/20 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#F3EDE2]">
+                {tier === 'standard' ? 'Standard plan' : 'Institution plan'}
+              </span>
+            )}
+          </div>
         </div>
       </aside>
 
       <section className="relative flex min-w-0 flex-1 flex-col">
         <div className="shrink-0 lg:hidden">
-          <ContextBand subtitle="Institute enrollment" />
+          <ContextBand subtitle={tier ? `Institute enrollment · ${tier === 'standard' ? 'Standard plan' : 'Institution plan'}` : 'Institute enrollment'} />
         </div>
 
         <div className="relative z-10 -mt-7 flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[28px] bg-[#FFFDF9] shadow-[0_-16px_40px_-20px_rgba(28,54,65,0.45)] lg:mt-0 lg:rounded-none lg:shadow-none">
