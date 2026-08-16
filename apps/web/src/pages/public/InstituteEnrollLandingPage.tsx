@@ -75,14 +75,25 @@ export function InstituteEnrollLandingPage() {
 
   const [selected, setSelected] = useState<Tier | null>(preselected);
   const [turnstileToken, setTurnstileToken] = useState<string | undefined>();
+  const [turnstileWidgetKey, setTurnstileWidgetKey] = useState(0);
   const [stuck, setStuck] = useState(false);
   const startedRef = useRef(false);
 
   const startMutation = useApiMutation<{ token: string }, { tier: Tier; turnstileToken?: string }>(
-    (payload) => api.post('/institutes/onboarding/start', payload),
+    // Turnstile tokens are single-use — retries: 0 so a transient server error never resends
+    // this exact body (the generic client auto-retries 5xx by default, which here would
+    // resubmit an already-consumed token and get rejected as a *different* failure).
+    (payload) => api.post('/institutes/onboarding/start', payload, undefined, 0),
     {
       onSuccess: (data) => navigate(`/institute-onboarding/${data.token}`, { replace: true }),
-      onError: () => { startedRef.current = false; },
+      onError: () => {
+        startedRef.current = false;
+        // The token that just failed is spent either way — clear it and force the widget to
+        // fetch a fresh challenge, rather than the effect below immediately re-firing with the
+        // same dead token in a tight loop.
+        setTurnstileToken(undefined);
+        setTurnstileWidgetKey((k) => k + 1);
+      },
     }
   );
 
@@ -122,7 +133,7 @@ export function InstituteEnrollLandingPage() {
           </div>
           {/* Invisible unless Cloudflare needs an explicit interactive check — most visitors
               never see this render anything. */}
-          <TurnstileWidget onVerify={setTurnstileToken} />
+          <TurnstileWidget key={turnstileWidgetKey} onVerify={setTurnstileToken} />
         </motion.div>
       </div>
     );
@@ -190,7 +201,7 @@ export function InstituteEnrollLandingPage() {
         </div>
 
         <div className="mt-8 flex flex-col items-center gap-3">
-          <TurnstileWidget onVerify={setTurnstileToken} />
+          <TurnstileWidget key={turnstileWidgetKey} onVerify={setTurnstileToken} />
           {selected && stuck && (
             <p className="max-w-sm text-center text-[12px] text-[#BE4D3A]">
               Taking longer than expected — check your connection or disable content blockers, then refresh.

@@ -468,21 +468,24 @@ router.post('/onboarding/start', enrollmentStartRateLimiter, asyncHandler(async 
     return res.status(400).json({ success: false, error: { code: 'TURNSTILE_VERIFICATION_FAILED', message: 'Verification failed. Please try again.' } });
   }
 
-  // Retried up to 3x on a bare duplicate-key error: astronomically unlikely as an actual
-  // crypto.randomBytes(24) token collision, but MongoDB's default retryable-writes behavior
-  // can resend an insert after a transient network blip between this process and Atlas — if
-  // the first attempt actually landed, the resend collides on _id and the driver surfaces it
-  // as a normal 11000, which the global error handler would otherwise turn into a raw 409 for
-  // a request that, from the caller's perspective, never got a response at all. Each retry
-  // mints entirely fresh random values, so it's never a real collision worth investigating.
+  // config/database.ts sets `retryWrites: true`: if this insert's *acknowledgment* is lost on
+  // a flaky connection to Atlas, the driver automatically resends the identical insert
+  // (same _id) — if the original actually landed, the resend surfaces as a normal 11000 even
+  // though the write succeeded. Retrying with a brand-new random token on every 11000 (as an
+  // earlier version of this route did) treats that as a real collision and blindly redoes the
+  // insert instead of recovering it, which under a sustained connection blip just repeats the
+  // same race on every attempt and eventually gives up with a false failure. Recover the
+  // already-inserted row by its own token first; only mint a fresh one if it genuinely isn't
+  // there (an actual — vanishingly unlikely — token collision, or an unrelated 11000).
   let institute: IInstitute | undefined;
   let lastError: unknown;
   for (let attempt = 0; attempt < 3 && !institute; attempt++) {
+    const candidateToken = crypto.randomBytes(24).toString('hex');
     try {
       institute = await Institute.create({
         name: '(unnamed enrollment)',
         status: 'pending',
-        enrollmentToken: crypto.randomBytes(24).toString('hex'),
+        enrollmentToken: candidateToken,
         requestedTier: parsed.data.tier,
         // M2/MD3: DNS ownership verification is now the paid-institute unlock mechanism
         // (frozen-pending-dns -> active), not just the legacy pre-payment admin-approve gate —
@@ -493,6 +496,12 @@ router.post('/onboarding/start', enrollmentStartRateLimiter, asyncHandler(async 
     } catch (error: any) {
       lastError = error;
       if (error?.code !== 11000) throw error;
+      const alreadyInserted = await Institute.findOne({ enrollmentToken: candidateToken });
+      if (alreadyInserted) {
+        logger.warn('Institute enrollment-start hit a retryable-write duplicate-key on its own just-inserted row — recovered, not retried.');
+        institute = alreadyInserted;
+        break;
+      }
       logger.warn(`Institute enrollment-start hit a duplicate-key retry on attempt ${attempt + 1}`);
     }
   }

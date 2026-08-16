@@ -231,7 +231,12 @@ class ApiClient {
     return this.makeRequest<T>(url, { method: 'GET' });
   }
 
-  async post<T>(endpoint: string, data?: any, options?: RequestInit): Promise<ApiResponse<T>> {
+  // `retries` defaults to makeRequest's own default (3) when omitted — every existing call
+  // site is unaffected. Pass 0 for a write whose body embeds a single-use token (e.g. a
+  // Turnstile challenge response): the generic 5xx auto-retry below resends the identical
+  // body, and a provider that invalidates tokens after first use rejects the resend outright,
+  // turning one real failure into a second, differently-shaped one.
+  async post<T>(endpoint: string, data?: any, options?: RequestInit, retries?: number): Promise<ApiResponse<T>> {
     const requestOptions: RequestInit = {
       method: 'POST',
       ...options,
@@ -245,7 +250,7 @@ class ApiClient {
       requestOptions.body = JSON.stringify(data);
     }
 
-    return this.makeRequest<T>(endpoint, requestOptions);
+    return this.makeRequest<T>(endpoint, requestOptions, retries);
   }
 
   async patch<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
