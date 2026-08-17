@@ -2,21 +2,19 @@ import { config } from '../config/environment';
 import { logger } from '../utils/logger';
 
 /**
- * SMS OTP adapter (GD2, G13 — replaced WhatsApp/Meta Cloud API with MSG91).
+ * SMS OTP adapter (GD2, G13).
+ *
  * MSG91-backed when MSG91_AUTH_KEY + MSG91_TEMPLATE_ID are both configured,
  * log-only otherwise — same "log-only when absent" pattern as
- * emailAdapter.ts/RESEND_API_KEY. The template id specifically (not just the
- * auth key) gates real sends: India's DLT regime requires a pre-approved
- * template for transactional SMS, so a template-less send would only ever
- * fail — log-only is the honest state until DLT approval lands.
+ * emailAdapter.ts/RESEND_API_KEY.
  *
- * Uses MSG91's Flow (templated SMS) API, not its purpose-built OTP API — the
- * OTP API tracks pending-OTP state server-side and can reject a second send
- * to the same number while one is still valid, which would break this app's
- * own "resend replaces" semantics (MobileOtpVerification's upsert). The Flow
- * API is a pure transport: we generate/hash/verify the code ourselves
- * (mobileOtpService.ts / institutePocOtpService.ts) and only ask MSG91 to
- * deliver it as a template variable.
+ * Uses MSG91's **Send OTP** API (`POST /api/v5/otp`), not the Flow/SMS API.
+ * A template created under MSG91 → OTP with `##OTP##` is only valid on Send
+ * OTP; posting that same id to `/api/v5/flow` is MSG91 error 400 ("Template
+ * ID missing, incorrect, or archived") — Flow looks up SMS templates, not
+ * OTP templates. We still generate/hash/verify the code ourselves and pass it
+ * as `otp` so MSG91 is transport only (and so we get 6 digits, not MSG91's
+ * default 4).
  */
 
 export interface OtpSendResult {
@@ -56,33 +54,47 @@ class Msg91SmsOtpAdapter implements SmsOtpAdapter {
     // audit the '+' form, so it's stripped here at the transport boundary only.
     const mobile = to.replace(/^\+/, '');
 
-    // Key must match the MSG91 Flow variable name (##OTP## in the dashboard → "OTP" here).
-    const recipient: Record<string, string> = { mobiles: mobile, OTP: code };
-    const body: Record<string, unknown> = {
+    const params = new URLSearchParams({
       template_id: this.templateId,
-      recipients: [recipient],
-    };
-    if (this.senderId) body.sender = this.senderId;
+      mobile,
+      otp: code,
+      otp_length: '6',
+      otp_expiry: '10',
+      realTimeResponse: '1',
+    });
+    if (this.senderId) params.set('sender', this.senderId);
 
-    const response = await fetch('https://control.msg91.com/api/v5/flow', {
+    const response = await fetch(`https://control.msg91.com/api/v5/otp?${params.toString()}`, {
       method: 'POST',
       headers: {
         authkey: this.authKey,
+        accept: 'application/json',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(body),
+      body: '{}',
     });
 
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => '');
-      throw new Error(`MSG91 Flow API error ${response.status}: ${errorBody.slice(0, 500)}`);
+    const errorBody = await response.text().catch(() => '');
+    let data: { type?: string; message?: string; request_id?: string } = {};
+    try {
+      data = errorBody ? JSON.parse(errorBody) as typeof data : {};
+    } catch {
+      // non-JSON body — keep empty; we'll include the raw text in the throw
     }
 
-    const data = await response.json() as { type?: string; message?: string; request_id?: string };
-    if (data.type !== 'success') {
-      throw new Error(`MSG91 Flow API error: ${(data.message ?? JSON.stringify(data)).slice(0, 500)}`);
+    if (!response.ok || data.type !== 'success') {
+      logger.error('MSG91 Send OTP failed', {
+        httpStatus: response.status,
+        type: data.type,
+        message: data.message,
+        body: errorBody.slice(0, 500),
+      });
+      throw new Error(
+        `MSG91 Send OTP error ${response.status}: ${(data.message ?? errorBody).slice(0, 500)}`,
+      );
     }
 
+    logger.info('MSG91 Send OTP accepted', { requestId: data.request_id, mobile });
     return { id: data.request_id, loggedOnly: false };
   }
 }

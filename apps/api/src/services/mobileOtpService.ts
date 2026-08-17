@@ -44,18 +44,19 @@ export async function requestMobileOtp(user: IUser, req?: Request): Promise<{ lo
   const salt = crypto.randomBytes(16).toString('hex');
   const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
 
-  // One active record per user (unique index on userId) — a resend replaces
-  // the previous code/attempt count rather than stacking records.
+  // Send first so a MSG91 rejection does not leave a hash for a code that
+  // never went out. One active record per user (unique index on userId) —
+  // a resend replaces the previous code/attempt count rather than stacking.
+  const result = await getSmsOtpAdapter().sendOtp(phoneE164, code).catch((error) => {
+    logger.error('SMS OTP send failed:', error);
+    throw new MobileOtpError('SEND_FAILED', 'Could not send the verification code — try again shortly', 502);
+  });
+
   await MobileOtpVerification.findOneAndUpdate(
     { userId: user._id },
     { phoneE164, codeHash: hashCode(code, salt), codeSalt: salt, attempts: 0, expiresAt },
     { upsert: true, setDefaultsOnInsert: true },
   );
-
-  const result = await getSmsOtpAdapter().sendOtp(phoneE164, code).catch((error) => {
-    logger.error('SMS OTP send failed:', error);
-    throw new MobileOtpError('SEND_FAILED', 'Could not send the verification code — try again shortly', 502);
-  });
 
   await audit({
     req,

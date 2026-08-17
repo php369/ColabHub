@@ -45,16 +45,19 @@ export async function requestInstitutePocOtp(institute: IInstitute, phoneE164: s
   const salt = crypto.randomBytes(16).toString('hex');
   const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
 
+  // Send first so a MSG91 rejection does not leave a hash for a code that
+  // never went out. Resend upserts this same unique instituteId row and
+  // refreshes expiresAt — it does not insert a second document.
+  const result = await getSmsOtpAdapter().sendOtp(phoneE164, code).catch((error) => {
+    logger.error('SMS OTP send failed (institute POC):', error);
+    throw new InstitutePocOtpError('SEND_FAILED', 'Could not send the verification code — try again shortly', 502);
+  });
+
   await InstitutePocOtpVerification.findOneAndUpdate(
     { instituteId: institute._id },
     { phoneE164, codeHash: hashCode(code, salt), codeSalt: salt, attempts: 0, expiresAt },
     { upsert: true, setDefaultsOnInsert: true },
   );
-
-  const result = await getSmsOtpAdapter().sendOtp(phoneE164, code).catch((error) => {
-    logger.error('SMS OTP send failed (institute POC):', error);
-    throw new InstitutePocOtpError('SEND_FAILED', 'Could not send the verification code — try again shortly', 502);
-  });
 
   await audit({
     req,

@@ -84,17 +84,15 @@ const envSchema = z.object({
   // no-op/log-only pass, same "log-only when absent" pattern as RESEND_API_KEY.
   TURNSTILE_SECRET: z.string().optional().transform(v => v || undefined),
 
-  // SMS OTP (GD2, G13) — MSG91 Flow API, direct (no aggregator on top of
-  // MSG91 itself). Absent auth key/template id means the adapter runs
-  // log-only, same pattern as RESEND_API_KEY/TURNSTILE_SECRET.
-  // MSG91_TEMPLATE_ID is additionally required for a real send (India's DLT
-  // regime requires a pre-approved template for transactional SMS) — absent
-  // template also falls back to log-only even with a real auth key
-  // configured. MSG91_SENDER_ID is optional — MSG91 falls back to the
-  // account's default sender when omitted.
-  MSG91_AUTH_KEY: z.string().optional().transform(v => v || undefined),
-  MSG91_TEMPLATE_ID: z.string().optional().transform(v => v || undefined),
-  MSG91_SENDER_ID: z.string().optional().transform(v => v || undefined),
+  // SMS OTP (GD2, G13) — MSG91 Send OTP API. Absent auth key/template id
+  // means the adapter runs log-only, same pattern as RESEND_API_KEY.
+  // MSG91_TEMPLATE_ID is the id from MSG91 → OTP → Templates (##OTP##),
+  // not the Jio DLT id and not an SMS/Flow template id. MSG91_SENDER_ID is
+  // optional — the OTP template already has a sender; pass it only if you
+  // need to override.
+  MSG91_AUTH_KEY: z.string().optional().transform(v => v?.trim() || undefined),
+  MSG91_TEMPLATE_ID: z.string().optional().transform(v => v?.trim() || undefined),
+  MSG91_SENDER_ID: z.string().optional().transform(v => v?.trim() || undefined),
 
   // Razorpay (M4) — absent key/secret means the gateway adapter runs log-only
   // (no real order/subscription/webhook-verify calls), same "log-only when
