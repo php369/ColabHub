@@ -12,8 +12,10 @@ import { invalidateInstituteCache } from '../../services/instituteService';
 import { logger } from '../../utils/logger';
 
 function extractLoggedCode(spy: jest.SpyInstance): string {
-  // The log-only email adapter logs the rendered body (which embeds the 6-digit code) via
-  // logger.debug, separately from the info-level to/subject line.
+  // The log-only email adapter logs the rendered body (which embeds the 6-digit code) at info
+  // level — not debug, which production's default LOG_LEVEL silently drops (this regressed
+  // once already: an admin testing against production with no RESEND_API_KEY had no way to
+  // read the code at all).
   const call = spy.mock.calls.find(([msg]) => typeof msg === 'string' && msg.includes('[log-only email body]'));
   const match = (call?.[0] as string)?.match(/(\d{6})/);
   if (!match) throw new Error('No log-only email body log line captured');
@@ -58,7 +60,7 @@ describe('Institute enrollment — point-of-contact email OTP (log-only)', () =>
   });
 
   it('send + verify succeeds end-to-end, log-only, and sets pointOfContact.email/emailVerified', async () => {
-    const debugSpy = jest.spyOn(logger, 'debug');
+    const infoSpy = jest.spyOn(logger, 'info');
     const email = `poc-${Date.now()}@example.com`;
 
     const sendRes = await request(app).post(`/api/v1/institutes/onboarding/${token}/email/send`).send({ email });
@@ -66,8 +68,8 @@ describe('Institute enrollment — point-of-contact email OTP (log-only)', () =>
     expect(sendRes.body.data.sent).toBe(true);
     expect(sendRes.body.data.loggedOnly).toBe(true);
 
-    const code = extractLoggedCode(debugSpy);
-    debugSpy.mockRestore();
+    const code = extractLoggedCode(infoSpy);
+    infoSpy.mockRestore();
 
     const badRes = await request(app).post(`/api/v1/institutes/onboarding/${token}/email/verify`).send({ code: '000000' });
     expect(badRes.status).toBe(400);

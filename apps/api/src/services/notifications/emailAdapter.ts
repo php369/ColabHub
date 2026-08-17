@@ -31,7 +31,13 @@ class LogOnlyEmailAdapter implements EmailAdapter {
 
   async send(email: OutboundEmail): Promise<EmailSendResult> {
     logger.info(`📧 [log-only email] to=${email.to} subject="${email.subject}"`);
-    logger.debug(`📧 [log-only email body] ${email.text ?? email.html}`);
+    // info, not debug — production's LOG_LEVEL defaults to 'info' (utils/logger.ts), which
+    // silently drops debug output. This mode's entire purpose is standing in for a real send
+    // when no credentials are configured, mirroring smsOtpAdapter.ts's log-only path (which
+    // already logs its OTP code at info) — a body logged nowhere anyone can read it defeats
+    // that purpose, as happened here: an admin testing email OTP against production with no
+    // RESEND_API_KEY set had no way to retrieve the code at all.
+    logger.info(`📧 [log-only email body] ${email.text ?? email.html}`);
     return { loggedOnly: true };
   }
 }
