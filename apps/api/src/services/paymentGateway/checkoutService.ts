@@ -76,6 +76,13 @@ export interface CreateCheckoutResult {
   razorpayKeyId: string | undefined;
   cycleOneAmountPaise: number;
   cycleTwoAmountPaise: number;
+  // M2/M4 checkout redesign: the client renders its own subtotal/discount/tax/total breakdown
+  // (Stripe-style summary) instead of only showing the final `cycleOneAmountPaise` — every figure
+  // still comes from server-side pricingService math, never recomputed client-side.
+  subtotalPaise: number;
+  discountAmountPaise: number;
+  taxPaise: number;
+  promoCode?: string;
 }
 
 /** Validates a promo code against active/expiry/maxUses/tierRestriction (MD8) — throws
@@ -129,6 +136,10 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
         razorpayKeyId: config.RAZORPAY_KEY_ID,
         cycleOneAmountPaise: pendingRecord.total,
         cycleTwoAmountPaise: institute.recurringCycleAmounts?.total ?? pendingRecord.total,
+        subtotalPaise: pendingRecord.subtotal,
+        discountAmountPaise: pendingRecord.discountAmount,
+        taxPaise: pendingRecord.taxAmount.cgst + pendingRecord.taxAmount.sgst + pendingRecord.taxAmount.igst,
+        promoCode: pendingRecord.promoCodeUsed,
       };
     }
   }
@@ -238,5 +249,9 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
     razorpayKeyId: config.RAZORPAY_KEY_ID,
     cycleOneAmountPaise: cycleOne.total,
     cycleTwoAmountPaise: cycleTwo.total,
+    subtotalPaise: cycleOne.subtotal,
+    discountAmountPaise: cycleOne.discountAmount,
+    taxPaise: cycleOne.taxAmount.cgst + cycleOne.taxAmount.sgst + cycleOne.taxAmount.igst,
+    promoCode: promo?.code,
   };
 }

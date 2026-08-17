@@ -44,6 +44,8 @@ function formatPaise(paise: number): string {
 // hue (index.css) as closely as a static hex can; this is the one deliberate fixed-hex exception
 // FRONTEND_DESIGN_GUIDE.md §6 already carves out for real-world artifacts outside our token system.
 const RAZORPAY_THEME_HEX = '#4338CA';
+// Without this, Razorpay's modal falls back to a merchant-initial-letter avatar ("C").
+const RAZORPAY_LOGO_URL = `${window.location.origin}/branding/ColabHub-Mark.png`;
 
 function loadRazorpayCheckoutScript(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -141,6 +143,7 @@ export function AdminCheckoutPage() {
       subscription_id: result.razorpaySubscriptionId,
       name: 'ColabHub',
       description: 'Subscription setup',
+      image: RAZORPAY_LOGO_URL,
       theme: { color: RAZORPAY_THEME_HEX },
       handler: () => setPaymentState('success'),
       modal: { ondismiss: () => setPaymentState('dismissed') },

@@ -585,6 +585,9 @@ router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response
       adminSetPriceRupees: institute.adminSetPrice ? institute.adminSetPrice / 100 : undefined,
       standardTierMonthlyPriceRupees: STANDARD_TIER_MONTHLY_PRICE_PAISE / 100,
       pointOfContactEmailVerified: institute.pointOfContact?.emailVerified === true,
+      // Checkout summary's "Contact information" panel — read-only display of what was already
+      // collected/verified earlier in the wizard, never editable from the payment step itself.
+      pointOfContactEmail: institute.pointOfContact?.email,
       // M2: so the payment step can show a read-only summary of what was collected on the
       // form, same as AdminCheckoutPage's own display-only panel.
       billToUniversity: institute.billToUniversity,
