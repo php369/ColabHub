@@ -446,6 +446,16 @@ const startSchema = z.object({
 }).strict();
 
 /**
+ * Institute.name is `required` at the schema level, but a self-serve row is created before the
+ * visitor has typed anything — this stands in until /submit overwrites it with the real name.
+ * It is an internal placeholder and must NEVER reach the client: GET /onboarding/:token strips
+ * it (a visitor seeing "Welcome, (unnamed enrollment)" is exactly the kind of seam that costs
+ * trust in the first ten seconds), and InstituteEnrolmentsPage renders such rows as
+ * "Unnamed enrollment" itself rather than echoing this string.
+ */
+const SELF_SERVE_PLACEHOLDER_NAME = '(unnamed enrollment)';
+
+/**
  * POST /institutes/onboarding/start — M2's self-serve replacement for
  * admin/generate-link: mints a fresh pending Institute row (placeholder
  * name, overwritten at /submit) and enrollment token with no admin
@@ -483,7 +493,7 @@ router.post('/onboarding/start', enrollmentStartRateLimiter, asyncHandler(async 
     const candidateToken = crypto.randomBytes(24).toString('hex');
     try {
       institute = await Institute.create({
-        name: '(unnamed enrollment)',
+        name: SELF_SERVE_PLACEHOLDER_NAME,
         status: 'pending',
         enrollmentToken: candidateToken,
         requestedTier: parsed.data.tier,
@@ -542,7 +552,9 @@ router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response
       // time) so whoever opens the link can immediately see which
       // institution it's meant for — a quick, visible sanity check against
       // a leaked/misdirected link, not a security boundary by itself.
-      name: institute.name,
+      // A self-serve row has no real name yet, only the internal placeholder — withheld
+      // entirely rather than shown, so the wizard renders its neutral copy instead.
+      name: institute.name === SELF_SERVE_PLACEHOLDER_NAME ? undefined : institute.name,
       rejectionReason: institute.rejectionReason,
       // Mirrors /public/institute-info's mobileVerificationEnabled — the
       // point-of-contact phone verification sub-step only renders once real

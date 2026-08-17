@@ -3,6 +3,7 @@ import { purgeExpiredNotifications } from '../services/notifications/retentionSe
 import { runDigestJob } from '../services/notifications/digestService';
 import { runDeadlineReminders } from '../services/deadlineReminderService';
 import { runGracePeriodExpiryCheck } from '../services/paymentGateway/gracePeriodJob';
+import { purgeAbandonedEnrollments } from '../services/enrollmentCleanupService';
 import { acquireJobLock } from './jobLock';
 import { logger } from '../utils/logger';
 
@@ -86,6 +87,16 @@ const jobs: JobDefinition[] = [
         logger.info(`Grace period expiry: suspended ${result.suspended} institute(s) for non-payment`);
       }
     },
+  },
+  {
+    // M2: /enroll is public and creates an Institute row per visitor before they fill anything
+    // in, so abandoned clicks (and bots) would otherwise accumulate forever. Daily is ample
+    // against a 7-day retention window; see enrollmentCleanupService for the deliberately
+    // narrow eligibility rules (never touches a submitted row or an admin-generated link).
+    name: 'abandoned-enrollment-purge',
+    schedule: '30 3 * * *', // daily, 3:30am — offset from the 3am notification purge
+    fallbackIntervalMs: 24 * 60 * 60 * 1000,
+    run: async () => { await purgeAbandonedEnrollments(); },
   },
 ];
 

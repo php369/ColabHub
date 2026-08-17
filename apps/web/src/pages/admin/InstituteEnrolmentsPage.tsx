@@ -659,7 +659,13 @@ function InstituteFunnelRow({ inst, stage, onDetails, onPrice }: {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="font-bold text-text">{inst.name}</h3>
+            {/* A self-serve row carries an internal placeholder until its form is submitted —
+                rendered as neutral italic text rather than echoing that raw string. */}
+            {inst.submittedAt ? (
+              <h3 className="font-bold text-text">{inst.name}</h3>
+            ) : (
+              <h3 className="font-bold italic text-textSecondary">Unnamed enrollment</h3>
+            )}
             {stage === 'awaiting-dns' && (
               <Badge variant="warning" size="sm" className="gap-1"><ShieldCheck className="w-3 h-3" /> DNS pending</Badge>
             )}

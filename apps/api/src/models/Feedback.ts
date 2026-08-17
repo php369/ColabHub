@@ -79,8 +79,10 @@ const feedbackSchema = new Schema<IFeedback>(
   }
 );
 
-// Add an index for faster queries on user and status
-feedbackSchema.index({ feedbackId: 1 });
+// Add an index for faster queries on user and status.
+// No explicit feedbackId index here — the field's own `unique: true` already declares one, and
+// declaring it twice is what produced Mongoose's "Duplicate schema index on {feedbackId:1}"
+// warning on every boot.
 feedbackSchema.index({ user: 1 });
 feedbackSchema.index({ status: 1 });
 feedbackSchema.index({ type: 1 });

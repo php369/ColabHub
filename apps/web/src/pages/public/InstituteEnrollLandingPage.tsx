@@ -6,6 +6,7 @@ import { api } from '../../utils/api';
 import { useApiMutation } from '../../hooks/api/useApiQuery';
 import { useForceLightMode } from '../../hooks/useForceLightMode';
 import { TurnstileWidget } from '../../components/common/TurnstileWidget';
+import { Wordmark } from '../../components/common/Wordmark';
 
 /**
  * M2/M6: the self-serve enrollment entry point. A tier arriving via `?tier=` (the landing
@@ -50,15 +51,6 @@ const TIERS: Array<{
 
 function isTier(value: string | null): value is Tier {
   return value === 'standard' || value === 'institution';
-}
-
-function Wordmark() {
-  return (
-    <div className="flex items-center gap-2.5">
-      <img src="/branding/ColabHub-Logo.svg" alt="" className="h-6 w-6 object-contain" />
-      <span className="font-brand text-2xl font-bold leading-none tracking-tight text-[#2E2A26]">ColabHub</span>
-    </div>
-  );
 }
 
 // Same env var TurnstileWidget itself reads — checked directly here so this page can tell

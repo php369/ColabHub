@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { CheckCircle2, Loader2, ShieldCheck, Tag, XCircle } from 'lucide-react';
 import { api } from '../../../utils/api';
+import { Wordmark } from '../../../components/common/Wordmark';
 
 /**
  * M2: the real payment handoff into M4's checkout core — shared by both tiers. Standard tier
@@ -139,10 +140,7 @@ export function InstituteOnboardingCheckout({ token, name, amountRupees, billing
         transition={{ duration: 0.4, ease: 'easeOut' }}
         className="w-full max-w-lg rounded-2xl border border-[#E7E0D4] bg-[#FFFDF9] p-8 shadow-sm"
       >
-        <div className="mb-5 flex items-center justify-center gap-2.5">
-          <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-7 w-7 object-contain" />
-          <span className="font-brand text-xl font-bold leading-none tracking-tight text-[#2E2A26]">ColabHub</span>
-        </div>
+        <Wordmark className="mb-5 justify-center" />
 
         <div className="text-center mb-6">
           <h2 className="font-heading text-lg font-bold text-[#2E2A26]">One step left — set up billing</h2>

@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Building2, Loader2, Mail, Phone, ShieldAlert, Sh
 import { api } from '../../../utils/api';
 import { useApiMutation } from '../../../hooks/api/useApiQuery';
 import { TurnstileWidget } from '../../../components/common/TurnstileWidget';
+import { Wordmark } from '../../../components/common/Wordmark';
 import { FieldError, FloatingInput, GroupLabel } from '../../../components/modals/onboarding/fields';
 import { ContextBand } from '../../../components/modals/onboarding/illustrations';
 import { EnrollmentHero } from './illustrations';
@@ -82,7 +83,12 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
   const STEPS: StepId[] = ['welcome', 'basics', 'contact', 'idFormats', 'billing', 'review'];
   const DATA_STEPS: StepId[] = ['basics', 'contact', 'idFormats', 'billing', 'review'];
 
-  const [form, setForm] = useState<WizardForm>(() => (prefillName ? { ...EMPTY_FORM, name: prefillName } : EMPTY_FORM));
+  // The institution-name field always starts empty — the enrolling institution types its own
+  // official name rather than inheriting whatever shorthand an admin typed at link-generation
+  // time (and a self-serve row has no name to inherit at all). `prefillName`, when present, is
+  // still shown as the welcome greeting below: that's the sanity check against a misdirected
+  // link, which doesn't require seeding the field.
+  const [form, setForm] = useState<WizardForm>(EMPTY_FORM);
   const [stepIndex, setStepIndex] = useState(0);
   const [direction, setDirection] = useState(1);
   // Errors are always derived live from `form` (see getBasicsErrors() etc.
@@ -390,12 +396,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
   return (
     <div className="flex min-h-screen bg-[#FAF7F2]">
       <aside className="relative hidden w-[40%] min-w-[360px] max-w-[540px] shrink-0 flex-col justify-between overflow-hidden bg-[#1C3641] px-10 py-9 lg:flex xl:px-12">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F3EDE2] shadow-md">
-            <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-6 w-6 object-contain" />
-          </div>
-          <span className="font-brand text-xl font-bold tracking-tight text-[#F3EDE2]">ColabHub</span>
-        </div>
+        <Wordmark tone="inverse" />
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: 'easeOut' }}>
           <EnrollmentHero className="mx-auto my-4 w-full max-w-[320px]" />
         </motion.div>
@@ -461,14 +462,14 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                         <div className="space-y-6 py-8 text-center lg:hidden">
                           <EnrollmentHero className="mx-auto w-full max-w-[260px]" />
                           <div>
-                            <h1 className="font-heading text-2xl font-extrabold tracking-tight text-[#2E2A26]">{form.name ? `Welcome, ${form.name}` : 'Enroll your institution'}</h1>
+                            <h1 className="font-heading text-2xl font-extrabold tracking-tight text-[#2E2A26]">{prefillName ? `Welcome, ${prefillName}` : 'Enroll your institution'}</h1>
                             <p className="mt-2 text-[13.5px] font-medium text-[#7A736A]">A few details and you're on your way to a ColabHub portal of your own.</p>
                           </div>
                         </div>
                       )}
                       {currentStep === 'welcome' && (
                         <div className="hidden space-y-4 lg:block">
-                          <h1 className="font-heading text-3xl font-extrabold tracking-tight text-[#2E2A26]">{form.name ? `Welcome, ${form.name}` : 'Enroll your institution'}</h1>
+                          <h1 className="font-heading text-3xl font-extrabold tracking-tight text-[#2E2A26]">{prefillName ? `Welcome, ${prefillName}` : 'Enroll your institution'}</h1>
                           <p className="text-[15px] font-medium text-[#7A736A]">A few details about your institution, its point of contact, and how student/faculty IDs look — and you're on your way to a ColabHub portal of your own.</p>
                         </div>
                       )}
