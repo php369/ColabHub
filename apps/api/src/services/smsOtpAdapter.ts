@@ -56,7 +56,8 @@ class Msg91SmsOtpAdapter implements SmsOtpAdapter {
     // audit the '+' form, so it's stripped here at the transport boundary only.
     const mobile = to.replace(/^\+/, '');
 
-    const recipient: Record<string, string> = { mobiles: mobile, var1: code };
+    // Key must match the MSG91 Flow variable name (##OTP## in the dashboard → "OTP" here).
+    const recipient: Record<string, string> = { mobiles: mobile, OTP: code };
     const body: Record<string, unknown> = {
       template_id: this.templateId,
       recipients: [recipient],
