@@ -10,9 +10,11 @@ import {
   type MaskToken,
   type MaskTokenType,
 } from '../../../utils/idFormatMask';
+import { IdFormatExamplesPopover } from './IdFormatExamplesPopover';
 
 interface MaskBuilderFieldProps {
   title: string;
+  exampleVariant: 'student' | 'faculty';
   mask: string;
   example: string;
   onMaskChange: (value: string) => void;
@@ -55,7 +57,7 @@ const CHIP_NUMBER_INPUT_CLASS =
  * downstream — submit payload, server validation, MaskedIdInput — changes;
  * this only changes how the mask gets authored.
  */
-export function MaskBuilderField({ title, mask, example, onMaskChange, onExampleChange, onMaskBlur, onExampleBlur, maskError, exampleError }: MaskBuilderFieldProps) {
+export function MaskBuilderField({ title, exampleVariant, mask, example, onMaskChange, onExampleChange, onMaskBlur, onExampleBlur, maskError, exampleError }: MaskBuilderFieldProps) {
   const idRef = useRef(0);
   const nextId = () => `c${idRef.current++}`;
   const [tokens, setTokens] = useState<Chip[]>(() => parseMaskToTokens(mask).map((t) => ({ ...t, id: nextId() })));
@@ -68,6 +70,14 @@ export function MaskBuilderField({ title, mask, example, onMaskChange, onExample
     setTokens(next);
     onMaskChange(tokensToMask(next));
     onMaskBlur?.();
+  };
+
+  const applyExample = (nextMask: string, nextExample: string) => {
+    setTokens(parseMaskToTokens(nextMask).map((t) => ({ ...t, id: nextId() })));
+    onMaskChange(nextMask);
+    onExampleChange(nextExample);
+    onMaskBlur?.();
+    onExampleBlur?.();
   };
 
   const addToken = (type: MaskTokenType) => {
@@ -99,11 +109,14 @@ export function MaskBuilderField({ title, mask, example, onMaskChange, onExample
 
   return (
     <div className="space-y-3 rounded-xl border border-[#E7E0D4] bg-white p-4 shadow-[0_1px_2px_rgba(28,54,65,0.04)]">
-      <div>
-        <p className="text-sm font-bold text-[#2E2A26]">{title}</p>
-        <p className="mt-0.5 text-[12px] text-[#7A736A]">
-          Add a block for each part of the ID — fixed text, digits, letters, or either.
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-bold text-[#2E2A26]">{title}</p>
+          <p className="mt-0.5 text-[12px] text-[#7A736A]">
+            Add a block for each part of the ID — fixed text, digits, letters, or either.
+          </p>
+        </div>
+        <IdFormatExamplesPopover variant={exampleVariant} onApply={applyExample} />
       </div>
 
       <div className="flex min-h-[64px] flex-wrap items-center gap-2 rounded-xl border border-[#E7E0D4] bg-[#F3EFE8] p-3">

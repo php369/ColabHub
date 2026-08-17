@@ -641,6 +641,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                         <div className="space-y-4">
                           <MaskBuilderField
                             title="Student registration number"
+                            exampleVariant="student"
                             mask={form.studentMask}
                             example={form.studentExample}
                             onMaskChange={(v) => set('studentMask', v)}
@@ -652,6 +653,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                           />
                           <MaskBuilderField
                             title="Faculty employee ID"
+                            exampleVariant="faculty"
                             mask={form.facultyMask}
                             example={form.facultyExample}
                             onMaskChange={(v) => set('facultyMask', v)}
