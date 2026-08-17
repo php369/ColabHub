@@ -33,6 +33,8 @@ interface OnboardingState {
   standardTierMonthlyPriceRupees: number;
   pointOfContactEmailVerified: boolean;
   pointOfContactEmail?: string;
+  pointOfContactPhone?: string;
+  pointOfContactName?: string;
   billToUniversity?: boolean;
   legalName?: string;
   gstin?: string;
@@ -140,6 +142,8 @@ export function InstituteOnboardingPage() {
           name={state.name}
           tier={state.requestedTier}
           contactEmail={state.pointOfContactEmail}
+          contactPhone={state.pointOfContactPhone}
+          contactName={state.pointOfContactName}
           amountRupees={state.requestedTier === 'standard' ? state.standardTierMonthlyPriceRupees : state.adminSetPriceRupees!}
           billing={{
             billToUniversity: state.billToUniversity,

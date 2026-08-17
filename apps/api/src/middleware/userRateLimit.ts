@@ -255,6 +255,34 @@ export const enrollmentStartRateLimiter = rateLimit({
 });
 
 /**
+ * Checkout price preview — read-only (pricingService math against the billing address already on
+ * file, no Razorpay call, no PaymentRecord) — so it can afford a much higher ceiling than the real
+ * checkout limiter below, letting the checkout page re-quote as the visitor edits a promo code.
+ */
+export const checkoutPreviewRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+
+  keyGenerator: (req: Request) => `token:${req.params.token}:ip:${req.ip}`,
+
+  handler: (req, res) => {
+    logger.warn('Checkout preview rate limit exceeded', { token: req.params.token, ip: req.ip });
+
+    res.status(429).json({
+      success: false,
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many price checks. Please try again in 15 minutes.',
+        retryAfter: 900,
+      },
+    });
+  },
+
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/**
  * M2: token-scoped checkout limiter — mirrors pocOtpSendRateLimiter's token+IP shape. Each call
  * creates a real Razorpay subscription, so it needs its own (tighter) ceiling independent of the
  * OTP/DNS limiters on the same /onboarding/:token/* surface.

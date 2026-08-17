@@ -161,6 +161,7 @@ const ALLOWLIST = new Set<string>([
   'POST /api/v1/institutes/onboarding/:token/email/verify',
   'POST /api/v1/institutes/onboarding/:token/verify-dns',
   'POST /api/v1/institutes/onboarding/:token/checkout',
+  'POST /api/v1/institutes/onboarding/:token/checkout/preview',
   'POST /api/v1/mobile-verification/send',
   'POST /api/v1/mobile-verification/verify',
   'POST /api/v1/billing/webhook',

@@ -30,7 +30,7 @@ import { getTurnstileVerifier } from '../services/turnstileService';
 import { isMobileVerificationRouteAvailable } from '../services/smsOtpAdapter';
 import { requestInstitutePocOtp, verifyInstitutePocOtp, toIndianE164, InstitutePocOtpError } from '../services/institutePocOtpService';
 import { requestInstitutePocEmailOtp, verifyInstitutePocEmailOtp, InstitutePocEmailOtpError } from '../services/institutePocEmailOtpService';
-import { createCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
+import { createCheckout, previewCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
 import { gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE } from '../services/paymentGateway/pricingService';
 import { sendNotification } from '../services/notifications/notificationService';
 import { matchesAnyDomain } from '../utils/emailDomain';
@@ -41,6 +41,7 @@ import {
   meDnsVerifyRateLimiter,
   enrollmentStartRateLimiter,
   onboardingCheckoutRateLimiter,
+  checkoutPreviewRateLimiter,
 } from '../middleware/userRateLimit';
 
 /**
@@ -588,6 +589,10 @@ router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response
       // Checkout summary's "Contact information" panel — read-only display of what was already
       // collected/verified earlier in the wizard, never editable from the payment step itself.
       pointOfContactEmail: institute.pointOfContact?.email,
+      pointOfContactPhone: institute.pointOfContact?.phone
+        ? `${institute.mobileCountryCode ?? '+91'} ${institute.pointOfContact.phone}`
+        : undefined,
+      pointOfContactName: institute.pointOfContact?.name,
       // M2: so the payment step can show a read-only summary of what was collected on the
       // form, same as AdminCheckoutPage's own display-only panel.
       billToUniversity: institute.billToUniversity,
@@ -712,6 +717,32 @@ router.post('/onboarding/:token/email/verify', asyncHandler(async (req: Request,
 }));
 
 const onboardingCheckoutSchema = z.object({ promoCode: z.string().trim().max(40).optional() }).strict();
+
+/**
+ * POST /institutes/onboarding/:token/checkout/preview — read-only subtotal/discount/GST/total
+ * quote for the checkout page's summary panel, so the breakdown is visible immediately instead of
+ * only after the visitor clicks through to the real (subscription-minting) checkout call below.
+ * Same token-authorized trust model as the rest of /onboarding/:token/*.
+ */
+router.post('/onboarding/:token/checkout/preview', checkoutPreviewRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+  const institute = await resolveInstituteByToken(req.params.token, res);
+  if (!institute) return;
+
+  const parsed = onboardingCheckoutSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid request data', details: parsed.error.errors } });
+  }
+
+  try {
+    const result = await previewCheckout({ instituteId: String(institute._id), promoCode: parsed.data.promoCode });
+    res.json({ success: true, data: result });
+  } catch (error) {
+    if (error instanceof CheckoutError) {
+      return res.status(400).json({ success: false, error: { code: error.code, message: error.message } });
+    }
+    throw error;
+  }
+}));
 
 /**
  * POST /institutes/onboarding/:token/checkout — M2's real handoff into M4's payment core,

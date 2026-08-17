@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Check, Loader2, Mail, ShieldCheck, Tag, XCircle } from 'lucide-react';
+import { Check, Loader2, Mail, Phone, ShieldCheck, Tag, XCircle } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { Wordmark } from '../../../components/common/Wordmark';
 import { PRICING_INCLUDED, PRICING_TIERS } from '../../../utils/pricing';
@@ -19,7 +19,21 @@ import { PRICING_INCLUDED, PRICING_TIERS } from '../../../utils/pricing';
  * everything Razorpay's modal can't be restyled into: the subtotal/discount/tax/total breakdown,
  * the promo code field, and the contact/billing summary. The modal itself only ever collects the
  * card/UPI details, themed with our color and logo.
+ *
+ * The subtotal/discount/GST breakdown is visible immediately (via /checkout/preview, a read-only
+ * quote) rather than only after the visitor commits — GST math depends only on the billing address
+ * already on file and our own provider state, nothing about it needs Razorpay. Only the *final*
+ * numbers (once `result` is set) come from a real, locked-in Razorpay subscription — preview
+ * amounts can still shift if the promo code changes.
  */
+
+interface PreviewResult {
+  subtotalPaise: number;
+  discountAmountPaise: number;
+  taxPaise: number;
+  totalPaise: number;
+  promoCode?: string;
+}
 
 interface CheckoutResult {
   paymentRecordId: string;
@@ -46,6 +60,8 @@ interface InstituteOnboardingCheckoutProps {
   name?: string;
   tier?: 'standard' | 'institution';
   contactEmail?: string;
+  contactPhone?: string;
+  contactName?: string;
   amountRupees: number;
   billing: BillingSummary;
   /** Called once payment has captured and the caller should refetch the parent state. */
@@ -80,9 +96,11 @@ function loadRazorpayCheckoutScript(): Promise<boolean> {
   });
 }
 
-export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, amountRupees, billing, onPaid }: InstituteOnboardingCheckoutProps) {
+export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, contactPhone, contactName, amountRupees, billing, onPaid }: InstituteOnboardingCheckoutProps) {
   const [promoCode, setPromoCode] = useState('');
   const [promoOpen, setPromoOpen] = useState(false);
+  const [preview, setPreview] = useState<PreviewResult | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CheckoutResult | null>(null);
@@ -91,6 +109,33 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, a
   useEffect(() => {
     void loadRazorpayCheckoutScript();
   }, []);
+
+  const fetchPreview = useCallback(async (code: string) => {
+    setPreviewError(null);
+    try {
+      const res = await api.post<PreviewResult>(`/institutes/onboarding/${token}/checkout/preview`, {
+        promoCode: code.trim() || undefined,
+      });
+      if (!res.success || !res.data) throw new Error(res.error?.message ?? 'Could not load pricing.');
+      setPreview(res.data);
+    } catch (e: any) {
+      setPreviewError(e.message ?? 'Could not apply that code.');
+    }
+  }, [token]);
+
+  // Initial quote — no promo — so the breakdown is on screen the moment the page renders.
+  useEffect(() => {
+    void fetchPreview('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  // Re-quote 500ms after the visitor stops typing a promo code — only once the checkout hasn't
+  // already been locked in (`result`), and only while the field is actually open.
+  useEffect(() => {
+    if (!promoOpen || result) return undefined;
+    const handle = setTimeout(() => { void fetchPreview(promoCode); }, 500);
+    return () => clearTimeout(handle);
+  }, [promoCode, promoOpen, result, fetchPreview]);
 
   // M2: the webhook unlocks frozen-pending-dns asynchronously (Razorpay -> our server), so a
   // client-side "payment authorized" moment doesn't mean the parent's own state has caught up
@@ -157,6 +202,15 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, a
   const tierInfo = PRICING_TIERS.find((t) => t.id === tier);
   const featureList = PRICING_INCLUDED.slice(0, 5);
 
+  // Once `result` exists the numbers are final (a real Razorpay subscription has been minted);
+  // until then, `preview` supplies a live, re-quotable estimate — same math, no side effects.
+  const subtotalPaise = result?.subtotalPaise ?? preview?.subtotalPaise ?? amountRupees * 100;
+  const discountAmountPaise = result?.discountAmountPaise ?? preview?.discountAmountPaise ?? 0;
+  const taxPaise = result?.taxPaise ?? preview?.taxPaise;
+  const totalPaise = result?.cycleOneAmountPaise ?? preview?.totalPaise ?? amountRupees * 100;
+  const promoCodeApplied = result?.promoCode ?? preview?.promoCode;
+  const billedToName = billing.billToUniversity ? billing.legalName : contactName;
+
   return (
     <div className="flex min-h-screen flex-col bg-[#FFFDF9] lg:flex-row">
       {/* Left — plan summary, price breakdown, promo code. Everything Razorpay's own modal has no
@@ -164,12 +218,11 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, a
       <div className="flex-1 border-b border-[#E7E0D4] bg-[#FAF7F2] px-6 py-10 sm:px-10 lg:border-b-0 lg:border-r lg:px-14 lg:py-14">
         <div className="mx-auto w-full max-w-md">
           <Wordmark />
+          {name && <p className="mt-6 text-xs font-medium uppercase tracking-wide text-[#A8A094]">For {name}</p>}
 
-          <div className="mt-8">
+          <div className="mt-2">
             <p className="text-sm text-[#7A736A]">Subscribe to</p>
-            <h1 className="font-heading text-2xl font-bold text-[#2E2A26]">
-              {name ? `${name}'s ${tierInfo?.name ?? 'plan'}` : `ColabHub ${tierInfo?.name ?? ''}`}
-            </h1>
+            <h1 className="font-heading text-2xl font-bold text-[#2E2A26]">ColabHub {tierInfo?.name ?? ''}</h1>
             <div className="mt-3 flex items-baseline gap-1.5">
               <span className="font-heading text-4xl font-bold tracking-tight text-[#2E2A26]">{formatPaise(amountRupees * 100)}</span>
               <span className="text-sm text-[#7A736A]">/month + GST</span>
@@ -188,20 +241,20 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, a
           <div className="mt-8 border-t border-[#E7E0D4] pt-6">
             <div className="flex items-center justify-between text-[13px]">
               <span className="text-[#7A736A]">Subtotal</span>
-              <span className="font-medium text-[#2E2A26]">{formatPaise((result?.subtotalPaise ?? amountRupees * 100))}</span>
+              <span className="font-medium text-[#2E2A26]">{formatPaise(subtotalPaise)}</span>
             </div>
 
-            {result && result.discountAmountPaise > 0 && (
+            {discountAmountPaise > 0 && (
               <div className="mt-2 flex items-center justify-between text-[13px]">
-                <span className="text-[#7A736A]">Promotion {result.promoCode ? `(${result.promoCode})` : ''}</span>
-                <span className="font-medium text-emerald-700">−{formatPaise(result.discountAmountPaise)}</span>
+                <span className="text-[#7A736A]">Promotion {promoCodeApplied ? `(${promoCodeApplied})` : ''}</span>
+                <span className="font-medium text-emerald-700">−{formatPaise(discountAmountPaise)}</span>
               </div>
             )}
 
-            {result && (
+            {taxPaise !== undefined && (
               <div className="mt-2 flex items-center justify-between text-[13px]">
                 <span className="text-[#7A736A]">GST (18%)</span>
-                <span className="font-medium text-[#2E2A26]">{formatPaise(result.taxPaise)}</span>
+                <span className="font-medium text-[#2E2A26]">{formatPaise(taxPaise)}</span>
               </div>
             )}
 
@@ -217,6 +270,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, a
                       placeholder="Promotion code"
                       className="w-full rounded-lg border border-[#E7E0D4] bg-white py-2 pl-8 pr-3 text-[13px] text-[#2E2A26] focus:outline-none focus:ring-2 focus:ring-[#B85C38]/30"
                     />
+                    {previewError && <p className="mt-1.5 text-[11px] text-[#BE4D3A]">{previewError}</p>}
                   </div>
                 ) : (
                   <button
@@ -232,9 +286,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, a
 
             <div className="mt-4 flex items-center justify-between border-t border-[#E7E0D4] pt-4">
               <span className="text-[13px] font-semibold text-[#2E2A26]">Total due today</span>
-              <span className="font-heading text-lg font-bold text-[#2E2A26]">
-                {formatPaise(result ? result.cycleOneAmountPaise : amountRupees * 100)}
-              </span>
+              <span className="font-heading text-lg font-bold text-[#2E2A26]">{formatPaise(totalPaise)}</span>
             </div>
             {result && result.cycleOneAmountPaise !== result.cycleTwoAmountPaise && (
               <p className="mt-1 text-right text-[11px] text-[#A8A094]">Then {formatPaise(result.cycleTwoAmountPaise)} every month after</p>
@@ -259,33 +311,40 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, a
           )}
 
           {paymentState === 'captured' ? (
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm font-semibold text-emerald-700">
-              <Check className="h-4 w-4" /> Payment authorized — confirming and unlocking your portal now.
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-base font-semibold text-emerald-700">
+              <Check className="h-5 w-5" /> Payment authorized — confirming and unlocking your portal now.
             </div>
           ) : (
             <>
-              <h2 className="text-sm font-semibold text-[#2E2A26]">Contact information</h2>
-              {contactEmail && (
-                <div className="mt-2.5 flex items-center gap-2.5 rounded-lg border border-[#E7E0D4] bg-[#F9F6EF] px-3.5 py-2.5 text-[13px] text-[#5B5449]">
-                  <Mail className="h-3.5 w-3.5 shrink-0 text-[#A8A094]" />
-                  <span>{contactEmail}</span>
-                </div>
-              )}
+              <h2 className="text-base font-semibold text-[#2E2A26]">Contact information</h2>
+              <div className="mt-3 space-y-2">
+                {contactEmail && (
+                  <div className="flex items-center gap-2.5 text-sm text-[#5B5449]">
+                    <Mail className="h-4 w-4 shrink-0 text-[#A8A094]" />
+                    <span>{contactEmail}</span>
+                  </div>
+                )}
+                {contactPhone && (
+                  <div className="flex items-center gap-2.5 text-sm text-[#5B5449]">
+                    <Phone className="h-4 w-4 shrink-0 text-[#A8A094]" />
+                    <span>{contactPhone}</span>
+                  </div>
+                )}
+              </div>
 
               {addressee && (
-                <div className="mt-6">
-                  <h2 className="text-sm font-semibold text-[#2E2A26]">Billing details</h2>
-                  <div className="mt-2.5 rounded-lg border border-[#E7E0D4] bg-[#F9F6EF] px-3.5 py-3 text-[12.5px] leading-relaxed text-[#5B5449]">
-                    <p className="font-medium text-[#2E2A26]">{billing.billToUniversity ? 'Billed to university' : 'Billed to you'}</p>
-                    {billing.billToUniversity && billing.legalName && <p>{billing.legalName}</p>}
+                <div className="mt-7">
+                  <h2 className="text-base font-semibold text-[#2E2A26]">Billing details</h2>
+                  <div className="mt-3 space-y-1 text-sm leading-relaxed text-[#5B5449]">
+                    <p><span className="font-medium text-[#2E2A26]">Billed To:</span> {billedToName}</p>
                     {billing.billToUniversity && billing.gstin && <p>GSTIN: {billing.gstin}</p>}
                     <p>{addressee.line1}, {addressee.city}, {addressee.state} {addressee.pin}</p>
                   </div>
                 </div>
               )}
 
-              <h2 className="mt-6 text-sm font-semibold text-[#2E2A26]">Payment</h2>
-              <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#7A736A]">
+              <h2 className="mt-7 text-base font-semibold text-[#2E2A26]">Payment</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#7A736A]">
                 You'll securely enter your card, UPI, or netbanking details in Razorpay's window.
               </p>
 
@@ -293,7 +352,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, a
                 type="button"
                 onClick={handlePrimaryAction}
                 disabled={loading || paymentState === 'processing'}
-                className="mt-4 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-[15px] font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] disabled:opacity-60"
+                className="mt-4 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-base font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] disabled:opacity-60"
               >
                 {loading || paymentState === 'processing' ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -304,32 +363,16 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, a
                 )}
               </button>
               {paymentState === 'dismissed' && (
-                <p className="mt-2 text-center text-xs text-[#7A736A]">Payment window closed without completing — try again.</p>
+                <p className="mt-2 text-center text-sm text-[#7A736A]">Payment window closed without completing — try again.</p>
               )}
 
-              <p className="mt-4 flex items-center justify-center gap-1 text-[11px] text-[#A8A094]">
-                <ShieldCheck className="h-3 w-3" /> Payments secured by Razorpay
-              </p>
-              <p className="mt-1.5 text-center text-[11px] text-[#A8A094]">
-                <a
-                  href="https://razorpay.com/terms/"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline-offset-2 hover:underline"
-                >
-                  Terms
-                </a>
-
-                <span className="mx-1.5">·</span>
-
-                <a
-                  href="https://razorpay.com/privacy-policy/"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline-offset-2 hover:underline"
-                >
-                  Privacy
-                </a>
+              <p className="mt-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-xs text-[#A8A094]">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>Secured by Razorpay</span>
+                <span>·</span>
+                <a href="/terms" target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Terms</a>
+                <span>·</span>
+                <a href="/privacy" target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Privacy</a>
               </p>
             </>
           )}

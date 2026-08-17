@@ -4,7 +4,7 @@ import { PromoCode } from '../../models/PromoCode';
 import { PaymentRecord } from '../../models/PaymentRecord';
 import { PlatformBillingConfig } from '../../models/PlatformBillingConfig';
 import { getRazorpayGateway } from './razorpayGateway';
-import { computeCycleAmounts, gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE } from './pricingService';
+import { computeCycleAmounts, gstinMatchesStateName, CycleAmounts, DiscountInput, STANDARD_TIER_MONTHLY_PRICE_PAISE } from './pricingService';
 import { config } from '../../config/environment';
 import { audit } from '../auditService';
 import { invalidateInstituteCache } from '../instituteService';
@@ -85,9 +85,13 @@ export interface CreateCheckoutResult {
   promoCode?: string;
 }
 
+interface ResolvedPromo extends DiscountInput {
+  code: string;
+}
+
 /** Validates a promo code against active/expiry/maxUses/tierRestriction (MD8) — throws
  * CheckoutError on any rejection rather than silently ignoring an invalid code. */
-async function resolvePromoDiscount(code: string | undefined, tier: 'standard' | 'institution') {
+async function resolvePromoDiscount(code: string | undefined, tier: 'standard' | 'institution'): Promise<ResolvedPromo | undefined> {
   if (!code) return undefined;
   const promo = await PromoCode.findOne({ code: code.trim().toUpperCase() });
   if (!promo || !promo.active) {
@@ -105,14 +109,94 @@ async function resolvePromoDiscount(code: string | undefined, tier: 'standard' |
   return { code: promo.code, discountType: promo.discountType, discountValue: promo.discountValue };
 }
 
-export async function createCheckout(input: CreateCheckoutInput): Promise<CreateCheckoutResult> {
-  const institute = await Institute.findById(input.instituteId);
-  if (!institute) throw new CheckoutError('INSTITUTE_NOT_FOUND', 'Institute not found.');
+interface ResolvedCheckoutPricing {
+  tier: 'standard' | 'institution';
+  monthlyAmountPaise: number;
+  promo: ResolvedPromo | undefined;
+  cycleOne: CycleAmounts;
+  cycleTwo: CycleAmounts;
+}
 
+/**
+ * Every check `createCheckout` needs before it's safe to mint a real Razorpay subscription — and
+ * every input `previewCheckout` needs to show the same subtotal/discount/tax breakdown without
+ * minting anything. Deliberately does *not* resolve/create a Razorpay Plan (`resolveStandardPlanId`
+ * /`resolveInstitutionPlanId`) — that's a real (if inert) external side effect, and pricing math
+ * needs only the amount, never the plan id.
+ */
+async function resolveCheckoutPricing(institute: IInstitute, promoCodeInput: string | undefined): Promise<ResolvedCheckoutPricing> {
   const tier = institute.plan ?? institute.requestedTier;
   if (tier !== 'standard' && tier !== 'institution') {
     throw new CheckoutError('TIER_NOT_SET', 'This institute has not selected a plan yet.');
   }
+  if (tier === 'institution' && !institute.adminSetPrice) {
+    throw new CheckoutError('PRICE_NOT_SET', 'Institution-tier price has not been set by the platform owner yet.');
+  }
+
+  if (!institute.pointOfContact?.name || !institute.pointOfContact?.email || !institute.pointOfContact?.phone) {
+    throw new CheckoutError('CONTACT_INCOMPLETE', 'Point-of-contact personal details are incomplete.');
+  }
+  if (institute.billToUniversity === undefined) {
+    throw new CheckoutError('BILLING_CHOICE_MISSING', 'The reimbursement-billing choice has not been made yet.');
+  }
+  if (institute.billToUniversity) {
+    if (!institute.legalName || !institute.gstin || !institute.billingAddress) {
+      throw new CheckoutError('UNIVERSITY_DETAILS_INCOMPLETE', 'University billing details are incomplete.');
+    }
+    if (!gstinMatchesStateName(institute.gstin, institute.billingAddress.state)) {
+      throw new CheckoutError('GSTIN_STATE_MISMATCH', "The GSTIN's embedded state code does not match the billing address state.");
+    }
+  } else if (!institute.payerAddress) {
+    throw new CheckoutError('PAYER_ADDRESS_MISSING', 'Your billing address is incomplete.');
+  }
+
+  const providerState = config.PROVIDER_ADDRESS_STATE;
+  if (!providerState) {
+    throw new CheckoutError('PROVIDER_NOT_CONFIGURED', 'Payment provider identity is not configured.');
+  }
+  const addresseeState = institute.billToUniversity ? institute.billingAddress!.state : institute.payerAddress!.state;
+  const sameState = addresseeState.trim().toLowerCase() === providerState.trim().toLowerCase();
+
+  const monthlyAmountPaise = tier === 'standard' ? STANDARD_TIER_MONTHLY_PRICE_PAISE : institute.adminSetPrice!;
+  const promo = await resolvePromoDiscount(promoCodeInput, tier);
+  const cycleOne = computeCycleAmounts(monthlyAmountPaise, sameState, promo);
+  const cycleTwo = computeCycleAmounts(monthlyAmountPaise, sameState, undefined);
+
+  return { tier, monthlyAmountPaise, promo, cycleOne, cycleTwo };
+}
+
+export interface PreviewCheckoutResult {
+  subtotalPaise: number;
+  discountAmountPaise: number;
+  taxPaise: number;
+  totalPaise: number;
+  promoCode?: string;
+}
+
+/**
+ * Read-only price quote — same subtotal/discount/GST math `createCheckout` uses, but no Razorpay
+ * subscription, no PaymentRecord, no promo redemption. GST depends only on the billing address
+ * already on file and the provider's own state (pricingService.computeTax) — nothing about it
+ * requires talking to Razorpay at all, which is what lets the checkout page show a real breakdown
+ * before the visitor has committed to anything.
+ */
+export async function previewCheckout(input: CreateCheckoutInput): Promise<PreviewCheckoutResult> {
+  const institute = await Institute.findById(input.instituteId);
+  if (!institute) throw new CheckoutError('INSTITUTE_NOT_FOUND', 'Institute not found.');
+
+  const { cycleOne, promo } = await resolveCheckoutPricing(institute, input.promoCode);
+  return {
+    subtotalPaise: cycleOne.subtotal,
+    discountAmountPaise: cycleOne.discountAmount,
+    taxPaise: cycleOne.taxAmount.cgst + cycleOne.taxAmount.sgst + cycleOne.taxAmount.igst,
+    totalPaise: cycleOne.total,
+    promoCode: promo?.code,
+  };
+}
+
+export async function createCheckout(input: CreateCheckoutInput): Promise<CreateCheckoutResult> {
+  const institute = await Institute.findById(input.instituteId);
+  if (!institute) throw new CheckoutError('INSTITUTE_NOT_FOUND', 'Institute not found.');
 
   // A double-click (or a retry against the throwaway admin-triggered entry point) must not
   // orphan a live Razorpay subscription — createCheckout unconditionally overwrites
@@ -144,36 +228,8 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
     }
   }
 
-  if (!institute.pointOfContact?.name || !institute.pointOfContact?.email || !institute.pointOfContact?.phone) {
-    throw new CheckoutError('CONTACT_INCOMPLETE', 'Point-of-contact personal details are incomplete.');
-  }
-  if (institute.billToUniversity === undefined) {
-    throw new CheckoutError('BILLING_CHOICE_MISSING', 'The reimbursement-billing choice has not been made yet.');
-  }
-  if (institute.billToUniversity) {
-    if (!institute.legalName || !institute.gstin || !institute.billingAddress) {
-      throw new CheckoutError('UNIVERSITY_DETAILS_INCOMPLETE', 'University billing details are incomplete.');
-    }
-    if (!gstinMatchesStateName(institute.gstin, institute.billingAddress.state)) {
-      throw new CheckoutError('GSTIN_STATE_MISMATCH', "The GSTIN's embedded state code does not match the billing address state.");
-    }
-  } else if (!institute.payerAddress) {
-    throw new CheckoutError('PAYER_ADDRESS_MISSING', 'Your billing address is incomplete.');
-  }
-
-  const providerState = config.PROVIDER_ADDRESS_STATE;
-  if (!providerState) {
-    throw new CheckoutError('PROVIDER_NOT_CONFIGURED', 'Payment provider identity is not configured.');
-  }
-  const addresseeState = institute.billToUniversity ? institute.billingAddress!.state : institute.payerAddress!.state;
-  const sameState = addresseeState.trim().toLowerCase() === providerState.trim().toLowerCase();
-
-  const monthlyAmountPaise = tier === 'standard' ? STANDARD_TIER_MONTHLY_PRICE_PAISE : institute.adminSetPrice!;
+  const { tier, promo, cycleOne, cycleTwo } = await resolveCheckoutPricing(institute, input.promoCode);
   const planId = tier === 'standard' ? await resolveStandardPlanId() : await resolveInstitutionPlanId(institute);
-
-  const promo = await resolvePromoDiscount(input.promoCode, tier);
-  const cycleOne = computeCycleAmounts(monthlyAmountPaise, sameState, promo);
-  const cycleTwo = computeCycleAmounts(monthlyAmountPaise, sameState, undefined);
 
   const gateway = getRazorpayGateway();
   const startAt = Math.floor(Date.now() / 1000) + BILLING_PERIOD_SECONDS;
