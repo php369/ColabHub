@@ -51,8 +51,8 @@ interface BillingSummary {
   billToUniversity?: boolean;
   legalName?: string;
   gstin?: string;
-  billingAddress?: { line1: string; city: string; state: string; pin: string };
-  payerAddress?: { line1: string; city: string; state: string; pin: string };
+  billingAddress?: { line1: string; line2?: string; city: string; state: string; pin: string };
+  payerAddress?: { line1: string; line2?: string; city: string; state: string; pin: string };
 }
 
 interface InstituteOnboardingCheckoutProps {
@@ -148,24 +148,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
     return () => clearInterval(interval);
   }, [paymentState, onPaid]);
 
-  const handleCreateCheckout = useCallback(async () => {
-    setError(null);
-    setLoading(true);
-    try {
-      const res = await api.post<CheckoutResult>(`/institutes/onboarding/${token}/checkout`, {
-        promoCode: promoCode.trim() || undefined,
-      });
-      if (!res.success || !res.data) throw new Error(res.error?.message ?? 'Checkout could not be created.');
-      setResult(res.data);
-    } catch (e: any) {
-      setError(e.message ?? 'Something went wrong creating the checkout.');
-    } finally {
-      setLoading(false);
-    }
-  }, [token, promoCode]);
-
-  const handlePay = useCallback(async () => {
-    if (!result) return;
+  const openRazorpay = useCallback(async (checkoutResult: CheckoutResult) => {
     const ready = await loadRazorpayCheckoutScript();
     if (!ready || !(window as any).Razorpay) {
       setError('Could not load the payment element — check your connection and try again.');
@@ -173,8 +156,8 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
     }
     setPaymentState('processing');
     const rzp = new (window as any).Razorpay({
-      key: result.razorpayKeyId,
-      subscription_id: result.razorpaySubscriptionId,
+      key: checkoutResult.razorpayKeyId,
+      subscription_id: checkoutResult.razorpaySubscriptionId,
       name: 'ColabHub',
       description: name ? `${name} — subscription setup` : 'Subscription setup',
       image: RAZORPAY_LOGO_URL,
@@ -188,15 +171,31 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
     });
     rzp.on('payment.failed', () => setPaymentState('dismissed'));
     rzp.open();
-  }, [result, name, onPaid]);
+  }, [name, onPaid]);
 
-  const handlePrimaryAction = useCallback(() => {
+  // Single click does both steps: create the (idempotent, promo-locked) checkout, then hand
+  // straight off to Razorpay's modal — no second click needed. Once `result` exists (e.g. the
+  // visitor dismissed the modal and is retrying), skip straight to reopening it.
+  const handlePrimaryAction = useCallback(async () => {
     if (result) {
-      void handlePay();
-    } else {
-      void handleCreateCheckout();
+      void openRazorpay(result);
+      return;
     }
-  }, [result, handlePay, handleCreateCheckout]);
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await api.post<CheckoutResult>(`/institutes/onboarding/${token}/checkout`, {
+        promoCode: promoCode.trim() || undefined,
+      });
+      if (!res.success || !res.data) throw new Error(res.error?.message ?? 'Checkout could not be created.');
+      setResult(res.data);
+      setLoading(false);
+      void openRazorpay(res.data);
+    } catch (e: any) {
+      setError(e.message ?? 'Something went wrong creating the checkout.');
+      setLoading(false);
+    }
+  }, [result, token, promoCode, openRazorpay]);
 
   const addressee = billing.billToUniversity ? billing.billingAddress : billing.payerAddress;
   const tierInfo = PRICING_TIERS.find((t) => t.id === tier);
@@ -316,7 +315,14 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
             </div>
           ) : (
             <>
-              <h2 className="text-base font-semibold text-[#2E2A26]">Contact information</h2>
+              {/* Invisible twin of the left column's logo so "Contact information" lands on the
+                  same row as the left column's "For {name}" eyebrow line, instead of the top of
+                  the page — only matters once the two columns sit side by side (lg+), so it's a
+                  no-op in the stacked mobile layout. */}
+              <div aria-hidden="true" className="hidden invisible select-none lg:block">
+                <Wordmark />
+              </div>
+              <h2 className="text-base font-semibold text-[#2E2A26] lg:mt-6">Contact information</h2>
               <div className="mt-3 space-y-2">
                 {contactEmail && (
                   <div className="flex items-center gap-2.5 text-sm text-[#5B5449]">
@@ -336,9 +342,12 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
                 <div className="mt-7">
                   <h2 className="text-base font-semibold text-[#2E2A26]">Billing details</h2>
                   <div className="mt-3 space-y-1 text-sm leading-relaxed text-[#5B5449]">
-                    <p><span className="font-medium text-[#2E2A26]">Billed To:</span> {billedToName}</p>
+                    <p className="font-medium text-[#2E2A26]">Billed To:</p>
+                    <p>{billedToName}</p>
+                    <p>{addressee.line1}</p>
+                    {addressee.line2 && <p>{addressee.line2}</p>}
+                    <p>{addressee.city}, {addressee.state} - {addressee.pin}</p>
                     {billing.billToUniversity && billing.gstin && <p>GSTIN: {billing.gstin}</p>}
-                    <p>{addressee.line1}, {addressee.city}, {addressee.state} {addressee.pin}</p>
                   </div>
                 </div>
               )}
@@ -350,7 +359,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
 
               <button
                 type="button"
-                onClick={handlePrimaryAction}
+                onClick={() => void handlePrimaryAction()}
                 disabled={loading || paymentState === 'processing'}
                 className="mt-4 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-base font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] disabled:opacity-60"
               >
@@ -359,7 +368,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
                 ) : result ? (
                   `Subscribe — pay ${formatPaise(result.cycleOneAmountPaise)}`
                 ) : (
-                  'Continue to payment'
+                  'Subscribe'
                 )}
               </button>
               {paymentState === 'dismissed' && (

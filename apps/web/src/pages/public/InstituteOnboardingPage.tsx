@@ -38,8 +38,8 @@ interface OnboardingState {
   billToUniversity?: boolean;
   legalName?: string;
   gstin?: string;
-  billingAddress?: { line1: string; city: string; state: string; pin: string };
-  payerAddress?: { line1: string; city: string; state: string; pin: string };
+  billingAddress?: { line1: string; line2?: string; city: string; state: string; pin: string };
+  payerAddress?: { line1: string; line2?: string; city: string; state: string; pin: string };
 }
 
 function TerminalShell({ children }: { children: React.ReactNode }) {
