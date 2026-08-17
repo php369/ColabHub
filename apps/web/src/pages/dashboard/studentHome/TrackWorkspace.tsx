@@ -11,6 +11,54 @@ import { TrackPathTimeline } from './TrackPathTimeline';
 import type { TrackSummary } from './types';
 import { canRemoveGroupMembers, getLeaderId } from './utils';
 
+function TeamCapacityRing({ current, max }: { current: number; max: number }) {
+    const size = 40;
+    const stroke = 3;
+    const radius = (size - stroke) / 2;
+    const circumference = 2 * Math.PI * radius;
+    const fillPct = max > 0 ? Math.min((current / max) * 100, 100) : 0;
+    const offset = circumference - (fillPct / 100) * circumference;
+
+    return (
+        <div
+            className="relative flex shrink-0 items-center justify-center"
+            style={{ width: size, height: size }}
+            title={`${current} of ${max} members`}
+            aria-label={`${current} of ${max} members`}
+        >
+            <svg
+                width={size}
+                height={size}
+                className="-rotate-90"
+                aria-hidden
+            >
+                <circle
+                    cx={size / 2}
+                    cy={size / 2}
+                    r={radius}
+                    fill="none"
+                    className="stroke-border"
+                    strokeWidth={stroke}
+                />
+                <circle
+                    cx={size / 2}
+                    cy={size / 2}
+                    r={radius}
+                    fill="none"
+                    className="stroke-primary transition-all duration-300"
+                    strokeWidth={stroke}
+                    strokeLinecap="round"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={offset}
+                />
+            </svg>
+            <span className="absolute text-[9px] font-bold tabular-nums leading-none text-text">
+                {current}/{max}
+            </span>
+        </div>
+    );
+}
+
 interface TrackWorkspaceProps {
     track: TrackSummary;
     userId?: string;
@@ -18,14 +66,6 @@ interface TrackWorkspaceProps {
     onNavigateToApplication: () => void;
     onRequestRemoveMember: (id: string, name: string) => void;
 }
-
-const GROUP_STATUS: Record<string, { label: string; className: string }> = {
-    forming: { label: 'Forming', className: 'bg-warning/10 text-warning' },
-    complete: { label: 'Ready', className: 'bg-info/10 text-info' },
-    applied: { label: 'Applied', className: 'bg-primary/10 text-primary' },
-    approved: { label: 'Approved', className: 'bg-success/10 text-success' },
-    frozen: { label: 'Locked', className: 'bg-surfaceAlt text-muted-foreground' },
-};
 
 export function TrackWorkspace({
     track,
@@ -183,8 +223,6 @@ function GroupCard({
 }) {
     const leaderId = getLeaderId(group.leaderId);
     const allowRemoval = isGroupLeader && canRemoveGroupMembers(group, track);
-    const status = GROUP_STATUS[group.status] ?? GROUP_STATUS.forming;
-    const fillPct = Math.min((group.members.length / group.effectiveMaxSize) * 100, 100);
 
     return (
         <SurfaceCard static className="flex h-full flex-col">
@@ -203,42 +241,10 @@ function GroupCard({
                         )}
                     </div>
                 </div>
-                <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide', status.className)}>
-                    {status.label}
-                </span>
-            </div>
-
-            <div className="mb-4 flex items-center gap-3">
-                <div className="flex -space-x-2">
-                    {group.members.slice(0, 4).map(member => (
-                        <div
-                            key={member._id}
-                            className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-surface bg-primary/10 text-xs font-bold text-primary"
-                            title={member.name || 'Member'}
-                        >
-                            {member.name ? member.name.charAt(0).toUpperCase() : '?'}
-                        </div>
-                    ))}
-                    {group.members.length > 4 && (
-                        <div className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-surface bg-surfaceAlt text-[10px] font-semibold text-textSecondary">
-                            +{group.members.length - 4}
-                        </div>
-                    )}
-                </div>
-                <div className="min-w-0 flex-1">
-                    <div className="mb-1 flex items-center justify-between text-xs">
-                        <span className="font-medium text-textSecondary">Capacity</span>
-                        <span className="tabular-nums font-semibold text-text">
-                            {group.members.length}/{group.effectiveMaxSize}
-                        </span>
-                    </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-border">
-                        <div
-                            className="h-full rounded-full bg-primary transition-all duration-300"
-                            style={{ width: `${fillPct}%` }}
-                        />
-                    </div>
-                </div>
+                <TeamCapacityRing
+                    current={group.members.length}
+                    max={group.effectiveMaxSize}
+                />
             </div>
 
             <ul className="mt-auto space-y-1.5">
