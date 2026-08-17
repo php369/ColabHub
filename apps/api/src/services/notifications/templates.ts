@@ -372,6 +372,29 @@ registerTemplate('onboarding.email-otp', (d) => {
   };
 });
 
+/**
+ * M2: fired the moment /onboarding/:token/submit succeeds, self-serve only. The wizard has no
+ * per-step URL and no draft persistence — a tab closed, a browser-back gesture, or a lost
+ * session between submitting and finishing payment would otherwise leave the point of contact
+ * with no way back to their own submission except contacting support. This is that way back:
+ * the same token URL every other stage of the flow already resolves correctly against
+ * (checkout if unpaid, DNS challenge if paid, "already set up" if done) — sent once, not
+ * repeated on every later stage transition.
+ */
+registerTemplate('enrollment.resume-link', (d) => {
+  const link = String(d.link ?? '');
+  const name = d.instituteName ? String(d.instituteName) : 'your institution';
+  const subject = 'Your ColabHub enrollment link — save this';
+  return {
+    subject,
+    text: `We've received your enrollment details for ${name}. Bookmark this link to pick up right where you left off, whether that's payment or verification: ${link}`,
+    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto">`
+      + `<p>We've received your enrollment details for <strong>${escapeHtml(name)}</strong>.</p>`
+      + `<p><a href="${escapeHtml(link)}">Continue your enrollment</a> — save this email, it's the way back if you close this tab before you're done.</p>`
+      + `</div>`,
+  };
+});
+
 /** MD3: fired once the frozen-pending-dns -> active transition completes (DNS ownership
  * verified) — deliberately distinct from billing.payment-succeeded (fires earlier, at payment). */
 registerSimple('enrollment.welcome',

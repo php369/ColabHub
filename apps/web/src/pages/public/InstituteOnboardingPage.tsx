@@ -93,7 +93,16 @@ export function InstituteOnboardingPage() {
   // M2/MD3: a paid-but-not-yet-DNS-verified institute must see the DNS challenge, not the
   // generic "already set up" screen below — status flips to 'active' at payment-success time
   // (instituteProvisioningService), well before accessState clears frozen-pending-dns.
-  if (state.accessState === 'frozen-pending-dns' || (state.requireDnsVerification && state.submitted && state.status === 'pending')) {
+  //
+  // The second half of this OR is the *legacy*, pre-M2 admin-generated-link path only
+  // (requestedTier unset): submit -> DNS check -> admin approves, no payment step at all. Every
+  // self-serve row also carries requireDnsVerification=true (set unconditionally at
+  // /onboarding/start), so without the `!state.requestedTier` guard this clause fired the
+  // instant a Standard-tier submit succeeded — pre-empting the payment screen below with the
+  // DNS challenge before any payment had happened, since accessState only ever becomes
+  // 'frozen-pending-dns' from a real captured payment.
+  const isLegacyPrePaymentDnsGate = !state.requestedTier && state.requireDnsVerification && state.submitted && state.status === 'pending';
+  if (state.accessState === 'frozen-pending-dns' || isLegacyPrePaymentDnsGate) {
     return (
       <DnsVerificationChallenge
         token={token!}

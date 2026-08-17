@@ -14,6 +14,7 @@ import { CountryCodeCombobox } from './CountryCodeCombobox';
 import { MaskBuilderField } from './MaskBuilderField';
 import { buildIdFormatPattern } from '../../../utils/idFormatMask';
 import { DOMAIN_REGEX, EMAIL_REGEX, matchesAnyDomain } from '../../../utils/emailValidation';
+import { PUBLIC_EMAIL_PROVIDER_DOMAINS } from '../../../utils/publicEmailProviders';
 import { WEBSITE_REGEX } from '../../../utils/urlValidation';
 import { cn } from '../../../lib/utils';
 
@@ -223,6 +224,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
     else if (!WEBSITE_REGEX.test(form.website.trim())) e.website = 'Enter a full URL, e.g. https://university.edu';
     if (domainsList.length === 0) e.emailDomains = 'At least one email domain is required';
     else if (domainsList.some((d) => !DOMAIN_REGEX.test(d))) e.emailDomains = 'Enter valid domains, e.g. university.edu (comma-separated)';
+    else if (domainsList.some((d) => matchesAnyDomain(d, PUBLIC_EMAIL_PROVIDER_DOMAINS))) e.emailDomains = "Enter your institution's own domain, not a public provider like Gmail or Yahoo";
     if (!form.timezone) e.timezone = 'Please select a timezone';
     if (!form.mobileCountryCode.trim()) e.mobileCountryCode = 'Country code is required';
     if (!dropsExpectedRanges) {

@@ -33,6 +33,8 @@ import { requestInstitutePocEmailOtp, verifyInstitutePocEmailOtp, InstitutePocEm
 import { createCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
 import { gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE } from '../services/paymentGateway/pricingService';
 import { sendNotification } from '../services/notifications/notificationService';
+import { matchesAnyDomain } from '../utils/emailDomain';
+import { PUBLIC_EMAIL_PROVIDER_DOMAINS } from '../utils/publicEmailProviders';
 import {
   pocOtpSendRateLimiter,
   dnsVerifyRateLimiter,
@@ -818,6 +820,23 @@ router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: 
     });
   }
 
+  // A real institution has its own domain, never a public webmail/disposable provider — and
+  // unlike most bad input here, a rejected-at-submit attempt never becomes a permanent row at
+  // all: the abandoned-enrollment purge job deliberately never deletes a *submitted* row (a
+  // submitted one is a real lead), so this is the only point that closes off "spam the form
+  // with gmail.com" as a way to grow the database with rows nothing ever cleans up.
+  const publicDomains = data.emailDomains.filter((d) => matchesAnyDomain(d, PUBLIC_EMAIL_PROVIDER_DOMAINS));
+  if (publicDomains.length > 0) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'PUBLIC_EMAIL_DOMAIN_NOT_ALLOWED',
+        message: `${publicDomains.join(', ')} ${publicDomains.length === 1 ? 'is' : 'are'} a public email provider, not an institutional domain. Enter your institution's own email domain.`,
+        publicDomains,
+      },
+    });
+  }
+
   // MD12: cross-field requiredness the schema itself can't express, plus the GSTIN-state
   // cross-check — surfaced as a specific inline error, not a silent acceptance or a 500.
   if (data.billToUniversity) {
@@ -924,6 +943,23 @@ router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: 
     entityId: institute._id,
     after: { name: institute.name, emailDomains: institute.emailDomains },
   });
+
+  // M2: self-serve only — an admin-generated link's recipient already has the link (the admin
+  // sent it), and the legacy flow never reaches a payment step this email would need to survive
+  // for. Awaited, not fire-and-forget: sendNotification's own contract is "never throws" (a
+  // failed send must not fail the mutation that triggered it), so awaiting it costs nothing and
+  // avoids an orphaned unhandled promise.
+  if (institute.requestedTier && institute.pointOfContact?.email) {
+    await sendNotification({
+      email: institute.pointOfContact.email,
+      templateKey: 'enrollment.resume-link',
+      data: {
+        instituteName: institute.name,
+        link: `${config.FRONTEND_URL}/institute-onboarding/${institute.enrollmentToken}`,
+      },
+      channels: ['email'],
+    });
+  }
 
   res.json({ success: true, data: { status: institute.status, submitted: true } });
 }));
