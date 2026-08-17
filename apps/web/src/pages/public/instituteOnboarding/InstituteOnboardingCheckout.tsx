@@ -311,9 +311,25 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, a
                 <ShieldCheck className="h-3 w-3" /> Payments secured by Razorpay
               </p>
               <p className="mt-1.5 text-center text-[11px] text-[#A8A094]">
-                <a href="/terms" target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Terms</a>
+                <a
+                  href="https://razorpay.com/terms/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline-offset-2 hover:underline"
+                >
+                  Terms
+                </a>
+
                 <span className="mx-1.5">·</span>
-                <a href="/privacy" target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Privacy</a>
+
+                <a
+                  href="https://razorpay.com/privacy-policy/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline-offset-2 hover:underline"
+                >
+                  Privacy
+                </a>
               </p>
             </>
           )}
