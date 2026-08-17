@@ -167,13 +167,6 @@ router.post('/admin/generate-link', authenticate, authorize('admin'), asyncHandl
     expectedContactEmail: parsed.data.expectedContactEmail,
     status: 'pending',
     enrollmentToken: token,
-    // Explicit, not relying on the schema's `default: []` — the live database's `emailDomains_1`
-    // index predates the partial-filter version of this schema (Mongoose creates missing
-    // indexes on startup but never alters an existing one of the same name) and is still a
-    // plain unique index, under which a *missing* field indexes as one shared null slot while
-    // an empty array indexes as none at all. Explicit `[]` sidesteps the stale index instead of
-    // depending on the schema default reliably producing it. See scripts/fix-institute-email-domains-index.ts.
-    emailDomains: [],
     requireDnsVerification,
     dnsVerificationToken: requireDnsVerification ? generateDnsVerificationToken() : undefined,
   });
@@ -494,11 +487,6 @@ router.post('/onboarding/start', enrollmentStartRateLimiter, asyncHandler(async 
         status: 'pending',
         enrollmentToken: candidateToken,
         requestedTier: parsed.data.tier,
-        // Explicit, not the schema default — see the identical note on /admin/generate-link
-        // above. This was the actual production failure: the live emailDomains_1 index is
-        // still a plain (pre-partial-filter) unique index, under which every row lacking this
-        // field collides on one shared null slot; [] indexes as nothing at all.
-        emailDomains: [],
         // M2/MD3: DNS ownership verification is now the paid-institute unlock mechanism
         // (frozen-pending-dns -> active), not just the legacy pre-payment admin-approve gate —
         // every self-serve row requires it, unlike admin-generated links (which default off).

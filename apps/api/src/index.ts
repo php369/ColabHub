@@ -10,6 +10,7 @@ process.on('warning', (warning) => {
 
 import { validateOAuthConfig } from './config/environment';
 import { connectDatabase, mongoose } from './config/database';
+import { ensureManagedIndexes } from './config/ensureIndexes';
 import { logger } from './utils/logger';
 import { createApp } from './app';
 import { initializeJobs, shutdownJobs } from './worker/jobs';
@@ -27,6 +28,11 @@ async function startServer() {
 
     // Connect to database
     await connectDatabase();
+
+    // Reconcile indexes whose schema options have drifted from the live database (Mongoose's
+    // autoIndex creates missing indexes but never alters an existing one). Never throws — see
+    // config/ensureIndexes.ts.
+    await ensureManagedIndexes();
 
     const app = createApp();
 
