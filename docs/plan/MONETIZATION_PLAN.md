@@ -642,6 +642,14 @@ for the whole track).
   payment creation, enrollment submission), server-side amount computation on every payment path,
   length caps on every new free-text field (CLAUDE.md standing rule), and `audit()` coverage on
   every new mutation (promo code create/redeem, institute-admin grant, billing state transitions).
+- **Turn off secret-bearing log-only fallbacks before this track is considered production-hardened.**
+  `emailAdapter.ts`'s `LogOnlyEmailAdapter` and `smsOtpAdapter.ts`'s equivalent log the full email
+  body — including mobile/email OTP codes and (as of the M2 hardening pass) each self-serve
+  submission's resume link — at `info` level whenever `RESEND_API_KEY`/the SMS provider isn't
+  configured. This is a deliberate, temporary stopgap (Render logs are the only way to retrieve an
+  OTP/resume link with no provider wired up), not standard practice: production logs aren't a
+  secrets-safe surface. Once Resend (and the SMS provider) are actually configured in production,
+  either remove the log-only body logging entirely or gate it behind a non-production check.
 
 **Verification criteria:**
 - `security-review` findings resolved or explicitly accepted with rationale.

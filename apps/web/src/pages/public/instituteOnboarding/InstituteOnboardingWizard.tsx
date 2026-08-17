@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import { ArrowLeft, ArrowRight, Building2, Loader2, Mail, Phone, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, Loader2, Mail, Phone, ShieldAlert, ShieldCheck, User } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { useApiMutation } from '../../../hooks/api/useApiQuery';
 import { TurnstileWidget } from '../../../components/common/TurnstileWidget';
@@ -673,21 +673,39 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                                 type="button"
                                 onClick={() => set('billToUniversity', 'university')}
                                 className={cn(
-                                  'rounded-xl border px-4 py-3 text-left text-[13px] font-semibold transition-colors',
-                                  form.billToUniversity === 'university' ? 'border-[#B85C38] bg-[#FFF8F2] text-[#2E2A26]' : 'border-[#E7E0D4] bg-white text-[#7A736A] hover:border-[#C9BFAF]'
+                                  'flex flex-col items-start gap-2.5 rounded-xl border px-4 py-3.5 text-left transition-colors',
+                                  form.billToUniversity === 'university' ? 'border-[#B85C38] bg-[#FFF8F2]' : 'border-[#E7E0D4] bg-white hover:border-[#C9BFAF]'
                                 )}
                               >
-                                The university<span className="block text-[11px] font-normal text-[#A8A094]">for reimbursement — needs GSTIN</span>
+                                <span className={cn(
+                                  'flex h-9 w-9 items-center justify-center rounded-lg',
+                                  form.billToUniversity === 'university' ? 'bg-[#B85C38] text-white' : 'bg-[#F3EDE2] text-[#7A736A]'
+                                )}>
+                                  <Building2 className="h-[18px] w-[18px]" />
+                                </span>
+                                <span>
+                                  <span className="block text-[13px] font-semibold text-[#2E2A26]">My institution</span>
+                                  <span className="mt-0.5 block text-[11px] font-normal leading-snug text-[#A8A094]">Billed to the university, with GST details on file</span>
+                                </span>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => set('billToUniversity', 'individual')}
                                 className={cn(
-                                  'rounded-xl border px-4 py-3 text-left text-[13px] font-semibold transition-colors',
-                                  form.billToUniversity === 'individual' ? 'border-[#B85C38] bg-[#FFF8F2] text-[#2E2A26]' : 'border-[#E7E0D4] bg-white text-[#7A736A] hover:border-[#C9BFAF]'
+                                  'flex flex-col items-start gap-2.5 rounded-xl border px-4 py-3.5 text-left transition-colors',
+                                  form.billToUniversity === 'individual' ? 'border-[#B85C38] bg-[#FFF8F2]' : 'border-[#E7E0D4] bg-white hover:border-[#C9BFAF]'
                                 )}
                               >
-                                Me<span className="block text-[11px] font-normal text-[#A8A094]">invoice addressed to you</span>
+                                <span className={cn(
+                                  'flex h-9 w-9 items-center justify-center rounded-lg',
+                                  form.billToUniversity === 'individual' ? 'bg-[#B85C38] text-white' : 'bg-[#F3EDE2] text-[#7A736A]'
+                                )}>
+                                  <User className="h-[18px] w-[18px]" />
+                                </span>
+                                <span>
+                                  <span className="block text-[13px] font-semibold text-[#2E2A26]">Myself</span>
+                                  <span className="mt-0.5 block text-[11px] font-normal leading-snug text-[#A8A094]">Billed directly to you, as an individual</span>
+                                </span>
                               </button>
                             </div>
                             <FieldError message={shown('billToUniversity')} />
