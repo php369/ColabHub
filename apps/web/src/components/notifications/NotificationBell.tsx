@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Bell, CheckCheck, Clock, ArrowRight, Inbox, ChevronRight, X, Sparkles } from 'lucide-react';
+import { Bell, CheckCheck, Inbox, ArrowUpRight, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotificationStream } from '../../hooks/useNotificationStream';
 import {
@@ -12,31 +11,16 @@ import {
   useMarkAllNotificationsRead,
 } from '../../hooks/api/useNotifications';
 import { notificationDeepLink } from '../../utils/notificationLink';
+import { NotificationRow } from './NotificationRow';
 import { SkeletonList } from '../ui/skeletons';
 import { TOUCH_TARGET_CLASS } from '../ui/responsive';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
+import { cn } from '../../utils/cn';
 
-function timeAgo(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
-
-/**
- * Responsive Header Bell + Realtime Notification Popover Card
- * Fully opaque solid card, floating over page content on both desktop and mobile
- * without hiding or dimming the background page content.
- */
 export function NotificationBell() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   const listQuery = useNotificationList({ limit: 15 }, !!user);
   const items = listQuery.data?.items ?? [];
@@ -56,17 +40,6 @@ export function NotificationBell() {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [invalidateNotifications]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
-  }, [open]);
-
   const openItem = (item: NotificationItem) => {
     if (!item.readAt) markRead.mutate(item._id);
     setOpen(false);
@@ -76,158 +49,126 @@ export function NotificationBell() {
   if (!user) return null;
 
   return (
-    <div ref={containerRef} className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className={`relative flex items-center justify-center rounded-full bg-surface border border-border shadow-sm hover:bg-black/5 dark:hover:bg-white/10 transition-all focus:outline-none focus:ring-2 focus:ring-primary/20 active:scale-95 ${TOUCH_TARGET_CLASS}`}
-        aria-label="Notifications"
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            'relative flex items-center justify-center rounded-full',
+            'text-textSecondary transition-colors duration-200',
+            'hover:bg-black/5 hover:text-text dark:hover:bg-white/10',
+            'data-[state=open]:bg-primary/10 data-[state=open]:text-primary',
+            TOUCH_TARGET_CLASS
+          )}
+          aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+        >
+          <Bell className="h-[18px] w-[18px]" />
+          {unread > 0 && (
+            <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-error px-1 text-[10px] font-bold leading-none text-white">
+              {unread > 99 ? '99+' : unread}
+            </span>
+          )}
+        </button>
+      </PopoverTrigger>
+
+      <PopoverContent
+        align="end"
+        side="bottom"
+        sideOffset={10}
+        collisionPadding={{ top: 64, right: 12, bottom: 12, left: 12 }}
+        className={cn(
+          'z-50 flex flex-col overflow-hidden rounded-lg border-border bg-surface p-0 text-text shadow-[0_20px_48px_-16px_oklch(0%_0_0/0.22)]',
+          'w-[min(calc(100vw-1.5rem),22rem)] sm:w-[min(calc(100vw-2rem),24rem)]',
+          'max-h-[min(32rem,calc(100dvh-4.5rem))]'
+        )}
+        onOpenAutoFocus={e => e.preventDefault()}
       >
-        <Bell className="w-5 h-5 text-textSecondary" />
-        {unread > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center shadow-md animate-pulse">
-            {unread > 99 ? '99+' : unread}
-          </span>
-        )}
-      </button>
+        <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+          <div className="min-w-0">
+            <p className="font-heading text-base font-bold tracking-tight text-text">
+              Notifications
+            </p>
+            <p className="mt-0.5 text-xs text-textSecondary">
+              {unread > 0 ? `${unread} unread` : 'You\'re all caught up'}
+            </p>
+          </div>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: 8, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.97 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed left-3 right-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-3 w-auto sm:w-[420px] md:w-[450px] max-h-[85vh] sm:max-h-[34rem] z-50 flex flex-col text-text"
-          >
-            {/* Caret anchoring the panel back to the bell trigger above it —
-                desktop only: the mobile layout is a full-width sheet with no
-                single anchor point to connect to. */}
-            <div className="hidden sm:block absolute -top-[5px] right-5 w-3 h-3 bg-surface border-l border-t border-border rotate-45" />
-
-            <div
-              className="relative flex-1 min-h-0 overflow-hidden rounded-lg border border-border bg-surface flex flex-col"
-              style={{ boxShadow: '0 20px 40px -8px oklch(0% 0 0 / 0.18), 0 8px 16px -4px oklch(0% 0 0 / 0.12)' }}
-            >
-            {/* Header - single surface background, bottom border separates it from the list */}
-            <div className="flex items-center justify-between px-4 py-3.5 border-b border-border bg-surface">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
-                  <Bell className="w-4 h-4" />
-                </div>
-                <span className="font-bold text-text text-base">Notifications</span>
-                {unread > 0 ? (
-                  <span className="px-2 py-0.5 text-xs font-bold bg-primary/10 text-primary rounded-full">
-                    {unread} new
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium bg-success/10 text-success rounded-full border border-success/20">
-                    <Sparkles className="w-3 h-3" /> All read
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                {unread > 0 && (
-                  <button
-                    onClick={() => markAllRead.mutate()}
-                    className="text-xs font-semibold text-primary hover:text-primary/80 transition-colors flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-primary/5 active:scale-95"
-                  >
-                    <CheckCheck className="w-3.5 h-3.5" /> Mark all read
-                  </button>
-                )}
-                <button
-                  onClick={() => setOpen(false)}
-                  className={`flex items-center justify-center text-textSecondary hover:text-text rounded-lg hover:bg-black/5 dark:hover:bg-white/10 sm:hidden ${TOUCH_TARGET_CLASS}`}
-                  aria-label="Close notifications"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Notification List Container */}
-            <div className="flex-1 overflow-y-auto divide-y divide-border bg-surface">
-              {listQuery.isLoading ? (
-                <SkeletonList count={3} className="p-4" />
-              ) : items.length === 0 ? (
-                <div className="py-12 px-6 text-center flex flex-col items-center justify-center bg-surface">
-                  <div className="w-12 h-12 rounded-full bg-surfaceAlt flex items-center justify-center text-textSecondary mb-3">
-                    <Inbox className="w-6 h-6" />
-                  </div>
-                  <p className="text-sm font-semibold text-text">No notifications yet</p>
-                  <p className="text-xs text-textSecondary mt-1 max-w-[220px]">
-                    We'll notify you here when updates, requests, or evaluations arrive.
-                  </p>
-                </div>
-              ) : (
-                items.map((item) => {
-                  const isUnread = !item.readAt;
-                  return (
-                    <button
-                      key={item._id}
-                      onClick={() => openItem(item)}
-                      className={`w-full text-left px-4 py-3.5 transition-all duration-150 relative group flex items-start justify-between gap-3 ${
-                        isUnread
-                          ? 'bg-primary/5 hover:bg-primary/10 font-medium'
-                          : 'bg-surface hover:bg-surfaceAlt'
-                      }`}
-                    >
-                      {/* Unread Left Border Bar */}
-                      {isUnread && (
-                        <span className="absolute left-0 top-0 bottom-0 w-1 bg-primary rounded-r-full" />
-                      )}
-
-                      <div className="flex items-start gap-3 min-w-0 flex-1">
-                        {/* Indicator dot */}
-                        <div className="mt-1 flex-shrink-0">
-                          {isUnread ? (
-                            <span className="w-2.5 h-2.5 rounded-full bg-primary inline-block shadow-sm shadow-primary/30" />
-                          ) : (
-                            <span className="w-2 h-2 rounded-full bg-textSecondary inline-block opacity-40" />
-                          )}
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className={`text-sm leading-snug ${isUnread ? 'font-bold text-text' : 'font-semibold text-text/80'} line-clamp-2`}>
-                            {item.subject || item.templateKey}
-                          </div>
-                          <div className="text-xs text-textSecondary line-clamp-3 mt-1 leading-relaxed">
-                            {item.body}
-                          </div>
-                          <div className="flex items-center gap-1 text-[11px] text-textSecondary mt-1.5">
-                            <Clock className="w-3 h-3 text-textSecondary" />
-                            <span>{timeAgo(item.createdAt)}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Chevron right indicator on hover */}
-                      <div className="opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 self-center text-textSecondary">
-                        <ChevronRight className="w-4 h-4" />
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Footer - plain text link, not a nested button-in-a-box */}
-            <div className="py-2.5 border-t border-border bg-surface">
+          <div className="flex shrink-0 items-center gap-1">
+            {unread > 0 && (
               <button
-                onClick={() => {
-                  setOpen(false);
-                  navigate('/dashboard/notifications');
-                }}
-                className="w-full text-center text-xs font-bold text-textSecondary hover:text-primary transition-colors flex items-center justify-center gap-1.5"
+                type="button"
+                onClick={() => markAllRead.mutate()}
+                className="hidden items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/10 sm:flex"
               >
-                <span>View all notifications</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <CheckCheck className="h-3.5 w-3.5" />
+                Mark all read
               </button>
-            </div>
-            </div>
-          </motion.div>
+            )}
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className={cn(
+                'flex items-center justify-center rounded-full text-textSecondary hover:bg-black/5 hover:text-text dark:hover:bg-white/10 sm:hidden',
+                TOUCH_TARGET_CLASS
+              )}
+              aria-label="Close notifications"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {unread > 0 && (
+          <div className="border-b border-border px-4 py-2 sm:hidden">
+            <button
+              type="button"
+              onClick={() => markAllRead.mutate()}
+              className="flex w-full items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+            >
+              <CheckCheck className="h-3.5 w-3.5" />
+              Mark all as read
+            </button>
+          </div>
         )}
-      </AnimatePresence>
-    </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          {listQuery.isLoading ? (
+            <SkeletonList count={3} className="px-1 py-2" />
+          ) : items.length === 0 ? (
+            <div className="flex flex-col items-center px-4 py-10 text-center">
+              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-surfaceAlt text-textSecondary">
+                <Inbox className="h-5 w-5" />
+              </div>
+              <p className="text-sm font-semibold text-text">Nothing here yet</p>
+              <p className="mt-1 max-w-[200px] text-xs leading-relaxed text-textSecondary">
+                Updates about applications, deadlines, and grades will show up here.
+              </p>
+            </div>
+          ) : (
+            <ul className="space-y-1.5">
+              {items.map(item => (
+                <li key={item._id}>
+                  <NotificationRow item={item} onOpen={openItem} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="border-t border-border bg-surfaceAlt/30 px-4 py-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              navigate('/dashboard/notifications');
+            }}
+            className="flex w-full items-center justify-center gap-1.5 text-xs font-semibold text-textSecondary transition-colors hover:text-primary"
+          >
+            View all notifications
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
