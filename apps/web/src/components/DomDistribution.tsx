@@ -60,7 +60,7 @@ export function DomDistribution({ dom, className, compact }: DomDistributionProp
                     : `${component.conductedMarks} marks · ${component.convertedWeight}% weight`}
                 </span>
               </div>
-              <Progress value={share} max={100} className="h-1.5" />
+              <Progress value={share} max={100} className="h-1.5" variant="primary" />
             </div>
           );
         })}

@@ -298,6 +298,19 @@ router.post('/:id/remove-member', authenticate, authorize('student'), async (req
       return;
     }
 
+    const lockedStatuses = ['applied', 'approved', 'frozen'];
+    if (lockedStatuses.includes(group.status) || group.assignedProjectId) {
+      res.status(403).json({
+        success: false,
+        error: {
+          code: 'GROUP_LOCKED',
+          message: 'Members cannot be removed after the application has been submitted or a project is assigned',
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
     // Remove member from the group
     group.members = group.members.filter(m => m.toString() !== memberId);
 
@@ -871,6 +884,19 @@ router.post('/:id/remove-member-enhanced', authenticate, authorize('student'), a
         error: {
           code: 'CANNOT_REMOVE_LEADER',
           message: 'Cannot remove the group leader',
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    const lockedStatuses = ['applied', 'approved', 'frozen'];
+    if (lockedStatuses.includes(group.status) || group.assignedProjectId) {
+      res.status(403).json({
+        success: false,
+        error: {
+          code: 'GROUP_LOCKED',
+          message: 'Members cannot be removed after the application has been submitted or a project is assigned',
           timestamp: new Date().toISOString(),
         },
       });

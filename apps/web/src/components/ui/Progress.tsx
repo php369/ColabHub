@@ -4,7 +4,7 @@ interface ProgressProps {
   value: number;
   max?: number;
   className?: string;
-  variant?: 'default' | 'success' | 'warning' | 'error';
+  variant?: 'default' | 'success' | 'warning' | 'error' | 'primary';
 }
 
 export function Progress({ value, max = 100, className, variant = 'default' }: ProgressProps) {
@@ -12,6 +12,7 @@ export function Progress({ value, max = 100, className, variant = 'default' }: P
   
   const variantClasses = {
     default: 'bg-accent',
+    primary: 'bg-primary',
     success: 'bg-green-500',
     warning: 'bg-yellow-500',
     error: 'bg-red-500',
