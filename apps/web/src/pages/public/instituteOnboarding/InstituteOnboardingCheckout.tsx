@@ -296,7 +296,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
 
       {/* Right — contact/billing summary + the single payment action. Lifted white sheet: shadow
           falls onto the cream left pane along the split (and upward onto it when stacked). */}
-      <div className="relative z-10 flex-1 bg-white px-6 py-10 shadow-[0_-24px_48px_-18px_rgba(46,42,38,0.18)] sm:px-10 lg:px-14 lg:py-14 lg:shadow-[-32px_0_56px_-16px_rgba(46,42,38,0.22),-8px_0_18px_-10px_rgba(46,42,38,0.1)]">
+      <div className="relative z-10 flex-1 bg-white px-6 py-10 shadow-[0_-8px_24px_-12px_rgba(46,42,38,0.06)] sm:px-10 lg:px-14 lg:py-14 lg:shadow-[-12px_0_28px_-16px_rgba(46,42,38,0.08)]">
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
