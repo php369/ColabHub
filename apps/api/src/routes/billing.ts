@@ -6,6 +6,7 @@ import { PaymentRecord } from '../models/PaymentRecord';
 import { Institute } from '../models/Institute';
 import { createCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
 import { processRazorpayWebhook, WebhookVerificationError } from '../services/paymentGateway/webhookService';
+import { getRazorpayGateway } from '../services/paymentGateway/razorpayGateway';
 import { computeCycleAmounts, gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE } from '../services/paymentGateway/pricingService';
 import { config } from '../config/environment';
 import { audit } from '../services/auditService';
@@ -101,12 +102,17 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
     return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
   }
   const institute = await Institute.findById(instituteId).select(
-    'plan seatLimit accessState billingStatus nextBillingDate gracePeriodEndsAt razorpaySubscriptionId paymentMethodStatus billToUniversity legalName gstin billingAddress payerAddress'
+    'plan seatLimit accessState billingStatus nextBillingDate gracePeriodEndsAt razorpaySubscriptionId paymentMethodStatus billToUniversity legalName gstin billingAddress payerAddress cancelAtCycleEnd cardOnFile recurringCycleAmounts'
   );
   if (!institute) {
     return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
   }
-  res.json({ success: true, data: institute });
+  // M3.1: the billing portal's Checkout.js card-change modal needs this key id client-side —
+  // it's Razorpay's *public* key (the counterpart to the secret used server-side), the same one
+  // every Checkout.js integration on this site already embeds in page source, so returning it
+  // here is not a credential leak. Omitted (undefined) in log-only mode, same as everywhere else.
+  const razorpayKeyId = config.RAZORPAY_KEY_ID;
+  res.json({ success: true, data: { ...institute.toJSON(), razorpayKeyId } });
 }));
 
 // M3: same shape/caps as institutes.ts's billingAddressInputSchema / Institute.ts's
@@ -252,13 +258,76 @@ router.patch('/details', authenticate, authorize('admin', 'institute-admin'), as
   });
 }));
 
+/**
+ * GET /invoices — joins our own invoice ledger (PaymentRecord, MD11) with Razorpay's own
+ * subscription-invoice records (short_url, its own invoice id) by `razorpayPaymentId`, so the
+ * billing portal can show both references per row without a second client-side round trip.
+ * Razorpay side is best-effort: a live-API hiccup here must not break loading of our own
+ * (authoritative) invoice history, so failures are logged and swallowed, not surfaced as a 500.
+ */
 router.get('/invoices', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const instituteId = resolveScopedInstituteId(req);
   if (!instituteId) {
     return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
   }
   const records = await PaymentRecord.find({ instituteId }).sort({ timestamp: -1 }).limit(100);
-  res.json({ success: true, data: records });
+
+  const institute = await Institute.findById(instituteId).select('razorpaySubscriptionId');
+  const gateway = getRazorpayGateway();
+  let razorpayByPaymentId = new Map<string, { shortUrl: string | null }>();
+  if (institute?.razorpaySubscriptionId && gateway.mode === 'razorpay') {
+    try {
+      const invoices = await gateway.fetchSubscriptionInvoices(institute.razorpaySubscriptionId);
+      razorpayByPaymentId = new Map(invoices.filter((inv) => inv.paymentId).map((inv) => [inv.paymentId as string, { shortUrl: inv.shortUrl }]));
+    } catch (err) {
+      logger.warn(`Razorpay invoice fetch failed for subscription ${institute.razorpaySubscriptionId} — showing our own invoices only: ${(err as Error).message}`);
+    }
+  }
+
+  const data = records.map((rec) => ({
+    ...rec.toJSON(),
+    razorpayInvoiceUrl: rec.razorpayPaymentId ? razorpayByPaymentId.get(rec.razorpayPaymentId)?.shortUrl ?? null : null,
+  }));
+  res.json({ success: true, data });
+}));
+
+/**
+ * POST /cancel — cycle-end cancellation only (locked product decision: full access continues
+ * through the already-paid cycle). Records the *request*; `institute.accessState` is only ever
+ * flipped to 'cancelled' by the `subscription.cancelled` webhook once Razorpay actually ends it
+ * (webhookService.ts's handleSubscriptionCancelled) — never here, so this route can't race a
+ * webhook that arrives before its own response does.
+ */
+router.post('/cancel', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+  const instituteId = resolveScopedInstituteId(req);
+  if (!instituteId) {
+    return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
+  }
+  const institute = await Institute.findById(instituteId);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+  if (!institute.razorpaySubscriptionId) {
+    return res.status(400).json({ success: false, error: { code: 'NO_SUBSCRIPTION', message: 'There is no active subscription to cancel' } });
+  }
+  if (institute.cancelAtCycleEnd || institute.accessState === 'cancelled') {
+    return res.status(400).json({ success: false, error: { code: 'ALREADY_CANCELLING', message: 'A cancellation is already scheduled for this subscription' } });
+  }
+
+  await getRazorpayGateway().cancelSubscription(institute.razorpaySubscriptionId, true);
+  institute.cancelAtCycleEnd = true;
+  await institute.save();
+  invalidateInstituteCache();
+
+  await audit({
+    req,
+    action: 'billing.cancel-requested',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { subscriptionId: institute.razorpaySubscriptionId, effectiveAt: institute.nextBillingDate },
+  });
+
+  res.json({ success: true, data: { cancelAtCycleEnd: true, effectiveAt: institute.nextBillingDate } });
 }));
 
 export default router;

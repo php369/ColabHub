@@ -130,6 +130,13 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   institute.billingStatus = 'active';
   institute.nextBillingDate = sub.charge_at ? new Date(sub.charge_at * 1000) : institute.nextBillingDate;
   institute.gracePeriodEndsAt = undefined;
+  // Billing-portal (M3.1): the only source of "current card on file" — Razorpay has no endpoint
+  // to fetch a subscription's current payment method independent of a payment. Refreshes on every
+  // successful charge, including after a Checkout.js card-change on an active subscription (that
+  // flow itself charges nothing, so the display stays on the prior card until the next cycle).
+  if (payment.card) {
+    institute.cardOnFile = { last4: payment.card.last4, network: payment.card.network, type: payment.card.type };
+  }
   if (isCycleOne || isFirstEverAccessState) {
     // M2: dependent records (SystemConfig, institute-admin User) before the flip — same G14
     // ordering as admin/:id/approve. Idempotent no-op if a prior delivery already provisioned.
@@ -229,11 +236,37 @@ async function handleSubscriptionCompleted(payload: any): Promise<void> {
   await notifyInstituteAdmins(institute, 'billing.subscription-completed', {});
 }
 
+async function handleSubscriptionCancelled(payload: any): Promise<void> {
+  const sub = payload.payload.subscription.entity;
+  const institute = await findInstituteBySubscription(sub.id);
+  if (!institute) return;
+
+  // Fires once Razorpay actually ends the subscription — either the cycle-end cancellation our
+  // own POST /billing/cancel requested (institute.cancelAtCycleEnd was true), or an immediate
+  // cancellation triggered some other way (support/dashboard). Either way this webhook, not the
+  // cancel route itself, is the sole authority that flips access — the route only ever records the
+  // *request*, matching the plan's "full access through the paid cycle" decision.
+  institute.billingStatus = 'cancelled';
+  institute.accessState = 'cancelled';
+  await institute.save();
+  invalidateInstituteCache();
+
+  await audit({
+    action: 'billing.subscription-cancelled',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { subscriptionId: sub.id, wasScheduled: !!institute.cancelAtCycleEnd },
+  });
+
+  await notifyInstituteAdmins(institute, 'billing.subscription-cancelled', {});
+}
+
 const HANDLERS: Record<string, (payload: any) => Promise<void>> = {
   'subscription.charged': handleSubscriptionCharged,
   'subscription.pending': handleSubscriptionPending,
   'subscription.halted': handleSubscriptionHalted,
   'subscription.completed': handleSubscriptionCompleted,
+  'subscription.cancelled': handleSubscriptionCancelled,
 };
 
 /**

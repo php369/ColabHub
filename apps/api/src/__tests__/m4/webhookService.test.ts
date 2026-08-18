@@ -29,7 +29,7 @@ function eventIdFor(name: string): string {
   return `evt_test_${name}_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 }
 
-function subscriptionChargedPayload(opts: { subscriptionId: string; paymentId: string; paidCount: number; amount: number; chargeAt: number }) {
+function subscriptionChargedPayload(opts: { subscriptionId: string; paymentId: string; paidCount: number; amount: number; chargeAt: number; card?: { last4: string; network: string; type: string } }) {
   return {
     entity: 'event',
     account_id: 'acc_test',
@@ -54,10 +54,30 @@ function subscriptionChargedPayload(opts: { subscriptionId: string; paymentId: s
           description: 'Recurring Payment via Subscription', email: 'poc@example.com', contact: '+919876543210',
           customer_id: 'cust_test', notes: [], fee: 100, tax: 0, error_code: null, error_description: null,
           created_at: 1567690382,
+          ...(opts.card ? { card_id: 'card_test', card: { id: 'card_test', name: 'Jane POC', last4: opts.card.last4, network: opts.card.network, type: opts.card.type, expiry_month: 2, expiry_year: 2030 } } : {}),
         },
       },
     },
     created_at: 1567690383,
+  };
+}
+
+function subscriptionCancelledPayload(subscriptionId: string) {
+  return {
+    entity: 'event', account_id: 'acc_test', event: 'subscription.cancelled', contains: ['subscription'],
+    payload: {
+      subscription: {
+        entity: {
+          id: subscriptionId, entity: 'subscription', plan_id: 'plan_test', customer_id: 'cust_test',
+          status: 'cancelled', type: 2, current_start: 1572892200, current_end: 1575484200,
+          ended_at: 1575484200, quantity: 1, notes: {}, charge_at: null, start_at: 1570213800,
+          end_at: 2102178600, auth_attempts: 0, total_count: 1200, paid_count: 3, customer_notify: true,
+          created_at: 1567689895, expire_by: null, short_url: null, has_scheduled_changes: false,
+          change_scheduled_at: null, source: 'api', remaining_count: 1197,
+        },
+      },
+    },
+    created_at: 1575484201,
   };
 }
 
@@ -359,6 +379,36 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
   it('an unrecognized event type is acknowledged without throwing', async () => {
     const body = JSON.stringify({ entity: 'event', event: 'payment.dispute.created', payload: {} });
     await expect(processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('unknown'))).resolves.not.toThrow();
+  });
+
+  it('M3.1: a charge carrying a card object snapshots it onto institute.cardOnFile', async () => {
+    const subId = `sub_${instituteId}_card`;
+    await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active' });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionChargedPayload({
+      subscriptionId: subId, paymentId: 'pay_card', paidCount: 4, amount: 47_20_000, chargeAt: 4,
+      card: { last4: '5558', network: 'MasterCard', type: 'credit' },
+    }));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('card'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.cardOnFile).toEqual({ last4: '5558', network: 'MasterCard', type: 'credit' });
+  });
+
+  it('M3.1: subscription.cancelled flips accessState/billingStatus to cancelled regardless of how it was triggered', async () => {
+    const subId = `sub_${instituteId}_cancel`;
+    await Institute.updateOne({ _id: instituteId }, {
+      razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active', cancelAtCycleEnd: true,
+    });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionCancelledPayload(subId));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('cancelled'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBe('cancelled');
+    expect(institute!.billingStatus).toBe('cancelled');
   });
 
   it('dedupes a redelivered event by X-Razorpay-Event-Id — second delivery is a no-op', async () => {

@@ -148,8 +148,10 @@ export const ROLE_NAVIGATION = {
   // M3 (docs/plan/MONETIZATION_PLAN.md): a paying institute's own scoped console — same
   // Term Plan/Eligibility Upload/Control Panel/Notification Rules surfaces the global admin
   // uses (each already institute-scoped server-side for this role since M1), plus a
-  // scoped Master Control and the new Billing page. Deliberately omits Institute Enrolments
-  // and Feedback (MD7 exclusions — those stay global-admin-only).
+  // scoped Master Control. Deliberately omits Institute Enrolments and Feedback (MD7
+  // exclusions — those stay global-admin-only). Billing (M3.1) is deliberately NOT a nav
+  // item here — it's a standalone, new-tab page linked from the sidebar's profile popover
+  // (Sidebar.tsx), not part of the in-app page set.
   'institute-admin': [
     { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: 'oklch(51% 0.19 262)' },
     { label: 'Term Plan', path: '/dashboard/admin/terms', icon: 'CalendarRange', color: 'oklch(58% 0.14 195)' },
@@ -159,7 +161,6 @@ export const ROLE_NAVIGATION = {
     // Same deliberately muted accent as the global admin's Master Control — highest-stakes
     // surface in this role's own list too.
     { label: 'Master Control', path: '/dashboard/admin/system', icon: 'Shield', color: 'oklch(38% 0.06 240)' },
-    { label: 'Billing', path: '/dashboard/institute-admin/billing', icon: 'CreditCard', color: 'oklch(56% 0.16 40)' },
   ],
 
 } as const;

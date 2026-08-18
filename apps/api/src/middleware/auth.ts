@@ -75,8 +75,10 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
       // suspended-non-payment lockout — resolving the underlying payment problem requires
       // reaching this page. `req.originalUrl` (not req.path) so the check is correct
       // regardless of router-nesting depth — this middleware is shared across every route file.
+      // M3.1: 'cancelled' gets the same exemption — the billing portal is also where the final
+      // invoice history and any future resubscribe path live.
       const isBillingRoute = req.originalUrl.startsWith('/api/v1/billing') && !req.originalUrl.startsWith('/api/v1/billing/webhook');
-      if (accessState === 'suspended-non-payment' && isBillingRoute) {
+      if ((accessState === 'suspended-non-payment' || accessState === 'cancelled') && isBillingRoute) {
         next();
         return;
       }
@@ -89,14 +91,22 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
         next();
         return;
       }
-      if (accessState === 'frozen-pending-dns' || accessState === 'suspended-non-payment') {
+      if (accessState === 'frozen-pending-dns' || accessState === 'suspended-non-payment' || accessState === 'cancelled') {
+        const codeByState = {
+          'frozen-pending-dns': 'INSTITUTE_FROZEN_PENDING_DNS',
+          'suspended-non-payment': 'INSTITUTE_SUSPENDED_NON_PAYMENT',
+          cancelled: 'INSTITUTE_SUBSCRIPTION_CANCELLED',
+        } as const;
+        const messageByState = {
+          'frozen-pending-dns': 'Your institute is pending DNS verification.',
+          'suspended-non-payment': "Your institute's access is suspended due to non-payment. Contact your institute admin.",
+          cancelled: "Your institute's subscription has ended. Contact your institute admin to resubscribe.",
+        } as const;
         res.status(403).json({
           success: false,
           error: {
-            code: accessState === 'frozen-pending-dns' ? 'INSTITUTE_FROZEN_PENDING_DNS' : 'INSTITUTE_SUSPENDED_NON_PAYMENT',
-            message: accessState === 'frozen-pending-dns'
-              ? 'Your institute is pending DNS verification.'
-              : "Your institute's access is suspended due to non-payment. Contact your institute admin.",
+            code: codeByState[accessState],
+            message: messageByState[accessState],
             timestamp: new Date().toISOString(),
           },
         });

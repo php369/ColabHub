@@ -16,6 +16,21 @@ import { generateAccessToken } from '../../services/jwtService';
 import { invalidateInstituteCache } from '../../services/instituteService';
 import { invalidateSystemConfigCache } from '../../services/systemConfigService';
 
+// M3.1: POST /billing/cancel below calls the real gateway (dummy RAZORPAY_KEY_ID/SECRET are set
+// in __tests__/setup.ts, which would otherwise fire a real, failing HTTP call to Razorpay) — same
+// network-boundary mock checkoutService.test.ts already uses for the same reason.
+jest.mock('../../services/paymentGateway/razorpayGateway', () => ({
+  getRazorpayGateway: () => ({
+    mode: 'razorpay',
+    createPlan: jest.fn(),
+    createSubscription: jest.fn(),
+    fetchSubscription: jest.fn(),
+    cancelSubscription: jest.fn(async () => undefined),
+    fetchSubscriptionInvoices: jest.fn(async () => []),
+    verifyWebhookSignature: jest.fn(),
+  }),
+}));
+
 describe('M4 — billing route gating', () => {
   const app = createApp();
   let instituteId: mongoose.Types.ObjectId;
@@ -78,5 +93,85 @@ describe('M4 — billing route gating', () => {
     const res = await request(app).get('/api/v1/billing/status').set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(403);
     expect(res.body?.error?.code).toBe('INSTITUTE_FROZEN_PENDING_DNS');
+  });
+
+  // M3.1: 'cancelled' gets the same billing-route exemption as suspended-non-payment.
+  it('lets a cancelled institute-admin reach the billing routes but blocks everything else', async () => {
+    await Institute.updateOne({ _id: instituteId }, { accessState: 'cancelled' });
+    invalidateInstituteCache();
+
+    const status = await request(app).get('/api/v1/billing/status').set('Authorization', `Bearer ${adminToken}`);
+    expect(status.status).toBe(200);
+
+    const other = await request(app).get('/api/v1/terms').set('Authorization', `Bearer ${adminToken}`);
+    expect(other.status).toBe(403);
+    expect(other.body?.error?.code).toBe('INSTITUTE_SUBSCRIPTION_CANCELLED');
+  });
+});
+
+describe('M3.1 — POST /billing/cancel', () => {
+  const app = createApp();
+  let instituteId: mongoose.Types.ObjectId;
+  let adminToken: string;
+  const domain = () => `m31-cancel-${Date.now()}-${Math.floor(Math.random() * 1e6)}.example`;
+
+  beforeAll(async () => {
+    await connectDatabase();
+  });
+
+  afterAll(async () => {
+    await mongoose.connection.close();
+  });
+
+  beforeEach(async () => {
+    const testDomain = domain();
+    const institute = await Institute.create({
+      name: 'M3.1 Cancel Test University', status: 'active', emailDomains: [testDomain], timezone: 'Asia/Kolkata',
+      accessState: 'active', billingStatus: 'active', razorpaySubscriptionId: `sub_cancel_${Date.now()}`,
+      nextBillingDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000),
+    });
+    instituteId = institute._id;
+    await SystemConfig.create({ instituteId, instituteName: institute.name, allowedEmailDomains: [testDomain] });
+    invalidateInstituteCache();
+    invalidateSystemConfigCache(instituteId.toString());
+
+    const admin = await User.create({
+      name: 'M3.1 Institute Admin', email: `m31-inst-admin-${Date.now()}@${testDomain}`,
+      googleId: `g-m31-inst-admin-${Date.now()}`, role: 'institute-admin', instituteId,
+    });
+    adminToken = generateAccessToken({ userId: admin._id.toString(), email: admin.email, name: admin.name, role: 'institute-admin' as any });
+  });
+
+  afterEach(async () => {
+    await User.deleteMany({ instituteId });
+    await SystemConfig.deleteMany({ instituteId });
+    await Institute.deleteMany({ _id: instituteId });
+    invalidateInstituteCache();
+    invalidateSystemConfigCache(instituteId.toString());
+  });
+
+  it('schedules a cycle-end cancellation, marking cancelAtCycleEnd without touching accessState', async () => {
+    const res = await request(app).post('/api/v1/billing/cancel').set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.cancelAtCycleEnd).toBe(true);
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.cancelAtCycleEnd).toBe(true);
+    expect(institute!.accessState).toBe('active'); // full access continues through the paid cycle
+  });
+
+  it('rejects a second cancel request once one is already scheduled', async () => {
+    await request(app).post('/api/v1/billing/cancel').set('Authorization', `Bearer ${adminToken}`);
+    const res = await request(app).post('/api/v1/billing/cancel').set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('ALREADY_CANCELLING');
+  });
+
+  it('rejects cancelling when there is no subscription to cancel', async () => {
+    await Institute.updateOne({ _id: instituteId }, { $unset: { razorpaySubscriptionId: '' } });
+    invalidateInstituteCache();
+    const res = await request(app).post('/api/v1/billing/cancel').set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('NO_SUBSCRIPTION');
   });
 });

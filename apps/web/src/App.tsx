@@ -66,7 +66,7 @@ const FeedbackPage = lazy(() => import('./pages/admin/FeedbackPage').then(m => (
 const NotificationChannelsPage = lazy(() => import('./pages/admin/NotificationChannelsPage').then(m => ({ default: m.NotificationChannelsPage })));
 const InstituteEnrolmentsPage = lazy(() => import('./pages/admin/InstituteEnrolmentsPage').then(m => ({ default: m.InstituteEnrolmentsPage })));
 const AdminCheckoutPage = lazy(() => import('./pages/admin/billing/AdminCheckoutPage').then(m => ({ default: m.AdminCheckoutPage })));
-const InstituteBillingPage = lazy(() => import('./pages/admin/billing/InstituteBillingPage').then(m => ({ default: m.InstituteBillingPage })));
+const BillingPortalPage = lazy(() => import('./pages/billing/BillingPortalPage').then(m => ({ default: m.BillingPortalPage })));
 const InstituteOnboardingPage = lazy(() => import('./pages/public/InstituteOnboardingPage').then(m => ({ default: m.InstituteOnboardingPage })));
 const InstituteEnrollLandingPage = lazy(() => import('./pages/public/InstituteEnrollLandingPage').then(m => ({ default: m.InstituteEnrollLandingPage })));
 const ProfilePage = lazy(() => import('./pages/profile/ProfilePage').then(m => ({ default: m.ProfilePage })));
@@ -243,12 +243,6 @@ function DashboardRoutes() {
           <AdminCheckoutPage />
         </AuthGuard>
       } />
-      <Route path="/institute-admin/billing" element={
-        <AuthGuard requiredRole={['admin', 'institute-admin']}>
-          <InstituteBillingPage />
-        </AuthGuard>
-      } />
-
       {/* View-only routes (G11) */}
       <Route path="/view-only/students" element={
         <AuthGuard requiredRole="view-only">
@@ -332,6 +326,23 @@ function App() {
                         <Suspense fallback={<InstituteOnboardingSkeleton variant="enroll" statusMessage="Preparing your enrollment…" statusHint="This only takes a moment." />}>
                           <InstituteEnrollLandingPage />
                         </Suspense>
+                      } />
+
+                      {/* M3.1: the billing portal — deliberately top-level, outside /dashboard/*,
+                          so it renders with no AppLayout/Sidebar chrome at all (a standalone page,
+                          same shell-free treatment as the M2 checkout it visually matches). Opened
+                          in a new tab from the sidebar's profile popover (Sidebar.tsx) rather than
+                          being a nav item, and reachable at plain /billing on this same origin —
+                          the "billing.colabhub.in" framing from the design brief is a DNS-level
+                          concern outside this app, not a route it needs to construct. Still fully
+                          authenticated: AuthGuard reads the same localStorage-backed session any
+                          same-origin tab already shares, no token-in-URL needed. */}
+                      <Route path="/billing" element={
+                        <AuthGuard requiredRole={['admin', 'institute-admin']}>
+                          <Suspense fallback={<SRMPageLoader />}>
+                            <BillingPortalPage />
+                          </Suspense>
+                        </AuthGuard>
                       } />
 
                       {/* Protected routes */}

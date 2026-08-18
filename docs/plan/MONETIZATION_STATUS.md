@@ -23,6 +23,12 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M6 | Landing page pricing + FAQ section | DONE | 2026-08-18 | 378bb95 |
 | M7 | Platform hygiene (AuditLog retention + MoM streaming) | TODO | | |
 | M8 | Security hardening & review pass | TODO | | |
+| M3.1 | Billing portal redesign (not in original plan — see below) | DONE | 2026-08-18 | pending |
+
+**M3.1** is out-of-band scope, not one of MONETIZATION_PLAN.md's original M0–M8 phases — it replaces
+the simple in-app `InstituteBillingPage` M3 built (that page's plan text never actually called for a
+hosted billing portal) with a standalone, new-tab billing/subscription-management page. Recorded
+here rather than folded into M3's own evidence, per that entry's own addendum note.
 
 ---
 
@@ -342,3 +348,57 @@ replaced (see follow-up work, not yet landed) by a standalone new-tab billing pa
 the profile popover, matching the M2 checkout's visual language, with authentic Razorpay-backed
 card/invoice/cancellation support. Track that follow-up here once it lands rather than folding it
 retroactively into this entry.
+
+### M3.1 — Billing portal redesign (2026-08-18)
+
+- **Deletes** the M3 in-app `InstituteBillingPage.tsx` and its `/dashboard/institute-admin/billing`
+  route/nav entry entirely — replaced by a standalone page at top-level `/billing` (outside
+  `/dashboard/*`, no `AppLayout`/`Sidebar` chrome, same shell-free treatment as the M2 checkout it
+  visually matches: 35% left branding column / 65% right management column, same cream/white
+  palette and `Wordmark`). Opened in a new tab from an institute-admin-only "Billing" item added to
+  `Sidebar.tsx`'s profile popover (both desktop and mobile blocks) with an external-link icon —
+  never a nav-list item, per the locked design brief. `AuthGuard` on the route reads the same
+  localStorage-backed session any same-origin tab already shares — no token in the URL. The
+  design brief's "billing.colabhub.in" framing is a DNS/reverse-proxy concern outside this app; the
+  route itself is a same-origin path (`/billing`), matching the explicit "no new DNS record and
+  hosting" decision.
+- **Razorpay capability corrections applied per the user's direct correction, not initial doc
+  research**: `subscription_card_change` (Checkout.js) works on a healthy `active` subscription,
+  not only failed/pending ones — the pencil-icon "Update card" action is unconditional. Confirmed
+  no Razorpay concept of multiple payment methods on one subscription (one mandate, replace-only) —
+  the portal deliberately has no "add payment method" affordance, a visible deviation from the
+  hireme.so reference screenshots the brief was modeled on.
+- **`institute.cardOnFile`** (`{ last4, network, type }`, `Institute.ts`) is the sole source of
+  "current card" — captured from `payment.entity.card` on every successful charge
+  (`webhookService.ts`'s `handleSubscriptionCharged`), never live-fetched: Razorpay has no
+  "current card on a subscription" endpoint independent of a payment, and a card change on an
+  `active` subscription fires no immediate charge (that auto-charge behavior is `pending`-state
+  only, confirmed against Razorpay's docs), so the snapshot is honestly stale until the next real
+  cycle charge — the UI says so rather than guessing a fresher value.
+- **Cancellation is cycle-end only** (`cancel_at_cycle_end: 1`) — a locked product decision (full
+  access continues through the already-paid cycle, matching Stripe/hireme.so convention). New
+  `InstituteAccessState`/`InstituteBillingStatus` value `'cancelled'` and `Institute.cancelAtCycleEnd`
+  flag added. `POST /billing/cancel` only ever records the *request* (sets `cancelAtCycleEnd`,
+  calls Razorpay); a new `subscription.cancelled` webhook handler
+  (`handleSubscriptionCancelled`) is the sole authority that flips `accessState`/`billingStatus` to
+  `'cancelled'`, once Razorpay actually ends the subscription — avoids the route racing a webhook
+  that arrives before its own response does. `middleware/auth.ts`'s access gate extended:
+  `'cancelled'` blocks every route except billing (same exemption pattern as
+  `suspended-non-payment`, new error code `INSTITUTE_SUBSCRIPTION_CANCELLED`).
+- **`razorpayGateway.ts`** gained `fetchSubscriptionInvoices()` (GET
+  `/subscriptions/:id/invoices`) and `cancelSubscription()` now takes an explicit
+  `cancelAtCycleEnd` boolean (previously hardcoded to immediate/`0`). `GET /billing/invoices`
+  joins Razorpay's own invoice `short_url` onto each `PaymentRecord` by `razorpayPaymentId`,
+  best-effort (a live-API failure here is logged and swallowed, never breaks loading of our own
+  authoritative invoice history — MD11's ledger stays the source of truth either way).
+  `GET /billing/status` now also returns `cancelAtCycleEnd`, `cardOnFile`, `recurringCycleAmounts`,
+  and the Razorpay public key id (safe to expose — Checkout.js needs it client-side for the
+  card-change modal; it's the same key every Checkout.js integration on this site already embeds
+  in page source).
+- **Tests**: 2 new cases in `__tests__/m4/webhookService.test.ts` (card snapshot on charge,
+  `subscription.cancelled` handler), 5 new cases in `__tests__/m4/billingRouteGating.test.ts`
+  (`'cancelled'` state's billing-route exemption + block, `POST /billing/cancel`'s schedule/
+  double-cancel/no-subscription paths) — full suite (51 suites, 397 tests) green.
+- Builds: `tsc -p apps/api/tsconfig.build.json` and `pnpm --filter web build:check` both green.
+  **Not yet live-verified in a browser** — pending commit/deploy (API changes must reach Render
+  before visual verification, per this repo's standing rule).

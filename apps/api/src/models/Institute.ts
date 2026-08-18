@@ -46,10 +46,22 @@ export type InstitutePlan = 'standard' | 'institution';
  * value so the enforcement point (M1) can grandfather it in as 'active' without a
  * migration. Never set a Mongoose `default` here.
  */
-export type InstituteAccessState = 'frozen-pending-dns' | 'active' | 'overdue' | 'suspended-non-payment';
+export type InstituteAccessState = 'frozen-pending-dns' | 'active' | 'overdue' | 'suspended-non-payment' | 'cancelled';
 
 /** M0/MD4: mirrors accessState's billing-relevant subset; M4 owns all transitions. */
-export type InstituteBillingStatus = 'none' | 'active' | 'failed' | 'suspended';
+export type InstituteBillingStatus = 'none' | 'active' | 'failed' | 'suspended' | 'cancelled';
+
+/** Billing-portal (M3.1) card snapshot — captured from `payment.entity.card` on every successful
+ * charge (see webhookService.ts's handleSubscriptionCharged), never fetched live: Razorpay has no
+ * "current card on a subscription" endpoint distinct from payment history, and a card changed via
+ * the Checkout.js `subscription_card_change` flow on an *active* subscription triggers no
+ * immediate charge (that auto-charge behavior is `pending`-state-only) — so this snapshot is only
+ * ever as fresh as the institute's most recent successful cycle charge, by design. */
+export interface ICardOnFile {
+  last4: string;
+  network: string;
+  type: string;
+}
 
 export interface IInstitute extends Document {
   _id: mongoose.Types.ObjectId;
@@ -149,6 +161,12 @@ export interface IInstitute extends Document {
   billingAddress?: IBillingAddress;
   /** MD12 opt-out path: the individual payer's own address, used when billToUniversity is false. */
   payerAddress?: IBillingAddress;
+  /** Billing-portal (M3.1): true once a cycle-end cancellation has been requested (`cancel_at_cycle_end: 1`)
+   * but not yet taken effect — access stays 'active' through the paid cycle by design; the
+   * `subscription.cancelled` webhook flips accessState/billingStatus to 'cancelled' once Razorpay
+   * actually ends it. Never set back to false — 'cancelled' state supersedes it. */
+  cancelAtCycleEnd?: boolean;
+  cardOnFile?: ICardOnFile;
 
   createdAt: Date;
   updatedAt: Date;
@@ -315,8 +333,8 @@ const InstituteSchema = new Schema<IInstitute>({
     igst: { type: Number, min: 0 },
     total: { type: Number, min: 0 },
   },
-  accessState: { type: String, enum: ['frozen-pending-dns', 'active', 'overdue', 'suspended-non-payment'] },
-  billingStatus: { type: String, enum: ['none', 'active', 'failed', 'suspended'] },
+  accessState: { type: String, enum: ['frozen-pending-dns', 'active', 'overdue', 'suspended-non-payment', 'cancelled'] },
+  billingStatus: { type: String, enum: ['none', 'active', 'failed', 'suspended', 'cancelled'] },
   razorpaySubscriptionId: { type: String, trim: true, maxlength: 200 },
   razorpayCustomerId: { type: String, trim: true, maxlength: 200 },
   paymentMethodStatus: { type: String, trim: true, maxlength: 100 },
@@ -337,6 +355,12 @@ const InstituteSchema = new Schema<IInstitute>({
   },
   billingAddress: { type: BillingAddressSchema },
   payerAddress: { type: BillingAddressSchema },
+  cancelAtCycleEnd: { type: Boolean },
+  cardOnFile: {
+    last4: { type: String, trim: true, maxlength: 4 },
+    network: { type: String, trim: true, maxlength: 40 },
+    type: { type: String, trim: true, maxlength: 20 },
+  },
 }, {
   timestamps: true,
   toJSON: {

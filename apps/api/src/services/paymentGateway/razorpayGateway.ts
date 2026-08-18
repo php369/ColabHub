@@ -51,12 +51,28 @@ export interface RazorpaySubscription {
   remainingCount: number;
 }
 
+/** Fields confirmed against Razorpay's "Fetch Invoices for a Subscription" API
+ * (GET /v1/subscriptions/:id/invoices) — `shortUrl` is a payment-collection page, not a PDF. */
+export interface RazorpaySubscriptionInvoice {
+  id: string;
+  paymentId: string | null;
+  status: string;
+  amount: number;
+  amountPaid: number;
+  shortUrl: string | null;
+  issuedAt: number | null;
+}
+
 export interface RazorpayGateway {
   readonly mode: 'razorpay' | 'log-only';
   createPlan(params: RazorpayPlanParams): Promise<RazorpayPlan>;
   createSubscription(params: RazorpaySubscriptionParams): Promise<RazorpaySubscription>;
   fetchSubscription(subscriptionId: string): Promise<RazorpaySubscription>;
-  cancelSubscription(subscriptionId: string): Promise<void>;
+  /** `cancelAtCycleEnd: true` (`cancel_at_cycle_end: 1`) lets access continue through the paid
+   * cycle — the institute-facing cancel action always uses this; `false` is immediate and is
+   * currently unused by any route but kept available for support/admin tooling. */
+  cancelSubscription(subscriptionId: string, cancelAtCycleEnd: boolean): Promise<void>;
+  fetchSubscriptionInvoices(subscriptionId: string): Promise<RazorpaySubscriptionInvoice[]>;
   /** HMAC-SHA256 of the exact raw request body, hex-compared against X-Razorpay-Signature. */
   verifyWebhookSignature(rawBody: string | Buffer, signature: string | undefined): boolean;
 }
@@ -144,11 +160,24 @@ class LiveRazorpayGateway implements RazorpayGateway {
     return mapSubscription(data);
   }
 
-  async cancelSubscription(subscriptionId: string): Promise<void> {
+  async cancelSubscription(subscriptionId: string, cancelAtCycleEnd: boolean): Promise<void> {
     await this.request(`/subscriptions/${subscriptionId}/cancel`, {
       method: 'POST',
-      body: JSON.stringify({ cancel_at_cycle_end: 0 }),
+      body: JSON.stringify({ cancel_at_cycle_end: cancelAtCycleEnd ? 1 : 0 }),
     });
+  }
+
+  async fetchSubscriptionInvoices(subscriptionId: string): Promise<RazorpaySubscriptionInvoice[]> {
+    const data = await this.request<{ items: any[] }>(`/subscriptions/${subscriptionId}/invoices`, { method: 'GET' });
+    return (data.items ?? []).map((raw) => ({
+      id: raw.id,
+      paymentId: raw.payment_id ?? null,
+      status: raw.status,
+      amount: raw.amount,
+      amountPaid: raw.amount_paid ?? 0,
+      shortUrl: raw.short_url ?? null,
+      issuedAt: raw.issued_at ?? null,
+    }));
   }
 
   verifyWebhookSignature(rawBody: string | Buffer, signature: string | undefined): boolean {
@@ -187,8 +216,13 @@ class LogOnlyRazorpayGateway implements RazorpayGateway {
     return { id: subscriptionId, status: 'created', shortUrl: null, chargeAt: null, startAt: 0, paidCount: 0, remainingCount: 0 };
   }
 
-  async cancelSubscription(subscriptionId: string): Promise<void> {
-    logger.info(`💳 [log-only razorpay] cancelSubscription ${subscriptionId}`);
+  async cancelSubscription(subscriptionId: string, cancelAtCycleEnd: boolean): Promise<void> {
+    logger.info(`💳 [log-only razorpay] cancelSubscription ${subscriptionId} cancelAtCycleEnd=${cancelAtCycleEnd}`);
+  }
+
+  async fetchSubscriptionInvoices(subscriptionId: string): Promise<RazorpaySubscriptionInvoice[]> {
+    logger.info(`💳 [log-only razorpay] fetchSubscriptionInvoices ${subscriptionId}`);
+    return [];
   }
 
   verifyWebhookSignature(): boolean {

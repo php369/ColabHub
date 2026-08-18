@@ -32,6 +32,7 @@ import {
   BellIcon,
   Building2Icon,
 } from '../ui/Icons';
+import { CreditCard, ExternalLink } from 'lucide-react';
 
 // Icon components for navigation
 const IconComponents = {
@@ -453,6 +454,19 @@ export function Sidebar() {
                   <SettingsIcon className="w-4 h-4" />
                   Settings
                 </Link>
+                {user?.role === 'institute-admin' && (
+                  <a
+                    href="/billing"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setIsProfileMenuOpen(false)}
+                    className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    Billing
+                    <ExternalLink className="w-3 h-3 ml-auto text-textSecondary" />
+                  </a>
+                )}
                 <button
                   onClick={() => logout()}
                   className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
@@ -645,6 +659,19 @@ export function Sidebar() {
                           <SettingsIcon className="w-4 h-4" />
                           Settings
                         </Link>
+                        {user?.role === 'institute-admin' && (
+                          <a
+                            href="/billing"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => setIsProfileMenuOpen(false)}
+                            className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
+                          >
+                            <CreditCard className="w-4 h-4" />
+                            Billing
+                            <ExternalLink className="w-3 h-3 ml-auto text-textSecondary" />
+                          </a>
+                        )}
                         <button
                           onClick={() => logout()}
                           className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
