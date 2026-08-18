@@ -17,7 +17,7 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M0 | Schema + role foundation | DONE | 2026-08-10 | a53075f |
 | M1 | Server-side authorization + institute-wide access gating | DONE | 2026-08-10 | c385e48 |
 | M2 | Redesigned self-serve onboarding, payment, and DNS-unlock flow | DONE | 2026-08-18 | 378bb95 |
-| M3 | Institute-admin dashboard, nav, and scoped user-management UI | TODO | | |
+| M3 | Institute-admin dashboard, nav, and scoped user-management UI | DONE | 2026-08-18 | 8af531f |
 | M4 | Razorpay integration: checkout UI + recurring subscriptions + webhooks | DONE | 2026-08-16 | 8afc82a |
 | M5 | Global-admin promo-code management panel | TODO | | |
 | M6 | Landing page pricing + FAQ section | DONE | 2026-08-18 | 378bb95 |
@@ -305,3 +305,40 @@ and re-running the verification commands, not by re-doing the phase.)*
   stated prerequisite; visual coordination with V2 landing work (`8b7d389`, `6b4ea11`) predates
   and was reused by this phase rather than redone.
 - Builds/tests: same green re-verification as M2 above (shared commit, shared suite run).
+
+### M3 — Institute-admin dashboard, nav, and scoped user-management UI (2026-08-18)
+
+- **Backend**: `institute-admin` widened onto every Master-Control-needed route with a real
+  tenant pin, not just a role check — `users.ts` (`GET /`), `projects.ts` (closed a **pre-existing
+  cross-tenant leak**: institute-admin previously fell through to an unscoped `{}` query),
+  `applications.ts`, `viewOnly.ts`, `meetings.ts` (`/admin`), and `audit.ts` (rewritten off
+  `adminGuard()` onto `authorize('admin', 'institute-admin')`, `parseFilters()` now tenant-pins
+  non-admin callers). `admin.ts`'s `PATCH /users/:userId/role`, `DELETE /users/:userId`,
+  `POST /users/add` widened with MD13-compliant guards in `adminService.ts`
+  (`updateUserRole`/`deleteUser` gained `callerInstituteId`): institute-admin role changes are
+  rejected with `400 USE_TRANSFER_FLOW` (must go through the M0 transfer flow, not a direct edit),
+  admin-role grants/removals stay `403`-blocked to the global admin only. `billing.ts`'s
+  `POST /checkout` widened (`instituteId` made optional with a manual presence check for the
+  institute-admin-pinned case) and a new `PATCH /billing/details` route added (full MD12
+  validation, GSTIN/state cross-check, `recurringCycleAmounts` recompute).
+- **Frontend**: institute-admin nav entries, new `InstituteAdminDashboard`, `MasterControlPage`
+  locked to no cross-institute picker for institute-admin, MD13 transfer-flow UI in
+  `UserManagementModule`.
+- **Tests**: 19 new tests (`__tests__/m3/instituteAdminConsole.test.ts`), 1 updated in
+  `__tests__/m1/instituteAdminAccess.test.ts` (now correctly expects `400 USE_TRANSFER_FLOW`
+  instead of `403` for an institute-admin attempting to grant institute-admin directly — the route
+  is deliberately widened in M3, the service-layer guard is what blocks the transition).
+- **Live-verified** against a real (locally-hosted) API pointed at the production database with a
+  throwaway seeded institute-admin session, via Chrome browser automation — found and fixed a
+  cluster of pages (`AddUserDialog`, Notification Rules, Term Plan, Eligibility Upload) that fired
+  a wasted admin-only 403 and fell back to generic institute-name text for institute-admin viewers;
+  landed separately in `89a26d8`, same day.
+- Builds: `tsc -p apps/api/tsconfig.build.json` and `pnpm --filter web build:check` both green.
+
+**Addendum — billing surface is being redesigned, not part of M3's own scope.** The plan's M3 text
+did not call for a hosted billing portal, card management, or subscription cancellation; the
+initial pass built a simple in-app `InstituteBillingPage` under the sidebar, which is being
+replaced (see follow-up work, not yet landed) by a standalone new-tab billing page reachable from
+the profile popover, matching the M2 checkout's visual language, with authentic Razorpay-backed
+card/invoice/cancellation support. Track that follow-up here once it lands rather than folding it
+retroactively into this entry.
