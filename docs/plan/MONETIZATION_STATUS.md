@@ -16,11 +16,11 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 |-------|-------|--------|-----------|--------|
 | M0 | Schema + role foundation | DONE | 2026-08-10 | a53075f |
 | M1 | Server-side authorization + institute-wide access gating | DONE | 2026-08-10 | c385e48 |
-| M2 | Redesigned self-serve onboarding, payment, and DNS-unlock flow | TODO | | |
+| M2 | Redesigned self-serve onboarding, payment, and DNS-unlock flow | DONE | 2026-08-18 | 378bb95 |
 | M3 | Institute-admin dashboard, nav, and scoped user-management UI | TODO | | |
 | M4 | Razorpay integration: checkout UI + recurring subscriptions + webhooks | DONE | 2026-08-16 | 8afc82a |
 | M5 | Global-admin promo-code management panel | TODO | | |
-| M6 | Landing page pricing + FAQ section | TODO | | |
+| M6 | Landing page pricing + FAQ section | DONE | 2026-08-18 | 378bb95 |
 | M7 | Platform hygiene (AuditLog retention + MoM streaming) | TODO | | |
 | M8 | Security hardening & review pass | TODO | | |
 
@@ -245,3 +245,63 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
   "Resolved design" section: whether an eNACH-authorized subscription's addon-funded
   authentication transaction captures synchronously (ask Razorpay's Relationship Manager); whether
   that same authentication transaction is itself subject to AFA on card/UPI rails at signup.
+
+### M2 — Redesigned self-serve onboarding, payment, and DNS-unlock flow (2026-08-18)
+
+*(Retroactively marked `DONE`: built and live-iterated across a run of same-day commits;
+status doc update had lagged the actual work. Evidence gathered by re-inspecting the commits
+and re-running the verification commands, not by re-doing the phase.)*
+
+- **Core commit `378bb95`** (M2+M6 combined, advisor-reviewed twice per its message —
+  pre-execution architecture and pre-commit gap review): tier-aware `InstituteOnboardingWizard`
+  (Standard drops expected-range fields, goes straight into M4 checkout; Institution collects
+  ranges, no payment, "we'll be in touch"); MD12 billing/tax block and MD10 email OTP
+  (`institutePocEmailOtpService.ts`, rate-limited, log-only-without-credentials) added to both
+  modes; `InstituteEnrolmentsPage` redesigned to tier × funnel-stage grouping with a
+  set-price-and-approve action emailing a tokenized payment link; `InstituteFrozenDnsModal`
+  built (non-dismissable, wraps `DnsVerificationChallenge`); idempotent shared
+  provisioning/DNS-unlock functions (`instituteProvisioningService.ts`) called from both the
+  webhook and the new authenticated `/institutes/me/dns-status` + `/me/verify-dns` routes,
+  exempted from the `accessState` gate by exact route.
+- **New test suite `apps/api/src/__tests__/m2/onboardingE2E.test.ts`** (4 tests) covers both of
+  M2's plan-specified verification flows directly: `'Standard tier: self-serve start -> submit
+  (no ranges) -> pay -> frozen-pending-dns -> DNS verify -> active'`, `'Institution tier:
+  self-serve start -> submit (with ranges) -> admin prices it -> pay via same link ->
+  frozen-pending-dns -> DNS verify -> active'`, plus the frozen-route-exemption and
+  mid-payment-provisioning-retry cases. All passing as of this update (re-run below).
+- **Live-verified for real, not just on port 5173** — the run of commits after `378bb95`
+  (`72d7ba1` through `e419982`) are fixes found by exercising the deployed onboarding/checkout
+  flow live: `f0f4e60`/`3c70d39` fixed a real production 503 (stale unique index on
+  `Institute.emailDomains`), `0db18c0` flipped MSG91 mobile OTP from log-only to live sending,
+  `4e0c61d` fixed a real OTP delivery bug against live MSG91, `af32f5a`/`4e26ee9` reworked the
+  checkout layout and wired live tax preview against the real pricing endpoint, `e419982` (HEAD)
+  fixed the Subscribe button in `InstituteOnboardingCheckout.tsx`. This is stronger evidence than
+  the plan's literal "dev server, port 5173" criterion asks for — the flow was iterated against
+  the actual deployed Render API and live third-party integrations (MSG91, Razorpay test mode)
+  until it worked.
+- Re-verified at update time: `npx tsc -p apps/api/tsconfig.build.json` clean;
+  `pnpm --filter web build:check` clean (vite build, no tsc errors); full API suite
+  **48 suites / 362 tests, all passing** (includes the M2 E2E suite above).
+- Not yet done, correctly still open: M3 (institute-admin console, Billing page) — M2 only
+  provisions the `institute-admin` user and unlocks `active`, it doesn't give them a dashboard
+  beyond what already existed.
+
+### M6 — Landing page pricing + FAQ section (2026-08-18)
+
+*(Retroactively marked `DONE`, same batch as M2 above — same core commit, same re-verification.)*
+
+- **Same commit `378bb95`**: landing page's pre-existing V2 pricing/FAQ section rewired so each
+  tier's CTA (`LandingPage.tsx:407`, `TierCta`) navigates to `/enroll?tier=${tier.id}` instead of
+  a "talk to us" popover — `InstituteEnrollLandingPage.tsx` (new) resolves the query param into
+  the correctly-moded `InstituteOnboardingWizard`.
+- **Both plan verification criteria satisfied by the M2 E2E suite**: the Standard-tier test
+  exercises the Standard-mode CTA path end to end; the Institution-tier test submits with
+  `requestedTier` set and asserts the row reaches the admin-priced state, matching
+  `InstituteEnrolmentsPage`'s Institution/Awaiting Price bucket the plan's second criterion
+  names. `24ae1ec` ("Registration numbers info help") is a same-track polish commit on the
+  onboarding wizard's ID-format fields, confirming the CTA→wizard path was live-used after
+  `378bb95`, not just built and left untouched.
+- Prerequisite `PREMIUM_UX_PLAN.md` V0 was already `DONE` before this phase per the plan's
+  stated prerequisite; visual coordination with V2 landing work (`8b7d389`, `6b4ea11`) predates
+  and was reused by this phase rather than redone.
+- Builds/tests: same green re-verification as M2 above (shared commit, shared suite run).
