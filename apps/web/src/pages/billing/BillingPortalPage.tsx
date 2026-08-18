@@ -531,24 +531,6 @@ export function BillingPortalPage() {
                       )}
                     </AnimatePresence>
 
-                    {status.cardOnFile && (
-                      <div className="mt-4 flex items-center gap-2.5">
-                        <PaymentMethodLogo payment={status.cardOnFile} />
-                        <span className="text-sm text-[#2E2A26]">
-                          {paymentMethodTitle(status.cardOnFile)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void handleChangeCard()}
-                          disabled={changingCard || isCancelled}
-                          className="ml-0.5 rounded p-1 text-[#A8A094] transition-colors hover:text-[#2E2A26] disabled:opacity-50"
-                          aria-label="Update payment card"
-                        >
-                          {changingCard ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Pencil className="h-3.5 w-3.5" />}
-                        </button>
-                      </div>
-                    )}
-
                     {confirmingCancel && (
                       <div className="mt-5">
                         <p className="text-sm text-[#2E2A26]">
