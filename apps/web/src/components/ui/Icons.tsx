@@ -47,6 +47,7 @@ import {
     MessageSquare,
     Bug,
     Building2,
+    Percent,
 } from 'lucide-react';
 
 // Helper to enforce defaults while allowing overrides
@@ -102,6 +103,7 @@ export const ShieldIcon = withDefaults(Shield);
 export const MessageSquareIcon = withDefaults(MessageSquare);
 export const BugIcon = withDefaults(Bug);
 export const Building2Icon = withDefaults(Building2);
+export const PercentIcon = withDefaults(Percent);
 
 // Status Icons
 export const AlertTriangleIcon = withDefaults(AlertTriangle);

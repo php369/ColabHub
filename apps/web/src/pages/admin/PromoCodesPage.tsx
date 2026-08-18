@@ -1,0 +1,285 @@
+import { useState } from 'react';
+import { Percent, Plus, Loader2, Tag, IndianRupee, Users, Clock, Ticket } from 'lucide-react';
+import { api } from '../../utils/api';
+import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
+import { queryKeys } from '../../lib/queryKeys';
+import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
+import { Switch } from '../../components/ui/switch';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { PageHeader } from '../../components/layout/PageHeader';
+import { Modal } from '../../components/ui/Modal';
+import { Input } from '../../components/ui/Input';
+import { Label } from '../../components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
+
+/**
+ * M5 (MONETIZATION_PLAN.md): global-admin-only promo-code management panel. `discountValue` here
+ * is already the same unit the API returns — a plain 1-100 number for `percent`, integer paise for
+ * `flat` (formatted with `formatDiscount` below). Redemptions are reconstructed server-side from
+ * `PaymentRecord`, not a separate ledger — see routes/promoCodes.ts for why.
+ */
+interface PromoCodeRow {
+  _id: string;
+  code: string;
+  discountType: 'percent' | 'flat';
+  discountValue: number;
+  maxUses?: number;
+  usedCount: number;
+  expiresAt?: string;
+  tierRestriction?: 'standard' | 'institution';
+  active: boolean;
+  createdAt: string;
+}
+
+interface Redemption {
+  instituteId: string;
+  instituteName: string;
+  discountAmount: number;
+  total: number;
+  timestamp: string;
+}
+
+function formatDiscount(code: PromoCodeRow): string {
+  return code.discountType === 'percent' ? `${code.discountValue}% off` : `₹${(code.discountValue / 100).toLocaleString('en-IN')} off`;
+}
+
+function formatRupees(paise: number): string {
+  return `₹${(paise / 100).toLocaleString('en-IN')}`;
+}
+
+export function PromoCodesPage() {
+  const codesQuery = useApiQuery<{ promoCodes: PromoCodeRow[] }>(
+    queryKeys.admin.promoCodes(),
+    () => api.get('/promo-codes')
+  );
+  const codes = codesQuery.data?.promoCodes ?? [];
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [redemptionsTarget, setRedemptionsTarget] = useState<PromoCodeRow | null>(null);
+
+  const toggleMutation = useApiMutation<{ promoCode: PromoCodeRow }, { id: string; active: boolean }>(
+    ({ id, active }) => api.patch(`/promo-codes/${id}`, { active }),
+    { invalidates: [queryKeys.admin.promoCodes()] }
+  );
+
+  return (
+    <>
+      <PageHeader
+        title="Promo Codes"
+        icon={<Percent className="w-6 h-6" />}
+        mobileAction={
+          <Button onClick={() => setCreateOpen(true)} size="icon" aria-label="New promo code">
+            <Plus className="w-4 h-4" />
+          </Button>
+        }
+        actions={
+          <Button onClick={() => setCreateOpen(true)} className="hidden md:flex gap-2">
+            <Plus className="w-4 h-4" /> New Code
+          </Button>
+        }
+      />
+
+      <div className="lg:px-6 lg:pb-6">
+        <div className="max-w-4xl mx-auto space-y-3">
+          {codesQuery.isLoading ? (
+            <div className="py-12 text-center text-textSecondary">Loading...</div>
+          ) : codesQuery.isError ? (
+            <EmptyState
+              variant="error"
+              title="Couldn't load promo codes"
+              description="Something went wrong while fetching promo codes."
+              action={<Button onClick={() => codesQuery.refetch()}>Retry</Button>}
+            />
+          ) : codes.length === 0 ? (
+            <EmptyState
+              variant="empty"
+              icon={Ticket}
+              title="No promo codes yet"
+              description="Create a code to offer a first-cycle discount at checkout."
+              action={<Button onClick={() => setCreateOpen(true)} className="gap-2"><Plus className="w-4 h-4" /> New Code</Button>}
+            />
+          ) : (
+            codes.map((code) => (
+              <div key={code._id} className="rounded-xl border border-border bg-surface p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-bold text-text">{code.code}</span>
+                      <Badge variant={code.active ? 'success' : 'default'} size="sm">{code.active ? 'Active' : 'Inactive'}</Badge>
+                      {code.tierRestriction && (
+                        <Badge variant="secondary" size="sm">{code.tierRestriction === 'standard' ? 'Standard only' : 'Institution only'}</Badge>
+                      )}
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-textSecondary">
+                      <span className="flex items-center gap-1"><Tag className="w-3 h-3" /> {formatDiscount(code)}</span>
+                      <span className="flex items-center gap-1">
+                        <Users className="w-3 h-3" /> {code.usedCount}{code.maxUses !== undefined ? ` / ${code.maxUses}` : ''} redeemed
+                      </span>
+                      {code.expiresAt && (
+                        <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> Expires {new Date(code.expiresAt).toLocaleDateString('en-IN')}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <Button size="sm" variant="ghost" onClick={() => setRedemptionsTarget(code)}>
+                      View redemptions
+                    </Button>
+                    <Switch
+                      checked={code.active}
+                      disabled={toggleMutation.isPending}
+                      onCheckedChange={(active) => toggleMutation.mutate({ id: code._id, active })}
+                      aria-label={code.active ? 'Deactivate code' : 'Activate code'}
+                    />
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      <CreatePromoCodeModal open={createOpen} onClose={() => setCreateOpen(false)} />
+      <RedemptionsModal code={redemptionsTarget} onClose={() => setRedemptionsTarget(null)} />
+    </>
+  );
+}
+
+function CreatePromoCodeModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [code, setCode] = useState('');
+  const [discountType, setDiscountType] = useState<'percent' | 'flat'>('percent');
+  const [discountValue, setDiscountValue] = useState('');
+  const [maxUses, setMaxUses] = useState('');
+  const [expiresAt, setExpiresAt] = useState('');
+  const [tierRestriction, setTierRestriction] = useState<'any' | 'standard' | 'institution'>('any');
+
+  const reset = () => {
+    setCode(''); setDiscountType('percent'); setDiscountValue(''); setMaxUses(''); setExpiresAt(''); setTierRestriction('any');
+  };
+
+  const createMutation = useApiMutation<{ promoCode: PromoCodeRow }, Record<string, unknown>>(
+    (payload) => api.post('/promo-codes', payload),
+    {
+      successMessage: 'Promo code created',
+      invalidates: [queryKeys.admin.promoCodes()],
+      onSuccess: () => { reset(); onClose(); },
+    }
+  );
+
+  const value = Number(discountValue);
+  const valid = code.trim().length > 0 && discountValue !== '' && value > 0 && (discountType === 'flat' || value <= 100);
+
+  const submit = () => {
+    createMutation.mutate({
+      code: code.trim(),
+      discountType,
+      discountValue: value,
+      maxUses: maxUses ? Number(maxUses) : undefined,
+      expiresAt: expiresAt || undefined,
+      tierRestriction: tierRestriction === 'any' ? undefined : tierRestriction,
+    });
+  };
+
+  return (
+    <Modal isOpen={open} onClose={() => { reset(); onClose(); }} title="New promo code" size="sm">
+      <div className="space-y-4">
+        <div>
+          <Label className="mb-1 block">Code</Label>
+          <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. LAUNCH20" autoFocus className="font-mono" maxLength={40} />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <Label className="mb-1 block">Discount type</Label>
+            <Select value={discountType} onValueChange={(v) => setDiscountType(v as 'percent' | 'flat')}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="percent">Percent</SelectItem>
+                <SelectItem value="flat">Flat (₹)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="mb-1 block">{discountType === 'percent' ? 'Percent off' : 'Rupees off'}</Label>
+            <div className="relative">
+              {discountType === 'flat' && <IndianRupee className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-textSecondary" />}
+              <Input
+                type="number" min="1" max={discountType === 'percent' ? '100' : undefined}
+                value={discountValue} onChange={(e) => setDiscountValue(e.target.value)}
+                placeholder={discountType === 'percent' ? 'e.g. 20' : 'e.g. 5000'}
+                className={discountType === 'flat' ? 'pl-8' : undefined}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <Label className="mb-1 block">Max uses <span className="text-textSecondary font-normal">(optional)</span></Label>
+            <Input type="number" min="1" value={maxUses} onChange={(e) => setMaxUses(e.target.value)} placeholder="Unlimited" />
+          </div>
+          <div>
+            <Label className="mb-1 block">Expires <span className="text-textSecondary font-normal">(optional)</span></Label>
+            <Input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
+          </div>
+        </div>
+
+        <div>
+          <Label className="mb-1 block">Tier restriction</Label>
+          <Select value={tierRestriction} onValueChange={(v) => setTierRestriction(v as typeof tierRestriction)}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">Either tier</SelectItem>
+              <SelectItem value="standard">Standard only</SelectItem>
+              <SelectItem value="institution">Institution only</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <p className="text-xs text-textSecondary">Applies to the first billing cycle only — never a recurring discount.</p>
+
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => { reset(); onClose(); }}>Cancel</Button>
+          <Button disabled={!valid || createMutation.isPending} onClick={submit} className="gap-2">
+            {createMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+            Create code
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function RedemptionsModal({ code, onClose }: { code: PromoCodeRow | null; onClose: () => void }) {
+  const redemptionsQuery = useApiQuery<{ redemptions: Redemption[] }>(
+    queryKeys.admin.promoCodeRedemptions(code?._id ?? ''),
+    () => api.get(`/promo-codes/${code!._id}/redemptions`),
+    { enabled: !!code }
+  );
+  const redemptions = redemptionsQuery.data?.redemptions ?? [];
+
+  return (
+    <Modal isOpen={!!code} onClose={onClose} title={code ? `Redemptions — ${code.code}` : undefined} size="md">
+      {redemptionsQuery.isLoading ? (
+        <div className="py-8 text-center text-textSecondary text-sm">Loading...</div>
+      ) : redemptions.length === 0 ? (
+        <EmptyState variant="empty" size="sm" title="No redemptions yet" description="This code hasn't been used in a successful payment yet." />
+      ) : (
+        <div className="space-y-2">
+          {redemptions.map((r, i) => (
+            <div key={`${r.instituteId}-${i}`} className="flex items-center justify-between rounded-lg border border-border bg-surfaceAlt px-3 py-2 text-sm">
+              <div className="min-w-0">
+                <p className="font-semibold text-text truncate">{r.instituteName}</p>
+                <p className="text-xs text-textSecondary">{new Date(r.timestamp).toLocaleDateString('en-IN')}</p>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="font-semibold text-text">{formatRupees(r.total)}</p>
+                <p className="text-xs text-success">−{formatRupees(r.discountAmount)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Modal>
+  );
+}

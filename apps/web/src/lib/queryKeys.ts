@@ -154,6 +154,9 @@ export const queryKeys = {
     notificationChannels: (instituteId?: string | null) => ['admin', 'notification-channels', instituteId ?? 'none'] as const,
     emailVolume: () => ['admin', 'email-volume'] as const,
     institutes: () => ['admin', 'institutes'] as const,
+    /** M5: promo-code management panel — list + per-code redemptions. */
+    promoCodes: () => ['admin', 'promo-codes'] as const,
+    promoCodeRedemptions: (id: string) => ['admin', 'promo-codes', id, 'redemptions'] as const,
     instituteFleetStats: () => ['admin', 'institute-fleet-stats'] as const,
     feedback: (filters?: Record<string, string>) => ['admin', 'feedback', filters ?? {}] as const,
     /** G10: Master Control's institute filter threads through every tab's own query key below. */

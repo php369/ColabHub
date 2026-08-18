@@ -49,6 +49,7 @@ import notificationRoutes from '../../routes/notifications';
 import instituteRoutes from '../../routes/institutes';
 import mobileVerificationRoutes from '../../routes/mobileVerification';
 import billingRoutes from '../../routes/billing';
+import promoCodeRoutes from '../../routes/promoCodes';
 
 process.env.RESEND_API_KEY = '';
 
@@ -74,6 +75,7 @@ const MOUNTS: Array<[string, any]> = [
   ['/api/v1/institutes', instituteRoutes],
   ['/api/v1/mobile-verification', mobileVerificationRoutes],
   ['/api/v1/billing', billingRoutes],
+  ['/api/v1/promo-codes', promoCodeRoutes],
 ];
 
 /**

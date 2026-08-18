@@ -35,6 +35,8 @@ export const ROUTES = {
   ADMIN_TERMS: '/dashboard/admin/terms',
   MASTER_CONTROL: '/dashboard/admin/system',
   ADMIN_INSTITUTES: '/dashboard/admin/institutes',
+  /** M5: global-admin promo-code management panel. */
+  ADMIN_PROMO_CODES: '/dashboard/admin/promo-codes',
   /** Public, unauthenticated — the point-of-contact's enrollment-request form (G2) */
   INSTITUTE_ONBOARDING: '/institute-onboarding/:token',
 
@@ -131,6 +133,9 @@ export const ROLE_NAVIGATION = {
     { label: 'Control Panel', path: '/dashboard/admin/control', icon: 'Settings', color: 'oklch(50% 0.15 250)' },
     { label: 'Notification Rules', path: '/dashboard/admin/notification-channels', icon: 'Bell', color: 'oklch(60% 0.18 330)' },
     { label: 'Institute Enrolments', path: ROUTES.ADMIN_INSTITUTES, icon: 'Building2', color: 'oklch(56% 0.16 40)' },
+    // M5: platform-wide pricing lever, deliberately admin-only (not MD7-widened to
+    // institute-admin) — same exclusion category as Institute Enrolments/Feedback.
+    { label: 'Promo Codes', path: ROUTES.ADMIN_PROMO_CODES, icon: 'Percent', color: 'oklch(62% 0.16 85)' },
     // Deliberately lower lightness/chroma than the rest of the set — Master
     // Control is the highest-stakes admin surface, so its accent reads as a
     // muted, serious navy rather than another bright category color.

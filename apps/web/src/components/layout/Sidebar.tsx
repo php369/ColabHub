@@ -31,6 +31,7 @@ import {
   UserCheckIcon,
   BellIcon,
   Building2Icon,
+  PercentIcon,
 } from '../ui/Icons';
 import { CreditCard, ExternalLink } from 'lucide-react';
 
@@ -54,6 +55,7 @@ const IconComponents = {
   UserCheck: UserCheckIcon,
   Bell: BellIcon,
   Building2: Building2Icon,
+  Percent: PercentIcon,
 };
 
 const GlassSurface = ({

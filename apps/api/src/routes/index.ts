@@ -37,6 +37,7 @@ import notificationRoutes from './notifications';
 import instituteRoutes from './institutes';
 import mobileVerificationRoutes from './mobileVerification';
 import billingRoutes from './billing';
+import promoCodeRoutes from './promoCodes';
 
 export function setupRoutes(app: Express): void {
   // API version prefix
@@ -180,6 +181,9 @@ export function setupRoutes(app: Express): void {
 
   // Razorpay checkout/subscriptions/webhooks + billing status (M4)
   app.use(`${API_PREFIX}/billing`, billingRoutes);
+
+  // Global-admin promo-code management (M5)
+  app.use(`${API_PREFIX}/promo-codes`, promoCodeRoutes);
 
   /**
    * @swagger
