@@ -211,10 +211,10 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
   const billedToName = billing.billToUniversity ? billing.legalName : contactName;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#FFFDF9] lg:flex-row">
+    <div className="flex min-h-screen flex-col bg-[#f7efe3] lg:flex-row">
       {/* Left — plan summary, price breakdown, promo code. Everything Razorpay's own modal has no
           concept of, since it only ever sees a final fixed amount. */}
-      <div className="flex-1 border-b border-[#E7E0D4] bg-[#FAF7F2] px-6 py-10 sm:px-10 lg:border-b-0 lg:border-r lg:px-14 lg:py-14">
+      <div className="flex-1 px-6 py-10 sm:px-10 lg:px-14 lg:py-14">
         <div className="mx-auto w-full max-w-md">
           <Wordmark />
           {name && <p className="mt-6 text-xs font-medium uppercase tracking-wide text-[#A8A094]">For {name}</p>}
@@ -294,9 +294,9 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
         </div>
       </div>
 
-      {/* Right — contact/billing summary + the single payment action. The actual card/UPI fields
-          live inside Razorpay's own modal (opened by the button below), not on this page. */}
-      <div className="flex-1 px-6 py-10 sm:px-10 lg:px-14 lg:py-14">
+      {/* Right — contact/billing summary + the single payment action. Lifted white sheet: shadow
+          falls onto the cream left pane along the split (and upward onto it when stacked). */}
+      <div className="relative z-10 flex-1 bg-white px-6 py-10 shadow-[0_-24px_48px_-18px_rgba(46,42,38,0.18)] sm:px-10 lg:px-14 lg:py-14 lg:shadow-[-32px_0_56px_-16px_rgba(46,42,38,0.22),-8px_0_18px_-10px_rgba(46,42,38,0.1)]">
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}

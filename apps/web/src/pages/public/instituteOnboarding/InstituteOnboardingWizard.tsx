@@ -389,7 +389,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
   const stepMeta: Record<Exclude<StepId, 'welcome'>, { title: string; subtitle: string }> = {
     basics: { title: 'Tell us about your institution', subtitle: 'The basics — name, domains, and where you are.' },
     contact: { title: 'Who should we reach?', subtitle: 'The point of contact for this enrollment.' },
-    idFormats: { title: 'Registration number formats', subtitle: 'So the portal can validate student and faculty IDs correctly.' },
+    idFormats: { title: 'Registration number formats', subtitle: 'How student and faculty IDs are structured.' },
     billing: { title: 'Billing details', subtitle: 'Who should the invoice be addressed to?' },
     review: { title: 'Ready to submit?', subtitle: 'One last look before it goes to review.' },
   };
@@ -638,7 +638,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                       )}
 
                       {currentStep === 'idFormats' && (
-                        <div className="space-y-4">
+                        <div className="space-y-6">
                           <MaskBuilderField
                             title="Student registration number"
                             exampleVariant="student"
@@ -651,6 +651,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                             maskError={shown('studentMask')}
                             exampleError={shown('studentExample')}
                           />
+                          <div className="h-px bg-[#E7E0D4]" />
                           <MaskBuilderField
                             title="Faculty employee ID"
                             exampleVariant="faculty"

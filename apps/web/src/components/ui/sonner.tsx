@@ -9,11 +9,16 @@ const Toaster = ({ ...props }: ToasterProps) => {
     // R21 force-light-only public routes it never actually used the app's
     // real color tokens, just Tailwind's raw slate scale). Now follows the
     // real theme and renders on Signal tokens, matching every other surface.
-    const { mode } = useTheme();
+    const { mode, forceLight } = useTheme();
+    // forceLight is a DOM-only override (onboarding / first-contact surfaces)
+    // and is not reflected in `mode`, which still tracks the public or app
+    // preference — without this, a dark landing-page theme leaks into toasts
+    // on the otherwise light onboarding form.
+    const toastTheme = forceLight ? "light" : mode;
 
     return (
         <Sonner
-            theme={mode}
+            theme={toastTheme}
             position="top-right"
             richColors
             closeButton
