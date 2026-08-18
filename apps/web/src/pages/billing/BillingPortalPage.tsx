@@ -702,7 +702,9 @@ export function BillingPortalPage() {
                 ) : invoices.length === 0 ? (
                   <p className="mt-5 text-sm text-[#7A736A]">No invoices yet.</p>
                 ) : (
-                  <div className="mt-5">
+                  <div
+                    className={`mt-5${invoices.length > 10 ? ' max-h-[31rem] overflow-y-auto overscroll-y-contain' : ''}`}
+                  >
                     <table className="w-full table-fixed text-sm">
                       <colgroup>
                         <col className="w-[17%]" />
@@ -713,7 +715,7 @@ export function BillingPortalPage() {
                         <col className="w-[18%]" />
                       </colgroup>
                       <thead>
-                        <tr className="text-left text-[11px] font-medium uppercase tracking-[0.12em] text-[#A8A094]">
+                        <tr className="sticky top-0 z-[1] bg-white text-left text-[11px] font-medium uppercase tracking-[0.12em] text-[#A8A094]">
                           <th className="pb-2 pr-5 font-medium">Date</th>
                           <th className="pb-2 pr-5 font-medium">Amount</th>
                           <th className="pb-2 pr-5 font-medium">Status</th>
