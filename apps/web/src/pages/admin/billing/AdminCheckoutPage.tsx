@@ -120,7 +120,7 @@ export function AdminCheckoutPage() {
       const res = await api.post<CheckoutResult>('/billing/checkout', {
         instituteId,
         promoCode: promoCode.trim() || undefined,
-      });
+      }, undefined, 0);
       if (!res.success || !res.data) throw new Error(res.error?.message ?? 'Checkout could not be created.');
       setResult(res.data);
     } catch (e: any) {

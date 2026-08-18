@@ -8,6 +8,7 @@ import { computeCycleAmounts, gstinMatchesStateName, CycleAmounts, DiscountInput
 import { config } from '../../config/environment';
 import { audit } from '../auditService';
 import { invalidateInstituteCache } from '../instituteService';
+import { logger } from '../../utils/logger';
 
 /**
  * M4: server-side checkout orchestration. The client only ever supplies an institute id and an
@@ -15,7 +16,7 @@ import { invalidateInstituteCache } from '../instituteService';
  */
 
 export class CheckoutError extends Error {
-  constructor(public code: string, message: string) {
+  constructor(public code: string, message: string, public statusCode = 400) {
     super(message);
     this.name = 'CheckoutError';
   }
@@ -28,33 +29,69 @@ const BILLING_PERIOD_SECONDS = 30 * 24 * 60 * 60;
 // M4 "subscription.completed needs an explicit arm"; picking the max just keeps it a non-event
 // for any realistic institute lifetime.
 const MAX_TOTAL_COUNT = 1200;
+/** Must match razorpayGateway.ts log-only createPlan ids. */
+const LOG_ONLY_PLAN_ID_PREFIX = 'plan_logonly_';
 
-async function resolveStandardPlanId(): Promise<string> {
-  const existing = await PlatformBillingConfig.findById('singleton');
-  if (existing?.standardPlanId) return existing.standardPlanId;
+function isUsableCachedPlanId(planId: string | undefined, gatewayMode: 'razorpay' | 'log-only'): boolean {
+  if (!planId) return false;
+  if (planId.startsWith(LOG_ONLY_PLAN_ID_PREFIX)) return gatewayMode === 'log-only';
+  return true;
+}
 
+function isUnknownRazorpayIdError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /id provided is invalid or could not be found/i.test(message);
+}
+
+function mapGatewayError(error: unknown): CheckoutError {
+  if (error instanceof CheckoutError) return error;
+  const message = error instanceof Error ? error.message : String(error);
+  const statusMatch = message.match(/Razorpay API error (\d+)/);
+  const status = statusMatch ? Number(statusMatch[1]) : 502;
+  logger.error('Razorpay gateway error during checkout', { message: message.slice(0, 500), status });
+  if (status >= 500) {
+    return new CheckoutError(
+      'GATEWAY_UNAVAILABLE',
+      'Payment service is temporarily unavailable. Please try again in a moment.',
+      502,
+    );
+  }
+  return new CheckoutError(
+    'GATEWAY_REJECTED',
+    'Payment could not be started. Please try again, or contact support if this continues.',
+    400,
+  );
+}
+
+async function resolveStandardPlanId(forceRecreate = false): Promise<string> {
   const gateway = getRazorpayGateway();
+  const existing = await PlatformBillingConfig.findById('singleton');
+  const cached = existing?.standardPlanId;
+  if (!forceRecreate && isUsableCachedPlanId(cached, gateway.mode)) return cached!;
+
   const plan = await gateway.createPlan({
     amountPaise: STANDARD_TIER_MONTHLY_PRICE_PAISE,
     name: 'Standard tier — monthly',
   });
 
-  // Race-tolerant: if a concurrent checkout already won, $setOnInsert is a no-op and we adopt
-  // the winner's id instead of ours — an unused orphan Plan on Razorpay's side is harmless.
+  // $set (not $setOnInsert) so a stale Test/log-only id is overwritten after a live recreate.
+  // Concurrent first checkouts may leave an unused orphan Plan on Razorpay — harmless.
   const doc = await PlatformBillingConfig.findOneAndUpdate(
     { _id: 'singleton' },
-    { $setOnInsert: { standardPlanId: plan.id } },
-    { upsert: true, new: true }
+    { $set: { standardPlanId: plan.id } },
+    { upsert: true, new: true },
   );
   return doc.standardPlanId ?? plan.id;
 }
 
-async function resolveInstitutionPlanId(institute: IInstitute): Promise<string> {
-  if (institute.razorpayPlanId) return institute.razorpayPlanId;
+async function resolveInstitutionPlanId(institute: IInstitute, forceRecreate = false): Promise<string> {
+  const gateway = getRazorpayGateway();
+  if (!forceRecreate && isUsableCachedPlanId(institute.razorpayPlanId, gateway.mode)) {
+    return institute.razorpayPlanId!;
+  }
   if (!institute.adminSetPrice) {
     throw new CheckoutError('PRICE_NOT_SET', 'Institution-tier price has not been set by the platform owner yet.');
   }
-  const gateway = getRazorpayGateway();
   const plan = await gateway.createPlan({
     amountPaise: institute.adminSetPrice,
     name: `${institute.name} — Institution tier`,
@@ -229,18 +266,43 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
   }
 
   const { tier, promo, cycleOne, cycleTwo } = await resolveCheckoutPricing(institute, input.promoCode);
-  const planId = tier === 'standard' ? await resolveStandardPlanId() : await resolveInstitutionPlanId(institute);
 
   const gateway = getRazorpayGateway();
   const startAt = Math.floor(Date.now() / 1000) + BILLING_PERIOD_SECONDS;
-  const subscription = await gateway.createSubscription({
-    planId,
+  const subscriptionParams = {
     startAt,
     totalCount: MAX_TOTAL_COUNT,
     cycleOneAmountPaise: cycleOne.total,
     cycleOneDescription: promo ? `First cycle (promo ${promo.code})` : 'First cycle',
     notes: { instituteId: String(institute._id) },
-  });
+  };
+
+  let planId: string;
+  try {
+    planId = tier === 'standard' ? await resolveStandardPlanId() : await resolveInstitutionPlanId(institute);
+  } catch (error) {
+    throw mapGatewayError(error);
+  }
+
+  let subscription;
+  try {
+    subscription = await gateway.createSubscription({ planId, ...subscriptionParams });
+  } catch (error) {
+    if (!isUnknownRazorpayIdError(error)) throw mapGatewayError(error);
+    logger.warn('Cached Razorpay plan id was rejected; recreating against the current keys', {
+      planId,
+      instituteId: String(institute._id),
+      tier,
+    });
+    try {
+      planId = tier === 'standard'
+        ? await resolveStandardPlanId(true)
+        : await resolveInstitutionPlanId(institute, true);
+      subscription = await gateway.createSubscription({ planId, ...subscriptionParams });
+    } catch (retryError) {
+      throw mapGatewayError(retryError);
+    }
+  }
 
   const record = await PaymentRecord.create({
     instituteId: institute._id,

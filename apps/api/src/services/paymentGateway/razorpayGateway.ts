@@ -19,6 +19,20 @@ import { logger } from '../../utils/logger';
 
 const RAZORPAY_API_BASE = 'https://api.razorpay.com/v1';
 
+/** Log-only stub plan ids — never valid against the live Razorpay API. */
+export const LOG_ONLY_PLAN_ID_PREFIX = 'plan_logonly_';
+
+export class RazorpayGatewayError extends Error {
+  constructor(
+    public readonly statusCode: number,
+    public readonly path: string,
+    public readonly body: string,
+  ) {
+    super(`Razorpay API error ${statusCode} on ${path}: ${body.slice(0, 500)}`);
+    this.name = 'RazorpayGatewayError';
+  }
+}
+
 export interface RazorpayPlanParams {
   /** Integer paise. */
   amountPaise: number;
@@ -109,7 +123,7 @@ class LiveRazorpayGateway implements RazorpayGateway {
     });
     if (!response.ok) {
       const body = await response.text().catch(() => '');
-      throw new Error(`Razorpay API error ${response.status} on ${path}: ${body.slice(0, 500)}`);
+      throw new RazorpayGatewayError(response.status, path, body);
     }
     return response.json() as Promise<T>;
   }

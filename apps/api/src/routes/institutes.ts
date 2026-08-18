@@ -764,7 +764,7 @@ router.post('/onboarding/:token/checkout/preview', checkoutPreviewRateLimiter, a
     res.json({ success: true, data: result });
   } catch (error) {
     if (error instanceof CheckoutError) {
-      return res.status(400).json({ success: false, error: { code: error.code, message: error.message } });
+      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
     }
     throw error;
   }
@@ -791,7 +791,7 @@ router.post('/onboarding/:token/checkout', onboardingCheckoutRateLimiter, asyncH
     res.status(201).json({ success: true, data: result });
   } catch (error) {
     if (error instanceof CheckoutError) {
-      return res.status(400).json({ success: false, error: { code: error.code, message: error.message } });
+      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
     }
     throw error;
   }

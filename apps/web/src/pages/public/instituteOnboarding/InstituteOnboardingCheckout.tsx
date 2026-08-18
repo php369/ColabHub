@@ -191,7 +191,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
     try {
       const res = await api.post<CheckoutResult>(`/institutes/onboarding/${token}/checkout`, {
         promoCode: promoCode.trim() || undefined,
-      });
+      }, undefined, 0);
       if (!res.success || !res.data) throw new Error(res.error?.message ?? 'Checkout could not be created.');
       setResult(res.data);
       setLoading(false);

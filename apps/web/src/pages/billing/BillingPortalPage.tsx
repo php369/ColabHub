@@ -164,7 +164,7 @@ export function BillingPortalPage() {
   const handleSetUpPayment = useCallback(async () => {
     setSettingUp(true);
     try {
-      const res = await apiClient.post<CheckoutResult>('/billing/checkout', {});
+      const res = await apiClient.post<CheckoutResult>('/billing/checkout', {}, undefined, 0);
       if (!res.success || !res.data) throw new Error(res.error?.message ?? 'Checkout could not be created.');
       const ready = await loadRazorpayCheckoutScript();
       if (!ready || !(window as any).Razorpay) throw new Error('Could not load the payment element — check your connection and try again.');
