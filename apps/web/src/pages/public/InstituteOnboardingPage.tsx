@@ -91,19 +91,14 @@ export function InstituteOnboardingPage() {
     );
   }
 
-  // M2/MD3: a paid-but-not-yet-DNS-verified institute must see the DNS challenge, not the
-  // generic "already set up" screen below — status flips to 'active' at payment-success time
-  // (instituteProvisioningService), well before accessState clears frozen-pending-dns.
-  //
-  // The second half of this OR is the *legacy*, pre-M2 admin-generated-link path only
-  // (requestedTier unset): submit -> DNS check -> admin approves, no payment step at all. Every
-  // self-serve row also carries requireDnsVerification=true (set unconditionally at
-  // /onboarding/start), so without the `!state.requestedTier` guard this clause fired the
-  // instant a Standard-tier submit succeeded — pre-empting the payment screen below with the
-  // DNS challenge before any payment had happened, since accessState only ever becomes
-  // 'frozen-pending-dns' from a real captured payment.
+  // Legacy, pre-M2 admin-generated-link path only (requestedTier unset): submit -> DNS check ->
+  // admin approves, no payment step at all. Every self-serve row also carries
+  // requireDnsVerification=true (set unconditionally at /onboarding/start), so without the
+  // `!state.requestedTier` guard this clause fired the instant a Standard-tier submit succeeded —
+  // pre-empting the payment screen below with the DNS challenge before any payment had happened,
+  // since accessState only ever becomes 'frozen-pending-dns' from a real captured payment.
   const isLegacyPrePaymentDnsGate = !state.requestedTier && state.requireDnsVerification && state.submitted && state.status === 'pending';
-  if (state.accessState === 'frozen-pending-dns' || isLegacyPrePaymentDnsGate) {
+  if (isLegacyPrePaymentDnsGate) {
     return (
       <DnsVerificationChallenge
         token={token!}
@@ -112,6 +107,30 @@ export function InstituteOnboardingPage() {
         dnsToken={state.dnsVerificationToken}
         initialStatus={state.dnsVerificationStatus}
       />
+    );
+  }
+
+  // M2/M3.2: a paid self-serve institute is frozen-pending-dns the instant the webhook lands —
+  // DNS verification for this path now happens inside the authenticated dashboard
+  // (InstituteFrozenDnsModal, gated in AppLayout.tsx), not on this public, unauthenticated token
+  // page, so the POC signs in first. This is a deliberate deviation from MONETIZATION_PLAN.md's
+  // original MD3 mechanics (public-page DNS challenge) — see MONETIZATION_STATUS.md M3.2.
+  if (state.accessState === 'frozen-pending-dns') {
+    return (
+      <TerminalShell>
+        <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-emerald-600" />
+        <h2 className="font-heading text-lg font-bold text-[#2E2A26]">Payment received</h2>
+        <p className="mt-1 text-sm text-[#7A736A]">
+          Sign in to finish setting up {state.name ?? 'your institute'} — you'll verify domain ownership from your
+          dashboard.
+        </p>
+        <a
+          href="/login"
+          className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#B85C38] text-sm font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-colors hover:bg-[#A04E2E]"
+        >
+          Sign in to continue
+        </a>
+      </TerminalShell>
     );
   }
 
@@ -163,6 +182,11 @@ export function InstituteOnboardingPage() {
           {state.requestedTier === 'institution'
             ? "We're pricing your plan — you'll get a payment link by email once it's ready."
             : 'An admin will approve or follow up soon.'}
+        </p>
+        <p className="mt-3 text-xs text-[#A8A094]">
+          {state.pointOfContactEmail
+            ? `We've also emailed a link to ${state.pointOfContactEmail} so you can pick this up later if you close this tab.`
+            : "We've also emailed you a link so you can pick this up later if you close this tab."}
         </p>
       </TerminalShell>
     );

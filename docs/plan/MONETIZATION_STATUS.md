@@ -24,11 +24,19 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M7 | Platform hygiene (AuditLog retention + MoM streaming) | TODO | | |
 | M8 | Security hardening & review pass | TODO | | |
 | M3.1 | Billing portal redesign (not in original plan — see below) | DONE | 2026-08-18 | pending |
+| M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | pending |
 
 **M3.1** is out-of-band scope, not one of MONETIZATION_PLAN.md's original M0–M8 phases — it replaces
 the simple in-app `InstituteBillingPage` M3 built (that page's plan text never actually called for a
 hosted billing portal) with a standalone, new-tab billing/subscription-management page. Recorded
 here rather than folded into M3's own evidence, per that entry's own addendum note.
+
+**M3.2** is also out-of-band scope. It changes **MD3's mechanics** (not its outcome): the plan
+originally had a paid, `frozen-pending-dns` self-serve institute verify domain ownership on the
+public, unauthenticated onboarding-token page. That page now redirects the POC to sign in instead —
+DNS verification happens inside the authenticated dashboard's existing `InstituteFrozenDnsModal`.
+The frozen-pending-dns -> active unlock condition, the webhook ordering, and the welcome email are
+all unchanged. See below for why and what else moved.
 
 ---
 
@@ -400,5 +408,54 @@ retroactively into this entry.
   (`'cancelled'` state's billing-route exemption + block, `POST /billing/cancel`'s schedule/
   double-cancel/no-subscription paths) — full suite (51 suites, 397 tests) green.
 - Builds: `tsc -p apps/api/tsconfig.build.json` and `pnpm --filter web build:check` both green.
-  **Not yet live-verified in a browser** — pending commit/deploy (API changes must reach Render
-  before visual verification, per this repo's standing rule).
+- **Live-verified end-to-end post-deploy** against the real Render API and real (uncharged)
+  Razorpay live-mode subscriptions, both tiers — checkout, Razorpay Checkout.js modal, DNS unlock,
+  dashboard access, and every billing-portal section. Found and fixed one real bug in the process:
+  `POST /billing/cancel` 500'd on a live Razorpay rejection (never-authenticated test subscription);
+  now returns a clean `502 RAZORPAY_CANCEL_FAILED` with nothing persisted, so a retry is always
+  safe. Not exercised: card-replace on a subscription that has completed a real first charge (would
+  require actually paying for a subscription — out of scope for this pass, flagged rather than
+  claimed).
+
+### M3.2 — Post-payment DNS verification moves into the dashboard (2026-08-19)
+
+- **Deviation from MD3's original mechanics, product-directed.** The plan had the paid self-serve
+  POC verify DNS on the public, unauthenticated onboarding-token page
+  (`DnsVerificationChallenge.tsx`, driven by `/institutes/onboarding/:token/verify-dns`). Per the
+  user's explicit instruction, that page now redirects a `frozen-pending-dns` self-serve institute
+  to a "Payment received — sign in to continue" screen (`InstituteOnboardingPage.tsx`) instead of
+  showing the challenge; DNS verification happens post-login, in the already-existing
+  `InstituteFrozenDnsModal` (`/institutes/me/dns-status`, `/institutes/me/verify-dns`) — both routes
+  and the modal itself predate this change and were not modified. Identical treatment for Standard
+  and Institution tier.
+- **The legacy pre-payment DNS gate is untouched.** `InstituteOnboardingPage.tsx`'s
+  `isLegacyPrePaymentDnsGate` branch (admin-generated links with `requireDnsVerification=true` but
+  no `requestedTier` — pre-M2, no payment, no institute-admin account to sign into) still renders
+  `DnsVerificationChallenge` on the public page, since there is no dashboard to redirect to for that
+  path.
+- **Login works via direct email match, not domain-list approval**: `provisionInstituteOnFirstPayment`
+  (`instituteProvisioningService.ts`) creates the institute-admin `User` row with
+  `email: pointOfContact.email` at payment-success time, before the POC ever signs in.
+  `checkUserAuthorization` (`authService.ts`) resolves login by `User.findOne({ email })` first —
+  domain-approval-list logic only applies to brand-new users with no `User` row at all. So the POC
+  reaching the dashboard depends only on signing in with the exact Google account matching
+  `pointOfContact.email`, not on any domain-matching rule. Verified by reading both files; not
+  re-verified live in a browser this pass (would require completing a real Google OAuth login for a
+  freshly-provisioned test account).
+- **`AppLayout.tsx` frozen shell rebuilt** so Sign Out is actually reachable while frozen — the prior
+  design rendered `InstituteFrozenDnsModal` as a `fixed inset-0 z-[100]` overlay on top of a fully
+  mounted Sidebar+dashboard, which looked like "visually present but inert" but in practice made the
+  Sidebar's profile-popover Sign Out unclickable (the overlay's backdrop covers the full viewport).
+  Now, while `accessState === 'frozen-pending-dns'`, the dashboard shell (Sidebar, page content) does
+  not mount at all — instead a minimal shell renders just the modal plus a standalone, always-visible
+  Sign Out button (`useAuthStore(state => state.logout)`, same store Sidebar's own Sign Out uses).
+  Mirrors the pattern the same file already used for `needsOnboarding`'s shell replacement.
+- **Resume-link copy added** (backend email unchanged — `enrollment.resume-link` already fired on
+  submit success, `institutes.ts` ~line 1034, for both tiers): a line naming the POC's actual email
+  address was added to the Institution tier's "Thanks — your request is in review" screen
+  (`InstituteOnboardingPage.tsx`) and to the Standard tier's checkout page, near the contact block
+  (`InstituteOnboardingCheckout.tsx`) — Standard never lands on the review screen, so it needed its
+  own copy.
+- Builds: `pnpm --filter web build:check` green (no backend changes this phase). **Not yet
+  live-verified in a browser** — the redirect/login hop and the new frozen shell have not been
+  exercised end-to-end post-deploy.

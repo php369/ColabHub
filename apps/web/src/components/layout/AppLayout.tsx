@@ -6,7 +6,9 @@ import { ShellBackdrop } from './ShellBackdrop';
 import { UserOnboardingModal } from '../modals/UserOnboardingModal';
 import { InstituteFrozenDnsModal } from '../modals/InstituteFrozenDnsModal';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAuthStore } from '../../stores/authStore';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
+import { XIcon } from '../ui/Icons';
 import Lenis from 'lenis';
 
 import { useUserRefresh } from '../../hooks/useUserRefresh';
@@ -36,14 +38,18 @@ function AppLayoutInner({ children }: AppLayoutProps) {
   const [isMobile, setIsMobile] = useState(false);
   const { instituteName } = useInstituteInfo();
   const { user } = useAuth();
+  const logout = useAuthStore(state => state.logout);
   // View-only accounts (Deans/HODs) go through the same onboarding wizard as
   // everyone else — profile self-write is allowed for onboarding data
   // collection even though the role is otherwise zero-write (D11).
   const needsOnboarding = !!user && !user.name;
-  // M2/MD2: shown on every login while frozen — the dashboard behind it stays mounted
-  // (unlike the onboarding modal above, which replaces the shell entirely) since the plan calls
-  // for "visually present but inert," not hidden. Never gates admin (accessState is never set
-  // for a cross-institute admin, GD8).
+  // M2/MD2 (revised M3.2): the plan's original "visually present but inert" design left the
+  // Sidebar's profile popover mounted underneath a full-viewport modal, which visually and
+  // interactively blocked it — meaning Sign Out was not actually reachable while frozen. The
+  // dashboard shell now replaces itself with a minimal frozen shell instead (mirroring how
+  // `needsOnboarding` below replaces the shell for onboarding), so Sign Out can be an explicit,
+  // always-reachable affordance rather than trusting an overlay's stacking order. Never gates
+  // admin (accessState is never set for a cross-institute admin, GD8).
   const isFrozenPendingDns = user?.accessState === 'frozen-pending-dns';
   // View-only accounts (D11) never connect Calendar or receive notifications
   // — both are personal productivity features, not institute-wide read
@@ -129,13 +135,28 @@ function AppLayoutInner({ children }: AppLayoutProps) {
       <ShellBackdrop colors={navColors} activeIndex={activeColorIndex} itemPositions={navItemPositions} />
       {/* User Onboarding Modal - user name check */}
       <UserOnboardingModal isOpen={needsOnboarding && !isCalendarCallbackRoute} />
-      <InstituteFrozenDnsModal isOpen={!needsOnboarding && isFrozenPendingDns} />
 
       {needsOnboarding && isCalendarCallbackRoute && (
         <div className="flex-1">{children}</div>
       )}
 
-      {!needsOnboarding && (
+      {!needsOnboarding && isFrozenPendingDns && (
+        // M3.2: everything is frozen except Sign Out and the DNS challenge itself — no Sidebar,
+        // no page content mounted at all, just this shell + the non-dismissable modal.
+        <div className="relative flex-1">
+          <button
+            type="button"
+            onClick={() => logout()}
+            className="fixed right-6 top-6 z-[110] flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-destructive shadow-sm transition-colors hover:bg-destructive/10"
+          >
+            <XIcon className="w-4 h-4" />
+            Sign Out
+          </button>
+          <InstituteFrozenDnsModal isOpen={true} />
+        </div>
+      )}
+
+      {!needsOnboarding && !isFrozenPendingDns && (
         <>
           {/* Sidebar */}
       <Sidebar />

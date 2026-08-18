@@ -352,6 +352,11 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
                   </div>
                 )}
               </div>
+              {contactEmail && (
+                <p className="mt-2 text-xs text-[#A8A094]">
+                  We've also emailed a link to {contactEmail} so you can pick this up later if you close this tab.
+                </p>
+              )}
 
               {addressee && (
                 <div className="mt-7">
