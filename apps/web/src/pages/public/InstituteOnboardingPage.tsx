@@ -4,7 +4,6 @@ import { motion } from 'framer-motion';
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { api } from '../../utils/api';
 import { useApiQuery } from '../../hooks/api/useApiQuery';
-import { useForceLightMode } from '../../hooks/useForceLightMode';
 import { Wordmark } from '../../components/common/Wordmark';
 import { InstituteOnboardingWizard } from './instituteOnboarding/InstituteOnboardingWizard';
 import { InstituteOnboardingSkeleton } from './instituteOnboarding/InstituteOnboardingSkeleton';
@@ -60,7 +59,6 @@ function TerminalShell({ children }: { children: React.ReactNode }) {
 
 export function InstituteOnboardingPage() {
   const { token } = useParams<{ token: string }>();
-  useForceLightMode(true);
 
   const stateQuery = useApiQuery<OnboardingState>(
     ['institute-onboarding', token],
@@ -68,7 +66,7 @@ export function InstituteOnboardingPage() {
   );
 
   if (stateQuery.isLoading) {
-    return <InstituteOnboardingSkeleton />;
+    return <InstituteOnboardingSkeleton variant="resolving" />;
   }
 
   if (stateQuery.isError) {

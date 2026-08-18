@@ -23,6 +23,9 @@ export interface IInstitutePocOtpVerification extends Document {
   codeHash: string;
   codeSalt: string;
   attempts: number;
+  /** How many send/resend requests have completed for this institute (cost control). */
+  sendCount: number;
+  lastSentAt: Date;
   expiresAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -51,6 +54,13 @@ const InstitutePocOtpVerificationSchema = new Schema<IInstitutePocOtpVerificatio
   attempts: {
     type: Number,
     default: 0,
+  },
+  sendCount: {
+    type: Number,
+    default: 0,
+  },
+  lastSentAt: {
+    type: Date,
   },
   expiresAt: {
     type: Date,

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Check, Loader2, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, Sparkles } from 'lucide-react';
 import { api } from '../../utils/api';
 import { useApiMutation } from '../../hooks/api/useApiQuery';
-import { useForceLightMode } from '../../hooks/useForceLightMode';
 import { TurnstileWidget } from '../../components/common/TurnstileWidget';
 import { Wordmark } from '../../components/common/Wordmark';
+import { InstituteOnboardingSkeleton } from './instituteOnboarding/InstituteOnboardingSkeleton';
 
 /**
  * M2/M6: the self-serve enrollment entry point. A tier arriving via `?tier=` (the landing
@@ -60,7 +60,6 @@ const TURNSTILE_CONFIGURED = !!(import.meta.env.VITE_TURNSTILE_SITE_KEY as strin
 const STUCK_AFTER_MS = 8000;
 
 export function InstituteEnrollLandingPage() {
-  useForceLightMode(true);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const preselected = isTier(searchParams.get('tier')) ? (searchParams.get('tier') as Tier) : null;
@@ -70,6 +69,12 @@ export function InstituteEnrollLandingPage() {
   const [turnstileWidgetKey, setTurnstileWidgetKey] = useState(0);
   const [stuck, setStuck] = useState(false);
   const startedRef = useRef(false);
+
+  // Warm the onboarding route chunk while Turnstile runs so navigation to the token URL
+  // does not flash a second Suspense fallback.
+  useEffect(() => {
+    void import('./InstituteOnboardingPage');
+  }, []);
 
   const startMutation = useApiMutation<{ token: string }, { tier: Tier; turnstileToken?: string }>(
     // Turnstile tokens are single-use — retries: 0 so a transient server error never resends
@@ -113,21 +118,18 @@ export function InstituteEnrollLandingPage() {
 
   if (preselected) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#FAF7F2] px-4">
-        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: 'easeOut' }} className="flex flex-col items-center gap-5 text-center">
-          <Wordmark />
-          <Loader2 className="h-6 w-6 animate-spin text-[#B85C38]" />
-          <div>
-            <p className="text-sm font-semibold text-[#2E2A26]">Setting up your {preselected === 'standard' ? 'Standard' : 'Institution'} plan enrollment…</p>
-            <p className="mt-1 text-xs text-[#A8A094]">
-              {stuck ? 'Taking longer than expected — check your connection or disable content blockers, then refresh.' : 'This only takes a moment.'}
-            </p>
-          </div>
-          {/* Invisible unless Cloudflare needs an explicit interactive check — most visitors
-              never see this render anything. */}
+      <InstituteOnboardingSkeleton
+        variant="enroll"
+        statusMessage={`Setting up your ${preselected === 'standard' ? 'Standard' : 'Institution'} plan enrollment…`}
+        statusHint={
+          stuck
+            ? 'Taking longer than expected — check your connection or disable content blockers, then refresh.'
+            : 'This only takes a moment.'
+        }
+        statusSlot={
           <TurnstileWidget key={turnstileWidgetKey} onVerify={setTurnstileToken} />
-        </motion.div>
-      </div>
+        }
+      />
     );
   }
 
@@ -167,7 +169,11 @@ export function InstituteEnrollLandingPage() {
                   <h2 className="font-heading text-lg font-bold text-[#2E2A26]">{tier.name}</h2>
                   {isSelected && (
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#B85C38] text-white">
-                      {startMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+                      {startMutation.isPending ? (
+                        <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                      ) : (
+                        <Check className="h-3 w-3" />
+                      )}
                     </span>
                   )}
                 </div>

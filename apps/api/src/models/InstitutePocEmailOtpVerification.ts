@@ -2,7 +2,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 /**
  * M0/MD10: email-OTP sibling of InstitutePocOtpVerification.ts (SMS), for the
- * Standard-tier onboarding form's POC email verification. Mirrors that model's
+ * onboarding form's POC email verification (both self-serve tiers). Mirrors
  * shape exactly (salted hash, TTL self-delete, attempt cap) — same unauthenticated
  * public-form trust model, keyed by instituteId, kept as a separate collection
  * rather than generalizing the SMS model (same reasoning as that file's own doc
@@ -19,6 +19,9 @@ export interface IInstitutePocEmailOtpVerification extends Document {
   codeHash: string;
   codeSalt: string;
   attempts: number;
+  /** How many send/resend requests have completed for this institute (cost control). */
+  sendCount: number;
+  lastSentAt: Date;
   expiresAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -48,6 +51,13 @@ const InstitutePocEmailOtpVerificationSchema = new Schema<IInstitutePocEmailOtpV
   attempts: {
     type: Number,
     default: 0,
+  },
+  sendCount: {
+    type: Number,
+    default: 0,
+  },
+  lastSentAt: {
+    type: Date,
   },
   expiresAt: {
     type: Date,

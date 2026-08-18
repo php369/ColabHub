@@ -2,6 +2,12 @@ import { ApiResponse } from '../types';
 import { API_BASE_URL } from './constants';
 import { sessionAuthority } from '../lib/sessionAuthority';
 
+type ApiClientError = Error & {
+  status?: number;
+  code?: string;
+  retryAfterSeconds?: number;
+};
+
 // Endpoints where a 401 means something other than "access token expired" —
 // never attempt the refresh-and-replay dance for these, or a rejected
 // refresh call would try to refresh itself forever.
@@ -72,15 +78,21 @@ class ApiClient {
     const data: ApiResponse<T> = await response.json();
 
     if (!response.ok) {
-      // Special handling for 429 rate limit
+      // Structured API errors (including OTP lockouts) take precedence over generic 429 text.
+      if (data.error?.message) {
+        const err = new Error(data.error.message);
+        (err as ApiClientError).status = response.status;
+        (err as ApiClientError).code = data.error.code;
+        (err as ApiClientError).retryAfterSeconds = data.error.retryAfterSeconds;
+        throw err;
+      }
       if (response.status === 429) {
         const retryAfter = response.headers.get('Retry-After');
         const waitTime = retryAfter ? `${retryAfter} seconds` : 'a moment';
         throw new Error(`Rate limit reached. Please wait ${waitTime} and try again.`);
       }
-      const err = new Error(data.error?.message || `HTTP ${response.status}: ${response.statusText}`);
-      (err as any).status = response.status;
-      (err as any).code = data.error?.code;
+      const err = new Error(`HTTP ${response.status}: ${response.statusText}`);
+      (err as ApiClientError).status = response.status;
       throw err;
     }
 

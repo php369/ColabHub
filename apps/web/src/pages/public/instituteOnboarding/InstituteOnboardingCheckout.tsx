@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Check, Loader2, Mail, Phone, ShieldCheck, Tag, XCircle } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { Wordmark } from '../../../components/common/Wordmark';
+import { Skeleton } from '../../../components/ui/skeleton';
 import { PRICING_INCLUDED, PRICING_TIERS } from '../../../utils/pricing';
 
 /**
@@ -100,6 +101,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
   const [promoCode, setPromoCode] = useState('');
   const [promoOpen, setPromoOpen] = useState(false);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(true);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +114,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
 
   const fetchPreview = useCallback(async (code: string) => {
     setPreviewError(null);
+    setPreviewLoading(true);
     try {
       const res = await api.post<PreviewResult>(`/institutes/onboarding/${token}/checkout/preview`, {
         promoCode: code.trim() || undefined,
@@ -120,6 +123,8 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
       setPreview(res.data);
     } catch (e: any) {
       setPreviewError(e.message ?? 'Could not apply that code.');
+    } finally {
+      setPreviewLoading(false);
     }
   }, [token]);
 
@@ -238,6 +243,14 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
           </ul>
 
           <div className="mt-8 border-t border-[#E7E0D4] pt-6">
+            {previewLoading && !result ? (
+              <div className="space-y-2.5" aria-hidden>
+                <Skeleton className="h-4 w-full rounded-md bg-[#E7E0D4]/60" />
+                <Skeleton className="h-4 w-full rounded-md bg-[#E7E0D4]/45" />
+                <Skeleton className="mt-2 h-6 w-full rounded-md bg-[#E7E0D4]/70" />
+              </div>
+            ) : (
+              <>
             <div className="flex items-center justify-between text-[13px]">
               <span className="text-[#7A736A]">Subtotal</span>
               <span className="font-medium text-[#2E2A26]">{formatPaise(subtotalPaise)}</span>
@@ -289,6 +302,8 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
             </div>
             {result && result.cycleOneAmountPaise !== result.cycleTwoAmountPaise && (
               <p className="mt-1 text-right text-[11px] text-[#A8A094]">Then {formatPaise(result.cycleTwoAmountPaise)} every month after</p>
+            )}
+              </>
             )}
           </div>
         </div>

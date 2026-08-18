@@ -44,6 +44,14 @@ import {
   checkoutPreviewRateLimiter,
 } from '../middleware/userRateLimit';
 
+function pocOtpErrorPayload(error: InstitutePocOtpError | InstitutePocEmailOtpError) {
+  return {
+    code: error.code,
+    message: error.message,
+    ...(error.retryAfterSeconds != null && { retryAfterSeconds: error.retryAfterSeconds }),
+  };
+}
+
 /**
  * Institute Enrolment admin flow (G2). Two audiences:
  *  - /admin/* — authenticated admin: list institutes, generate an
@@ -638,10 +646,19 @@ router.post('/onboarding/:token/mobile/send', pocOtpSendRateLimiter, asyncHandle
   try {
     const phoneE164 = toIndianE164(parsed.data.phone);
     const result = await requestInstitutePocOtp(institute, phoneE164, req);
-    res.json({ success: true, data: { sent: true, loggedOnly: result.loggedOnly } });
+    res.json({
+      success: true,
+      data: {
+        sent: true,
+        loggedOnly: result.loggedOnly,
+        sendCount: result.sendCount,
+        resendAfterSeconds: result.resendAfterSeconds,
+        expiresAt: result.expiresAt,
+      },
+    });
   } catch (error) {
     if (error instanceof InstitutePocOtpError) {
-      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+      return res.status(error.statusCode).json({ success: false, error: pocOtpErrorPayload(error) });
     }
     throw error;
   }
@@ -661,7 +678,7 @@ router.post('/onboarding/:token/mobile/verify', asyncHandler(async (req: Request
     res.json({ success: true, data: { verified: true } });
   } catch (error) {
     if (error instanceof InstitutePocOtpError) {
-      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+      return res.status(error.statusCode).json({ success: false, error: pocOtpErrorPayload(error) });
     }
     throw error;
   }
@@ -673,7 +690,7 @@ const pocEmailOtpSendSchema = z.object({
 
 /**
  * POST /institutes/onboarding/:token/email/send — MD10 email OTP for the
- * point of contact's email (Standard tier). Same unauthenticated,
+ * point of contact's email (both self-serve tiers). Same unauthenticated,
  * token-authorized, rate-limited shape as /mobile/send.
  */
 router.post('/onboarding/:token/email/send', pocOtpSendRateLimiter, asyncHandler(async (req: Request, res: Response) => {
@@ -687,10 +704,19 @@ router.post('/onboarding/:token/email/send', pocOtpSendRateLimiter, asyncHandler
 
   try {
     const result = await requestInstitutePocEmailOtp(institute, parsed.data.email, req);
-    res.json({ success: true, data: { sent: true, loggedOnly: result.loggedOnly } });
+    res.json({
+      success: true,
+      data: {
+        sent: true,
+        loggedOnly: result.loggedOnly,
+        sendCount: result.sendCount,
+        resendAfterSeconds: result.resendAfterSeconds,
+        expiresAt: result.expiresAt,
+      },
+    });
   } catch (error) {
     if (error instanceof InstitutePocEmailOtpError) {
-      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+      return res.status(error.statusCode).json({ success: false, error: pocOtpErrorPayload(error) });
     }
     throw error;
   }
@@ -710,7 +736,7 @@ router.post('/onboarding/:token/email/verify', asyncHandler(async (req: Request,
     res.json({ success: true, data: { verified: true } });
   } catch (error) {
     if (error instanceof InstitutePocEmailOtpError) {
-      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+      return res.status(error.statusCode).json({ success: false, error: pocOtpErrorPayload(error) });
     }
     throw error;
   }
@@ -891,6 +917,28 @@ router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: 
       success: false,
       error: { code: 'PAYER_ADDRESS_MISSING', message: 'Your billing address is required' },
     });
+  }
+
+  // M2/MD10: self-serve enrollments (Standard + Institution) must complete POC
+  // OTP before submit — legacy admin-generated links (no requestedTier) skip this.
+  if (institute.requestedTier) {
+    const pocEmail = data.pointOfContact.email.toLowerCase();
+    if (institute.pointOfContact?.emailVerified !== true || institute.pointOfContact?.email?.toLowerCase() !== pocEmail) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'POC_EMAIL_NOT_VERIFIED', message: 'Verify the point-of-contact email before submitting' },
+      });
+    }
+    if (isMobileVerificationRouteAvailable()) {
+      const phoneDigits = data.pointOfContact.phone.replace(/\D/g, '').slice(-10);
+      const phoneE164 = phoneDigits.length === 10 ? toIndianE164(phoneDigits) : data.pointOfContact.phone;
+      if (institute.pointOfContact?.phoneVerified !== true || institute.pointOfContact?.phone !== phoneE164) {
+        return res.status(400).json({
+          success: false,
+          error: { code: 'POC_PHONE_NOT_VERIFIED', message: 'Verify the point-of-contact mobile number before submitting' },
+        });
+      }
+    }
   }
 
   institute.name = data.name;

@@ -10,6 +10,7 @@ import { Institute } from '../../models/Institute';
 import { InstitutePocEmailOtpVerification } from '../../models/InstitutePocEmailOtpVerification';
 import { invalidateInstituteCache } from '../../services/instituteService';
 import { logger } from '../../utils/logger';
+import { MAX_OTP_SENDS } from '../../utils/pocOtpPolicy';
 
 function extractLoggedCode(spy: jest.SpyInstance): string {
   // The log-only email adapter logs the rendered body (which embeds the 6-digit code) at info
@@ -67,6 +68,8 @@ describe('Institute enrollment — point-of-contact email OTP (log-only)', () =>
     expect(sendRes.status).toBe(200);
     expect(sendRes.body.data.sent).toBe(true);
     expect(sendRes.body.data.loggedOnly).toBe(true);
+    expect(sendRes.body.data.sendCount).toBe(1);
+    expect(sendRes.body.data.resendAfterSeconds).toBe(30);
 
     const code = extractLoggedCode(infoSpy);
     infoSpy.mockRestore();
@@ -87,16 +90,48 @@ describe('Institute enrollment — point-of-contact email OTP (log-only)', () =>
     expect(getRes.body.data.pointOfContactEmailVerified).toBe(true);
   });
 
-  it('too many wrong attempts requires a fresh code', async () => {
+  it('too many wrong attempts locks verification and blocks resend for the same address', async () => {
     const email = `poc-${Date.now()}@example.com`;
     await request(app).post(`/api/v1/institutes/onboarding/${token}/email/send`).send({ email });
 
-    for (let i = 0; i < 5; i++) {
-      await request(app).post(`/api/v1/institutes/onboarding/${token}/email/verify`).send({ code: '000000' });
+    for (let i = 0; i < 4; i++) {
+      const bad = await request(app).post(`/api/v1/institutes/onboarding/${token}/email/verify`).send({ code: '000000' });
+      expect(bad.status).toBe(400);
+      expect(bad.body.error.code).toBe('INCORRECT_CODE');
     }
-    const res = await request(app).post(`/api/v1/institutes/onboarding/${token}/email/verify`).send({ code: '111111' });
-    expect(res.status).toBe(429);
-    expect(res.body.error.code).toBe('TOO_MANY_ATTEMPTS');
+    const locked = await request(app).post(`/api/v1/institutes/onboarding/${token}/email/verify`).send({ code: '000000' });
+    expect(locked.status).toBe(429);
+    expect(locked.body.error.code).toBe('TOO_MANY_ATTEMPTS');
+    expect(locked.body.error.retryAfterSeconds).toBeGreaterThan(0);
+
+    const resend = await request(app).post(`/api/v1/institutes/onboarding/${token}/email/send`).send({ email });
+    expect(resend.status).toBe(429);
+    expect(resend.body.error.code).toBe('VERIFY_LOCKED');
+    expect(resend.body.error.retryAfterSeconds).toBeGreaterThan(0);
+  });
+
+  it('allows a fresh send when the email address changes after limits were hit', async () => {
+    const email = `poc-${Date.now()}@example.com`;
+    const otherEmail = `poc-other-${Date.now()}@example.com`;
+
+    await InstitutePocEmailOtpVerification.create({
+      instituteId,
+      email,
+      codeHash: 'hash',
+      codeSalt: 'salt',
+      attempts: 0,
+      sendCount: MAX_OTP_SENDS,
+      lastSentAt: new Date(Date.now() - 120_000),
+      expiresAt: new Date(Date.now() + 600_000),
+    });
+
+    const blocked = await request(app).post(`/api/v1/institutes/onboarding/${token}/email/send`).send({ email });
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe('TOO_MANY_SENDS');
+
+    const fresh = await request(app).post(`/api/v1/institutes/onboarding/${token}/email/send`).send({ email: otherEmail });
+    expect(fresh.status).toBe(200);
+    expect(fresh.body.data.sendCount).toBe(1);
   });
 
   it('verifying with no code requested yet is rejected', async () => {

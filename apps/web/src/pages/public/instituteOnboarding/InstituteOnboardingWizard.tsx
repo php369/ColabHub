@@ -12,6 +12,7 @@ import { EnrollmentHero } from './illustrations';
 import { TimezoneCombobox } from './TimezoneCombobox';
 import { CountryCodeCombobox } from './CountryCodeCombobox';
 import { MaskBuilderField } from './MaskBuilderField';
+import { PocOtpVerificationPanel } from './PocOtpVerificationPanel';
 import { buildIdFormatPattern } from '../../../utils/idFormatMask';
 import { DOMAIN_REGEX, EMAIL_REGEX, matchesAnyDomain } from '../../../utils/emailValidation';
 import { PUBLIC_EMAIL_PROVIDER_DOMAINS } from '../../../utils/publicEmailProviders';
@@ -79,8 +80,6 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
   // M2/MD3: Standard tier drops the expected-range fields entirely; every other case (Institution
   // tier, and a legacy admin-generated link with no tier at all) keeps them, same as before M2.
   const dropsExpectedRanges = tier === 'standard';
-  // M2/MD10: email OTP is a Standard-tier-only collection step per the plan's task list.
-  const collectsEmailOtp = tier === 'standard';
   const STEPS: StepId[] = ['welcome', 'basics', 'contact', 'idFormats', 'billing', 'review'];
   const DATA_STEPS: StepId[] = ['basics', 'contact', 'idFormats', 'billing', 'review'];
 
@@ -105,10 +104,8 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
   const [turnstileToken, setTurnstileToken] = useState<string | undefined>();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [otpStage, setOtpStage] = useState<'idle' | 'sent'>('idle');
-  const [otpCode, setOtpCode] = useState('');
   const [phoneVerified, setPhoneVerified] = useState(false);
-  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
 
   const currentStep = STEPS[stepIndex];
   const set = <K extends keyof WizardForm>(key: K, value: WizardForm[K]) => setForm((prev) => ({ ...prev, [key]: value }));
@@ -125,90 +122,6 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
   const goToStep = (id: StepId, dir: number) => {
     setDirection(dir);
     setStepIndex(STEPS.indexOf(id));
-  };
-
-  const sendOtpMutation = useApiMutation<{ sent: boolean; loggedOnly: boolean }, void>(
-    () => api.post(`/institutes/onboarding/${token}/mobile/send`, { phone: form.contactPhone }),
-    {
-      onSuccess: (data) => {
-        setOtpStage('sent');
-        setOtpCode('');
-        toast.success(data.loggedOnly ? 'Verification code generated (dev mode — check server logs)' : 'Verification code sent via SMS');
-      },
-    }
-  );
-  const verifyOtpMutation = useApiMutation<{ verified: boolean }, { code: string }>(
-    (vars) => api.post(`/institutes/onboarding/${token}/mobile/verify`, vars),
-    {
-      onSuccess: () => {
-        setPhoneVerified(true);
-        toast.success('Phone number verified');
-      },
-    }
-  );
-
-  const handleSendOtp = async () => {
-    if (!/^\d{10}$/.test(form.contactPhone)) {
-      touch('contactPhone');
-      return;
-    }
-    setIsSendingOtp(true);
-    try {
-      await sendOtpMutation.mutateAsync();
-    } catch {
-      // useApiMutation already surfaced an error toast
-    } finally {
-      setIsSendingOtp(false);
-    }
-  };
-  const handleVerifyOtp = () => {
-    if (!/^\d{6}$/.test(otpCode)) return;
-    verifyOtpMutation.mutate({ code: otpCode });
-  };
-
-  // M2/MD10: email OTP, Standard tier only — same shape as the mobile OTP block above.
-  const [emailOtpStage, setEmailOtpStage] = useState<'idle' | 'sent'>('idle');
-  const [emailOtpCode, setEmailOtpCode] = useState('');
-  const [emailVerified, setEmailVerified] = useState(false);
-  const [isSendingEmailOtp, setIsSendingEmailOtp] = useState(false);
-
-  const sendEmailOtpMutation = useApiMutation<{ sent: boolean; loggedOnly: boolean }, void>(
-    () => api.post(`/institutes/onboarding/${token}/email/send`, { email: form.contactEmail.trim() }),
-    {
-      onSuccess: (data) => {
-        setEmailOtpStage('sent');
-        setEmailOtpCode('');
-        toast.success(data.loggedOnly ? 'Verification code generated (dev mode — check server logs)' : 'Verification code sent via email');
-      },
-    }
-  );
-  const verifyEmailOtpMutation = useApiMutation<{ verified: boolean }, { code: string }>(
-    (vars) => api.post(`/institutes/onboarding/${token}/email/verify`, vars),
-    {
-      onSuccess: () => {
-        setEmailVerified(true);
-        toast.success('Email address verified');
-      },
-    }
-  );
-
-  const handleSendEmailOtp = async () => {
-    if (!EMAIL_REGEX.test(form.contactEmail.trim())) {
-      touch('contactEmail');
-      return;
-    }
-    setIsSendingEmailOtp(true);
-    try {
-      await sendEmailOtpMutation.mutateAsync();
-    } catch {
-      // useApiMutation already surfaced an error toast
-    } finally {
-      setIsSendingEmailOtp(false);
-    }
-  };
-  const handleVerifyEmailOtp = () => {
-    if (!/^\d{6}$/.test(emailOtpCode)) return;
-    verifyEmailOtpMutation.mutate({ code: emailOtpCode });
   };
 
   const submitMutation = useApiMutation<{ status: string }, Record<string, unknown>>(
@@ -296,7 +209,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
       setAttemptedSteps((s) => ({ ...s, contact: true }));
       if (Object.keys(getContactErrors()).length > 0) return;
       if (mobileVerificationEnabled && !phoneVerified) return;
-      if (collectsEmailOtp && !emailVerified) return;
+      if (!emailVerified) return;
       goToStep('idFormats', 1);
       return;
     }
@@ -327,7 +240,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
     if (Object.keys(basicsErrors).length > 0) { toast.error('Please fix the institution details'); goToStep('basics', -1); return; }
     if (Object.keys(contactErrors).length > 0) { toast.error('Please fix the point-of-contact details'); goToStep('contact', -1); return; }
     if (mobileVerificationEnabled && !phoneVerified) { toast.error('Please verify the contact phone number'); goToStep('contact', -1); return; }
-    if (collectsEmailOtp && !emailVerified) { toast.error('Please verify the contact email address'); goToStep('contact', -1); return; }
+    if (!emailVerified) { toast.error('Please verify the contact email address'); goToStep('contact', -1); return; }
     if (Object.keys(idFormatErrors).length > 0) { toast.error('Please fix the ID formats'); goToStep('idFormats', -1); return; }
     if (Object.keys(billingErrors).length > 0) { toast.error('Please fix the billing details'); goToStep('billing', -1); return; }
 
@@ -524,7 +437,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                               value={form.contactEmail}
                               onChange={(e) => {
                                 set('contactEmail', e.target.value);
-                                if (collectsEmailOtp) { setEmailOtpStage('idle'); setEmailOtpCode(''); setEmailVerified(false); }
+                                setEmailVerified(false);
                               }}
                               onBlur={() => touch('contactEmail')}
                               error={shown('contactEmail')}
@@ -544,96 +457,35 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                             value={form.contactPhone}
                             onChange={(e) => {
                               set('contactPhone', e.target.value.replace(/\D/g, '').slice(0, 10));
-                              if (mobileVerificationEnabled) { setOtpStage('idle'); setOtpCode(''); setPhoneVerified(false); }
+                              setPhoneVerified(false);
                             }}
                             onBlur={() => touch('contactPhone')}
                             error={shown('contactPhone')}
                           />
                           {mobileVerificationEnabled && (
-                            <div className="rounded-xl border border-[#E7E0D4] bg-[#F9F6EF] px-4 py-3.5">
-                              {phoneVerified ? (
-                                <div className="flex items-center gap-2 text-[13px] font-semibold text-emerald-700"><ShieldCheck className="h-4 w-4" /> Phone number verified</div>
-                              ) : otpStage === 'idle' ? (
-                                <button
-                                  type="button"
-                                  onClick={handleSendOtp}
-                                  disabled={!/^\d{10}$/.test(form.contactPhone) || isSendingOtp || sendOtpMutation.isPending}
-                                  className="flex items-center gap-2 text-[13px] font-bold text-[#B85C38] disabled:opacity-50"
-                                >
-                                  {(isSendingOtp || sendOtpMutation.isPending) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Phone className="h-3.5 w-3.5" />}
-                                  Send verification code via SMS
-                                </button>
-                              ) : (
-                                <div className="space-y-2.5">
-                                  <p className="text-[12px] font-medium text-[#7A736A]">Enter the 6-digit code sent to that number</p>
-                                  <div className="flex items-center gap-2">
-                                    <input
-                                      inputMode="numeric"
-                                      maxLength={6}
-                                      value={otpCode}
-                                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                                      className="h-10 w-28 rounded-lg border border-[#E7E0D4] bg-white px-3 text-[15px] font-semibold tracking-[0.2em] focus:outline-none focus:ring-2 focus:ring-[#B85C38]/30"
-                                      placeholder="000000"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={handleVerifyOtp}
-                                      disabled={otpCode.length !== 6 || verifyOtpMutation.isPending}
-                                      className="flex h-10 items-center gap-1.5 rounded-lg bg-[#B85C38] px-3.5 text-[13px] font-bold text-white disabled:opacity-50"
-                                    >
-                                      {verifyOtpMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Verify
-                                    </button>
-                                  </div>
-                                  <button type="button" onClick={handleSendOtp} disabled={isSendingOtp || sendOtpMutation.isPending} className="text-[11.5px] font-semibold text-[#7A736A] underline decoration-dotted underline-offset-2 disabled:opacity-50">
-                                    Resend code
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                            <PocOtpVerificationPanel
+                              token={token}
+                              channel="mobile"
+                              target={form.contactPhone}
+                              targetValid={/^\d{10}$/.test(form.contactPhone)}
+                              verified={phoneVerified}
+                              onVerified={() => setPhoneVerified(true)}
+                              sendIcon={<Phone className="h-3.5 w-3.5" />}
+                              sendLabel="Send verification code via SMS"
+                              sentHint="Enter the 6-digit code sent to that number"
+                            />
                           )}
-                          {/* M2/MD10: email OTP, Standard tier only. */}
-                          {collectsEmailOtp && (
-                            <div className="rounded-xl border border-[#E7E0D4] bg-[#F9F6EF] px-4 py-3.5">
-                              {emailVerified ? (
-                                <div className="flex items-center gap-2 text-[13px] font-semibold text-emerald-700"><ShieldCheck className="h-4 w-4" /> Email address verified</div>
-                              ) : emailOtpStage === 'idle' ? (
-                                <button
-                                  type="button"
-                                  onClick={handleSendEmailOtp}
-                                  disabled={!EMAIL_REGEX.test(form.contactEmail.trim()) || isSendingEmailOtp || sendEmailOtpMutation.isPending}
-                                  className="flex items-center gap-2 text-[13px] font-bold text-[#B85C38] disabled:opacity-50"
-                                >
-                                  {(isSendingEmailOtp || sendEmailOtpMutation.isPending) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
-                                  Send verification code via email
-                                </button>
-                              ) : (
-                                <div className="space-y-2.5">
-                                  <p className="text-[12px] font-medium text-[#7A736A]">Enter the 6-digit code sent to that address</p>
-                                  <div className="flex items-center gap-2">
-                                    <input
-                                      inputMode="numeric"
-                                      maxLength={6}
-                                      value={emailOtpCode}
-                                      onChange={(e) => setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                                      className="h-10 w-28 rounded-lg border border-[#E7E0D4] bg-white px-3 text-[15px] font-semibold tracking-[0.2em] focus:outline-none focus:ring-2 focus:ring-[#B85C38]/30"
-                                      placeholder="000000"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={handleVerifyEmailOtp}
-                                      disabled={emailOtpCode.length !== 6 || verifyEmailOtpMutation.isPending}
-                                      className="flex h-10 items-center gap-1.5 rounded-lg bg-[#B85C38] px-3.5 text-[13px] font-bold text-white disabled:opacity-50"
-                                    >
-                                      {verifyEmailOtpMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Verify
-                                    </button>
-                                  </div>
-                                  <button type="button" onClick={handleSendEmailOtp} disabled={isSendingEmailOtp || sendEmailOtpMutation.isPending} className="text-[11.5px] font-semibold text-[#7A736A] underline decoration-dotted underline-offset-2 disabled:opacity-50">
-                                    Resend code
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          )}
+                          <PocOtpVerificationPanel
+                            token={token}
+                            channel="email"
+                            target={form.contactEmail.trim()}
+                            targetValid={EMAIL_REGEX.test(form.contactEmail.trim()) && contactEmailDomainMatches !== false}
+                            verified={emailVerified}
+                            onVerified={() => setEmailVerified(true)}
+                            sendIcon={<Mail className="h-3.5 w-3.5" />}
+                            sendLabel="Send verification code via email"
+                            sentHint="Enter the 6-digit code sent to that address"
+                          />
                         </div>
                       )}
 
@@ -748,7 +600,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                             <ReviewRow label="Institution" value={form.name} />
                             <ReviewRow label="Domains" value={domainsList.join(', ')} />
                             <ReviewRow label="Timezone" value={form.timezone} />
-                            <ReviewRow label="Point of contact" value={`${form.contactName} · ${form.contactEmail}${collectsEmailOtp && emailVerified ? ' ✓' : ''}`} />
+                            <ReviewRow label="Point of contact" value={`${form.contactName} · ${form.contactEmail}${emailVerified ? ' ✓' : ''}`} />
                             <ReviewRow label="Phone" value={`+91 ${form.contactPhone}${phoneVerified ? ' ✓' : ''}`} />
                             <ReviewRow label="Student ID format" value={`${form.studentMask} (e.g. ${form.studentExample})`} />
                             <ReviewRow label="Faculty ID format" value={`${form.facultyMask} (e.g. ${form.facultyExample})`} />
@@ -792,7 +644,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                       <button
                         type="button"
                         onClick={handleNext}
-                        disabled={currentStep === 'contact' && ((mobileVerificationEnabled && !phoneVerified) || (collectsEmailOtp && !emailVerified))}
+                        disabled={currentStep === 'contact' && ((mobileVerificationEnabled && !phoneVerified) || !emailVerified)}
                         className="group flex h-[52px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-[15px] font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] disabled:opacity-50"
                       >
                         Continue <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />

@@ -26,6 +26,7 @@ import { generateAccessToken } from '../../services/jwtService';
 import { invalidateInstituteCache } from '../../services/instituteService';
 import { StorageService } from '../../services/storageService';
 import { processRazorpayWebhook } from '../../services/paymentGateway/webhookService';
+import { verifyInstitutePocContactInTests } from '../helpers/pocOtpTestHelpers';
 
 const mockResolveTxt = jest.fn();
 jest.mock('dns', () => ({
@@ -187,6 +188,7 @@ describe('M2 — onboarding/payment/DNS-unlock end-to-end', () => {
     expect(getRes.body.data.requestedTier).toBe('standard');
     expect(getRes.body.data.requireDnsVerification).toBe(true);
 
+    await verifyInstitutePocContactInTests(app, token, pocEmail, '9876500001');
     const submitRes = await request(app).post(`/api/v1/institutes/onboarding/${token}/submit`).send({
       name: 'M2 Standard University',
       shortName: 'M2STD',
@@ -232,6 +234,7 @@ describe('M2 — onboarding/payment/DNS-unlock end-to-end', () => {
     const startRes = await request(app).post('/api/v1/institutes/onboarding/start').send({ tier: 'institution' });
     const token = startRes.body.data.token as string;
 
+    await verifyInstitutePocContactInTests(app, token, pocEmail, '9876500002');
     const submitRes = await request(app).post(`/api/v1/institutes/onboarding/${token}/submit`).send({
       name: 'M2 Institution University',
       shortName: 'M2INST',
@@ -342,6 +345,7 @@ describe('M2 — onboarding/payment/DNS-unlock end-to-end', () => {
 
     const startRes = await request(app).post('/api/v1/institutes/onboarding/start').send({ tier: 'standard' });
     const token = startRes.body.data.token as string;
+    await verifyInstitutePocContactInTests(app, token, pocEmail, '9876500004');
     await request(app).post(`/api/v1/institutes/onboarding/${token}/submit`).send({
       name: 'M2 Provision Retry University', shortName: 'M2PRR', website: `https://${d}`, emailDomains: [d],
       pointOfContact: { name: 'Retry POC', email: pocEmail, phone: '9876500004' },

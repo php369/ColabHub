@@ -5,6 +5,7 @@ import { getSmsOtpAdapter } from './smsOtpAdapter';
 import { audit } from './auditService';
 import { CustomError } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
+import { resendAfterSeconds, assertOtpSendAllowed, nextSendCount, OtpSendPolicyError } from './pocOtpSendPolicy';
 import type { Request } from 'express';
 
 /**
@@ -16,8 +17,11 @@ import type { Request } from 'express';
  */
 
 export class InstitutePocOtpError extends CustomError {
-  constructor(code: string, message: string, statusCode = 400) {
+  public readonly retryAfterSeconds?: number;
+
+  constructor(code: string, message: string, statusCode = 400, retryAfterSeconds?: number) {
     super(message, statusCode, code);
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -40,10 +44,22 @@ export function toIndianE164(tenDigits: string): string {
   return `+91${tenDigits}`;
 }
 
-export async function requestInstitutePocOtp(institute: IInstitute, phoneE164: string, req?: Request): Promise<{ loggedOnly: boolean }> {
+export async function requestInstitutePocOtp(institute: IInstitute, phoneE164: string, req?: Request): Promise<{ loggedOnly: boolean; sendCount: number; resendAfterSeconds: number; expiresAt: string }> {
+  const existing = await InstitutePocOtpVerification.findOne({ instituteId: institute._id }).lean();
+  try {
+    assertOtpSendAllowed(existing, phoneE164, 'phone');
+  } catch (error) {
+    if (error instanceof OtpSendPolicyError) {
+      throw new InstitutePocOtpError(error.code, error.message, error.statusCode, error.retryAfterSeconds);
+    }
+    throw error;
+  }
+
   const code = generateCode();
   const salt = crypto.randomBytes(16).toString('hex');
   const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
+  const sendCount = nextSendCount(existing, phoneE164, 'phone');
+  const lastSentAt = new Date();
 
   // Send first so a MSG91 rejection does not leave a hash for a code that
   // never went out. Resend upserts this same unique instituteId row and
@@ -55,7 +71,7 @@ export async function requestInstitutePocOtp(institute: IInstitute, phoneE164: s
 
   await InstitutePocOtpVerification.findOneAndUpdate(
     { instituteId: institute._id },
-    { phoneE164, codeHash: hashCode(code, salt), codeSalt: salt, attempts: 0, expiresAt },
+    { phoneE164, codeHash: hashCode(code, salt), codeSalt: salt, attempts: 0, sendCount, lastSentAt, expiresAt },
     { upsert: true, setDefaultsOnInsert: true },
   );
 
@@ -64,10 +80,10 @@ export async function requestInstitutePocOtp(institute: IInstitute, phoneE164: s
     action: 'institute.poc-mobile-verify-request',
     entity: 'Institute',
     entityId: institute._id,
-    after: { phoneE164, loggedOnly: result.loggedOnly },
+    after: { phoneE164, loggedOnly: result.loggedOnly, sendCount },
   });
 
-  return { loggedOnly: result.loggedOnly };
+  return { loggedOnly: result.loggedOnly, sendCount, resendAfterSeconds: resendAfterSeconds(sendCount), expiresAt: expiresAt.toISOString() };
 }
 
 export async function verifyInstitutePocOtp(institute: IInstitute, submittedCode: string, req?: Request): Promise<void> {
@@ -80,14 +96,28 @@ export async function verifyInstitutePocOtp(institute: IInstitute, submittedCode
     throw new InstitutePocOtpError('OTP_EXPIRED', 'That code expired — request a new one');
   }
   if (record.attempts >= MAX_ATTEMPTS) {
-    await record.deleteOne();
-    throw new InstitutePocOtpError('TOO_MANY_ATTEMPTS', 'Too many incorrect attempts — request a new code', 429);
+    const retryAfterSeconds = Math.max(0, Math.ceil((record.expiresAt.getTime() - Date.now()) / 1000));
+    throw new InstitutePocOtpError(
+      'TOO_MANY_ATTEMPTS',
+      'Too many incorrect attempts for this number.',
+      429,
+      retryAfterSeconds || undefined,
+    );
   }
 
   const submittedHash = hashCode(submittedCode.trim(), record.codeSalt);
   if (submittedHash !== record.codeHash) {
     record.attempts += 1;
     await record.save();
+    if (record.attempts >= MAX_ATTEMPTS) {
+      const retryAfterSeconds = Math.max(0, Math.ceil((record.expiresAt.getTime() - Date.now()) / 1000));
+      throw new InstitutePocOtpError(
+        'TOO_MANY_ATTEMPTS',
+        'Too many incorrect attempts for this number.',
+        429,
+        retryAfterSeconds || undefined,
+      );
+    }
     throw new InstitutePocOtpError('INCORRECT_CODE', 'Incorrect code');
   }
 

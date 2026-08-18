@@ -11,6 +11,7 @@ import { createApp } from '../../app';
 import { Institute } from '../../models/Institute';
 import { Notification } from '../../models/Notification';
 import { invalidateInstituteCache } from '../../services/instituteService';
+import { verifyInstitutePocContactInTests } from '../helpers/pocOtpTestHelpers';
 
 describe('M2 — submit hardening', () => {
   const app = createApp();
@@ -118,9 +119,11 @@ describe('M2 — submit hardening', () => {
 
   it('succeeds with a genuine institutional domain', async () => {
     const realDomain = domain('genuine');
+    const pocEmail = `poc@${realDomain}`;
     const token = await startSelfServe('standard');
+    await verifyInstitutePocContactInTests(app, token, pocEmail, '9876500005');
     const res = await request(app).post(`/api/v1/institutes/onboarding/${token}/submit`).send(
-      basePayload({ emailDomains: [realDomain], pointOfContact: { name: 'Test POC', email: `poc@${realDomain}`, phone: '9876500005' } })
+      basePayload({ emailDomains: [realDomain], pointOfContact: { name: 'Test POC', email: pocEmail, phone: '9876500005' } })
     );
     expect(res.status).toBe(200);
 
@@ -135,6 +138,7 @@ describe('M2 — submit hardening', () => {
     cleanupEmails.push(pocEmail);
     const token = await startSelfServe('standard');
 
+    await verifyInstitutePocContactInTests(app, token, pocEmail, '9876500006');
     const res = await request(app).post(`/api/v1/institutes/onboarding/${token}/submit`).send(
       basePayload({ emailDomains: [realDomain], pointOfContact: { name: 'Test POC', email: pocEmail, phone: '9876500006' } })
     );

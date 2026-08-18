@@ -96,10 +96,13 @@
         const path = window.location.pathname;
         const isPublicThemePath = path === '/' || path === '/login' || path === '/auth/callback'
           || path === '/privacy' || path === '/terms' || path.indexOf('/verify/') === 0;
+        const isOnboardingFunnel = path === '/enroll' || path.indexOf('/institute-onboarding/') === 0;
 
         let mode = 'light';
 
-        if (isPublicThemePath) {
+        if (isOnboardingFunnel) {
+          mode = 'light';
+        } else if (isPublicThemePath) {
           const storedPublic = localStorage.getItem(PUBLIC_STORAGE_KEY);
           mode = (storedPublic === 'light' || storedPublic === 'dark') ? storedPublic : 'dark';
         } else {

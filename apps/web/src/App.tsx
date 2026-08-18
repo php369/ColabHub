@@ -16,6 +16,7 @@ import { PageLoader } from './components/common/PageLoader';
 import { SRMPageLoader } from './components/common/SRMPageLoader';
 import { ScrollProvider } from './components/ui/ScrollProvider';
 import { PublicRouteThemeGuard } from './components/routing/PublicRouteThemeGuard';
+import { OnboardingFunnelThemeGuard } from './components/routing/OnboardingFunnelThemeGuard';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { SidebarProvider } from './contexts/SidebarContext';
@@ -23,6 +24,7 @@ import { FormGuardProvider } from './contexts/FormGuardContext';
 import { useRouteTransitionLocation } from './contexts/RouteTransitionContext';
 
 import { LegalPageSkeleton } from './pages/legal/LegalPageSkeleton';
+import { InstituteOnboardingSkeleton } from './pages/public/instituteOnboarding/InstituteOnboardingSkeleton';
 
 // Pages
 import { LandingPage } from './pages/public/LandingPage';
@@ -297,6 +299,7 @@ function App() {
             <FormGuardProvider>
             <Router>
               <PublicRouteThemeGuard />
+              <OnboardingFunnelThemeGuard />
               <ScrollProvider>
                 <div className="min-h-screen bg-background text-text">
 
@@ -321,12 +324,12 @@ function App() {
                         </Suspense>
                       } />
                       <Route path="/institute-onboarding/:token" element={
-                        <Suspense fallback={<LegalPageSkeleton />}>
+                        <Suspense fallback={<InstituteOnboardingSkeleton variant="resolving" />}>
                           <InstituteOnboardingPage />
                         </Suspense>
                       } />
                       <Route path="/enroll" element={
-                        <Suspense fallback={<LegalPageSkeleton />}>
+                        <Suspense fallback={<InstituteOnboardingSkeleton variant="enroll" statusMessage="Preparing your enrollment…" statusHint="This only takes a moment." />}>
                           <InstituteEnrollLandingPage />
                         </Suspense>
                       } />
