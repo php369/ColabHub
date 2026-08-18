@@ -327,9 +327,12 @@ router.get('/users', authenticate, authorize('admin'), asyncHandler(async (req: 
 
 /**
  * PATCH /admin/users/:userId/role
- * Update user role
+ * Update user role — global admin (any user, any role) or, since M3, an
+ * institute-admin editing a non-institute-admin role within their own
+ * institute (updateUserRole enforces both the tenant pin and the
+ * institute-admin-role exclusion server-side).
  */
-router.patch('/users/:userId/role', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+router.patch('/users/:userId/role', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const { userId } = req.params;
   const adminId = req.user!.id;
 
@@ -357,9 +360,10 @@ router.patch('/users/:userId/role', authenticate, authorize('admin'), asyncHandl
   }
 
   const { role } = validationResult.data;
+  const callerInstituteId = req.user!.role === 'institute-admin' ? req.user!.instituteId : undefined;
 
   try {
-    const { user, warning } = await updateUserRole(userId, role, adminId);
+    const { user, warning } = await updateUserRole(userId, role, adminId, callerInstituteId);
 
     logger.info(`User role updated: ${userId} to ${role} by admin ${adminId}`);
 
@@ -452,9 +456,11 @@ router.post('/institute-admin/transfer', authenticate, authorize('institute-admi
 
 /**
  * DELETE /admin/users/:userId
- * Delete a user (with safety checks)
+ * Delete a user (with safety checks) — global admin, or since M3 an
+ * institute-admin deleting within their own institute (deleteUser enforces
+ * the tenant pin and blocks deleting an institute-admin outright).
  */
-router.delete('/users/:userId', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+router.delete('/users/:userId', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const { userId } = req.params;
   const adminId = req.user!.id;
 
@@ -479,8 +485,10 @@ router.delete('/users/:userId', authenticate, authorize('admin'), asyncHandler(a
     });
   }
 
+  const callerInstituteId = req.user!.role === 'institute-admin' ? req.user!.instituteId : undefined;
+
   try {
-    await deleteUser(userId, adminId);
+    await deleteUser(userId, adminId, callerInstituteId);
 
     logger.info(`User deleted: ${userId} by admin ${adminId}`);
 
@@ -537,8 +545,12 @@ router.delete('/users/:userId', authenticate, authorize('admin'), asyncHandler(a
  * backward-compat shape is needed): that version could only provision a user
  * whose email domain an institute already claimed; this one takes the
  * institute as an explicit selection instead, per GD9.
+ *
+ * M3: institute-admin can also call this, for their own institute only —
+ * the body's `instituteId` is ignored and overridden below, same "never
+ * trust a non-admin caller's own claim" pattern as terms.ts's POST /.
  */
-router.post('/users/add', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+router.post('/users/add', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const addUsersSchema = z.object({
     instituteId: z.string().min(1),
     role: z.enum(['student', 'faculty', 'view-only']),
@@ -562,7 +574,8 @@ router.post('/users/add', authenticate, authorize('admin'), asyncHandler(async (
     });
   }
 
-  const { instituteId, role, isCoordinator, trackId, emails } = validationResult.data;
+  const { role, isCoordinator, trackId, emails } = validationResult.data;
+  const instituteId = req.user!.role === 'institute-admin' ? req.user!.instituteId! : validationResult.data.instituteId;
   const adminId = req.user!.id;
 
   const institute = await Institute.findById(instituteId);

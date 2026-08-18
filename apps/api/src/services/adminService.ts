@@ -56,20 +56,31 @@ export async function getUsers(filters: UserSearchFilters = {}): Promise<IUser[]
 }
 
 /**
- * Update user role (global-admin Master Control only — MD13's institute-side
- * transfer is a distinct atomic operation, see transferInstituteAdmin below).
+ * Update user role — global admin (Master Control) or, since M3, an
+ * institute-admin managing their own institute's scoped user list.
+ * MD13's institute-side admin *transfer* is a distinct atomic operation
+ * (see transferInstituteAdmin below); this plain PATCH must never be how
+ * the institute-admin role itself changes hands when the caller isn't the
+ * global admin — enforced below via `callerInstituteId`.
  * @param userId - User ID to update
  * @param newRole - New role to assign
- * @param adminId - Admin performing the update
+ * @param adminId - Actor performing the update
+ * @param callerInstituteId - Set when the caller is an institute-admin (not
+ *   the global admin): pins the target to the caller's own institute (404 on
+ *   a cross-institute target, same as every other M1-widened route) and
+ *   blocks any transition into/out of 'institute-admin' via this route —
+ *   that role can only move via the atomic transfer, never a plain set.
  * @returns Updated user, plus a non-blocking warning when assigning/removing
  *   'institute-admin' would leave the institute with >1 or 0 institute-admins
- *   (MD13: only this global path may ever increase the count, deliberately,
- *   with an audit entry and this warning — never blocked outright).
+ *   (MD13: only the global-admin path may ever increase the count,
+ *   deliberately, with an audit entry and this warning — never blocked
+ *   outright).
  */
 export async function updateUserRole(
   userId: string,
   newRole: 'student' | 'faculty' | 'admin' | 'view-only' | 'coordinator' | 'institute-admin',
-  adminId: string
+  adminId: string,
+  callerInstituteId?: string
 ): Promise<{ user: IUser; warning?: string }> {
   try {
     const user = await User.findById(userId);
@@ -79,6 +90,20 @@ export async function updateUserRole(
 
     const oldRole = user.role;
     const oldIsCoordinator = user.isCoordinator;
+
+    if (callerInstituteId) {
+      if (!user.instituteId || user.instituteId.toString() !== callerInstituteId) {
+        throw new RoleUpdateError('USER_NOT_FOUND', 'User not found', 404);
+      }
+      if (newRole === 'institute-admin' || oldRole === 'institute-admin') {
+        throw new RoleUpdateError('USE_TRANSFER_FLOW', 'Institute-admin role changes must go through the transfer flow, not a direct role edit.');
+      }
+      // A platform-wide global-admin grant is not an institute-scoped decision at all — only the
+      // global admin's own Master Control (no callerInstituteId) may create or remove one.
+      if (newRole === 'admin' || oldRole === 'admin') {
+        throw new RoleUpdateError('ADMIN_ROLE_FORBIDDEN', 'Only the global admin can grant or remove the admin role.', 403);
+      }
+    }
 
     // MD13: students can never be institute-admin — server-side, not just a
     // filtered dropdown.
@@ -226,14 +251,22 @@ export async function transferInstituteAdmin(
 }
 
 /**
- * Delete a user (admin only, with safety checks)
+ * Delete a user (global admin, or since M3 an institute-admin deleting
+ * within their own institute), with safety checks.
  * @param userId - User ID to delete
- * @param adminId - Admin performing the deletion
+ * @param adminId - Actor performing the deletion
+ * @param callerInstituteId - Set when the caller is an institute-admin: 404s
+ *   a cross-institute target rather than deleting/leaking it, same pattern
+ *   as updateUserRole above.
  */
-export async function deleteUser(userId: string, adminId: string): Promise<void> {
+export async function deleteUser(userId: string, adminId: string, callerInstituteId?: string): Promise<void> {
   try {
     const user = await User.findById(userId);
     if (!user) {
+      throw new Error('User not found');
+    }
+
+    if (callerInstituteId && (!user.instituteId || user.instituteId.toString() !== callerInstituteId)) {
       throw new Error('User not found');
     }
 
@@ -243,6 +276,13 @@ export async function deleteUser(userId: string, adminId: string): Promise<void>
       if (adminCount <= 1) {
         throw new Error('Cannot delete the last admin user');
       }
+    }
+
+    // MD13: institute-admin count can only ever change via the atomic
+    // transfer or the global-admin role-edit route — never a delete, which
+    // would silently leave the institute admin-less with no warning at all.
+    if (user.role === 'institute-admin') {
+      throw new Error('Cannot delete an institute-admin — transfer the role to someone else first');
     }
 
     const userEmail = user.email.toLowerCase();

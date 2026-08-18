@@ -76,12 +76,13 @@ router.get('/', authenticate, async (req: Request, res: Response) => {
       if (instituteId && typeof instituteId === 'string') {
         query.instituteId = instituteId;
       }
-    } else if (userRole === 'view-only') {
+    } else if (userRole === 'view-only' || userRole === 'institute-admin') {
       // G11: Institute Registry's Project Registry tab — hard-pinned to the
       // caller's own institute, never a query override. Falling through to
       // the unfiltered `{}` query (as this role did before G11 gave it a
       // reason to call this route) would have returned every institute's
-      // projects.
+      // projects. M3: institute-admin's scoped Master-Control view gets the
+      // same treatment — it never had a reason to call this route before.
       query.instituteId = req.user!.instituteId;
     }
 

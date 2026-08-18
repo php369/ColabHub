@@ -178,6 +178,13 @@ export const queryKeys = {
     facultyPool: (instituteId?: string | null) => ['control', 'faculty-pool', instituteId ?? 'own'] as const,
   },
 
+  /** M3: institute-admin's own Billing page. */
+  billing: {
+    all: ['billing'] as const,
+    status: () => ['billing', 'status'] as const,
+    invoices: () => ['billing', 'invoices'] as const,
+  },
+
   /** Institution-wide, read-only view for the D11 view-only role. */
   viewOnly: {
     all: ['view-only'] as const,

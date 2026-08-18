@@ -676,7 +676,7 @@ router.delete('/:id', authenticate, authorize('student'), async (req, res) => {
  * Get all applications
  * Accessible by: coordinator, admin, view-only (G11: Institute Registry)
  */
-router.get('/', authenticate, authorize('coordinator', 'admin', 'view-only'), async (req, res) => {
+router.get('/', authenticate, authorize('coordinator', 'admin', 'view-only', 'institute-admin'), async (req, res) => {
   try {
     const { trackId, status, semester } = req.query;
 

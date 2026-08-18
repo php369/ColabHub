@@ -28,8 +28,11 @@ router.get('/', authenticate, asyncHandler(async (req: Request, res: Response) =
         // stays cross-institute (GD8); a coordinator is hard-scoped to their
         // own institute, never an explicit query override. G11: view-only
         // joins this branch too (Institute Registry's Users tab), same
-        // hard-scoped-to-own-institute treatment as coordinator.
-        if (userRole === 'admin' || req.user!.isCoordinator || userRole === 'view-only') {
+        // hard-scoped-to-own-institute treatment as coordinator. M3: so does
+        // institute-admin (its own scoped Master-Control user list) — the
+        // ternary below already resolves anything non-'admin' to
+        // req.user!.instituteId, so no separate branch is needed.
+        if (userRole === 'admin' || req.user!.isCoordinator || userRole === 'view-only' || userRole === 'institute-admin') {
             const scopeInstituteId = userRole === 'admin'
                 ? (req.query.instituteId as string | undefined)
                 : req.user!.instituteId;

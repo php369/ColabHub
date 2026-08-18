@@ -6,15 +6,20 @@ import { PaymentRecord } from '../models/PaymentRecord';
 import { Institute } from '../models/Institute';
 import { createCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
 import { processRazorpayWebhook, WebhookVerificationError } from '../services/paymentGateway/webhookService';
+import { computeCycleAmounts, gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE } from '../services/paymentGateway/pricingService';
+import { config } from '../config/environment';
+import { audit } from '../services/auditService';
+import { invalidateInstituteCache } from '../services/instituteService';
 import { logger } from '../utils/logger';
 
 /**
- * M4 billing routes.
+ * M4/M3 billing routes.
  *
- * `POST /checkout` is admin-only for now — this is the throwaway verification entry point
- * MONETIZATION_PLAN.md's M4 section calls for (checkout doesn't actually depend on M2's form; it
- * reads pre-filled state straight off the `Institute` document). M2 replaces this with the real
- * post-onboarding-form handoff; the underlying checkoutService is unaffected either way.
+ * `POST /checkout` was admin-only in M4 (the throwaway verification entry point
+ * MONETIZATION_PLAN.md's M4 section called for — checkout doesn't actually depend on M2's form; it
+ * reads pre-filled state straight off the `Institute` document). M3 widens it to institute-admin
+ * too, for the Billing page's "set up payment" action — see the route below for why that's the
+ * only payment-method action M3 exposes (never "retry"/"update" an existing subscription).
  *
  * `POST /webhook` is intentionally unauthenticated — Razorpay has no user JWT to send. It bypasses
  * `authenticate` (and therefore the `accessState` gate) entirely, same free pass `/auth/me`
@@ -29,11 +34,14 @@ import { logger } from '../utils/logger';
 const router = Router();
 
 const checkoutSchema = z.object({
-  instituteId: z.string().min(1),
+  // M3: optional now that institute-admin can call this too — it never supplies its own
+  // instituteId (see the pin below), only the global admin does. Presence for an admin caller is
+  // checked manually below so the error stays a clean VALIDATION_ERROR either way.
+  instituteId: z.string().min(1).optional(),
   promoCode: z.string().trim().max(40).optional(),
 });
 
-router.post('/checkout', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+router.post('/checkout', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const parsed = checkoutSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({
@@ -41,8 +49,17 @@ router.post('/checkout', authenticate, authorize('admin'), asyncHandler(async (r
       error: { code: 'VALIDATION_ERROR', message: 'Invalid request data', details: parsed.error.errors },
     });
   }
+  // M3: never trust a non-admin caller's own instituteId claim — same pattern as every other
+  // MD7-widened route. An institute-admin can only ever open checkout for their own institute.
+  const instituteId = req.user!.role === 'institute-admin' ? req.user!.instituteId! : parsed.data.instituteId;
+  if (!instituteId) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'instituteId is required' },
+    });
+  }
   try {
-    const result = await createCheckout({ instituteId: parsed.data.instituteId, promoCode: parsed.data.promoCode });
+    const result = await createCheckout({ instituteId, promoCode: parsed.data.promoCode });
     res.status(201).json({ success: true, data: result });
   } catch (error) {
     if (error instanceof CheckoutError) {
@@ -84,12 +101,155 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
     return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
   }
   const institute = await Institute.findById(instituteId).select(
-    'plan seatLimit accessState billingStatus nextBillingDate gracePeriodEndsAt razorpaySubscriptionId billToUniversity legalName gstin billingAddress payerAddress'
+    'plan seatLimit accessState billingStatus nextBillingDate gracePeriodEndsAt razorpaySubscriptionId paymentMethodStatus billToUniversity legalName gstin billingAddress payerAddress'
   );
   if (!institute) {
     return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
   }
   res.json({ success: true, data: institute });
+}));
+
+// M3: same shape/caps as institutes.ts's billingAddressInputSchema / Institute.ts's
+// BillingAddressSchema — the billing-edit form's own copy, since institutes.ts doesn't export it.
+const billingAddressSchema = z.object({
+  line1: z.string().trim().min(1).max(300),
+  line2: z.string().trim().max(300).optional(),
+  city: z.string().trim().min(1).max(100),
+  state: z.string().trim().min(1).max(100),
+  pin: z.string().trim().min(1).max(12),
+});
+
+const billingDetailsSchema = z.object({
+  billToUniversity: z.boolean(),
+  legalName: z.string().trim().max(200).optional(),
+  gstin: z.string().trim().toUpperCase().max(15).regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, 'Enter a valid 15-character GSTIN').optional(),
+  billingAddress: billingAddressSchema.optional(),
+  payerAddress: billingAddressSchema.optional(),
+}).strict();
+
+/**
+ * PATCH /billing/details — M3: the Billing page's editable legal name / GSTIN / billing address /
+ * reimbursement-toggle section (MONETIZATION_PLAN.md M3's "editable billing/tax details section").
+ * Same cross-field validation institutes.ts's onboarding submit runs (MD12), reused here rather
+ * than re-derived, since this affects only *future* invoices — issued ones are immutable snapshots
+ * on their own PaymentRecord.
+ *
+ * M4's deferral note (checkoutService.ts's `recurringCycleAmounts` comment): an institute that
+ * changes its billing-address state after signup got a stale CGST/SGST-vs-IGST split on every
+ * recurring invoice until this route existed to fix it. It's a pure recompute off already-known
+ * inputs (no Razorpay call, `computeCycleAmounts` already has its own test coverage) — done here,
+ * every time the addressee state could plausibly have changed, rather than left deferred again.
+ */
+router.patch('/details', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+  const instituteId = resolveScopedInstituteId(req);
+  if (!instituteId) {
+    return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
+  }
+
+  const parsed = billingDetailsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'Invalid billing details', details: parsed.error.errors },
+    });
+  }
+  const data = parsed.data;
+
+  // MD12: cross-field requiredness the schema itself can't express, plus the GSTIN-state
+  // cross-check — same specific inline errors institutes.ts's onboarding submit uses.
+  if (data.billToUniversity) {
+    if (!data.legalName || !data.gstin || !data.billingAddress) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'UNIVERSITY_DETAILS_INCOMPLETE', message: 'University legal name, GSTIN, and billing address are required' },
+      });
+    }
+    if (!gstinMatchesStateName(data.gstin, data.billingAddress.state)) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'GSTIN_STATE_MISMATCH', message: "The GSTIN's embedded state code does not match the billing address state" },
+      });
+    }
+  } else if (!data.payerAddress) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'PAYER_ADDRESS_MISSING', message: 'Your billing address is required' },
+    });
+  }
+
+  const institute = await Institute.findById(instituteId);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+
+  const before = {
+    billToUniversity: institute.billToUniversity,
+    legalName: institute.legalName,
+    gstin: institute.gstin,
+    billingAddress: institute.billingAddress,
+    payerAddress: institute.payerAddress,
+  };
+
+  institute.billToUniversity = data.billToUniversity;
+  institute.legalName = data.billToUniversity ? data.legalName : undefined;
+  institute.gstin = data.billToUniversity ? data.gstin : undefined;
+  // Cast: same zod-refine-vs-strictNullChecks-off quirk as institutes.ts's onboarding submit —
+  // the UNIVERSITY_DETAILS_INCOMPLETE/PAYER_ADDRESS_MISSING check above already guarantees
+  // whichever address is kept here is fully present.
+  institute.billingAddress = data.billToUniversity ? (data.billingAddress as { line1: string; city: string; state: string; pin: string; line2?: string }) : undefined;
+  institute.payerAddress = data.billToUniversity ? undefined : (data.payerAddress as { line1: string; city: string; state: string; pin: string; line2?: string });
+
+  // Recompute the frozen cycle-2+ split only when there's a live recurring subscription and a
+  // known monthly amount to recompute it from — a not-yet-subscribed or comped/waived institute
+  // has nothing to recompute.
+  const monthlyAmountPaise = institute.plan === 'standard'
+    ? STANDARD_TIER_MONTHLY_PRICE_PAISE
+    : institute.plan === 'institution'
+      ? institute.adminSetPrice
+      : undefined;
+  if (institute.razorpaySubscriptionId && monthlyAmountPaise) {
+    const providerState = config.PROVIDER_ADDRESS_STATE;
+    const addresseeState = institute.billToUniversity ? institute.billingAddress!.state : institute.payerAddress!.state;
+    const sameState = !!providerState && addresseeState.trim().toLowerCase() === providerState.trim().toLowerCase();
+    const cycleTwo = computeCycleAmounts(monthlyAmountPaise, sameState, undefined);
+    institute.recurringCycleAmounts = {
+      subtotal: cycleTwo.subtotal,
+      cgst: cycleTwo.taxAmount.cgst,
+      sgst: cycleTwo.taxAmount.sgst,
+      igst: cycleTwo.taxAmount.igst,
+      total: cycleTwo.total,
+    };
+  }
+
+  await institute.save();
+  invalidateInstituteCache();
+
+  await audit({
+    req,
+    action: 'billing.details-updated',
+    entity: 'Institute',
+    entityId: institute._id,
+    before,
+    after: {
+      billToUniversity: institute.billToUniversity,
+      legalName: institute.legalName,
+      gstin: institute.gstin,
+      billingAddress: institute.billingAddress,
+      payerAddress: institute.payerAddress,
+    },
+  });
+
+  res.json({
+    success: true,
+    data: {
+      billToUniversity: institute.billToUniversity,
+      legalName: institute.legalName,
+      gstin: institute.gstin,
+      billingAddress: institute.billingAddress,
+      payerAddress: institute.payerAddress,
+      recurringCycleAmounts: institute.recurringCycleAmounts,
+    },
+  });
 }));
 
 router.get('/invoices', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {

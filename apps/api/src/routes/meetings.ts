@@ -123,8 +123,9 @@ router.get('/student', authenticate, authorize('student'), async (req: Request, 
 // D9 Master Control tab — admin's is cross-institute-by-default (optional
 // `?instituteId=` picker), read-only. G11: view-only reaches this too
 // (Institute Registry's Meetings tab), hard-pinned to its own institute —
-// never the query param, never the unscoped cross-institute view.
-router.get('/admin', authenticate, authorize('admin', 'view-only'), async (req: Request, res: Response) => {
+// never the query param, never the unscoped cross-institute view. M3:
+// institute-admin's scoped Master-Control Meetings tab, same hard-pin.
+router.get('/admin', authenticate, authorize('admin', 'view-only', 'institute-admin'), async (req: Request, res: Response) => {
   try {
     const instituteId = req.user!.role === 'admin'
       ? (req.query.instituteId as string | undefined)

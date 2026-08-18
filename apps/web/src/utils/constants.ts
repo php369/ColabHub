@@ -145,6 +145,22 @@ export const ROLE_NAVIGATION = {
     // Control accent — this is the highest-stakes read surface for this role.
     { label: 'Institute Registry', path: ROUTES.VIEW_ONLY_REGISTRY, icon: 'Shield', color: 'oklch(38% 0.06 240)' },
   ],
+  // M3 (docs/plan/MONETIZATION_PLAN.md): a paying institute's own scoped console — same
+  // Term Plan/Eligibility Upload/Control Panel/Notification Rules surfaces the global admin
+  // uses (each already institute-scoped server-side for this role since M1), plus a
+  // scoped Master Control and the new Billing page. Deliberately omits Institute Enrolments
+  // and Feedback (MD7 exclusions — those stay global-admin-only).
+  'institute-admin': [
+    { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: 'oklch(51% 0.19 262)' },
+    { label: 'Term Plan', path: '/dashboard/admin/terms', icon: 'CalendarRange', color: 'oklch(58% 0.14 195)' },
+    { label: 'Eligibility Upload', path: '/dashboard/admin/eligibility', icon: 'Upload', color: 'oklch(60% 0.15 145)' },
+    { label: 'Control Panel', path: '/dashboard/admin/control', icon: 'Settings', color: 'oklch(50% 0.15 250)' },
+    { label: 'Notification Rules', path: '/dashboard/admin/notification-channels', icon: 'Bell', color: 'oklch(60% 0.18 330)' },
+    // Same deliberately muted accent as the global admin's Master Control — highest-stakes
+    // surface in this role's own list too.
+    { label: 'Master Control', path: '/dashboard/admin/system', icon: 'Shield', color: 'oklch(38% 0.06 240)' },
+    { label: 'Billing', path: '/dashboard/institute-admin/billing', icon: 'CreditCard', color: 'oklch(56% 0.16 40)' },
+  ],
 
 } as const;
 

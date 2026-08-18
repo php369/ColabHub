@@ -60,6 +60,7 @@ import { StickyModuleHeader } from './StickyModuleHeader';
 import { MobileDetailSheet } from '@/components/ui/MobileDetailSheet';
 import { useActiveInstitutes } from '@/hooks/useActiveInstitutes';
 import { useActiveTracks } from '@/hooks/useActiveTracks';
+import { useAuthStore } from '@/stores/authStore';
 
 interface UserData {
     _id: string;
@@ -92,6 +93,13 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
     const [detailUser, setDetailUser] = useState<UserData | null>(null);
     const [isAddUserOpen, setIsAddUserOpen] = useState(false);
+    // M3/MD13: when the *viewer* is an institute-admin (not the global admin), selecting
+    // 'institute-admin' in the role dropdown below must go through the atomic transfer flow
+    // (POST /admin/institute-admin/transfer), never a plain PATCH .../role — see
+    // handleUpdateRole/handleConfirmTransfer.
+    const viewerRole = useAuthStore((state) => state.user?.role);
+    const isInstituteAdminViewer = viewerRole === 'institute-admin';
+    const [isTransferConfirmOpen, setIsTransferConfirmOpen] = useState(false);
 
     // P9A.7: shared with MasterControlPage's stats and
     // ProjectRegistryModule's faculty-name enrichment — one fetch of the full
@@ -108,18 +116,46 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
             : [];
     const loading = usersQuery.isLoading;
 
-    const updateRoleMutation = useApiMutation<unknown, { userId: string; role: string }>(
+    const updateRoleMutation = useApiMutation<{ warning?: string }, { userId: string; role: string }>(
         ({ userId, role }) => apiClient.patch(`/admin/users/${userId}/role`, { role }),
         { invalidates: [queryKeys.admin.users()] }
     );
 
+    // M3/MD13: institute-admin's own atomic self-transfer — promotes the target, demotes the
+    // acting institute-admin in one server-side operation. A hard `window.location.reload()` on
+    // success (not a soft cache invalidation) is deliberate: the demoted actor's own session must
+    // re-derive as faculty everywhere at once, not just wherever this query happens to refetch.
+    const transferMutation = useApiMutation<unknown, string>(
+        (targetUserId) => apiClient.post('/admin/institute-admin/transfer', { targetUserId }),
+    );
+
     const handleUpdateRole = async () => {
         if (!currentUser || !newRole) return;
-        try {
-            await updateRoleMutation.mutateAsync({ userId: currentUser._id, role: newRole });
+        if (isInstituteAdminViewer && newRole === 'institute-admin') {
             setIsEditModalOpen(false);
-        } catch (error: any) {
-            toast.error(error.message || 'Failed to update user role.');
+            setIsTransferConfirmOpen(true);
+            return;
+        }
+        try {
+            const res = await updateRoleMutation.mutateAsync({ userId: currentUser._id, role: newRole });
+            if (res?.warning) toast.warning(res.warning);
+            setIsEditModalOpen(false);
+        } catch {
+            // useApiMutation's own onError already toasts the server's message.
+        }
+    };
+
+    const handleConfirmTransfer = async () => {
+        if (!currentUser) return;
+        try {
+            await transferMutation.mutateAsync(currentUser._id);
+            // Full reload, not a soft state update: the demoted actor's own session (this browser)
+            // must immediately show faculty-only nav with zero lingering admin UI.
+            window.location.reload();
+        } catch {
+            // Deliberately leaves the confirm dialog open on failure (spec: "change nothing
+            // client-side" besides surfacing the error) — useApiMutation's onError already toasts
+            // the specific server message.
         }
     };
 
@@ -236,6 +272,7 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                                 <SelectItem value="coordinator">Coordinator</SelectItem>
                                 <SelectItem value="admin">Admin</SelectItem>
                                 <SelectItem value="view-only">View-only</SelectItem>
+                                <SelectItem value="institute-admin">Institute-admin</SelectItem>
                             </SelectContent>
                         </Select>
                         <Button
@@ -280,6 +317,7 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                             { value: 'coordinator', label: 'Coordinator' },
                             { value: 'admin', label: 'Admin' },
                             { value: 'view-only', label: 'View-only' },
+                            { value: 'institute-admin', label: 'Institute-admin' },
                         ],
                     },
                 ]}
@@ -549,8 +587,16 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                                     <SelectItem value="student">Student</SelectItem>
                                     <SelectItem value="faculty">Faculty</SelectItem>
                                     <SelectItem value="coordinator">Coordinator</SelectItem>
-                                    <SelectItem value="admin">Admin</SelectItem>
+                                    {/* M3/MD13: global admin only — institute-admin can't grant/revoke the
+                                        platform-wide admin role via this route (server rejects it regardless). */}
+                                    {!isInstituteAdminViewer && <SelectItem value="admin">Admin</SelectItem>}
                                     <SelectItem value="view-only">View-only</SelectItem>
+                                    {/* M3/MD13: never offered for a student target — selecting it for anyone
+                                        else routes through the atomic transfer confirmation below, not a
+                                        plain role set. */}
+                                    {currentUser?.role !== 'student' && (
+                                        <SelectItem value="institute-admin">Institute-admin</SelectItem>
+                                    )}
                                 </SelectContent>
                             </Select>
                             <p className="text-xs text-textSecondary">
@@ -562,6 +608,30 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                         <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>Cancel</Button>
                         <Button onClick={handleUpdateRole} className="bg-primary hover:bg-primary/90 text-primary-foreground">
                             Update Role
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* MD13 institute-admin transfer confirmation — deliberately not the generic
+                ConfirmDialog (which closes unconditionally on confirm): a failed transfer must
+                leave this open with the server's error visible, not silently close. Also
+                deliberately not a generic "Are you sure?" — the acting institute-admin needs to
+                understand this immediately demotes *them*, not just promotes the target. */}
+            <Dialog open={isTransferConfirmOpen} onOpenChange={(open) => { if (!transferMutation.isPending) setIsTransferConfirmOpen(open); }}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Transfer institute-admin</DialogTitle>
+                        <DialogDescription>
+                            You are transferring institute admin to <span className="font-bold text-text">{currentUser?.name}</span>.{' '}
+                            <span className="font-bold text-text">You will immediately lose admin access and become faculty.</span>{' '}
+                            This cannot be undone from your side.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setIsTransferConfirmOpen(false)} disabled={transferMutation.isPending}>Cancel</Button>
+                        <Button variant="destructive" onClick={handleConfirmTransfer} disabled={transferMutation.isPending}>
+                            {transferMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Transfer institute-admin'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

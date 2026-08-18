@@ -58,6 +58,7 @@ function formatRoleDisplayName(role?: string): string {
         case 'student': return 'Student';
         case 'faculty': return 'Faculty';
         case 'admin': return 'Admin';
+        case 'institute-admin': return 'Institute Admin';
         case 'view-only': return 'View-only (Dean/HOD)';
         default: return role ?? 'Unknown';
     }

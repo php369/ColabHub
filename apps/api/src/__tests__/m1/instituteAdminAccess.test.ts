@@ -364,14 +364,20 @@ describe('M1 — institute-admin auth, access gating, seat caps', () => {
       const { token: actorToken } = await makeUser('institute-admin', instituteA, domainA);
       const { user: target } = await makeUser('faculty', instituteA, domainA);
 
-      // The only role-mutation route reachable by an institute-admin actor is
-      // the transfer endpoint above; the generic global-admin role-set route
-      // is admin-only and must reject an institute-admin caller outright.
+      // M3 widens PATCH /admin/users/:userId/role to institute-admin too (for
+      // ordinary non-institute-admin role edits within their own institute —
+      // see docs/plan/MONETIZATION_PLAN.md M3 / __tests__/m3), so this no
+      // longer 403s at the authorize() layer. It's still the only outcome
+      // that matters here: updateUserRole's own USE_TRANSFER_FLOW guard
+      // (adminService.ts) rejects any institute-admin transition via this
+      // route regardless of caller, so the transfer endpoint above remains
+      // the sole way to add a second institute-admin.
       const res = await request(app).patch(`/api/v1/admin/users/${target._id}/role`)
         .set('Authorization', `Bearer ${actorToken}`)
         .send({ role: 'institute-admin' });
 
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('USE_TRANSFER_FLOW');
       const count = await User.countDocuments({ instituteId: instituteA, role: 'institute-admin' });
       expect(count).toBe(1); // unchanged — still just the original actor
     });

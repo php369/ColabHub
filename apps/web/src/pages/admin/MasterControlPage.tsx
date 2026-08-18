@@ -22,6 +22,8 @@ import { DashboardPageSkeleton } from '@/components/common/DashboardSkeletons';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useActiveInstitutes } from '@/hooks/useActiveInstitutes';
+import { useAuthStore } from '@/stores/authStore';
+import { useInstituteInfo } from '@/pages/legal/useInstituteInfo';
 import UserManagementModule from '@/components/admin/master-control/UserManagementModule';
 import ProjectRegistryModule from '@/components/admin/master-control/ProjectRegistryModule';
 import SystemAuditLogsModule from '@/components/admin/master-control/SystemAuditLogsModule';
@@ -42,6 +44,18 @@ const moduleTabs: ModuleTab[] = [
 
 export function MasterControlPage() {
     const [activeTab, setActiveTab] = useState('users');
+    // M3: an institute-admin has exactly one institute — no picker, no "All"
+    // state, auto-locked (docs/plan/MONETIZATION_PLAN.md M3). Kept as this
+    // same page/route rather than a forked component: every module below
+    // already takes a plain `instituteId` prop, so locking it here is a
+    // smaller, more consistent change than duplicating the tab shell.
+    // Deliberate deviation from FRONTEND_DESIGN_GUIDE.md's hairline-card
+    // rule (not fixed here): this page's GlassCard/backdrop-blur styling
+    // predates M3 and is unchanged by it — M3 only adds the lock branch
+    // below, not a restyle of the page it's reusing.
+    const user = useAuthStore((state) => state.user);
+    const isInstituteAdmin = user?.role === 'institute-admin';
+    const { instituteName } = useInstituteInfo();
     // G10: replaces the old global-search-with-results-overlay — every tab
     // module now filters to one institute (or 'all', the default) instead.
     // Plain useState, not useInstituteScope()'s admin-selection context: that
@@ -50,8 +64,10 @@ export function MasterControlPage() {
     // this is a same-page *filter* with a real "All" state, closer to
     // FeedbackPage's own local institute filter than to a picker gate.
     const [instituteFilter, setInstituteFilter] = useState<string>('all');
-    const { institutes } = useActiveInstitutes();
-    const selectedInstituteId = instituteFilter === 'all' ? undefined : instituteFilter;
+    // GET /institutes/admin is admin-only — an institute-admin never renders the picker below,
+    // so skip the call entirely rather than firing a wasted 403 (useActiveInstitutes' own doc).
+    const { institutes } = useActiveInstitutes(!isInstituteAdmin);
+    const selectedInstituteId = isInstituteAdmin ? user?.instituteId : (instituteFilter === 'all' ? undefined : instituteFilter);
     // D9 sticky-scroll layering (R32, corrected again): page order is
     // unchanged (header, stat cards, nav, card). Only the header and each
     // module's own title+toolbar (inside its own card) are sticky — the nav
@@ -110,27 +126,35 @@ export function MasterControlPage() {
             <PageHeader
                 ref={headerRef}
                 title="Master Control"
-                description="System-wide Administration & Database Control"
+                description={isInstituteAdmin ? 'Users, Projects & Records for Your Institute' : 'System-wide Administration & Database Control'}
                 icon={<Shield className="w-6 h-6" />}
                 actions={
-                    // G10: replaces the removed global-search box — one compact
-                    // select fits the same header slot at every breakpoint (no
-                    // separate mobile-open/mobile-collapsed states needed, unlike
-                    // the search input it replaces).
-                    <Select value={instituteFilter} onValueChange={setInstituteFilter}>
-                        <SelectTrigger className="w-full sm:w-[220px] h-10 bg-surface">
-                            <div className="flex items-center gap-2 min-w-0">
-                                <Building2 className="w-4 h-4 text-textSecondary flex-shrink-0" />
-                                <SelectValue placeholder="Institute" />
-                            </div>
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">All institutes</SelectItem>
-                            {institutes.map((inst) => (
-                                <SelectItem key={inst._id} value={inst._id}>{inst.shortName || inst.name}</SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                    isInstituteAdmin ? (
+                        // M3: no picker, no "All" state — there's only ever the one institute.
+                        <div className="flex items-center gap-2 h-10 px-3.5 rounded-lg border border-border bg-surface text-sm text-textSecondary">
+                            <Building2 className="w-4 h-4 flex-shrink-0" />
+                            <span className="truncate max-w-[180px]">{instituteName}</span>
+                        </div>
+                    ) : (
+                        // G10: replaces the removed global-search box — one compact
+                        // select fits the same header slot at every breakpoint (no
+                        // separate mobile-open/mobile-collapsed states needed, unlike
+                        // the search input it replaces).
+                        <Select value={instituteFilter} onValueChange={setInstituteFilter}>
+                            <SelectTrigger className="w-full sm:w-[220px] h-10 bg-surface">
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <Building2 className="w-4 h-4 text-textSecondary flex-shrink-0" />
+                                    <SelectValue placeholder="Institute" />
+                                </div>
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">All institutes</SelectItem>
+                                {institutes.map((inst) => (
+                                    <SelectItem key={inst._id} value={inst._id}>{inst.shortName || inst.name}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    )
                 }
             />
 

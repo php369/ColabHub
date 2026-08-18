@@ -52,6 +52,7 @@ import { StudentDashboard } from './StudentDashboard';
 import { FacultyDashboard } from './FacultyDashboard';
 import { CoordinatorDashboard } from './CoordinatorDashboard';
 import { AdminDashboard } from './AdminDashboard';
+import { InstituteAdminDashboard } from './InstituteAdminDashboard';
 import { ViewOnlyDashboard } from './ViewOnlyDashboard';
 
 
@@ -180,6 +181,7 @@ export function DashboardPage() {
             {isFaculty && <FacultyDashboard data={facultyQuery.data ?? null} />}
             {user?.role === 'coordinator' && <CoordinatorDashboard />}
             {user?.role === 'admin' && <AdminDashboard />}
+            {user?.role === 'institute-admin' && <InstituteAdminDashboard />}
             {user?.role === 'view-only' && <ViewOnlyDashboard />}
           </div>
         </div>

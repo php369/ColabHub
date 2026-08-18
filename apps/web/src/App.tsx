@@ -64,6 +64,7 @@ const FeedbackPage = lazy(() => import('./pages/admin/FeedbackPage').then(m => (
 const NotificationChannelsPage = lazy(() => import('./pages/admin/NotificationChannelsPage').then(m => ({ default: m.NotificationChannelsPage })));
 const InstituteEnrolmentsPage = lazy(() => import('./pages/admin/InstituteEnrolmentsPage').then(m => ({ default: m.InstituteEnrolmentsPage })));
 const AdminCheckoutPage = lazy(() => import('./pages/admin/billing/AdminCheckoutPage').then(m => ({ default: m.AdminCheckoutPage })));
+const InstituteBillingPage = lazy(() => import('./pages/admin/billing/InstituteBillingPage').then(m => ({ default: m.InstituteBillingPage })));
 const InstituteOnboardingPage = lazy(() => import('./pages/public/InstituteOnboardingPage').then(m => ({ default: m.InstituteOnboardingPage })));
 const InstituteEnrollLandingPage = lazy(() => import('./pages/public/InstituteEnrollLandingPage').then(m => ({ default: m.InstituteEnrollLandingPage })));
 const ProfilePage = lazy(() => import('./pages/profile/ProfilePage').then(m => ({ default: m.ProfilePage })));
@@ -194,9 +195,14 @@ function DashboardRoutes() {
         </AuthGuard>
       } />
 
-      {/* Admin routes */}
+      {/* Admin routes — M3: Eligibility Upload/Term Plan/Control Panel/Notification Rules/
+          Master Control are shared with institute-admin's own scoped console (each page already
+          resolves its own institute scope via useInstituteScope(), which no-ops to the caller's
+          session instituteId for any non-'admin' role — no institute-admin-specific branch
+          needed in the pages themselves). Institute Enrolments and the M4 admin-only checkout
+          throwaway stay admin-only (MD7 exclusions). */}
       <Route path="/admin/eligibility" element={
-        <AuthGuard requiredRole="admin">
+        <AuthGuard requiredRole={['admin', 'institute-admin']}>
           <EligibilityUpload />
         </AuthGuard>
       } />
@@ -206,22 +212,22 @@ function DashboardRoutes() {
         </AuthGuard>
       } />
       <Route path="/admin/system" element={
-        <AuthGuard requiredRole="admin">
+        <AuthGuard requiredRole={['admin', 'institute-admin']}>
           <MasterControlPage />
         </AuthGuard>
       } />
       <Route path="/admin/terms/*" element={
-        <AuthGuard requiredRole="admin">
+        <AuthGuard requiredRole={['admin', 'institute-admin']}>
           <AdminTermPlan />
         </AuthGuard>
       } />
       <Route path="/admin/control/*" element={
-        <AuthGuard requiredRole="admin">
+        <AuthGuard requiredRole={['admin', 'institute-admin']}>
           <ControlPanel />
         </AuthGuard>
       } />
       <Route path="/admin/notification-channels" element={
-        <AuthGuard requiredRole="admin">
+        <AuthGuard requiredRole={['admin', 'institute-admin']}>
           <NotificationChannelsPage />
         </AuthGuard>
       } />
@@ -233,6 +239,11 @@ function DashboardRoutes() {
       <Route path="/admin/billing/checkout" element={
         <AuthGuard requiredRole="admin">
           <AdminCheckoutPage />
+        </AuthGuard>
+      } />
+      <Route path="/institute-admin/billing" element={
+        <AuthGuard requiredRole={['admin', 'institute-admin']}>
+          <InstituteBillingPage />
         </AuthGuard>
       } />
 
