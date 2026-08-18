@@ -58,9 +58,16 @@ export type InstituteBillingStatus = 'none' | 'active' | 'failed' | 'suspended' 
  * immediate charge (that auto-charge behavior is `pending`-state-only) — so this snapshot is only
  * ever as fresh as the institute's most recent successful cycle charge, by design. */
 export interface ICardOnFile {
-  last4: string;
-  network: string;
-  type: string;
+  /** Razorpay payment method — card, upi, emandate, netbanking, wallet, … */
+  method?: string;
+  last4?: string;
+  network?: string;
+  type?: string;
+  expiryMonth?: number;
+  expiryYear?: number;
+  vpa?: string;
+  bank?: string;
+  wallet?: string;
 }
 
 export interface IInstitute extends Document {
@@ -357,9 +364,15 @@ const InstituteSchema = new Schema<IInstitute>({
   payerAddress: { type: BillingAddressSchema },
   cancelAtCycleEnd: { type: Boolean },
   cardOnFile: {
+    method: { type: String, trim: true, maxlength: 20 },
     last4: { type: String, trim: true, maxlength: 4 },
     network: { type: String, trim: true, maxlength: 40 },
     type: { type: String, trim: true, maxlength: 20 },
+    expiryMonth: { type: Number, min: 1, max: 12 },
+    expiryYear: { type: Number, min: 2000, max: 2100 },
+    vpa: { type: String, trim: true, maxlength: 100 },
+    bank: { type: String, trim: true, maxlength: 80 },
+    wallet: { type: String, trim: true, maxlength: 40 },
   },
 }, {
   timestamps: true,

@@ -393,7 +393,14 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('card'));
 
     const institute = await Institute.findById(instituteId);
-    expect(institute!.cardOnFile).toEqual({ last4: '5558', network: 'MasterCard', type: 'credit' });
+    expect(institute!.cardOnFile).toEqual({
+      method: 'card',
+      last4: '5558',
+      network: 'MasterCard',
+      type: 'credit',
+      expiryMonth: 2,
+      expiryYear: 2030,
+    });
   });
 
   it('M3.1: subscription.cancelled flips accessState/billingStatus to cancelled regardless of how it was triggered', async () => {

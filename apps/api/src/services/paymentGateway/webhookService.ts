@@ -41,6 +41,57 @@ async function findInstituteBySubscription(subscriptionId: string): Promise<IIns
   return institute;
 }
 
+/** Billing-portal snapshot of the payment method used on the latest successful charge. */
+function snapshotPaymentMethod(payment: any) {
+  const method = (payment?.method ?? '').toLowerCase();
+  if (method === 'card' && payment.card) {
+    return {
+      method: 'card',
+      last4: payment.card.last4,
+      network: payment.card.network,
+      type: payment.card.type,
+      ...(payment.card.expiry_month ? { expiryMonth: Number(payment.card.expiry_month) } : {}),
+      ...(payment.card.expiry_year ? { expiryYear: Number(payment.card.expiry_year) } : {}),
+    };
+  }
+  if (method === 'upi') {
+    return {
+      method: 'upi',
+      ...(payment.vpa ? { vpa: payment.vpa } : {}),
+      ...(payment.wallet ? { wallet: payment.wallet } : {}),
+    };
+  }
+  if (method === 'emandate' || method === 'nach' || method === 'enach') {
+    return {
+      method: 'emandate',
+      ...(payment.bank ? { bank: payment.bank } : {}),
+    };
+  }
+  if (method === 'netbanking') {
+    return {
+      method: 'netbanking',
+      ...(payment.bank ? { bank: payment.bank } : {}),
+    };
+  }
+  if (method === 'wallet') {
+    return {
+      method: 'wallet',
+      ...(payment.wallet ? { wallet: payment.wallet } : {}),
+    };
+  }
+  if (payment.card) {
+    return {
+      method: 'card',
+      last4: payment.card.last4,
+      network: payment.card.network,
+      type: payment.card.type,
+      ...(payment.card.expiry_month ? { expiryMonth: Number(payment.card.expiry_month) } : {}),
+      ...(payment.card.expiry_year ? { expiryYear: Number(payment.card.expiry_year) } : {}),
+    };
+  }
+  return undefined;
+}
+
 async function handleSubscriptionCharged(payload: any): Promise<void> {
   const sub = payload.payload.subscription.entity;
   const payment = payload.payload.payment.entity;
@@ -130,12 +181,12 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   institute.billingStatus = 'active';
   institute.nextBillingDate = sub.charge_at ? new Date(sub.charge_at * 1000) : institute.nextBillingDate;
   institute.gracePeriodEndsAt = undefined;
-  // Billing-portal (M3.1): the only source of "current card on file" — Razorpay has no endpoint
-  // to fetch a subscription's current payment method independent of a payment. Refreshes on every
-  // successful charge, including after a Checkout.js card-change on an active subscription (that
-  // flow itself charges nothing, so the display stays on the prior card until the next cycle).
-  if (payment.card) {
-    institute.cardOnFile = { last4: payment.card.last4, network: payment.card.network, type: payment.card.type };
+  // Billing-portal (M3.1): the only source of "current payment method on file" — Razorpay has no
+  // endpoint to fetch a subscription's current payment method independent of a payment. Refreshes on
+  // every successful charge (card, UPI Autopay, eNACH, …).
+  const paymentMethod = snapshotPaymentMethod(payment);
+  if (paymentMethod) {
+    institute.cardOnFile = paymentMethod;
   }
   if (isCycleOne || isFirstEverAccessState) {
     // M2: dependent records (SystemConfig, institute-admin User) before the flip — same G14

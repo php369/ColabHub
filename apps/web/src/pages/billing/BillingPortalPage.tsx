@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
   Loader2, Pencil, Building2, User as UserIcon,
-  AlertTriangle, Download, ArrowLeft, ChevronUp, ChevronDown, XCircle, ExternalLink,
+  AlertTriangle, ArrowLeft, ChevronUp, ChevronDown, XCircle, ExternalLink,
 } from 'lucide-react';
 import { apiClient } from '@/utils/api';
 import { useApiQuery, useApiMutation } from '@/hooks/api/useApiQuery';
@@ -12,7 +12,12 @@ import { queryKeys, staleTimes } from '@/lib/queryKeys';
 import { Wordmark } from '@/components/common/Wordmark';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatPlanSeatLabel, PRICING_TIERS } from '@/utils/pricing';
-import { CardNetworkLogo, cardNetworkLabel } from '@/components/billing/CardNetworkLogo';
+import {
+  PaymentMethodLogo,
+  paymentMethodSubtitle,
+  paymentMethodTitle,
+  type PaymentMethodSnapshot,
+} from '@/components/billing/CardNetworkLogo';
 import { RAZORPAY_PRIVACY_URL, RAZORPAY_TERMS_URL } from '@/utils/razorpayLegal';
 
 /**
@@ -34,11 +39,7 @@ interface BillingAddress {
   pin: string;
 }
 
-interface CardOnFile {
-  last4: string;
-  network: string;
-  type: string;
-}
+interface CardOnFile extends PaymentMethodSnapshot {}
 
 interface BillingStatus {
   plan?: 'standard' | 'institution';
@@ -377,12 +378,15 @@ export function BillingPortalPage() {
         </nav>
       </div>
 
-      <div className="relative z-10 flex-1 bg-white px-6 py-10 shadow-[0_-8px_24px_-12px_rgba(46,42,38,0.06)] sm:px-10 lg:h-full lg:overflow-y-auto lg:px-16 lg:py-14 lg:shadow-[-12px_0_28px_-16px_rgba(46,42,38,0.08)]">
+      <div
+        data-lenis-prevent
+        className="relative z-10 min-h-0 flex-1 bg-white px-6 py-10 shadow-[0_-8px_24px_-12px_rgba(46,42,38,0.06)] sm:px-10 lg:h-full lg:overflow-y-auto lg:px-16 lg:py-14 lg:shadow-[-12px_0_28px_-16px_rgba(46,42,38,0.08)]"
+      >
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, ease: 'easeOut' }}
-          className="mx-auto w-full max-w-[560px] pb-8"
+          className="mx-auto w-full max-w-[720px] pb-8"
         >
           {statusQuery.isLoading ? (
             <div className="space-y-8" aria-hidden>
@@ -476,51 +480,62 @@ export function BillingPortalPage() {
                       </button>
                     )}
 
-                    {detailsOpen && amounts && (
-                      <div className="mt-3 rounded-lg bg-[#F4F1EC] px-4 py-3.5 text-[13px]">
-                        {status.nextBillingDate && (
-                          <p className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[#A8A094]">
-                            Through {formatDate(status.nextBillingDate)}
-                          </p>
-                        )}
-                        <div className="flex justify-between gap-4">
-                          <span className="text-[#5B5449]">{planLabel}</span>
-                          <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.subtotal)}</span>
-                        </div>
-                        <div className="mt-2 flex justify-between gap-4">
-                          <span className="text-[#5B5449]">Subtotal</span>
-                          <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.subtotal)}</span>
-                        </div>
-                        {amounts.cgst > 0 && (
-                          <div className="mt-2 flex justify-between gap-4">
-                            <span className="text-[#7A736A]">CGST</span>
-                            <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.cgst)}</span>
+                    <AnimatePresence initial={false}>
+                      {detailsOpen && amounts && (
+                        <motion.div
+                          key="subscription-details"
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.28, ease: [0.4, 0, 0.2, 1] }}
+                          className="overflow-hidden"
+                        >
+                          <div className="mt-3 rounded-lg bg-[#F4F1EC] px-4 py-3.5 text-[13px]">
+                            {status.nextBillingDate && (
+                              <p className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[#A8A094]">
+                                Through {formatDate(status.nextBillingDate)}
+                              </p>
+                            )}
+                            <div className="flex justify-between gap-4">
+                              <span className="text-[#5B5449]">{planLabel}</span>
+                              <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.subtotal)}</span>
+                            </div>
+                            <div className="mt-2 flex justify-between gap-4">
+                              <span className="text-[#5B5449]">Subtotal</span>
+                              <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.subtotal)}</span>
+                            </div>
+                            {amounts.cgst > 0 && (
+                              <div className="mt-2 flex justify-between gap-4">
+                                <span className="text-[#7A736A]">CGST</span>
+                                <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.cgst)}</span>
+                              </div>
+                            )}
+                            {amounts.sgst > 0 && (
+                              <div className="mt-2 flex justify-between gap-4">
+                                <span className="text-[#7A736A]">SGST</span>
+                                <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.sgst)}</span>
+                              </div>
+                            )}
+                            {amounts.igst > 0 && (
+                              <div className="mt-2 flex justify-between gap-4">
+                                <span className="text-[#7A736A]">GST (18%)</span>
+                                <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.igst)}</span>
+                              </div>
+                            )}
+                            <div className="mt-2.5 flex justify-between gap-4 border-t border-[#E4DDD2] pt-2.5 font-semibold text-[#2E2A26]">
+                              <span>Total</span>
+                              <span className="tabular-nums">{formatPaise(amounts.total)}</span>
+                            </div>
                           </div>
-                        )}
-                        {amounts.sgst > 0 && (
-                          <div className="mt-2 flex justify-between gap-4">
-                            <span className="text-[#7A736A]">SGST</span>
-                            <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.sgst)}</span>
-                          </div>
-                        )}
-                        {amounts.igst > 0 && (
-                          <div className="mt-2 flex justify-between gap-4">
-                            <span className="text-[#7A736A]">IGST</span>
-                            <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.igst)}</span>
-                          </div>
-                        )}
-                        <div className="mt-2.5 flex justify-between gap-4 border-t border-[#E4DDD2] pt-2.5 font-semibold text-[#2E2A26]">
-                          <span>Total</span>
-                          <span className="tabular-nums">{formatPaise(amounts.total)}</span>
-                        </div>
-                      </div>
-                    )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
 
                     {status.cardOnFile && (
                       <div className="mt-4 flex items-center gap-2.5">
-                        <CardNetworkLogo network={status.cardOnFile.network} />
+                        <PaymentMethodLogo payment={status.cardOnFile} />
                         <span className="text-sm text-[#2E2A26]">
-                          {cardNetworkLabel(status.cardOnFile.network)} •••• {status.cardOnFile.last4}
+                          {paymentMethodTitle(status.cardOnFile)}
                         </span>
                         <button
                           type="button"
@@ -581,13 +596,15 @@ export function BillingPortalPage() {
                   <h2 className={sectionLabel}>Payment method</h2>
                   <div className="mt-5 flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      <CardNetworkLogo network={status.cardOnFile?.network} />
+                      <PaymentMethodLogo payment={status.cardOnFile} />
                       {status.cardOnFile ? (
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-[#2E2A26]">
-                            {cardNetworkLabel(status.cardOnFile.network)} •••• {status.cardOnFile.last4}
+                            {paymentMethodTitle(status.cardOnFile)}
                           </p>
-                          <p className="text-[13px] capitalize text-[#7A736A]">{status.cardOnFile.type || 'Card'} on file</p>
+                          {paymentMethodSubtitle(status.cardOnFile) ? (
+                            <p className="text-[13px] text-[#7A736A]">{paymentMethodSubtitle(status.cardOnFile)}</p>
+                          ) : null}
                         </div>
                       ) : (
                         <div>
@@ -703,51 +720,43 @@ export function BillingPortalPage() {
                 ) : invoices.length === 0 ? (
                   <p className="mt-5 text-sm text-[#7A736A]">No invoices yet.</p>
                 ) : (
-                  <div className="mt-5 -mx-1 overflow-x-auto">
-                    <table className="w-full min-w-[640px] text-sm">
+                  <div className="mt-5">
+                    <table className="w-full table-fixed text-sm">
+                      <colgroup>
+                        <col className="w-[17%]" />
+                        <col className="w-[14%]" />
+                        <col className="w-[12%]" />
+                        <col className="w-[22%]" />
+                        <col className="w-[17%]" />
+                        <col className="w-[18%]" />
+                      </colgroup>
                       <thead>
                         <tr className="text-left text-[11px] font-medium uppercase tracking-[0.12em] text-[#A8A094]">
-                          <th className="pb-2 pr-3 font-medium">Date</th>
-                          <th className="pb-2 pr-3 font-medium">Amount</th>
-                          <th className="pb-2 pr-3 font-medium">Status</th>
-                          <th className="pb-2 pr-3 font-medium">Description</th>
-                          <th className="pb-2 pr-3 font-medium">Invoice</th>
+                          <th className="pb-2 pr-5 font-medium">Date</th>
+                          <th className="pb-2 pr-5 font-medium">Amount</th>
+                          <th className="pb-2 pr-5 font-medium">Status</th>
+                          <th className="pb-2 pr-5 font-medium">Description</th>
+                          <th className="pb-2 pr-5 font-medium">ColabHub</th>
                           <th className="pb-2 font-medium">Razorpay</th>
                         </tr>
                       </thead>
                       <tbody>
                         {invoices.map((inv) => (
                           <tr key={inv._id} className="border-t border-[#F0EBE3]">
-                            <td className="py-3.5 pr-3 whitespace-nowrap text-[#2E2A26]">{formatDate(inv.timestamp)}</td>
-                            <td className="py-3.5 pr-3 whitespace-nowrap tabular-nums text-[#2E2A26]">{formatPaise(inv.total)}</td>
-                            <td className="py-3.5 pr-3">{invoiceStatusPill(inv.status)}</td>
-                            <td className="py-3.5 pr-3 text-[#5B5449]">{planLabel}</td>
-                            <td className="py-3.5 pr-3">
+                            <td className="py-3.5 pr-5 whitespace-nowrap text-[#2E2A26]">{formatDate(inv.timestamp)}</td>
+                            <td className="py-3.5 pr-5 whitespace-nowrap tabular-nums text-[#2E2A26]">{formatPaise(inv.total)}</td>
+                            <td className="py-3.5 pr-5">{invoiceStatusPill(inv.status)}</td>
+                            <td className="py-3.5 pr-5 text-[#5B5449]">{planLabel}</td>
+                            <td className="py-3.5 pr-5">
                               {inv.ourInvoiceUrl ? (
-                                <a
-                                  href={inv.ourInvoiceUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1 text-[#B85C38] underline-offset-2 hover:underline"
-                                >
-                                  <Download className="h-3.5 w-3.5" />
-                                  {inv.ourInvoiceNumber ?? 'PDF'}
-                                </a>
+                                <HostedInvoiceLink href={inv.ourInvoiceUrl} />
                               ) : (
                                 <span className="text-[#A8A094]">—</span>
                               )}
                             </td>
                             <td className="py-3.5">
                               {inv.razorpayInvoiceUrl ? (
-                                <a
-                                  href={inv.razorpayInvoiceUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1 text-[#5B5449] underline-offset-2 hover:underline"
-                                >
-                                  Receipt
-                                  <ExternalLink className="h-3 w-3" />
-                                </a>
+                                <HostedInvoiceLink href={inv.razorpayInvoiceUrl} />
                               ) : (
                                 <span className="text-[#A8A094]">—</span>
                               )}
@@ -764,6 +773,20 @@ export function BillingPortalPage() {
         </motion.div>
       </div>
     </div>
+  );
+}
+
+function HostedInvoiceLink({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1 text-[13px] font-medium text-[#5B5449] underline-offset-2 hover:text-[#2E2A26] hover:underline"
+    >
+      Open
+      <ExternalLink className="h-3 w-3 text-[#A8A094]" />
+    </a>
   );
 }
 
