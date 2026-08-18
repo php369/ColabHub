@@ -658,7 +658,12 @@ function AddUserDialog({ open, onOpenChange, defaultInstituteId }: {
     onOpenChange: (open: boolean) => void;
     defaultInstituteId?: string;
 }) {
-    const { institutes } = useActiveInstitutes();
+    // M3: an institute-admin has exactly one institute (defaultInstituteId, already their own —
+    // MasterControlPage pins it) — GET /institutes/admin is admin-only, so skip the call entirely
+    // rather than a wasted 403, same fix as MasterControlPage's own institute filter.
+    const viewerRole = useAuthStore((state) => state.user?.role);
+    const isInstituteAdminViewer = viewerRole === 'institute-admin';
+    const { institutes } = useActiveInstitutes(!isInstituteAdminViewer);
     const [instituteId, setInstituteId] = useState('');
     const [role, setRole] = useState<'student' | 'faculty' | 'view-only'>('student');
     const [isCoordinator, setIsCoordinator] = useState(false);
@@ -730,19 +735,23 @@ function AddUserDialog({ open, onOpenChange, defaultInstituteId }: {
                     </div>
                 ) : (
                     <div className="space-y-4 py-2">
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium text-text">Institute</label>
-                            <Select value={instituteId} onValueChange={setInstituteId}>
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Select institute" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {institutes.map((inst) => (
-                                        <SelectItem key={inst._id} value={inst._id}>{inst.shortName || inst.name}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
+                        {/* M3: institute-admin has no picker — instituteId is already pinned to
+                            their own institute (defaultInstituteId), nothing to choose. */}
+                        {!isInstituteAdminViewer && (
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium text-text">Institute</label>
+                                <Select value={instituteId} onValueChange={setInstituteId}>
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Select institute" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {institutes.map((inst) => (
+                                            <SelectItem key={inst._id} value={inst._id}>{inst.shortName || inst.name}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        )}
 
                         <div className="space-y-2">
                             <label className="text-sm font-medium text-text">Role</label>

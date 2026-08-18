@@ -14,6 +14,7 @@ import { apiClient } from '../../utils/api';
 import { useInstituteScope, useDefaultInstituteSelection, InstituteScopeProvider } from '../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../components/admin/InstituteSelect';
+import { useInstituteInfo } from '../legal/useInstituteInfo';
 import { useTerms } from './TermPlan/hooks/useTerms';
 import { useTermDetail } from './TermPlan/hooks/useTermDetail';
 import { TermTrackDTO } from './TermPlan/types';
@@ -98,10 +99,16 @@ function EligibilityUploadInner() {
     // row into a different institute than the one being uploaded for.
     const instituteScope = useInstituteScope();
     const { instituteId, isAdminScope, setInstituteId } = instituteScope;
-    const { institutes, loading: institutesLoading } = useActiveInstitutes();
+    // M3: GET /institutes/admin is admin-only — skip the call for a non-admin caller rather than
+    // a wasted 403, and source the institute name/domains from the authenticated
+    // /public/institute-info resolver instead (works for any role), which also fixes the
+    // pre-upload domain check below (it previously always saw an empty institutes list for
+    // institute-admin, silently skipping client-side domain validation).
+    const { institutes, loading: institutesLoading } = useActiveInstitutes(isAdminScope);
     useDefaultInstituteSelection(instituteScope, institutes, institutesLoading);
-    const selectedInstitute = institutes.find((i) => i._id === instituteId) ?? null;
-    const allowedEmailDomains = selectedInstitute?.emailDomains;
+    const { instituteName: ownInstituteName, allowedEmailDomains: ownAllowedEmailDomains } = useInstituteInfo();
+    const selectedInstitute = isAdminScope ? (institutes.find((i) => i._id === instituteId) ?? null) : null;
+    const allowedEmailDomains = isAdminScope ? selectedInstitute?.emailDomains : ownAllowedEmailDomains;
 
     const switchInstitute = (id: string) => {
         setInstituteId(id);
@@ -713,7 +720,7 @@ function EligibilityUploadInner() {
         <>
             <PageHeader
                 title="Eligibility Upload"
-                description={selectedInstitute ? `Configure academic eligibility for ${selectedInstitute.name}` : 'Configure academic eligibility with precision'}
+                description={selectedInstitute ? `Configure academic eligibility for ${selectedInstitute.name}` : !isAdminScope ? `Configure academic eligibility for ${ownInstituteName}` : 'Configure academic eligibility with precision'}
                 icon={<UploadCloud className="w-6 h-6" />}
                 actions={isAdminScope && (
                     <InstituteSelect institutes={institutes} value={instituteId} onChange={switchInstitute} />

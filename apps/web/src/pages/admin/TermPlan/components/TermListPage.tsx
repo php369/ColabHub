@@ -16,6 +16,7 @@ import { CreateTermModal } from './CreateTermModal';
 import { useInstituteScope } from '../../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../../../components/admin/InstituteSelect';
+import { useInstituteInfo } from '../../../legal/useInstituteInfo';
 
 const statusVariant: Record<TermDTO['status'], 'default' | 'success' | 'secondary'> = {
   draft: 'default',
@@ -27,10 +28,18 @@ export function TermListPage() {
   const navigate = useNavigate();
   const { instituteId, isAdminScope, setInstituteId } = useInstituteScope();
   const { terms, loading, createTerm, activateTerm, archiveTerm } = useTerms(instituteId);
-  const { institutes } = useActiveInstitutes();
+  // M3: GET /institutes/admin is admin-only — an institute-admin never renders the picker
+  // below, so skip the call entirely rather than a wasted 403.
+  const { institutes } = useActiveInstitutes(isAdminScope);
   const [createOpen, setCreateOpen] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<TermDTO | null>(null);
-  const instituteName = institutes.find((i) => i._id === instituteId)?.name ?? 'this institute';
+  // M3: for a non-admin caller, the header name comes from the authenticated /public/institute-info
+  // resolver (works for any role) instead of the admin-only institutes list, which used to fall
+  // back to the generic 'this institute' string for institute-admin every time.
+  const { instituteName: ownInstituteName } = useInstituteInfo();
+  const instituteName = isAdminScope
+    ? (institutes.find((i) => i._id === instituteId)?.name ?? 'this institute')
+    : ownInstituteName;
 
   const visibleTerms = terms.filter((t) => t.status !== 'archived');
 

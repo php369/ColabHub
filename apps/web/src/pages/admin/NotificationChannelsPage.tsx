@@ -47,8 +47,11 @@ export function NotificationChannelsPage() {
 
 function NotificationChannelsPageInner() {
   const scope = useInstituteScope();
-  const { instituteId, setInstituteId } = scope;
-  const { institutes, loading: institutesLoading } = useActiveInstitutes();
+  const { instituteId, setInstituteId, isAdminScope } = scope;
+  // M3: GET /institutes/admin is admin-only — an institute-admin never renders the picker below
+  // (scope.instituteId already resolves to its own session institute), so skip the call entirely
+  // rather than firing a wasted 403, same fix as MasterControlPage/AddUserDialog.
+  const { institutes, loading: institutesLoading } = useActiveInstitutes(isAdminScope);
   useDefaultInstituteSelection(scope, institutes, institutesLoading);
 
   const channelsQuery = useApiQuery<{ channels: Record<string, ChannelRule> }>(
@@ -142,9 +145,10 @@ function NotificationChannelsPageInner() {
     setDirty(false);
   };
 
-  const switchInstituteAction = (
+  // M3: no picker for an institute-admin — same pattern as ControlPanelHome/TermListPage.
+  const switchInstituteAction = isAdminScope ? (
     <InstituteSelect institutes={institutes} value={instituteId} onChange={switchInstitute} />
-  );
+  ) : undefined;
 
   if (!instituteId) {
     if (institutesLoading) {

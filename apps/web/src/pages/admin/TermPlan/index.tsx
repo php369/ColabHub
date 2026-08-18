@@ -43,7 +43,10 @@ export function AdminTermPlan() {
 function AdminTermPlanRoutes() {
   const location = useRouteTransitionLocation((pathname) => pathname.includes(TERM_PLAN_BASE_PATH));
   const scope = useInstituteScope();
-  const { institutes, loading } = useActiveInstitutes();
+  // M3: GET /institutes/admin is admin-only, and useDefaultInstituteSelection already no-ops for
+  // any non-admin role (its own doc) — skip the call entirely rather than a wasted 403 on every
+  // institute-admin visit to this route.
+  const { institutes, loading } = useActiveInstitutes(scope.isAdminScope);
   useDefaultInstituteSelection(scope, institutes, loading);
 
   if (!scope.instituteId) {
