@@ -12,24 +12,33 @@ import { PlatformBillingConfig } from '../../models/PlatformBillingConfig';
 import { User } from '../../models/User';
 import { invalidateInstituteCache } from '../../services/instituteService';
 
-jest.mock('../../services/paymentGateway/razorpayGateway', () => ({
-  getRazorpayGateway: () => ({
-    mode: 'razorpay',
-    createPlan: jest.fn(async () => ({ id: `plan_mock_${Math.random().toString(36).slice(2)}` })),
-    createSubscription: jest.fn(async (params: any) => ({
-      id: `sub_mock_${Math.random().toString(36).slice(2)}`,
-      status: 'created',
-      shortUrl: null,
-      chargeAt: params.startAt,
-      startAt: params.startAt,
-      paidCount: 0,
-      remainingCount: params.totalCount,
-    })),
-    fetchSubscription: jest.fn(),
-    cancelSubscription: jest.fn(),
-    verifyWebhookSignature: jest.fn(),
-  }),
+const LOG_ONLY_PLAN_ID_PREFIX = 'plan_logonly_';
+
+const mockCreatePlan = jest.fn(async () => ({ id: `plan_mock_${Math.random().toString(36).slice(2)}` }));
+const mockCreateSubscription = jest.fn(async (params: any) => ({
+  id: `sub_mock_${Math.random().toString(36).slice(2)}`,
+  status: 'created',
+  shortUrl: null,
+  chargeAt: params.startAt,
+  startAt: params.startAt,
+  paidCount: 0,
+  remainingCount: params.totalCount,
 }));
+
+jest.mock('../../services/paymentGateway/razorpayGateway', () => {
+  const actual = jest.requireActual('../../services/paymentGateway/razorpayGateway') as typeof import('../../services/paymentGateway/razorpayGateway');
+  return {
+    ...actual,
+    getRazorpayGateway: () => ({
+      mode: 'razorpay',
+      createPlan: (...args: unknown[]) => mockCreatePlan(...args),
+      createSubscription: (...args: unknown[]) => mockCreateSubscription(...args),
+      fetchSubscription: jest.fn(),
+      cancelSubscription: jest.fn(),
+      verifyWebhookSignature: jest.fn(),
+    }),
+  };
+});
 
 // eslint-disable-next-line import/first
 import { createCheckout, CheckoutError } from '../../services/paymentGateway/checkoutService';
@@ -48,6 +57,19 @@ describe('M4 — checkoutService', () => {
   });
 
   beforeEach(async () => {
+    mockCreatePlan.mockReset();
+    mockCreateSubscription.mockReset();
+    mockCreatePlan.mockImplementation(async () => ({ id: `plan_mock_${Math.random().toString(36).slice(2)}` }));
+    mockCreateSubscription.mockImplementation(async (params: any) => ({
+      id: `sub_mock_${Math.random().toString(36).slice(2)}`,
+      status: 'created',
+      shortUrl: null,
+      chargeAt: params.startAt,
+      startAt: params.startAt,
+      paidCount: 0,
+      remainingCount: params.totalCount,
+    }));
+
     const institute = await Institute.create({
       name: 'M4 Checkout Test University',
       status: 'active',
@@ -156,5 +178,86 @@ describe('M4 — checkoutService', () => {
 
     await PaymentRecord.deleteMany({ instituteId: secondInstitute._id });
     await Institute.deleteMany({ _id: secondInstitute._id });
+  });
+
+  it('ignores a log-only cached Standard plan id and creates a live one', async () => {
+    await PlatformBillingConfig.create({ _id: 'singleton', standardPlanId: `${LOG_ONLY_PLAN_ID_PREFIX}stale` });
+    const result = await createCheckout({ instituteId: String(instituteId) });
+    expect(result.razorpaySubscriptionId).toBeDefined();
+    expect(mockCreatePlan).toHaveBeenCalledTimes(1);
+    const configDoc = await PlatformBillingConfig.findById('singleton');
+    expect(configDoc?.standardPlanId).toBeDefined();
+    expect(configDoc!.standardPlanId!.startsWith(LOG_ONLY_PLAN_ID_PREFIX)).toBe(false);
+  });
+
+  it('recreates the Standard plan when Razorpay rejects a stale Test-mode id', async () => {
+    await PlatformBillingConfig.create({ _id: 'singleton', standardPlanId: 'plan_stale_from_test_mode' });
+    mockCreateSubscription
+      .mockRejectedValueOnce(new Error('Razorpay API error 400 on /subscriptions: {"error":{"code":"BAD_REQUEST_ERROR","description":"The ID provided is invalid or could not be found."}}'))
+      .mockImplementation(async (params: any) => ({
+        id: `sub_mock_${Math.random().toString(36).slice(2)}`,
+        status: 'created',
+        shortUrl: null,
+        chargeAt: params.startAt,
+        startAt: params.startAt,
+        paidCount: 0,
+        remainingCount: params.totalCount,
+      }));
+
+    const result = await createCheckout({ instituteId: String(instituteId) });
+    expect(result.razorpaySubscriptionId).toBeDefined();
+    expect(mockCreatePlan).toHaveBeenCalledTimes(1);
+    expect(mockCreateSubscription).toHaveBeenCalledTimes(2);
+    const configDoc = await PlatformBillingConfig.findById('singleton');
+    expect(configDoc?.standardPlanId).not.toBe('plan_stale_from_test_mode');
+  });
+
+  it('recreates an Institution plan when Razorpay rejects a stale cached id', async () => {
+    await Institute.updateOne(
+      { _id: instituteId },
+      { plan: 'institution', requestedTier: 'institution', adminSetPrice: 50_00_000, razorpayPlanId: 'plan_stale_institution' },
+    );
+    invalidateInstituteCache();
+    mockCreateSubscription
+      .mockRejectedValueOnce(new Error('Razorpay API error 400 on /subscriptions: {"error":{"code":"BAD_REQUEST_ERROR","description":"The ID provided is invalid or could not be found."}}'))
+      .mockImplementation(async (params: any) => ({
+        id: `sub_mock_${Math.random().toString(36).slice(2)}`,
+        status: 'created',
+        shortUrl: null,
+        chargeAt: params.startAt,
+        startAt: params.startAt,
+        paidCount: 0,
+        remainingCount: params.totalCount,
+      }));
+
+    const result = await createCheckout({ instituteId: String(instituteId) });
+    expect(result.razorpaySubscriptionId).toBeDefined();
+    const refreshed = await Institute.findById(instituteId);
+    expect(refreshed?.razorpayPlanId).toBeDefined();
+    expect(refreshed?.razorpayPlanId).not.toBe('plan_stale_institution');
+  });
+
+  it('does not recreate the plan for a non-id Razorpay 400', async () => {
+    mockCreateSubscription.mockRejectedValueOnce(
+      new Error('Razorpay API error 400 on /subscriptions: {"error":{"description":"start_at must be at least 5 minutes from now"}}'),
+    );
+    await expect(createCheckout({ instituteId: String(instituteId) })).rejects.toMatchObject({
+      name: 'CheckoutError',
+      code: 'GATEWAY_REJECTED',
+      statusCode: 400,
+    });
+    expect(mockCreateSubscription).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps a Razorpay 5xx to GATEWAY_UNAVAILABLE without retrying subscription create', async () => {
+    mockCreateSubscription.mockRejectedValueOnce(
+      new Error('Razorpay API error 500 on /subscriptions: {"error":{"description":"internal error"}}'),
+    );
+    await expect(createCheckout({ instituteId: String(instituteId) })).rejects.toMatchObject({
+      name: 'CheckoutError',
+      code: 'GATEWAY_UNAVAILABLE',
+      statusCode: 502,
+    });
+    expect(mockCreateSubscription).toHaveBeenCalledTimes(1);
   });
 });
