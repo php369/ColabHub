@@ -19,7 +19,7 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M2 | Redesigned self-serve onboarding, payment, and DNS-unlock flow | DONE | 2026-08-18 | 378bb95 |
 | M3 | Institute-admin dashboard, nav, and scoped user-management UI | DONE | 2026-08-18 | 8af531f |
 | M4 | Razorpay integration: checkout UI + recurring subscriptions + webhooks | DONE | 2026-08-16 | 8afc82a |
-| M5 | Global-admin promo-code management panel | TODO | | |
+| M5 | Global-admin promo-code management panel | DONE | 2026-08-19 | 99e34db |
 | M6 | Landing page pricing + FAQ section | DONE | 2026-08-18 | 378bb95 |
 | M7 | Platform hygiene (AuditLog retention + MoM streaming) | TODO | | |
 | M8 | Security hardening & review pass | TODO | | |
@@ -416,6 +416,46 @@ retroactively into this entry.
   safe. Not exercised: card-replace on a subscription that has completed a real first charge (would
   require actually paying for a subscription — out of scope for this pass, flagged rather than
   claimed).
+
+### M5 — Global-admin promo-code management panel (2026-08-19)
+
+- **Backend**: `routes/promoCodes.ts`, mounted at `/api/v1/promo-codes` — `GET /` (list), `POST /`
+  (create), `PATCH /:id` (active toggle), `GET /:id/redemptions`. Deliberately **admin-only**, not
+  MD7-widened to institute-admin — same reasoning as `terms.ts`'s `/project-types`: promo codes are
+  a platform-wide pricing lever, not per-institute data.
+- **Redemptions are reconstructed from `PaymentRecord.promoCodeUsed` (`status: 'success'` only),
+  not `PromoCode.usedCount`** — `usedCount` increments at checkout *creation* (M4's own recorded
+  gap), so an abandoned checkout would otherwise inflate the redemption list with payments that
+  never happened. Joined against `Institute` for a display name.
+- **Flat discounts accept rupees client-side, stored as integer paise** (`Math.round(value * 100)`
+  server-side) — same convention as `institutes.ts`'s `adminSetPriceRupees`. Percent discounts
+  validated `<= 100` at creation (zod `.refine`); duplicate codes (case-insensitive, via
+  `PromoCode.code`'s uppercase-normalizing setter from M0) return a clean `409 PROMO_CODE_EXISTS`
+  instead of a raw Mongo duplicate-key 500.
+- **Frontend**: new `PromoCodesPage.tsx` at `/dashboard/admin/promo-codes` — list with active
+  toggle (`Switch`, immediate PATCH), create modal (code/discount-type/value/max-uses/expiry/tier
+  restriction), redemptions modal. Added to the admin-only nav (`ROLE_NAVIGATION.admin`, not
+  `institute-admin`'s list) with a new `Percent` icon registered in `Icons.tsx`/`Sidebar.tsx`'s
+  icon map.
+- New test suite `apps/api/src/__tests__/m5/promoCodes.test.ts` (7 tests, all passing): percent
+  cap rejection, flat rupees→paise conversion, duplicate-code 409, list + toggle, redemption
+  reconstruction (ignores a `pending` `PaymentRecord`, confirmed via a second same-code record left
+  `pending`), institute-admin gets 403 on every route, 404 on a nonexistent code for both
+  toggle and redemptions. `p8/viewOnlyGuard.test.ts`'s router-inventory allowlist updated with the
+  new mount (no ALLOWLIST entries needed — every route is `authenticate + authorize('admin')`, so
+  view-only/institute-admin already 403 without a special case).
+- `tsc -p apps/api/tsconfig.build.json` green; `pnpm --filter web build:check` green. Full API
+  suite: **52 suites / 414 tests, all passing** — zero regressions.
+- **Live-verified on port 5173** (per `CLAUDE.md`: API changes committed and pushed to Render
+  first — deploy confirmed live via polling `/api/v1/promo-codes` for a 401 instead of 404 —
+  before verifying), local API (`tsx watch`, already-running instance, hot-reloaded the new route)
+  against the production database, dev-login-minted real global-admin session, via Chrome browser
+  automation: created a real promo code end-to-end (toast, list row, correct discount/redemption-
+  count display), active↔inactive toggle both directions, redemptions modal empty state, light and
+  dark theme both correct, `__viewport.html` at 390/768/1024/1440 — no horizontal overflow, mobile
+  card layout stacks cleanly (icon-only "+ New Code" in the header, "View redemptions" + toggle
+  below the code/badge row). Throwaway promo code deleted from the production DB afterward (0
+  leftover `PromoCode` docs confirmed) via a one-off script, itself deleted post-run.
 
 ### M3.2 — Post-payment DNS verification moves into the dashboard (2026-08-19)
 
