@@ -102,7 +102,7 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
     return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
   }
   const institute = await Institute.findById(instituteId).select(
-    'plan seatLimit accessState billingStatus nextBillingDate gracePeriodEndsAt razorpaySubscriptionId paymentMethodStatus billToUniversity legalName gstin billingAddress payerAddress cancelAtCycleEnd cardOnFile recurringCycleAmounts'
+    'plan requestedTier seatLimit expectedStudentCount accessState billingStatus nextBillingDate gracePeriodEndsAt razorpaySubscriptionId paymentMethodStatus billToUniversity legalName gstin billingAddress payerAddress cancelAtCycleEnd cardOnFile recurringCycleAmounts pointOfContact.name'
   );
   if (!institute) {
     return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });

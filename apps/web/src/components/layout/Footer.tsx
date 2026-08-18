@@ -152,6 +152,12 @@ export function Footer({ variant = 'links', className, isAuthenticated = false }
                 <li>
                   <Link to="/terms" className="text-textSecondary transition-colors hover:text-text">Terms of Service</Link>
                 </li>
+                <li>
+                  <Link to="/cancellation" className="text-textSecondary transition-colors hover:text-text">Cancellation Policy</Link>
+                </li>
+                <li>
+                  <Link to="/refund" className="text-textSecondary transition-colors hover:text-text">Refund Policy</Link>
+                </li>
               </ul>
             </nav>
           </div>

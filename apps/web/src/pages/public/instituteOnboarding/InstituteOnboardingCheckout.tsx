@@ -5,7 +5,8 @@ import { Check, Loader2, Mail, Phone, ShieldCheck, Tag, XCircle } from 'lucide-r
 import { api } from '../../../utils/api';
 import { Wordmark } from '../../../components/common/Wordmark';
 import { Skeleton } from '../../../components/ui/skeleton';
-import { PRICING_INCLUDED, PRICING_TIERS } from '../../../utils/pricing';
+import { PRICING_INCLUDED, PRICING_TIERS, formatPlanSeatLabel } from '../../../utils/pricing';
+import { RAZORPAY_PRIVACY_URL, RAZORPAY_TERMS_URL } from '../../../utils/razorpayLegal';
 
 /**
  * M2: the real payment handoff into M4's checkout core — shared by both tiers. Standard tier
@@ -64,6 +65,8 @@ interface InstituteOnboardingCheckoutProps {
   contactPhone?: string;
   contactName?: string;
   amountRupees: number;
+  seatLimit?: number;
+  expectedStudentCount?: { min: number; max: number };
   billing: BillingSummary;
   /** Called once payment has captured and the caller should refetch the parent state. */
   onPaid: () => void;
@@ -97,7 +100,7 @@ function loadRazorpayCheckoutScript(): Promise<boolean> {
   });
 }
 
-export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, contactPhone, contactName, amountRupees, billing, onPaid }: InstituteOnboardingCheckoutProps) {
+export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, contactPhone, contactName, amountRupees, seatLimit, expectedStudentCount, billing, onPaid }: InstituteOnboardingCheckoutProps) {
   const [promoCode, setPromoCode] = useState('');
   const [promoOpen, setPromoOpen] = useState(false);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
@@ -227,6 +230,9 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
           <div className="mt-2">
             <p className="text-sm text-[#7A736A]">Subscribe to</p>
             <h1 className="font-heading text-2xl font-bold text-[#2E2A26]">ColabHub {tierInfo?.name ?? ''}</h1>
+            <p className="mt-1 text-sm text-[#7A736A]">
+              {formatPlanSeatLabel({ plan: tier, seatLimit, expectedStudentCount })}
+            </p>
             <div className="mt-3 flex items-baseline gap-1.5">
               <span className="font-heading text-4xl font-bold tracking-tight text-[#2E2A26]">{formatPaise(amountRupees * 100)}</span>
               <span className="text-sm text-[#7A736A]">/month + GST</span>
@@ -399,9 +405,9 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
                 <ShieldCheck className="h-3.5 w-3.5" />
                 <span>Secured by Razorpay</span>
                 <span>·</span>
-                <a href="/terms" target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Terms</a>
+                <a href={RAZORPAY_TERMS_URL} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Terms</a>
                 <span>·</span>
-                <a href="/privacy" target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Privacy</a>
+                <a href={RAZORPAY_PRIVACY_URL} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Privacy</a>
               </p>
             </>
           )}

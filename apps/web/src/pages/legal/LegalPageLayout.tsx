@@ -18,6 +18,8 @@ interface LegalPageLayoutProps {
   lastUpdated: string;
   badge?: string;
   tocItems?: TocItem[];
+  /** Opening line under the title. Defaults to the shared legal-document lede. */
+  lede?: string;
   children: ReactNode;
 }
 
@@ -34,6 +36,7 @@ export function LegalPageLayout({
   lastUpdated,
   badge = 'Official Document',
   tocItems = [],
+  lede = 'Please read this document carefully. It defines institutional compliance, user expectations, and privacy parameters for portal access.',
   children,
 }: LegalPageLayoutProps) {
   const { isAuthenticated } = useAuth();
@@ -111,8 +114,7 @@ export function LegalPageLayout({
             </span>
           </div>
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-textSecondary sm:text-base">
-            Please read this document carefully. It defines institutional compliance, user
-            expectations, and privacy parameters for portal access.
+            {lede}
           </p>
         </div>
 

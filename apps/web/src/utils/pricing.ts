@@ -5,6 +5,10 @@
  */
 export const STANDARD_MONTHLY_PRICE_INR = 40000;
 export const STANDARD_SEAT_CAP = 3000;
+/** Institution-tier enrollments must request strictly more than STANDARD_SEAT_CAP. */
+export const INSTITUTION_SEAT_MIN = STANDARD_SEAT_CAP + 1;
+/** Sanity ceiling — blocks joke / overflow values on the public form. */
+export const INSTITUTION_SEAT_MAX = 1_000_000;
 
 export interface PricingTier {
   id: 'standard' | 'institution';
@@ -39,6 +43,38 @@ export const PRICING_TIERS: PricingTier[] = [
     ctaLabel: 'Enrol your institution',
   },
 ];
+
+/**
+ * Seat copy for checkout and the billing portal. Prefers an explicit cap
+ * (Standard's 3,000, or a later owner-set Institution cap), then the
+ * Institution wizard's expected range, then the public tier labels.
+ */
+export function formatPlanSeatLabel(opts: {
+  plan?: 'standard' | 'institution' | null;
+  seatLimit?: number;
+  expectedStudentCount?: { min: number; max: number };
+}): string {
+  const { plan, seatLimit, expectedStudentCount } = opts;
+  if (typeof seatLimit === 'number' && seatLimit > 0) {
+    return `Up to ${seatLimit.toLocaleString('en-IN')} seats`;
+  }
+  if (plan === 'standard') {
+    return `Up to ${STANDARD_SEAT_CAP.toLocaleString('en-IN')} seats`;
+  }
+  if (expectedStudentCount && (expectedStudentCount.min > 0 || expectedStudentCount.max > 0)) {
+    const min = expectedStudentCount.min;
+    const max = expectedStudentCount.max;
+    if (min && max && min !== max) {
+      return `${min.toLocaleString('en-IN')}–${max.toLocaleString('en-IN')} seats`;
+    }
+    const n = max || min;
+    return `${n.toLocaleString('en-IN')} seats`;
+  }
+  if (plan === 'institution') {
+    return `Beyond ${STANDARD_SEAT_CAP.toLocaleString('en-IN')} seats`;
+  }
+  return `Up to ${STANDARD_SEAT_CAP.toLocaleString('en-IN')} seats`;
+}
 
 /**
  * Both tiers ship the identical product — seats are the only axis, so the

@@ -336,8 +336,9 @@ export class SeatLimitError extends CustomError {
  * M1/MD6: the single seat-cap enforcement point, called immediately before
  * every genuinely-new User document is created (eligibility upload, admin
  * add-user, domain-match auto-provisioning at first Google login) — never
- * only displayed client-side. `seatLimit` unset (legacy institutes, or an
- * Institution-tier institute with no fixed cap) means uncapped. Counts every
+ * only displayed client-side. `seatLimit` unset (legacy institutes) means
+ * uncapped. Standard is capped at 3,000; Institution is capped at the
+ * seats-required figure collected at enrollment (must be > 3,000). Counts every
  * non-admin-role user on the institute — 'coordinator' isn't a separate
  * stored role (it's a flag on 'faculty', D10) so it needs no separate term;
  * 'admin' is cross-institute (GD8) and never carries this instituteId anyway.

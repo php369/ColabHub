@@ -3,31 +3,27 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Check, Loader2, ShieldCheck, XCircle, CreditCard, Pencil, Building2, User as UserIcon,
-  AlertTriangle, Download, ArrowLeft,
+  Loader2, Pencil, Building2, User as UserIcon,
+  AlertTriangle, Download, ArrowLeft, ChevronUp, ChevronDown, XCircle, ExternalLink,
 } from 'lucide-react';
 import { apiClient } from '@/utils/api';
 import { useApiQuery, useApiMutation } from '@/hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '@/lib/queryKeys';
 import { Wordmark } from '@/components/common/Wordmark';
 import { Skeleton } from '@/components/ui/skeleton';
-import { PRICING_TIERS } from '@/utils/pricing';
+import { formatPlanSeatLabel, PRICING_TIERS } from '@/utils/pricing';
+import { CardNetworkLogo, cardNetworkLabel } from '@/components/billing/CardNetworkLogo';
+import { RAZORPAY_PRIVACY_URL, RAZORPAY_TERMS_URL } from '@/utils/razorpayLegal';
 
 /**
- * M3.1 — the billing portal (superseding M3's in-app InstituteBillingPage.tsx, which is deleted).
- * Standalone page, no AppLayout/Sidebar — opened in a new tab from the sidebar's profile popover
- * (Sidebar.tsx). Visually a direct sibling of InstituteOnboardingCheckout.tsx (M2): same cream/white
- * split, same palette, same Wordmark/footer — just 35/65 instead of 50/50, and no fixed-template
- * Razorpay modal driving the whole page (this one is mostly our own UI; Razorpay's modal is only
- * ever invoked for the two things it actually owns: minting a new subscription, and changing a card).
+ * M3.1 — the billing portal. Standalone page, no AppLayout/Sidebar. Sibling of
+ * InstituteOnboardingCheckout.tsx: cream/white split, 35/65, right pane scrolls
+ * on desktop. Layout follows a hosted-billing pattern (section labels + whitespace,
+ * no card chrome): current subscription, payment method, read-only billing info
+ * with a pencil-to-edit collapse, invoice history.
  *
- * Deliberately does NOT build a Stripe-style "payment methods list + add new" — verified against
- * Razorpay's actual model (see MONETIZATION_STATUS.md's M3.1 addendum): one subscription has
- * exactly one mandate, replaced in place via Checkout.js's `subscription_card_change`, never added
- * alongside a second one. That flow works on a healthy `active` subscription (not just a
- * failed/pending one) but issues no immediate charge there, so the freshly-changed card's own
- * digits aren't knowable until the *next* successful cycle charge re-snapshots
- * `institute.cardOnFile` (webhookService.ts) — the UI says so honestly instead of guessing.
+ * Razorpay's model is one mandate per subscription, replaced in place via
+ * Checkout.js `subscription_card_change` — never a second card alongside.
  */
 
 interface BillingAddress {
@@ -46,7 +42,9 @@ interface CardOnFile {
 
 interface BillingStatus {
   plan?: 'standard' | 'institution';
+  requestedTier?: 'standard' | 'institution';
   seatLimit?: number;
+  expectedStudentCount?: { min: number; max: number };
   accessState?: string;
   billingStatus?: string;
   nextBillingDate?: string;
@@ -62,6 +60,7 @@ interface BillingStatus {
   cardOnFile?: CardOnFile;
   razorpayKeyId?: string;
   recurringCycleAmounts?: { subtotal: number; cgst: number; sgst: number; igst: number; total: number };
+  pointOfContact?: { name?: string };
 }
 
 interface InvoiceRow {
@@ -90,11 +89,44 @@ function formatPaise(paise: number): string {
 
 function formatDate(iso?: string): string {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 function emptyAddress(): BillingAddress {
   return { line1: '', line2: '', city: '', state: '', pin: '' };
+}
+
+function formatAddress(addr?: BillingAddress): string {
+  if (!addr?.line1) return '—';
+  const line = [addr.line1, addr.line2].filter(Boolean).join(', ');
+  const cityLine = [addr.city, addr.state].filter(Boolean).join(', ');
+  return [line, cityLine, addr.pin].filter(Boolean).join(' · ');
+}
+
+function invoiceStatusLabel(status: string): string {
+  const key = (status ?? '').toLowerCase();
+  if (key === 'success' || key === 'paid') return 'Paid';
+  if (key === 'pending') return 'Pending';
+  if (key === 'failed') return 'Failed';
+  if (key === 'refunded') return 'Refunded';
+  return status || '—';
+}
+
+function invoiceStatusPill(status: string) {
+  const label = invoiceStatusLabel(status);
+  const styles: Record<string, string> = {
+    Paid: 'bg-emerald-50 text-emerald-800',
+    Pending: 'bg-amber-50 text-amber-800',
+    Failed: 'bg-[#BE4D3A]/10 text-[#BE4D3A]',
+    Refunded: 'bg-[#F3EDE2] text-[#7A736A]',
+  };
+  return (
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${styles[label] ?? 'bg-[#F3EDE2] text-[#7A736A]'}`}>
+      {label}
+    </span>
+  );
 }
 
 function loadRazorpayCheckoutScript(): Promise<boolean> {
@@ -115,23 +147,13 @@ function loadRazorpayCheckoutScript(): Promise<boolean> {
   });
 }
 
-function statusPill(status: string) {
-  const styles: Record<string, string> = {
-    success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    paid: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    failed: 'bg-[#BE4D3A]/5 text-[#BE4D3A] border-[#BE4D3A]/30',
-    pending: 'bg-amber-50 text-amber-700 border-amber-200',
-    refunded: 'bg-[#F3EDE2] text-[#7A736A] border-[#E7E0D4]',
-  };
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${styles[status] ?? 'bg-[#F3EDE2] text-[#7A736A] border-[#E7E0D4]'}`}>
-      {status}
-    </span>
-  );
-}
+const sectionLabel = 'text-[11px] font-medium uppercase tracking-[0.16em] text-[#A8A094]';
+const footerLink = 'underline-offset-2 hover:underline hover:text-[#7A736A]';
 
 export function BillingPortalPage() {
   const navigate = useNavigate();
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [editingBilling, setEditingBilling] = useState(false);
 
   const statusQuery = useApiQuery<BillingStatus>(
     queryKeys.billing.status(),
@@ -148,24 +170,20 @@ export function BillingPortalPage() {
     void loadRazorpayCheckoutScript();
   }, []);
 
-  // Return button: this page is meant to be opened via window.open()/target=_blank from the
-  // sidebar popover, in which case window.close() actually closes the tab — but a tab a browser
-  // refused to let script close (e.g. the user navigated here directly, not via that link) just
-  // silently no-ops, so fall back to an in-tab dashboard navigation rather than leaving the click
-  // dead.
   const handleReturn = useCallback(() => {
     window.close();
     setTimeout(() => navigate('/dashboard'), 250);
   }, [navigate]);
 
-  // ── Set up payment (only when no subscription exists yet — comped/waived Institution-tier,
-  // or a Standard-tier checkout that was never completed) ───────────────────────────────────
   const [settingUp, setSettingUp] = useState(false);
   const handleSetUpPayment = useCallback(async () => {
     setSettingUp(true);
     try {
       const res = await apiClient.post<CheckoutResult>('/billing/checkout', {}, undefined, 0);
       if (!res.success || !res.data) throw new Error(res.error?.message ?? 'Checkout could not be created.');
+      if (!res.data.razorpayKeyId || !res.data.razorpaySubscriptionId) {
+        throw new Error('Payment could not be started — missing checkout details. Try again in a moment.');
+      }
       const ready = await loadRazorpayCheckoutScript();
       if (!ready || !(window as any).Razorpay) throw new Error('Could not load the payment element — check your connection and try again.');
       const rzp = new (window as any).Razorpay({
@@ -188,15 +206,17 @@ export function BillingPortalPage() {
     }
   }, [statusQuery]);
 
-  // ── Card change — Checkout.js's subscription_card_change modal. Works on a healthy `active`
-  // subscription (verified — not gated to failed/pending, despite most docs framing it around
-  // payment-retry recovery). No immediate charge on an active subscription, so we don't attempt
-  // to reflect the new card's digits here — institute.cardOnFile only refreshes on the next real
-  // cycle charge (webhookService.ts). ─────────────────────────────────────────────────────────
   const [changingCard, setChangingCard] = useState(false);
   const handleChangeCard = useCallback(async () => {
     const status = statusQuery.data;
-    if (!status?.razorpaySubscriptionId || !status.razorpayKeyId) return;
+    if (!status?.razorpaySubscriptionId) {
+      toast.error('There is no subscription to update a card on.');
+      return;
+    }
+    if (!status.razorpayKeyId) {
+      toast.error('Card updates are unavailable in this environment.');
+      return;
+    }
     setChangingCard(true);
     const ready = await loadRazorpayCheckoutScript();
     if (!ready || !(window as any).Razorpay) {
@@ -214,17 +234,17 @@ export function BillingPortalPage() {
       theme: { color: RAZORPAY_THEME_HEX },
       handler: () => {
         setChangingCard(false);
-        toast.success("Card updated — this takes effect from your next billing cycle.");
+        toast.success('Card updated — this takes effect from your next billing cycle.');
       },
       modal: { ondismiss: () => setChangingCard(false) },
     });
-    rzp.on('payment.failed', () => setChangingCard(false));
+    rzp.on('payment.failed', () => {
+      setChangingCard(false);
+      toast.error('Card update did not complete. You can try again.');
+    });
     rzp.open();
   }, [statusQuery.data]);
 
-  // ── Cancel subscription — cycle-end only (locked decision: full access continues through the
-  // paid cycle). Inline confirm rather than a modal component, to stay in this page's own
-  // hand-styled visual language instead of importing the app's dark-themed ConfirmDialog. ──────
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const cancelMutation = useApiMutation<{ cancelAtCycleEnd: boolean; effectiveAt?: string }, void>(
     () => apiClient.post('/billing/cancel', {}),
@@ -240,7 +260,6 @@ export function BillingPortalPage() {
     }
   };
 
-  // ── Editable billing/tax details ──────────────────────────────────────────
   const [billToUniversity, setBillToUniversity] = useState(false);
   const [legalName, setLegalName] = useState('');
   const [gstin, setGstin] = useState('');
@@ -248,15 +267,20 @@ export function BillingPortalPage() {
   const [payerAddress, setPayerAddress] = useState<BillingAddress>(emptyAddress());
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    const s = statusQuery.data;
-    if (!s) return;
+  const hydrateBillingForm = useCallback((s: BillingStatus) => {
     setBillToUniversity(!!s.billToUniversity);
     setLegalName(s.legalName ?? '');
     setGstin(s.gstin ?? '');
     setBillingAddress(s.billingAddress ?? emptyAddress());
     setPayerAddress(s.payerAddress ?? emptyAddress());
-  }, [statusQuery.data]);
+    setFormErrors({});
+  }, []);
+
+  useEffect(() => {
+    const s = statusQuery.data;
+    if (!s || editingBilling) return;
+    hydrateBillingForm(s);
+  }, [statusQuery.data, editingBilling, hydrateBillingForm]);
 
   const saveDetailsMutation = useApiMutation<unknown, Record<string, unknown>>(
     (body) => apiClient.patch('/billing/details', body),
@@ -288,155 +312,263 @@ export function BillingPortalPage() {
           : { payerAddress }),
       });
       toast.success('Billing details saved.');
+      setEditingBilling(false);
     } catch {
       // toasted by useApiMutation already
     }
   };
 
+  const handleCancelEdit = () => {
+    if (statusQuery.data) hydrateBillingForm(statusQuery.data);
+    setEditingBilling(false);
+  };
+
   const status = statusQuery.data;
   const invoices = invoicesQuery.data ?? [];
-  const tierName = PRICING_TIERS.find((t) => t.id === status?.plan)?.name ?? status?.plan ?? 'No plan';
+  const planId = status?.plan ?? status?.requestedTier;
+  const tierName = PRICING_TIERS.find((t) => t.id === planId)?.name ?? planId ?? 'No plan';
+  const planLabel = planId ? `ColabHub ${tierName}` : 'ColabHub';
+  const seatLabel = formatPlanSeatLabel({
+    plan: planId,
+    seatLimit: status?.seatLimit,
+    expectedStudentCount: status?.expectedStudentCount,
+  });
   const hasSubscription = !!status?.razorpaySubscriptionId;
   const isCancelling = !!status?.cancelAtCycleEnd && status?.accessState !== 'cancelled';
   const isCancelled = status?.accessState === 'cancelled';
+  const amounts = status?.recurringCycleAmounts;
+  const addressee = status?.billToUniversity ? status.billingAddress : status?.payerAddress;
+  const displayName = status?.pointOfContact?.name?.trim()
+    || (status?.billToUniversity ? status.legalName : undefined)
+    || '—';
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f7efe3] lg:flex-row">
-      {/* Left — branding, one-liner, return, footer. 35% on lg+. */}
-      <div className="flex flex-col justify-between px-6 py-10 sm:px-10 lg:w-[35%] lg:px-14 lg:py-14">
-        <div className="mx-auto w-full max-w-sm lg:mx-0">
-          <Wordmark />
-          <p className="mt-6 text-[15px] leading-relaxed text-[#5B5449]">
+    <div className="flex min-h-screen flex-col bg-[#f7efe3] lg:h-dvh lg:flex-row lg:overflow-hidden">
+      <div className="flex shrink-0 flex-col px-6 py-10 sm:px-10 lg:h-full lg:w-[35%] lg:overflow-hidden lg:px-14 lg:py-14">
+        <Wordmark />
+
+        <div className="mt-10 max-w-sm lg:mt-0 lg:flex lg:flex-1 lg:flex-col lg:justify-center">
+          <h1 className="font-heading text-[1.85rem] font-bold leading-[1.15] tracking-tight text-[#2E2A26] sm:text-[2.15rem] lg:text-[2.35rem]">
             ColabHub partners with Razorpay for simplified billing.
-          </p>
+          </h1>
           <button
             type="button"
             onClick={handleReturn}
-            className="mt-6 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#B85C38] underline-offset-2 hover:underline"
+            className="mt-6 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#5B5449] underline-offset-2 hover:text-[#2E2A26] hover:underline"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Return to dashboard
           </button>
         </div>
 
-        <p className="mx-auto mt-10 flex w-full max-w-sm flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[#A8A094] lg:mx-0">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          <span>Razorpay</span>
-          <span>·</span>
-          <a href="/terms" target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Terms</a>
-          <span>·</span>
-          <a href="/privacy" target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Privacy</a>
-        </p>
+        <nav
+          aria-label="Billing legal"
+          className="mt-10 flex max-w-sm flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#A8A094] lg:mt-auto"
+        >
+          <span>Secured by Razorpay</span>
+          <span aria-hidden="true">|</span>
+          <a href={RAZORPAY_TERMS_URL} target="_blank" rel="noreferrer" className={footerLink}>Terms</a>
+          <span aria-hidden="true">|</span>
+          <a href={RAZORPAY_PRIVACY_URL} target="_blank" rel="noreferrer" className={footerLink}>Privacy</a>
+          <span aria-hidden="true">|</span>
+          <a href="/cancellation" target="_blank" rel="noreferrer" className={footerLink}>Cancellation</a>
+          <span aria-hidden="true">|</span>
+          <a href="/refund" target="_blank" rel="noreferrer" className={footerLink}>Refunds</a>
+        </nav>
       </div>
 
-      {/* Right — subscription, payment method, billing details, invoice history. 65% on lg+. */}
-      <div className="relative z-10 flex-1 bg-white px-6 py-10 shadow-[0_-8px_24px_-12px_rgba(46,42,38,0.06)] sm:px-10 lg:px-14 lg:py-14 lg:shadow-[-12px_0_28px_-16px_rgba(46,42,38,0.08)]">
+      <div className="relative z-10 flex-1 bg-white px-6 py-10 shadow-[0_-8px_24px_-12px_rgba(46,42,38,0.06)] sm:px-10 lg:h-full lg:overflow-y-auto lg:px-16 lg:py-14 lg:shadow-[-12px_0_28px_-16px_rgba(46,42,38,0.08)]">
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, ease: 'easeOut' }}
-          className="mx-auto w-full max-w-2xl"
+          className="mx-auto w-full max-w-[560px] pb-8"
         >
           {statusQuery.isLoading ? (
-            <div className="space-y-3" aria-hidden>
-              <Skeleton className="h-24 w-full rounded-xl bg-[#F3EDE2]/70" />
-              <Skeleton className="h-20 w-full rounded-xl bg-[#F3EDE2]/60" />
-              <Skeleton className="h-40 w-full rounded-xl bg-[#F3EDE2]/50" />
+            <div className="space-y-8" aria-hidden>
+              <Skeleton className="h-4 w-40 bg-[#F3EDE2]/80" />
+              <Skeleton className="h-10 w-56 bg-[#F3EDE2]/70" />
+              <Skeleton className="h-24 w-full bg-[#F3EDE2]/50" />
+              <Skeleton className="h-16 w-full bg-[#F3EDE2]/40" />
             </div>
           ) : statusQuery.isError || !status ? (
-            <div className="flex items-start gap-2.5 rounded-md border border-[#BE4D3A]/30 bg-[#BE4D3A]/5 px-4 py-3 text-sm text-[#BE4D3A]">
+            <div className="flex items-start gap-2.5 text-sm text-[#BE4D3A]">
               <XCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-              <span>Couldn't load your billing details. Refresh the page to try again.</span>
+              <span>Couldn&apos;t load your billing details. Refresh the page to try again.</span>
             </div>
           ) : (
             <>
-              <h1 className="font-heading text-2xl font-bold text-[#2E2A26]">Billing</h1>
-
               {isCancelling && (
-                <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                <div className="mb-8 flex items-start gap-2.5 text-sm text-amber-800">
                   <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                  <span>Your subscription is set to end on {formatDate(status.nextBillingDate)}. You'll keep full access until then.</span>
+                  <span>Your subscription is set to end on {formatDate(status.nextBillingDate)}. You&apos;ll keep full access until then.</span>
                 </div>
               )}
               {isCancelled && (
-                <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-[#E7E0D4] bg-[#F3EDE2] px-4 py-3 text-sm text-[#5B5449]">
+                <div className="mb-8 flex items-start gap-2.5 text-sm text-[#5B5449]">
                   <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                   <span>Your subscription has ended. Contact your ColabHub account owner to resubscribe.</span>
                 </div>
               )}
-
-              {/* Current subscription */}
-              <section className="mt-7 rounded-xl border border-[#E7E0D4] p-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-semibold text-[#2E2A26]">Current subscription</h2>
+              {status.accessState === 'overdue' && (
+                <div className="mb-8 flex items-start gap-2.5 text-sm text-amber-800">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                  <span>
+                    A payment is overdue{status.gracePeriodEndsAt ? ` — access continues through ${formatDate(status.gracePeriodEndsAt)}` : ''}.
+                    Update your card below if the charge failed.
+                  </span>
                 </div>
+              )}
+              {status.accessState === 'suspended-non-payment' && (
+                <div className="mb-8 flex items-start gap-2.5 text-sm text-[#BE4D3A]">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                  <span>Access is paused after a failed payment. Update your card to restore the subscription.</span>
+                </div>
+              )}
+
+              <section>
+                <div className="flex items-start justify-between gap-4">
+                  <h2 className={sectionLabel}>Current subscription</h2>
+                  {hasSubscription && !isCancelling && !isCancelled && (
+                    confirmingCancel ? null : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingCancel(true)}
+                        className="shrink-0 rounded-md border border-[#D9D2C6] bg-white px-3 py-1.5 text-[13px] font-medium text-[#2E2A26] transition-colors hover:bg-[#FAF7F2]"
+                      >
+                        Cancel subscription
+                      </button>
+                    )
+                  )}
+                </div>
+
                 {hasSubscription ? (
                   <>
-                    <div className="mt-3 flex items-baseline gap-2">
-                      <span className="font-heading text-xl font-bold text-[#2E2A26]">ColabHub {tierName}</span>
-                    </div>
-                    <div className="mt-3 space-y-1.5 text-sm">
-                      {status.recurringCycleAmounts && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-[#7A736A]">Next charge</span>
-                          <span className="font-medium text-[#2E2A26]">{formatPaise(status.recurringCycleAmounts.total)}</span>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between">
-                        <span className="text-[#7A736A]">{isCancelling ? 'Access ends' : 'Next billing date'}</span>
-                        <span className="font-medium text-[#2E2A26]">{formatDate(status.nextBillingDate)}</span>
-                      </div>
-                      {typeof status.seatLimit === 'number' && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-[#7A736A]">Seat cap</span>
-                          <span className="font-medium text-[#2E2A26]">{status.seatLimit.toLocaleString('en-IN')}</span>
-                        </div>
-                      )}
-                    </div>
+                    <p className="mt-5 text-[15px] font-semibold text-[#2E2A26]">{planLabel}</p>
+                    {amounts ? (
+                      <p className="mt-1 font-heading text-[1.85rem] font-bold leading-tight tracking-tight text-[#2E2A26]">
+                        {formatPaise(amounts.total)}{' '}
+                        <span className="text-[1.05rem] font-semibold">every month</span>
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-sm text-[#7A736A]">Recurring amount will appear after the next invoice.</p>
+                    )}
+                    <p className="mt-2 text-sm text-[#7A736A]">{seatLabel}</p>
+                    <p className="mt-1.5 text-sm text-[#7A736A]">
+                      {isCancelling
+                        ? `Your access ends on ${formatDate(status.nextBillingDate)}.`
+                        : `Your next billing date is ${formatDate(status.nextBillingDate)}.`}
+                    </p>
+                    {amounts && !isCancelling && (
+                      <p className="mt-0.5 text-sm text-[#7A736A]">
+                        Your next estimated payment will be {formatPaise(amounts.total)}.
+                      </p>
+                    )}
 
-                    {!isCancelling && !isCancelled && (
-                      confirmingCancel ? (
-                        <div className="mt-4 rounded-lg border border-[#BE4D3A]/30 bg-[#BE4D3A]/5 p-3.5">
-                          <p className="text-sm text-[#2E2A26]">
-                            Cancel your subscription? You'll keep full access through {formatDate(status.nextBillingDate)}, then it ends.
+                    {amounts && (
+                      <button
+                        type="button"
+                        onClick={() => setDetailsOpen((v) => !v)}
+                        className="mt-4 inline-flex items-center gap-1 text-[13px] font-medium text-[#5B5449] underline-offset-2 hover:underline"
+                      >
+                        {detailsOpen ? 'Hide details' : 'Show details'}
+                        {detailsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                      </button>
+                    )}
+
+                    {detailsOpen && amounts && (
+                      <div className="mt-3 rounded-lg bg-[#F4F1EC] px-4 py-3.5 text-[13px]">
+                        {status.nextBillingDate && (
+                          <p className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[#A8A094]">
+                            Through {formatDate(status.nextBillingDate)}
                           </p>
-                          <div className="mt-3 flex gap-2">
-                            <button
-                              type="button"
-                              onClick={handleConfirmCancel}
-                              disabled={cancelMutation.isPending}
-                              className="inline-flex items-center gap-1.5 rounded-md bg-[#BE4D3A] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#A5402F] disabled:opacity-60"
-                            >
-                              {cancelMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Yes, cancel'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmingCancel(false)}
-                              className="rounded-md border border-[#E7E0D4] px-3 py-1.5 text-xs font-semibold text-[#5B5449] transition-colors hover:bg-[#F3EDE2]"
-                            >
-                              Keep subscription
-                            </button>
-                          </div>
+                        )}
+                        <div className="flex justify-between gap-4">
+                          <span className="text-[#5B5449]">{planLabel}</span>
+                          <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.subtotal)}</span>
                         </div>
-                      ) : (
+                        <div className="mt-2 flex justify-between gap-4">
+                          <span className="text-[#5B5449]">Subtotal</span>
+                          <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.subtotal)}</span>
+                        </div>
+                        {amounts.cgst > 0 && (
+                          <div className="mt-2 flex justify-between gap-4">
+                            <span className="text-[#7A736A]">CGST</span>
+                            <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.cgst)}</span>
+                          </div>
+                        )}
+                        {amounts.sgst > 0 && (
+                          <div className="mt-2 flex justify-between gap-4">
+                            <span className="text-[#7A736A]">SGST</span>
+                            <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.sgst)}</span>
+                          </div>
+                        )}
+                        {amounts.igst > 0 && (
+                          <div className="mt-2 flex justify-between gap-4">
+                            <span className="text-[#7A736A]">IGST</span>
+                            <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.igst)}</span>
+                          </div>
+                        )}
+                        <div className="mt-2.5 flex justify-between gap-4 border-t border-[#E4DDD2] pt-2.5 font-semibold text-[#2E2A26]">
+                          <span>Total</span>
+                          <span className="tabular-nums">{formatPaise(amounts.total)}</span>
+                        </div>
+                      </div>
+                    )}
+
+                    {status.cardOnFile && (
+                      <div className="mt-4 flex items-center gap-2.5">
+                        <CardNetworkLogo network={status.cardOnFile.network} />
+                        <span className="text-sm text-[#2E2A26]">
+                          {cardNetworkLabel(status.cardOnFile.network)} •••• {status.cardOnFile.last4}
+                        </span>
                         <button
                           type="button"
-                          onClick={() => setConfirmingCancel(true)}
-                          className="mt-4 text-[13px] font-medium text-[#BE4D3A] underline-offset-2 hover:underline"
+                          onClick={() => void handleChangeCard()}
+                          disabled={changingCard || isCancelled}
+                          className="ml-0.5 rounded p-1 text-[#A8A094] transition-colors hover:text-[#2E2A26] disabled:opacity-50"
+                          aria-label="Update payment card"
                         >
-                          Cancel subscription
+                          {changingCard ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Pencil className="h-3.5 w-3.5" />}
                         </button>
-                      )
+                      </div>
+                    )}
+
+                    {confirmingCancel && (
+                      <div className="mt-5">
+                        <p className="text-sm text-[#2E2A26]">
+                          Cancel your subscription? You&apos;ll keep full access through {formatDate(status.nextBillingDate)}, then it ends.
+                        </p>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={handleConfirmCancel}
+                            disabled={cancelMutation.isPending}
+                            className="inline-flex items-center gap-1.5 rounded-md bg-[#BE4D3A] px-3 py-1.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#A5402F] disabled:opacity-60"
+                          >
+                            {cancelMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Yes, cancel'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmingCancel(false)}
+                            className="rounded-md border border-[#D9D2C6] px-3 py-1.5 text-[13px] font-medium text-[#5B5449] transition-colors hover:bg-[#FAF7F2]"
+                          >
+                            Keep subscription
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </>
                 ) : (
                   <>
-                    <p className="mt-2 text-sm text-[#7A736A]">No active subscription — set up payment to activate ColabHub {tierName}.</p>
+                    <p className="mt-5 text-[15px] font-semibold text-[#2E2A26]">{planLabel}</p>
+                    <p className="mt-1 text-sm text-[#7A736A]">{seatLabel}</p>
+                    <p className="mt-2 text-sm text-[#7A736A]">No active subscription — set up payment to activate this plan.</p>
                     <button
                       type="button"
                       onClick={() => void handleSetUpPayment()}
                       disabled={settingUp}
-                      className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#B85C38] text-sm font-bold text-[#FFF8F2] transition-colors hover:bg-[#A04E2E] disabled:opacity-60 sm:w-auto sm:px-6"
+                      className="mt-5 inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#B85C38] px-5 text-sm font-semibold text-[#FFF8F2] transition-colors hover:bg-[#A04E2E] disabled:opacity-60"
                     >
                       {settingUp ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Set up payment'}
                     </button>
@@ -444,125 +576,181 @@ export function BillingPortalPage() {
                 )}
               </section>
 
-              {/* Payment method (the one mandate a subscription can have — replace only, no add) */}
               {hasSubscription && (
-                <section className="mt-5 rounded-xl border border-[#E7E0D4] p-5">
-                  <h2 className="text-base font-semibold text-[#2E2A26]">Payment method</h2>
-                  <div className="mt-3 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-14 items-center justify-center rounded-md border border-[#E7E0D4] bg-[#FAF7F2]">
-                        <CreditCard className="h-5 w-5 text-[#B85C38]" />
-                      </div>
+                <section className="mt-14">
+                  <h2 className={sectionLabel}>Payment method</h2>
+                  <div className="mt-5 flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <CardNetworkLogo network={status.cardOnFile?.network} />
                       {status.cardOnFile ? (
-                        <div>
-                          <p className="text-sm font-medium text-[#2E2A26] capitalize">{status.cardOnFile.network} {status.cardOnFile.type}</p>
-                          <p className="text-xs text-[#7A736A]">•••• {status.cardOnFile.last4}</p>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-[#2E2A26]">
+                            {cardNetworkLabel(status.cardOnFile.network)} •••• {status.cardOnFile.last4}
+                          </p>
+                          <p className="text-[13px] capitalize text-[#7A736A]">{status.cardOnFile.type || 'Card'} on file</p>
                         </div>
                       ) : (
-                        <p className="text-sm text-[#7A736A]">On file with Razorpay</p>
+                        <div>
+                          <p className="text-sm font-medium text-[#2E2A26]">Payment method on file</p>
+                          <p className="text-[13px] text-[#7A736A]">
+                            {status.paymentMethodStatus === 'failed'
+                              ? 'The last charge failed — update your card to retry.'
+                              : 'Card details appear after the next successful charge.'}
+                          </p>
+                        </div>
                       )}
                     </div>
                     <button
                       type="button"
                       onClick={() => void handleChangeCard()}
-                      disabled={changingCard}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[#E7E0D4] px-3 py-1.5 text-xs font-medium text-[#2E2A26] transition-colors hover:bg-[#F3EDE2] disabled:opacity-60"
+                      disabled={changingCard || isCancelled}
+                      className="rounded p-1.5 text-[#A8A094] transition-colors hover:text-[#2E2A26] disabled:opacity-50"
+                      aria-label="Update payment method"
                     >
-                      {changingCard ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Pencil className="h-3.5 w-3.5" />}
-                      Update card
+                      {changingCard ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
                     </button>
                   </div>
-                  <p className="mt-3 text-xs text-[#A8A094]">
-                    A subscription can only ever have one card on file — updating replaces it, takes effect from your next billing cycle.
-                  </p>
                 </section>
               )}
 
-              {/* Billing information */}
-              <section className="mt-5 rounded-xl border border-[#E7E0D4] p-5">
-                <h2 className="text-base font-semibold text-[#2E2A26]">Billing information</h2>
-                <p className="mt-0.5 text-xs text-[#A8A094]">Affects future invoices only — already-issued invoices don't change.</p>
+              <section className="mt-14">
+                <h2 className={sectionLabel}>Billing information</h2>
 
-                <div className="mt-4 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setBillToUniversity(true)}
-                    className={`flex flex-1 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${billToUniversity ? 'border-[#B85C38] bg-[#B85C38]/5 text-[#B85C38]' : 'border-[#E7E0D4] text-[#5B5449] hover:bg-[#F3EDE2]'}`}
-                  >
-                    <Building2 className="h-4 w-4" /> Bill to university
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBillToUniversity(false)}
-                    className={`flex flex-1 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${!billToUniversity ? 'border-[#B85C38] bg-[#B85C38]/5 text-[#B85C38]' : 'border-[#E7E0D4] text-[#5B5449] hover:bg-[#F3EDE2]'}`}
-                  >
-                    <UserIcon className="h-4 w-4" /> Bill to me
-                  </button>
-                </div>
-
-                {billToUniversity ? (
-                  <div className="mt-4 space-y-3">
-                    <Field label="University legal name" value={legalName} onChange={setLegalName} error={formErrors.legalName} />
-                    <Field label="GSTIN" value={gstin} onChange={(v) => setGstin(v.toUpperCase())} error={formErrors.gstin} />
-                    <AddressFields address={billingAddress} onChange={setBillingAddress} errors={formErrors} prefix="" />
-                  </div>
+                {!editingBilling ? (
+                  <>
+                    <dl className="mt-5 space-y-3 text-sm">
+                      <InfoRow label="Name" value={displayName} />
+                      <InfoRow label="Billed to" value={status.billToUniversity ? 'University' : 'Individual'} />
+                      {status.billToUniversity && status.legalName && (
+                        <InfoRow label="Legal name" value={status.legalName} />
+                      )}
+                      {status.billToUniversity && status.gstin && (
+                        <InfoRow label="GSTIN" value={status.gstin} />
+                      )}
+                      <InfoRow label="Address" value={formatAddress(addressee)} />
+                    </dl>
+                    <button
+                      type="button"
+                      onClick={() => setEditingBilling(true)}
+                      className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#5B5449] underline-offset-2 hover:text-[#2E2A26] hover:underline"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Update information
+                    </button>
+                  </>
                 ) : (
-                  <div className="mt-4">
-                    <AddressFields address={payerAddress} onChange={setPayerAddress} errors={formErrors} prefix="p" />
+                  <div className="mt-5">
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setBillToUniversity(true)}
+                        className={`flex flex-1 items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${billToUniversity ? 'border-[#B85C38] bg-[#B85C38]/5 text-[#B85C38]' : 'border-[#E7E0D4] text-[#5B5449] hover:bg-[#F3EDE2]'}`}
+                      >
+                        <Building2 className="h-4 w-4" /> Bill to university
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBillToUniversity(false)}
+                        className={`flex flex-1 items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${!billToUniversity ? 'border-[#B85C38] bg-[#B85C38]/5 text-[#B85C38]' : 'border-[#E7E0D4] text-[#5B5449] hover:bg-[#F3EDE2]'}`}
+                      >
+                        <UserIcon className="h-4 w-4" /> Bill to me
+                      </button>
+                    </div>
+
+                    {billToUniversity ? (
+                      <div className="mt-4 space-y-3">
+                        <Field label="University legal name" value={legalName} onChange={setLegalName} error={formErrors.legalName} />
+                        <Field label="GSTIN" value={gstin} onChange={(v) => setGstin(v.toUpperCase())} error={formErrors.gstin} />
+                        <AddressFields address={billingAddress} onChange={setBillingAddress} errors={formErrors} prefix="" />
+                      </div>
+                    ) : (
+                      <div className="mt-4">
+                        <AddressFields address={payerAddress} onChange={setPayerAddress} errors={formErrors} prefix="p" />
+                      </div>
+                    )}
+
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveDetails()}
+                        disabled={saveDetailsMutation.isPending}
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#2E2A26] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#1E1B18] disabled:opacity-60"
+                      >
+                        {saveDetailsMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCancelEdit}
+                        disabled={saveDetailsMutation.isPending}
+                        className="h-10 rounded-md px-4 text-sm font-medium text-[#5B5449] transition-colors hover:bg-[#F3EDE2] disabled:opacity-60"
+                      >
+                        Cancel
+                      </button>
+                    </div>
                   </div>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => void handleSaveDetails()}
-                  disabled={saveDetailsMutation.isPending}
-                  className="mt-4 flex h-10 items-center justify-center gap-2 rounded-lg bg-[#2E2A26] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#1E1B18] disabled:opacity-60"
-                >
-                  {saveDetailsMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save billing details'}
-                </button>
               </section>
 
-              {/* Invoice history */}
-              <section className="mt-5 rounded-xl border border-[#E7E0D4] p-5">
-                <h2 className="text-base font-semibold text-[#2E2A26]">Invoice history</h2>
+              <section className="mt-14">
+                <h2 className={sectionLabel}>Invoice history</h2>
                 {invoicesQuery.isLoading ? (
-                  <Skeleton className="mt-3 h-20 w-full rounded-lg bg-[#F3EDE2]/60" />
+                  <div className="mt-5 space-y-3" aria-hidden>
+                    <Skeleton className="h-5 w-full bg-[#F3EDE2]/60" />
+                    <Skeleton className="h-5 w-full bg-[#F3EDE2]/40" />
+                  </div>
+                ) : invoicesQuery.isError ? (
+                  <p className="mt-5 text-sm text-[#BE4D3A]">Couldn&apos;t load invoices. Refresh to try again.</p>
                 ) : invoices.length === 0 ? (
-                  <p className="mt-3 text-sm text-[#7A736A]">No invoices yet.</p>
+                  <p className="mt-5 text-sm text-[#7A736A]">No invoices yet.</p>
                 ) : (
-                  <div className="mt-3 -mx-1 overflow-x-auto">
-                    <table className="w-full min-w-[560px] text-sm">
+                  <div className="mt-5 -mx-1 overflow-x-auto">
+                    <table className="w-full min-w-[640px] text-sm">
                       <thead>
-                        <tr className="border-b border-[#E7E0D4] text-left text-[#A8A094]">
-                          <th className="py-2 px-1 font-medium">Date</th>
-                          <th className="py-2 px-1 font-medium">Plan</th>
-                          <th className="py-2 px-1 font-medium">Amount</th>
-                          <th className="py-2 px-1 font-medium">Status</th>
-                          <th className="py-2 px-1 font-medium">Invoice</th>
+                        <tr className="text-left text-[11px] font-medium uppercase tracking-[0.12em] text-[#A8A094]">
+                          <th className="pb-2 pr-3 font-medium">Date</th>
+                          <th className="pb-2 pr-3 font-medium">Amount</th>
+                          <th className="pb-2 pr-3 font-medium">Status</th>
+                          <th className="pb-2 pr-3 font-medium">Description</th>
+                          <th className="pb-2 pr-3 font-medium">Invoice</th>
+                          <th className="pb-2 font-medium">Razorpay</th>
                         </tr>
                       </thead>
                       <tbody>
                         {invoices.map((inv) => (
-                          <tr key={inv._id} className="border-b border-[#F3EDE2] last:border-0">
-                            <td className="py-2.5 px-1 text-[#2E2A26]">{formatDate(inv.timestamp)}</td>
-                            <td className="py-2.5 px-1 text-[#5B5449]">{tierName}</td>
-                            <td className="py-2.5 px-1 font-medium text-[#2E2A26]">{formatPaise(inv.total)}</td>
-                            <td className="py-2.5 px-1">{statusPill(inv.status)}</td>
-                            <td className="py-2.5 px-1">
-                              <div className="flex items-center gap-3">
-                                {inv.ourInvoiceUrl ? (
-                                  <a href={inv.ourInvoiceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#B85C38] hover:underline">
-                                    <Download className="h-3.5 w-3.5" /> Ours
-                                  </a>
-                                ) : (
-                                  <span className="text-[#A8A094]">—</span>
-                                )}
-                                {inv.razorpayInvoiceUrl && (
-                                  <a href={inv.razorpayInvoiceUrl} target="_blank" rel="noreferrer" className="text-[#7A736A] hover:underline">
-                                    Razorpay
-                                  </a>
-                                )}
-                              </div>
+                          <tr key={inv._id} className="border-t border-[#F0EBE3]">
+                            <td className="py-3.5 pr-3 whitespace-nowrap text-[#2E2A26]">{formatDate(inv.timestamp)}</td>
+                            <td className="py-3.5 pr-3 whitespace-nowrap tabular-nums text-[#2E2A26]">{formatPaise(inv.total)}</td>
+                            <td className="py-3.5 pr-3">{invoiceStatusPill(inv.status)}</td>
+                            <td className="py-3.5 pr-3 text-[#5B5449]">{planLabel}</td>
+                            <td className="py-3.5 pr-3">
+                              {inv.ourInvoiceUrl ? (
+                                <a
+                                  href={inv.ourInvoiceUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-[#B85C38] underline-offset-2 hover:underline"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                  {inv.ourInvoiceNumber ?? 'PDF'}
+                                </a>
+                              ) : (
+                                <span className="text-[#A8A094]">—</span>
+                              )}
+                            </td>
+                            <td className="py-3.5">
+                              {inv.razorpayInvoiceUrl ? (
+                                <a
+                                  href={inv.razorpayInvoiceUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-[#5B5449] underline-offset-2 hover:underline"
+                                >
+                                  Receipt
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              ) : (
+                                <span className="text-[#A8A094]">—</span>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -575,6 +763,15 @@ export function BillingPortalPage() {
           )}
         </motion.div>
       </div>
+    </div>
+  );
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-6">
+      <dt className="shrink-0 text-[#7A736A]">{label}</dt>
+      <dd className="text-right text-[#2E2A26]">{value}</dd>
     </div>
   );
 }

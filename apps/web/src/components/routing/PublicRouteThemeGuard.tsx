@@ -10,7 +10,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 // NOT in this zone — it forces light itself via useForceLightMode(true) in
 // InstituteOnboardingPage, a separate, older R21 mechanism this guard
 // doesn't touch.
-const PUBLIC_THEME_PATHS = new Set(['/', '/login', '/auth/callback', '/privacy', '/terms']);
+const PUBLIC_THEME_PATHS = new Set(['/', '/login', '/auth/callback', '/privacy', '/terms', '/cancellation', '/refund']);
 
 function isPublicThemePath(pathname: string): boolean {
   return PUBLIC_THEME_PATHS.has(pathname) || pathname.startsWith('/verify/');

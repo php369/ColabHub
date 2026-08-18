@@ -7,6 +7,12 @@
  * decision, not a per-institute literal) — the one canonical source M2/M4/M6 all reference. */
 export const STANDARD_TIER_MONTHLY_PRICE_PAISE = 40_00_000; // ₹40,000
 
+/** MD5: Standard's seat cap. Institution-tier enrollments must request strictly more than this. */
+export const STANDARD_SEAT_CAP = 3000;
+
+/** Sanity ceiling on a self-declared Institution seat count — blocks joke / overflow values. */
+export const INSTITUTION_SEAT_MAX = 1_000_000;
+
 /** India's standard GST rate for SaaS/services. A national tax constant, not hardcoded
  * institution-specific data. */
 export const GST_RATE_PERCENT = 18;

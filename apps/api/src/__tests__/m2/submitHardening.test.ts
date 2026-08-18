@@ -169,15 +169,76 @@ describe('M2 — submit hardening', () => {
       basePayload({
         emailDomains: [realDomain],
         pointOfContact: { name: 'Test POC', email: pocEmail, phone: '9876500007' },
-        // No requestedTier on this institute (legacy admin-link path), so the route requires
-        // expected student/faculty ranges — see institutes.ts's rangesRequired check.
-        expectedStudentCount: { min: 500, max: 1000 },
-        expectedFacultyCount: { min: 50, max: 100 },
+        // No requestedTier (older admin-generated row). Ranges are no longer collected.
       })
     );
     expect(res.status).toBe(200);
 
     const notification = await Notification.findOne({ email: pocEmail, templateKey: 'enrollment.resume-link' });
     expect(notification).toBeNull();
+  });
+
+  describe('Institution-tier seatLimit (shared token — failing submits never lock the row)', () => {
+    let token: string;
+    let pocEmail: string;
+    let realDomain: string;
+
+    beforeAll(async () => {
+      realDomain = domain('seats');
+      pocEmail = `poc@${realDomain}`;
+      cleanupEmails.push(pocEmail);
+      token = await startSelfServe('institution');
+      await verifyInstitutePocContactInTests(app, token, pocEmail, '9876500008');
+    });
+
+    afterAll(async () => {
+      const institute = await Institute.findOne({ enrollmentToken: token });
+      if (institute) cleanupIds.push(institute._id);
+    });
+
+    it('rejects a missing seatLimit', async () => {
+      const res = await request(app).post(`/api/v1/institutes/onboarding/${token}/submit`).send(
+        basePayload({ emailDomains: [realDomain], pointOfContact: { name: 'Test POC', email: pocEmail, phone: '9876500008' } })
+      );
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('SEAT_LIMIT_REQUIRED');
+    });
+
+    it('rejects a seatLimit of 3000 (Standard\'s cap)', async () => {
+      const res = await request(app).post(`/api/v1/institutes/onboarding/${token}/submit`).send(
+        basePayload({
+          emailDomains: [realDomain],
+          pointOfContact: { name: 'Test POC', email: pocEmail, phone: '9876500008' },
+          seatLimit: 3000,
+        })
+      );
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('SEAT_LIMIT_TOO_LOW');
+    });
+
+    it('rejects a non-integer seatLimit', async () => {
+      const res = await request(app).post(`/api/v1/institutes/onboarding/${token}/submit`).send(
+        basePayload({
+          emailDomains: [realDomain],
+          pointOfContact: { name: 'Test POC', email: pocEmail, phone: '9876500008' },
+          seatLimit: 4500.5,
+        })
+      );
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('accepts a seatLimit above 3000 and persists it', async () => {
+      const res = await request(app).post(`/api/v1/institutes/onboarding/${token}/submit`).send(
+        basePayload({
+          emailDomains: [realDomain],
+          pointOfContact: { name: 'Test POC', email: pocEmail, phone: '9876500008' },
+          seatLimit: 4500,
+        })
+      );
+      expect(res.status).toBe(200);
+      const institute = await Institute.findOne({ enrollmentToken: token });
+      expect(institute!.seatLimit).toBe(4500);
+    });
   });
 });

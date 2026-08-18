@@ -31,7 +31,7 @@ import { isMobileVerificationRouteAvailable } from '../services/smsOtpAdapter';
 import { requestInstitutePocOtp, verifyInstitutePocOtp, toIndianE164, InstitutePocOtpError } from '../services/institutePocOtpService';
 import { requestInstitutePocEmailOtp, verifyInstitutePocEmailOtp, InstitutePocEmailOtpError } from '../services/institutePocEmailOtpService';
 import { createCheckout, previewCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
-import { gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE } from '../services/paymentGateway/pricingService';
+import { gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE, STANDARD_SEAT_CAP, INSTITUTION_SEAT_MAX } from '../services/paymentGateway/pricingService';
 import { sendNotification } from '../services/notifications/notificationService';
 import { matchesAnyDomain } from '../utils/emailDomain';
 import { PUBLIC_EMAIL_PROVIDER_DOMAINS } from '../utils/publicEmailProviders';
@@ -99,11 +99,13 @@ const submitSchema = z.object({
   shortName: z.string().trim().min(1).max(50),
   website: z.string().trim().max(500).regex(WEBSITE_REGEX, 'Enter a full URL, e.g. https://university.edu'),
   emailDomains: z.array(z.string().trim().toLowerCase().regex(DOMAIN_REGEX, 'Enter a valid domain')).min(1).max(20),
-  // M2: dropped entirely from the Standard-tier wizard (MD3) — only Institution tier collects
-  // these, so they're optional at the schema level and required manually below, conditioned on
-  // the institute's own requestedTier (never a client-supplied tier claim).
+  // Optional leftovers from older forms. No current path requires them.
   expectedStudentCount: countRangeSchema.optional(),
   expectedFacultyCount: countRangeSchema.optional(),
+  // Institution-tier seats-required. Optional at the schema so Standard submits
+  // aren't rejected for omitting it; requiredness + the >3000 floor are enforced below
+  // from the institute's own requestedTier (never a client-supplied tier claim).
+  seatLimit: z.number().int().optional(),
   pointOfContact: z.object({
     name: z.string().trim().min(1).max(200),
     email: z.string().trim().toLowerCase().max(200).regex(EMAIL_REGEX, 'Enter a valid email address'),
@@ -608,6 +610,10 @@ router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response
       gstin: institute.gstin,
       billingAddress: institute.billingAddress,
       payerAddress: institute.payerAddress,
+      // Seat copy on the payment step — Standard's cap is set at submit; Institution
+      // stays uncapped and shows the expected range collected in the wizard.
+      seatLimit: institute.seatLimit,
+      expectedStudentCount: institute.expectedStudentCount,
     },
   });
 }));
@@ -869,15 +875,35 @@ router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: 
     return res.status(400).json({ success: false, error: { code: 'TURNSTILE_VERIFICATION_FAILED', message: 'Verification failed. Please try again.' } });
   }
 
-  // M2/MD3: expected ranges are dropped entirely from the self-serve Standard-tier wizard —
-  // required for everything else (Institution tier, and legacy admin-generated links, which
-  // never carry a requestedTier at all). Never trusted from the request body's own tier claim.
-  const rangesRequired = institute.requestedTier !== 'standard';
-  if (rangesRequired && (!data.expectedStudentCount || !data.expectedFacultyCount)) {
-    return res.status(400).json({
-      success: false,
-      error: { code: 'VALIDATION_ERROR', message: 'Expected student/faculty counts are required for this enrollment' },
-    });
+  // Institution collects a single all-roles seatLimit. Standard never sends one —
+  // the cap is stamped below. A client-supplied seatLimit on Standard is ignored
+  // so a tampered request cannot raise the 3,000 cap.
+  if (institute.requestedTier === 'institution') {
+    const seats = data.seatLimit;
+    if (typeof seats !== 'number') {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'SEAT_LIMIT_REQUIRED', message: `Enter how many seats you need — more than ${STANDARD_SEAT_CAP.toLocaleString('en-IN')}.` },
+      });
+    }
+    if (seats < 1) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Enter a valid seat count' },
+      });
+    }
+    if (seats <= STANDARD_SEAT_CAP) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'SEAT_LIMIT_TOO_LOW', message: `Institution is for more than ${STANDARD_SEAT_CAP.toLocaleString('en-IN')} seats. Choose Standard for up to ${STANDARD_SEAT_CAP.toLocaleString('en-IN')}.` },
+      });
+    }
+    if (seats > INSTITUTION_SEAT_MAX) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'SEAT_LIMIT_TOO_HIGH', message: `Enter at most ${INSTITUTION_SEAT_MAX.toLocaleString('en-IN')} seats.` },
+      });
+    }
   }
 
   // A real institution has its own domain, never a public webmail/disposable provider — and
@@ -983,12 +1009,13 @@ router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: 
   // is kept here is fully present.
   institute.billingAddress = data.billToUniversity ? (data.billingAddress as { line1: string; city: string; state: string; pin: string; line2?: string }) : undefined;
   institute.payerAddress = data.billToUniversity ? undefined : (data.payerAddress as { line1: string; city: string; state: string; pin: string; line2?: string });
-  // MD6: Standard's fixed 3,000-seat cap, applied at the service layer (never a schema
-  // default) the moment the tier is actually confirmed by a real submission. Institution tier
-  // is left uncapped (seatLimit unset) unless the platform owner sets one later — MD5 describes
-  // no fixed cap for custom deals.
-  if (institute.requestedTier === 'standard' && !institute.seatLimit) {
-    institute.seatLimit = 3000;
+  // MD6: Standard's form has no seats field — we always stamp the 3,000 cap here
+  // (never a schema default, never a client-supplied number, so a tampered body
+  // cannot raise it). Institution's cap is the seats-required figure collected above.
+  if (institute.requestedTier === 'standard') {
+    institute.seatLimit = STANDARD_SEAT_CAP;
+  } else if (institute.requestedTier === 'institution') {
+    institute.seatLimit = data.seatLimit;
   }
   institute.submittedAt = new Date();
 

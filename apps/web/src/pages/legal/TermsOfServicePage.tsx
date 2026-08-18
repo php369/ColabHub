@@ -144,9 +144,18 @@ export function TermsOfServicePage() {
           institution requests that access be removed.
         </p>
         <p>
-          You may stop using the portal at any time. Suspension or termination may remove access to
-          active portal features, but submitted academic records may be retained according to the
-          participating institution's requirements and the Privacy Policy.
+          You may stop using the portal at any time. Institute subscriptions are cancelled at cycle
+          end under the{' '}
+          <Link to="/cancellation" className="underline hover:text-text font-medium text-primary">
+            Cancellation Policy
+          </Link>
+          ; charges are covered by the{' '}
+          <Link to="/refund" className="underline hover:text-text font-medium text-primary">
+            Refund Policy
+          </Link>
+          . Suspension or termination may remove access to active portal features, but submitted
+          academic records may be retained according to the participating institution's requirements
+          and the Privacy Policy.
         </p>
       </LegalSection>
 

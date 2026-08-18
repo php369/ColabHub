@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Building2, Link as LinkIcon, Copy, Check, X, Loader2, Info, Trash2, Search, ShieldCheck, IndianRupee, CreditCard, Lock } from 'lucide-react';
+import { Building2, Copy, Check, X, Loader2, Info, Trash2, Search, ShieldCheck, IndianRupee, CreditCard, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
@@ -13,12 +13,6 @@ import { Modal } from '../../components/ui/Modal';
 import { Textarea } from '../../components/ui/Textarea';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
-import { Checkbox } from '../../components/ui/checkbox';
-
-// GD12: the owner's last-used Generate Link toggle choice, so a link doesn't
-// silently default back to "off" every session — most owners stay in one
-// growth phase's posture for a while, not flip per-link.
-const DNS_TOGGLE_STORAGE_KEY = 'institute-enrolments:require-dns-verification-default';
 
 interface IdFormat {
   mask: string;
@@ -41,6 +35,7 @@ interface InstituteRow {
   timezone: string;
   expectedStudentCount?: CountRange;
   expectedFacultyCount?: CountRange;
+  seatLimit?: number;
   pointOfContact?: { name: string; email: string; phone?: string };
   studentIdFormat?: IdFormat;
   facultyIdFormat?: IdFormat;
@@ -116,7 +111,6 @@ export function InstituteEnrolmentsPage() {
   );
   const institutes = institutesQuery.data?.institutes ?? [];
 
-  const [generatedLink, setGeneratedLink] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<InstituteRow | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [approveTarget, setApproveTarget] = useState<InstituteRow | null>(null);
@@ -139,29 +133,6 @@ export function InstituteEnrolmentsPage() {
   const standardRows = visibleInstitutes.filter((i) => i.requestedTier === 'standard');
   const institutionRows = visibleInstitutes.filter((i) => i.requestedTier === 'institution');
   const legacyRows = visibleInstitutes.filter((i) => !i.requestedTier);
-
-  // G2 UX fix: a blank "Generate Link" would create an untitled row —
-  // there was no way to tell which outstanding link belonged to which
-  // university. Now the admin names it up front.
-  const [generateFormOpen, setGenerateFormOpen] = useState(false);
-  const [generateName, setGenerateName] = useState('');
-  const [generateContactEmail, setGenerateContactEmail] = useState('');
-  const [requireDnsVerification, setRequireDnsVerification] = useState(
-    () => localStorage.getItem(DNS_TOGGLE_STORAGE_KEY) === 'true'
-  );
-
-  const generateLinkMutation = useApiMutation<{ institute: InstituteRow; link: string }, { name: string; expectedContactEmail?: string; requireDnsVerification: boolean }>(
-    (payload) => api.post('/institutes/admin/generate-link', payload),
-    {
-      invalidates: [queryKeys.admin.institutes()],
-      onSuccess: (data) => {
-        setGenerateFormOpen(false);
-        setGenerateName('');
-        setGenerateContactEmail('');
-        setGeneratedLink(data.link);
-      },
-    }
-  );
 
   const approveMutation = useApiMutation<{ institute: InstituteRow }, string>(
     (id) => api.post(`/institutes/admin/${id}/approve`),
@@ -214,25 +185,11 @@ export function InstituteEnrolmentsPage() {
     );
   };
 
-  const [linkJustCopied, setLinkJustCopied] = useState(false);
-  const copyGeneratedLink = () => {
-    if (!generatedLink) return;
-    copyLink(generatedLink);
-    setLinkJustCopied(true);
-    setTimeout(() => setLinkJustCopied(false), 2000);
-  };
-
   return (
     <>
       <PageHeader
         title="Institute Enrolments"
         icon={<Building2 className="w-6 h-6" />}
-        actions={
-          <Button onClick={() => setGenerateFormOpen(true)} className="gap-2">
-            <LinkIcon className="w-4 h-4" />
-            Generate Link
-          </Button>
-        }
       />
 
       <div className="lg:px-6 lg:pb-6">
@@ -261,7 +218,7 @@ export function InstituteEnrolmentsPage() {
             <EmptyState
               variant="empty"
               title="No institutes yet"
-              description="Institutes appear here once someone self-enrolls at /enroll, or you generate a shareable link below."
+              description="Institutes appear here once someone self-enrolls at /enroll."
             />
           ) : visibleInstitutes.length === 0 ? (
             <EmptyState
@@ -288,8 +245,8 @@ export function InstituteEnrolmentsPage() {
 
               {legacyRows.length > 0 && (
                 <div>
-                  <h2 className="font-heading text-sm font-bold text-text mb-1">Admin-generated links</h2>
-                  <p className="text-xs text-textSecondary mb-3">Pre-monetization enrollment links — manually vetted, no payment involved.</p>
+                  <h2 className="font-heading text-sm font-bold text-text mb-1">Other institutes</h2>
+                  <p className="text-xs text-textSecondary mb-3">Enrolled before paid plans. New enrolments go through Standard or Institution at /enroll.</p>
                   <div className="space-y-3">
                     {legacyRows.map((inst) => {
                       const received = inst.status === 'pending' && !!inst.submittedAt;
@@ -390,8 +347,16 @@ export function InstituteEnrolmentsPage() {
             <DetailRow label="Email domains" value={detailsTarget.emailDomains.join(', ')} />
             <div className="grid grid-cols-2 gap-3">
               <DetailRow label="Timezone" value={detailsTarget.timezone} />
-              <DetailRow label="Expected students" value={formatCountRange(detailsTarget.expectedStudentCount)} />
-              <DetailRow label="Expected faculty" value={formatCountRange(detailsTarget.expectedFacultyCount)} />
+              <DetailRow
+                label="Seats"
+                value={typeof detailsTarget.seatLimit === 'number' ? detailsTarget.seatLimit.toLocaleString('en-IN') : undefined}
+              />
+              {detailsTarget.expectedStudentCount && (
+                <DetailRow label="Expected students" value={formatCountRange(detailsTarget.expectedStudentCount)} />
+              )}
+              {detailsTarget.expectedFacultyCount && (
+                <DetailRow label="Expected faculty" value={formatCountRange(detailsTarget.expectedFacultyCount)} />
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border">
               <DetailRow label="Point of contact" value={detailsTarget.pointOfContact?.name} />
@@ -452,84 +417,6 @@ export function InstituteEnrolmentsPage() {
             </div>
           </dl>
         )}
-      </Modal>
-
-      <Modal isOpen={generateFormOpen} onClose={() => setGenerateFormOpen(false)} title="Generate enrollment link">
-        <p className="text-sm text-textSecondary mb-3">
-          For a manual, payment-free override (pilots, comps, edge cases) — the self-serve funnel
-          at /enroll is the default path for everyone else. Name it after the university you're
-          sending this to.
-        </p>
-        <div className="space-y-3">
-          <div>
-            <Label className="mb-1 block">University name *</Label>
-            <Input value={generateName} onChange={(e) => setGenerateName(e.target.value)} placeholder="e.g. Stanford University" autoFocus />
-          </div>
-          <div>
-            <Label className="mb-1 block">Sending to (email, optional)</Label>
-            <Input
-              type="email"
-              value={generateContactEmail}
-              onChange={(e) => setGenerateContactEmail(e.target.value)}
-              placeholder="the point of contact's email"
-            />
-            <p className="mt-1 text-xs text-textSecondary">
-              Recorded so you can cross-check it against whoever actually submits the form.
-            </p>
-          </div>
-          <label className="flex items-start gap-2 rounded-lg border border-border p-3 cursor-pointer">
-            <Checkbox
-              checked={requireDnsVerification}
-              onCheckedChange={(v) => {
-                const next = !!v;
-                setRequireDnsVerification(next);
-                localStorage.setItem(DNS_TOGGLE_STORAGE_KEY, String(next));
-              }}
-            />
-            <span>
-              <span className="block text-sm font-semibold text-text">Require DNS TXT verification for this institute</span>
-              <span className="block text-xs text-textSecondary mt-0.5">
-                Blocks Approve server-side until the point of contact proves domain ownership via a DNS TXT record.
-                Adds real onboarding friction — leave off for low-volume, manually-vetted enrollment. Not editable after the link is generated.
-              </span>
-            </span>
-          </label>
-        </div>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setGenerateFormOpen(false)}>Cancel</Button>
-          <Button
-            disabled={!generateName.trim() || generateLinkMutation.isPending}
-            onClick={() => generateLinkMutation.mutate({
-              name: generateName.trim(),
-              expectedContactEmail: generateContactEmail.trim() || undefined,
-              requireDnsVerification,
-            })}
-            className="gap-2"
-          >
-            {generateLinkMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-            Generate Link
-          </Button>
-        </div>
-      </Modal>
-
-      <Modal
-        isOpen={!!generatedLink}
-        onClose={() => { setGeneratedLink(null); setLinkJustCopied(false); }}
-        title="Enrollment link generated"
-        size="sm"
-      >
-        <div className="flex flex-col items-center gap-4 py-2 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <LinkIcon className="w-6 h-6" />
-          </div>
-          <p className="text-sm text-textSecondary">
-            Share this link with the institute's point of contact. It stays valid until they submit or an admin rejects it.
-          </p>
-          <Button onClick={copyGeneratedLink} size="lg" className="w-full gap-2">
-            {linkJustCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {linkJustCopied ? 'Copied to clipboard' : 'Copy enrollment link'}
-          </Button>
-        </div>
       </Modal>
 
       <Modal isOpen={!!priceTarget} onClose={() => { setPriceTarget(null); setPriceDraft(''); }} title="Price this institute" size="sm">

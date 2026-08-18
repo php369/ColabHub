@@ -95,7 +95,8 @@
         const PUBLIC_STORAGE_KEY = 'colabhub_public_theme';
         const path = window.location.pathname;
         const isPublicThemePath = path === '/' || path === '/login' || path === '/auth/callback'
-          || path === '/privacy' || path === '/terms' || path.indexOf('/verify/') === 0;
+          || path === '/privacy' || path === '/terms' || path === '/cancellation' || path === '/refund'
+          || path.indexOf('/verify/') === 0;
         const isOnboardingFunnel = path === '/enroll' || path.indexOf('/institute-onboarding/') === 0;
 
         let mode = 'light';

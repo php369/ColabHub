@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import { ArrowLeft, ArrowRight, Building2, Loader2, Mail, Phone, ShieldAlert, ShieldCheck, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, Info, Loader2, Mail, Phone, ShieldAlert, ShieldCheck, User } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { useApiMutation } from '../../../hooks/api/useApiQuery';
 import { TurnstileWidget } from '../../../components/common/TurnstileWidget';
@@ -18,6 +18,8 @@ import { DOMAIN_REGEX, EMAIL_REGEX, matchesAnyDomain } from '../../../utils/emai
 import { PUBLIC_EMAIL_PROVIDER_DOMAINS } from '../../../utils/publicEmailProviders';
 import { WEBSITE_REGEX } from '../../../utils/urlValidation';
 import { cn } from '../../../lib/utils';
+import { INSTITUTION_SEAT_MAX, INSTITUTION_SEAT_MIN, STANDARD_SEAT_CAP } from '../../../utils/pricing';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../components/ui/tooltip';
 
 type StepId = 'welcome' | 'basics' | 'contact' | 'idFormats' | 'billing' | 'review';
 type WizardTier = 'standard' | 'institution' | undefined;
@@ -29,10 +31,7 @@ interface WizardForm {
   timezone: string;
   emailDomains: string;
   mobileCountryCode: string;
-  expectedStudentMin: string;
-  expectedStudentMax: string;
-  expectedFacultyMin: string;
-  expectedFacultyMax: string;
+  seatsRequired: string;
   contactName: string;
   contactEmail: string;
   contactPhone: string;
@@ -58,13 +57,30 @@ interface WizardForm {
 const EMPTY_FORM: WizardForm = {
   name: '', shortName: '', website: '', timezone: 'Asia/Kolkata', emailDomains: '',
   mobileCountryCode: '',
-  expectedStudentMin: '', expectedStudentMax: '', expectedFacultyMin: '', expectedFacultyMax: '',
+  seatsRequired: '',
   contactName: '', contactEmail: '', contactPhone: '',
   studentMask: '', studentExample: '', facultyMask: '', facultyExample: '',
   billToUniversity: '', legalName: '', gstin: '',
   billingLine1: '', billingLine2: '', billingCity: '', billingState: '', billingPin: '',
   payerLine1: '', payerLine2: '', payerCity: '', payerState: '', payerPin: '',
 };
+
+function parseSeatsRequired(raw: string): { n?: number; error?: string } {
+  const digits = raw.trim();
+  if (!digits) return { error: 'Enter how many seats you need' };
+  if (!/^\d+$/.test(digits)) return { error: 'Enter a whole number, with no decimals or commas' };
+  const n = Number(digits);
+  if (!Number.isSafeInteger(n) || n < 1) return { error: 'Enter a valid seat count' };
+  if (n < INSTITUTION_SEAT_MIN) {
+    return {
+      error: `Institution is for more than ${STANDARD_SEAT_CAP.toLocaleString('en-IN')} seats. Choose Standard for up to ${STANDARD_SEAT_CAP.toLocaleString('en-IN')}.`,
+    };
+  }
+  if (n > INSTITUTION_SEAT_MAX) {
+    return { error: `Enter at most ${INSTITUTION_SEAT_MAX.toLocaleString('en-IN')} seats` };
+  }
+  return { n };
+}
 
 const stepSpring = { type: 'spring' as const, stiffness: 420, damping: 38 };
 
@@ -77,9 +93,10 @@ interface InstituteOnboardingWizardProps {
 }
 
 export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVerificationEnabled, onSubmitted }: InstituteOnboardingWizardProps) {
-  // M2/MD3: Standard tier drops the expected-range fields entirely; every other case (Institution
-  // tier, and a legacy admin-generated link with no tier at all) keeps them, same as before M2.
-  const dropsExpectedRanges = tier === 'standard';
+  // Standard: no seat field (cap is stamped server-side). Institution: a single
+  // all-roles "seats required" figure that becomes seatLimit.
+  const isStandard = tier === 'standard';
+  const isInstitution = tier === 'institution';
   const STEPS: StepId[] = ['welcome', 'basics', 'contact', 'idFormats', 'billing', 'review'];
   const DATA_STEPS: StepId[] = ['basics', 'contact', 'idFormats', 'billing', 'review'];
 
@@ -140,11 +157,9 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
     else if (domainsList.some((d) => matchesAnyDomain(d, PUBLIC_EMAIL_PROVIDER_DOMAINS))) e.emailDomains = "Enter your institution's own domain, not a public provider like Gmail or Yahoo";
     if (!form.timezone) e.timezone = 'Please select a timezone';
     if (!form.mobileCountryCode.trim()) e.mobileCountryCode = 'Country code is required';
-    if (!dropsExpectedRanges) {
-      if (!form.expectedStudentMin || !form.expectedStudentMax) e.expectedStudentCount = 'Fill in both min and max';
-      else if (Number(form.expectedStudentMax) < Number(form.expectedStudentMin)) e.expectedStudentCount = 'Max must be at least min';
-      if (!form.expectedFacultyMin || !form.expectedFacultyMax) e.expectedFacultyCount = 'Fill in both min and max';
-      else if (Number(form.expectedFacultyMax) < Number(form.expectedFacultyMin)) e.expectedFacultyCount = 'Max must be at least min';
+    if (isInstitution) {
+      const parsed = parseSeatsRequired(form.seatsRequired);
+      if (parsed.error) e.seatsRequired = parsed.error;
     }
     return e;
   };
@@ -251,12 +266,8 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
         shortName: form.shortName.trim(),
         website: form.website.trim(),
         emailDomains: domainsList,
-        // M2/MD3: omitted entirely for Standard tier — the server drops the requirement based on
-        // the institute's own requestedTier, never a client-supplied claim.
-        ...(dropsExpectedRanges ? {} : {
-          expectedStudentCount: { min: Number(form.expectedStudentMin), max: Number(form.expectedStudentMax) },
-          expectedFacultyCount: { min: Number(form.expectedFacultyMin), max: Number(form.expectedFacultyMax) },
-        }),
+        // Standard never sends a seat count. Institution sends the all-roles total.
+        ...(isInstitution ? { seatLimit: parseSeatsRequired(form.seatsRequired).n } : {}),
         pointOfContact: {
           name: form.contactName.trim(),
           email: form.contactEmail.trim(),
@@ -402,27 +413,46 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                             <p className="mt-1 pl-1 text-[11px] text-[#A8A094]">Comma-separated — e.g. university.edu, cs.university.edu</p>
                           </div>
                           <CountryCodeCombobox label="SMS OTP country code" value={form.mobileCountryCode} onChange={(v) => { set('mobileCountryCode', v); touch('mobileCountryCode'); }} onBlur={() => touch('mobileCountryCode')} error={shown('mobileCountryCode')} />
-                          {/* M2/MD3: Standard tier drops these entirely — its seat cap is fixed
-                              (3,000) regardless of what's actually expected. */}
-                          {!dropsExpectedRanges && (
-                            <>
-                              <div>
-                                <GroupLabel>Expected students (rough range)</GroupLabel>
-                                <div className="grid grid-cols-2 gap-3">
-                                  <FloatingInput label="Min" type="number" min="0" value={form.expectedStudentMin} onChange={(e) => set('expectedStudentMin', e.target.value)} onBlur={() => touch('expectedStudentCount')} />
-                                  <FloatingInput label="Max" type="number" min="0" value={form.expectedStudentMax} onChange={(e) => set('expectedStudentMax', e.target.value)} onBlur={() => touch('expectedStudentCount')} />
-                                </div>
-                                <FieldError message={shown('expectedStudentCount')} />
+                          {isInstitution && (
+                            <div>
+                              <div className="relative">
+                                <FloatingInput
+                                  label="Seats required"
+                                  type="text"
+                                  inputMode="numeric"
+                                  autoComplete="off"
+                                  className="pr-11"
+                                  value={form.seatsRequired}
+                                  onChange={(e) => set('seatsRequired', e.target.value.replace(/\D/g, '').slice(0, 7))}
+                                  onBlur={() => touch('seatsRequired')}
+                                  error={shown('seatsRequired')}
+                                />
+                                <TooltipProvider delayDuration={150}>
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <button
+                                        type="button"
+                                        className="absolute right-3 top-7 z-10 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#A8A094] transition-colors hover:text-[#5B5449] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B85C38]/40"
+                                        aria-label="What counts as a seat"
+                                      >
+                                        <Info className="h-4 w-4" />
+                                      </button>
+                                    </TooltipTrigger>
+                                    <TooltipContent
+                                      side="top"
+                                      className="max-w-[260px] border-0 bg-[#2E2A26] text-[12px] leading-relaxed text-[#FFF8F2] dark:bg-[#2E2A26] dark:text-[#FFF8F2]"
+                                    >
+                                      Total across every role — students, faculty, coordinators, and admins.
+                                    </TooltipContent>
+                                  </Tooltip>
+                                </TooltipProvider>
                               </div>
-                              <div>
-                                <GroupLabel>Expected faculty (rough range)</GroupLabel>
-                                <div className="grid grid-cols-2 gap-3">
-                                  <FloatingInput label="Min" type="number" min="0" value={form.expectedFacultyMin} onChange={(e) => set('expectedFacultyMin', e.target.value)} onBlur={() => touch('expectedFacultyCount')} />
-                                  <FloatingInput label="Max" type="number" min="0" value={form.expectedFacultyMax} onChange={(e) => set('expectedFacultyMax', e.target.value)} onBlur={() => touch('expectedFacultyCount')} />
-                                </div>
-                                <FieldError message={shown('expectedFacultyCount')} />
-                              </div>
-                            </>
+                              {!shown('seatsRequired') && (
+                                <p className="mt-1 pl-1 text-[11px] text-[#A8A094]">
+                                  Must be more than {STANDARD_SEAT_CAP.toLocaleString('en-IN')}. Standard covers up to that.
+                                </p>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}
@@ -600,6 +630,12 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                             <ReviewRow label="Institution" value={form.name} />
                             <ReviewRow label="Domains" value={domainsList.join(', ')} />
                             <ReviewRow label="Timezone" value={form.timezone} />
+                            {isInstitution && (
+                              <ReviewRow
+                                label="Seats required"
+                                value={form.seatsRequired ? Number(form.seatsRequired).toLocaleString('en-IN') : ''}
+                              />
+                            )}
                             <ReviewRow label="Point of contact" value={`${form.contactName} · ${form.contactEmail}${emailVerified ? ' ✓' : ''}`} />
                             <ReviewRow label="Phone" value={`+91 ${form.contactPhone}${phoneVerified ? ' ✓' : ''}`} />
                             <ReviewRow label="Student ID format" value={`${form.studentMask} (e.g. ${form.studentExample})`} />
@@ -636,7 +672,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                       >
                         {isSubmitting
                           ? <><Loader2 className="h-4 w-4 animate-spin" /> Submitting…</>
-                          : dropsExpectedRanges
+                          : isStandard
                             ? <><ArrowRight className="h-4 w-4" /> Continue to payment</>
                             : <><Mail className="h-4 w-4" /> Submit for review</>}
                       </button>

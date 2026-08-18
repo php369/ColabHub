@@ -220,7 +220,7 @@ describe('M2 — onboarding/payment/DNS-unlock end-to-end', () => {
     await assertProvisionedAndUnlock(institute!._id, token, pocEmail);
   }, 30000);
 
-  it('Institution tier: self-serve start -> submit (with ranges) -> admin prices it -> pay via same link -> frozen-pending-dns -> DNS verify -> active', async () => {
+  it('Institution tier: self-serve start -> submit (with seats required) -> admin prices it -> pay via same link -> frozen-pending-dns -> DNS verify -> active', async () => {
     const d = domain('institution');
     const pocEmail = `poc-${Date.now()}@${d}`;
     cleanupEmails.push(pocEmail);
@@ -240,8 +240,7 @@ describe('M2 — onboarding/payment/DNS-unlock end-to-end', () => {
       shortName: 'M2INST',
       website: `https://${d}`,
       emailDomains: [d],
-      expectedStudentCount: { min: 3000, max: 8000 },
-      expectedFacultyCount: { min: 200, max: 500 },
+      seatLimit: 5000,
       pointOfContact: { name: 'Institution POC', email: pocEmail, phone: '9876500002' },
       studentIdFormat: { mask: 'INS###', example: 'INS123' },
       facultyIdFormat: { mask: 'FAC###', example: 'FAC123' },
@@ -257,7 +256,7 @@ describe('M2 — onboarding/payment/DNS-unlock end-to-end', () => {
     const institute = await Institute.findOne({ enrollmentToken: token });
     expect(institute).not.toBeNull();
     cleanupIds.push(institute!._id);
-    expect(institute!.seatLimit).toBeUndefined(); // MD5: no fixed cap on Institution tier
+    expect(institute!.seatLimit).toBe(5000);
 
     // Not priced yet -> checkout refuses.
     const tooEarlyRes = await request(app).post(`/api/v1/institutes/onboarding/${token}/checkout`).send({});

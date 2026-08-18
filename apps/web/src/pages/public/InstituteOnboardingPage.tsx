@@ -39,6 +39,8 @@ interface OnboardingState {
   gstin?: string;
   billingAddress?: { line1: string; line2?: string; city: string; state: string; pin: string };
   payerAddress?: { line1: string; line2?: string; city: string; state: string; pin: string };
+  seatLimit?: number;
+  expectedStudentCount?: { min: number; max: number };
 }
 
 function TerminalShell({ children }: { children: React.ReactNode }) {
@@ -162,6 +164,8 @@ export function InstituteOnboardingPage() {
           contactPhone={state.pointOfContactPhone}
           contactName={state.pointOfContactName}
           amountRupees={state.requestedTier === 'standard' ? state.standardTierMonthlyPriceRupees : state.adminSetPriceRupees!}
+          seatLimit={state.seatLimit}
+          expectedStudentCount={state.expectedStudentCount}
           billing={{
             billToUniversity: state.billToUniversity,
             legalName: state.legalName,

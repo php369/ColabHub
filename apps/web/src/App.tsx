@@ -59,6 +59,8 @@ const CalendarCallbackPage = lazy(() => import('./pages/meetings/CalendarCallbac
 const AdminTermPlan = lazy(() => import('./pages/admin/TermPlan').then(m => ({ default: m.AdminTermPlan })));
 const PrivacyPolicyPage = lazy(() => import('./pages/legal/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
 const TermsOfServicePage = lazy(() => import('./pages/legal/TermsOfServicePage').then(m => ({ default: m.TermsOfServicePage })));
+const CancellationPolicyPage = lazy(() => import('./pages/legal/CancellationPolicyPage').then(m => ({ default: m.CancellationPolicyPage })));
+const RefundPolicyPage = lazy(() => import('./pages/legal/RefundPolicyPage').then(m => ({ default: m.RefundPolicyPage })));
 const VerifyDocumentPage = lazy(() => import('./pages/legal/VerifyDocumentPage').then(m => ({ default: m.VerifyDocumentPage })));
 
 const MasterControlPage = lazy(() => import('./pages/admin/MasterControlPage').then(m => ({ default: m.MasterControlPage })));
@@ -310,6 +312,16 @@ function App() {
                       <Route path="/terms" element={
                         <Suspense fallback={<LegalPageSkeleton />}>
                           <TermsOfServicePage />
+                        </Suspense>
+                      } />
+                      <Route path="/cancellation" element={
+                        <Suspense fallback={<LegalPageSkeleton />}>
+                          <CancellationPolicyPage />
+                        </Suspense>
+                      } />
+                      <Route path="/refund" element={
+                        <Suspense fallback={<LegalPageSkeleton />}>
+                          <RefundPolicyPage />
                         </Suspense>
                       } />
                       <Route path="/verify/:docId" element={
