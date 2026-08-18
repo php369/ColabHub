@@ -18,14 +18,17 @@ import { invalidateSystemConfigCache } from '../../services/systemConfigService'
 
 // M3.1: POST /billing/cancel below calls the real gateway (dummy RAZORPAY_KEY_ID/SECRET are set
 // in __tests__/setup.ts, which would otherwise fire a real, failing HTTP call to Razorpay) — same
-// network-boundary mock checkoutService.test.ts already uses for the same reason.
+// network-boundary mock checkoutService.test.ts already uses for the same reason. Named so
+// individual tests can override its behavior (e.g. mockRejectedValueOnce) to exercise the
+// route's own graceful-failure handling around a live Razorpay rejection.
+const mockCancelSubscription = jest.fn(async () => undefined);
 jest.mock('../../services/paymentGateway/razorpayGateway', () => ({
   getRazorpayGateway: () => ({
     mode: 'razorpay',
     createPlan: jest.fn(),
     createSubscription: jest.fn(),
     fetchSubscription: jest.fn(),
-    cancelSubscription: jest.fn(async () => undefined),
+    cancelSubscription: mockCancelSubscription,
     fetchSubscriptionInvoices: jest.fn(async () => []),
     verifyWebhookSignature: jest.fn(),
   }),
@@ -124,6 +127,11 @@ describe('M3.1 — POST /billing/cancel', () => {
   });
 
   beforeEach(async () => {
+    // resetMocks:true (jest.config) wipes this to a no-op returning undefined before every test —
+    // re-establish the "Razorpay accepted the cancel" default here, same discipline as
+    // webhookService.test.ts's StorageService mock.
+    mockCancelSubscription.mockReset().mockResolvedValue(undefined);
+
     const testDomain = domain();
     const institute = await Institute.create({
       name: 'M3.1 Cancel Test University', status: 'active', emailDomains: [testDomain], timezone: 'Asia/Kolkata',
@@ -158,6 +166,16 @@ describe('M3.1 — POST /billing/cancel', () => {
     const institute = await Institute.findById(instituteId);
     expect(institute!.cancelAtCycleEnd).toBe(true);
     expect(institute!.accessState).toBe('active'); // full access continues through the paid cycle
+  });
+
+  it('M3.1: a Razorpay-side cancel rejection returns a clean 502, not a raw 500, and persists nothing', async () => {
+    mockCancelSubscription.mockRejectedValueOnce(new Error('Razorpay API error 400 on /subscriptions/sub_x/cancel: subscription cannot be cancelled'));
+    const res = await request(app).post('/api/v1/billing/cancel').set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(502);
+    expect(res.body.error.code).toBe('RAZORPAY_CANCEL_FAILED');
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.cancelAtCycleEnd).toBeFalsy(); // nothing persisted from the failed attempt — a retry is safe
   });
 
   it('rejects a second cancel request once one is already scheduled', async () => {

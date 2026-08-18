@@ -314,7 +314,20 @@ router.post('/cancel', authenticate, authorize('admin', 'institute-admin'), asyn
     return res.status(400).json({ success: false, error: { code: 'ALREADY_CANCELLING', message: 'A cancellation is already scheduled for this subscription' } });
   }
 
-  await getRazorpayGateway().cancelSubscription(institute.razorpaySubscriptionId, true);
+  try {
+    await getRazorpayGateway().cancelSubscription(institute.razorpaySubscriptionId, true);
+  } catch (err) {
+    // Razorpay's own API is the source of truth on whether this specific subscription can be
+    // cancelled (e.g. rejects a subscription that never completed its first authorization) — a
+    // raw 500 here would be exactly the kind of edge case this route exists to handle gracefully.
+    // Nothing is persisted above this point, so a retry after the underlying issue is resolved is
+    // always safe.
+    logger.error(`Razorpay cancelSubscription failed for institute ${institute._id} (subscription ${institute.razorpaySubscriptionId}): ${(err as Error).message}`);
+    return res.status(502).json({
+      success: false,
+      error: { code: 'RAZORPAY_CANCEL_FAILED', message: 'Could not cancel your subscription with Razorpay right now — please try again shortly or contact support.' },
+    });
+  }
   institute.cancelAtCycleEnd = true;
   await institute.save();
   invalidateInstituteCache();
