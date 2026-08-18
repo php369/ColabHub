@@ -23,8 +23,8 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M6 | Landing page pricing + FAQ section | DONE | 2026-08-18 | 378bb95 |
 | M7 | Platform hygiene (AuditLog retention + MoM streaming) | TODO | | |
 | M8 | Security hardening & review pass | TODO | | |
-| M3.1 | Billing portal redesign (not in original plan — see below) | DONE | 2026-08-18 | pending |
-| M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | pending |
+| M3.1 | Billing portal redesign (not in original plan — see below) | DONE | 2026-08-18 | d979d42 |
+| M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | 16e6503 |
 
 **M3.1** is out-of-band scope, not one of MONETIZATION_PLAN.md's original M0–M8 phases — it replaces
 the simple in-app `InstituteBillingPage` M3 built (that page's plan text never actually called for a
@@ -456,6 +456,14 @@ retroactively into this entry.
   (`InstituteOnboardingPage.tsx`) and to the Standard tier's checkout page, near the contact block
   (`InstituteOnboardingCheckout.tsx`) — Standard never lands on the review screen, so it needed its
   own copy.
-- Builds: `pnpm --filter web build:check` green (no backend changes this phase). **Not yet
-  live-verified in a browser** — the redirect/login hop and the new frozen shell have not been
-  exercised end-to-end post-deploy.
+- Builds: `pnpm --filter web build:check` green (no backend changes this phase).
+- **Live-verified in a browser** (dev server, real production DB via throwaway seed rows): the
+  "Payment received — sign in" screen (flipping a test institute's `accessState` to
+  `frozen-pending-dns`), the resume-link copy on both the Standard checkout page and the
+  Institution "in review" screen, and the new `AppLayout.tsx` frozen shell — confirmed no Sidebar
+  mounts while frozen and that the standalone Sign Out button actually logs out and redirects to
+  `/login`. User completed their own manual review of the underlying M3.1/M3.2 test data after this
+  pass; all throwaway institutes, their PaymentRecords/SystemConfig/User rows, and the seeding
+  script were deleted on their confirmation (2026-08-19) — nothing test-related remains in the
+  database. Not verified: a real Google OAuth login for a freshly-provisioned POC account (would
+  require an actual Google account at a disposable test domain).
