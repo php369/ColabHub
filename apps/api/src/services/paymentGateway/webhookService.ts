@@ -199,8 +199,8 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   const wasOverdue = institute.accessState === 'overdue';
   const isFirstEverAccessState = !institute.accessState;
   institute.billingStatus = 'active';
-  if (!isUnlimitedPromoHold(institute)) {
-    institute.nextBillingDate = sub.charge_at ? new Date(sub.charge_at * 1000) : institute.nextBillingDate;
+  if (sub.charge_at) {
+    institute.nextBillingDate = new Date(sub.charge_at * 1000);
   }
   institute.gracePeriodEndsAt = undefined;
   // Billing-portal (M3.1): the only source of "current payment method on file" — Razorpay has no
@@ -466,7 +466,13 @@ export async function deferUnlimitedPromoHold(institute: IInstitute): Promise<vo
   if (chargeSoon) {
     try {
       await gateway.updateSubscriptionStartAt(institute.razorpaySubscriptionId, targetStart);
-      await Institute.updateOne({ _id: institute._id }, { $unset: { nextBillingDate: 1 } });
+      const refreshed = await gateway.fetchSubscription(institute.razorpaySubscriptionId);
+      if (refreshed.chargeAt) {
+        await Institute.updateOne(
+          { _id: institute._id },
+          { $set: { nextBillingDate: new Date(refreshed.chargeAt * 1000) } },
+        );
+      }
       invalidateInstituteCache();
       return;
     } catch (error) {
@@ -562,8 +568,15 @@ export async function finalizeAuthorizedCheckout(subscriptionId: string, payment
   }
 
   await deferUnlimitedPromoHold(institute);
-  if (isUnlimitedPromoHold(institute)) {
-    institute.nextBillingDate = undefined;
+  if (isUnlimitedPromoHold(institute) && institute.razorpaySubscriptionId) {
+    try {
+      const live = await getRazorpayGateway().fetchSubscription(institute.razorpaySubscriptionId);
+      if (live.chargeAt) {
+        institute.nextBillingDate = new Date(live.chargeAt * 1000);
+      }
+    } catch {
+      // GET /billing/status re-syncs on portal load.
+    }
   }
   await institute.save();
   invalidateInstituteCache();
@@ -593,7 +606,7 @@ async function handleZeroChargeMandate(payload: any): Promise<void> {
   const ok = await finalizeAuthorizedCheckout(sub.id, payment);
   if (!ok) return;
   const institute = await Institute.findOne({ razorpaySubscriptionId: sub.id });
-  if (institute && sub.charge_at && !institute.nextBillingDate && !isUnlimitedPromoHold(institute)) {
+  if (institute && sub.charge_at) {
     institute.nextBillingDate = new Date(sub.charge_at * 1000);
     await institute.save();
     invalidateInstituteCache();

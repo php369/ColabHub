@@ -20,7 +20,7 @@ import {
   type PaymentMethodSnapshot,
 } from '@/components/billing/CardNetworkLogo';
 import { HostedBillingLegalNav } from '@/components/billing/HostedBillingLegalNav';
-import { razorpayCheckoutMethodOptions, razorpayPrefill } from '@/utils/razorpayCheckout';
+import { razorpayCheckoutMethodOptions, razorpayPrefill, razorpaySubscriptionUpdateOptions } from '@/utils/razorpayCheckout';
 
 /**
  * M3.1 — the billing portal. Standalone page, no AppLayout/Sidebar. Sibling of
@@ -156,7 +156,7 @@ const footerLink = 'underline-offset-2 hover:underline hover:text-[#7A736A]';
 
 export function BillingPortalPage() {
   const navigate = useNavigate();
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(true);
   const [editingBilling, setEditingBilling] = useState(false);
 
   const statusQuery = useApiQuery<BillingStatus>(
@@ -234,18 +234,18 @@ export function BillingPortalPage() {
       return;
     }
     const poc = status.pointOfContact;
-    const method = razorpayCheckoutMethodOptions();
+    const { method, subscriptionCardChange } = razorpaySubscriptionUpdateOptions(status.cardOnFile);
     const prefill = razorpayPrefill({ name: poc?.name, email: poc?.email, phone: poc?.phone });
     const rzp = new (window as any).Razorpay({
       key: status.razorpayKeyId,
       subscription_id: status.razorpaySubscriptionId,
-      subscription_card_change: true,
+      ...(subscriptionCardChange ? { subscription_card_change: true } : {}),
       name: 'ColabHub',
-      description: 'Update payment method',
+      description: subscriptionCardChange ? 'Update payment method' : 'Update payment method — card or net banking',
       image: RAZORPAY_LOGO_URL,
       theme: { color: RAZORPAY_THEME_HEX },
       ...(prefill ? { prefill } : {}),
-      ...(method ? { method } : {}),
+      method,
       handler: () => {
         setChangingCard(false);
         toast.success('Payment method updated — this takes effect from your next billing cycle.');
@@ -469,11 +469,15 @@ export function BillingPortalPage() {
                       <p className="mt-1 text-sm text-[#7A736A]">Recurring amount will appear after the next invoice.</p>
                     )}
                     <p className="mt-2 text-sm text-[#7A736A]">{seatLabel}</p>
-                    <p className="mt-1.5 text-sm text-[#7A736A]">
-                      {isCancelling
-                        ? `Your access ends on ${formatDate(status.nextBillingDate)}.`
-                        : `Your next billing date is ${formatDate(status.nextBillingDate)}.`}
-                    </p>
+                    {isCancelling ? (
+                      <p className="mt-1.5 text-sm text-[#7A736A]">
+                        Your access ends on {formatDate(status.nextBillingDate)}.
+                      </p>
+                    ) : status.nextBillingDate ? (
+                      <p className="mt-1.5 text-sm text-[#7A736A]">
+                        Your next billing date is {formatDate(status.nextBillingDate)}.
+                      </p>
+                    ) : null}
                     {amounts && !isCancelling && (
                       <p className="mt-0.5 text-sm text-[#7A736A]">
                         Your next estimated payment will be {formatPaise(chargedTotal)}.
@@ -605,6 +609,7 @@ export function BillingPortalPage() {
                       disabled={changingCard || isCancelled}
                       className="rounded p-1.5 text-[#A8A094] transition-colors hover:text-[#2E2A26] disabled:opacity-50"
                       aria-label="Update payment method"
+                      title="Update payment method — card or net banking"
                     >
                       {changingCard ? <Loader2 className="h-4 w-4 animate-spin" /> : <Pencil className="h-4 w-4" />}
                     </button>

@@ -119,7 +119,28 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
   if (isUnlimitedPromoHold(institute) && institute.razorpaySubscriptionId) {
     await deferUnlimitedPromoHold(institute);
   }
-  res.json({ success: true, data: { ...institute.toJSON(), razorpayKeyId } });
+  let nextBillingDate = institute.nextBillingDate;
+  if (institute.razorpaySubscriptionId) {
+    try {
+      const live = await getRazorpayGateway().fetchSubscription(institute.razorpaySubscriptionId);
+      if (live.chargeAt) {
+        nextBillingDate = new Date(live.chargeAt * 1000);
+        const storedMs = institute.nextBillingDate?.getTime();
+        if (storedMs !== nextBillingDate.getTime()) {
+          await Institute.updateOne({ _id: institute._id }, { $set: { nextBillingDate } });
+          invalidateInstituteCache();
+        }
+      }
+    } catch (error) {
+      logger.debug('Could not sync nextBillingDate from Razorpay', {
+        instituteId: String(institute._id),
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  const data = institute.toJSON();
+  if (nextBillingDate) data.nextBillingDate = nextBillingDate;
+  res.json({ success: true, data: { ...data, razorpayKeyId } });
 }));
 
 // M3: same shape/caps as institutes.ts's billingAddressInputSchema / Institute.ts's

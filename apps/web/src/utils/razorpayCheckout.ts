@@ -13,6 +13,25 @@ export function razorpayCheckoutMethodOptions() {
   };
 }
 
+/** True when the on-file snapshot is a card mandate (not netbanking/eNACH). */
+export function isCardPaymentMethod(snapshot?: { method?: string; network?: string } | null): boolean {
+  if (!snapshot) return false;
+  const method = (snapshot.method ?? '').toLowerCase();
+  return method === 'card' || !!snapshot.network;
+}
+
+/**
+ * Checkout options for replacing the subscription mandate. Razorpay's
+ * `subscription_card_change` flow is card-only; netbanking/eNACH customers need
+ * the full checkout so they can pick a bank (or switch to card).
+ */
+export function razorpaySubscriptionUpdateOptions(snapshot?: { method?: string; network?: string } | null) {
+  return {
+    method: razorpayCheckoutMethodOptions(),
+    subscriptionCardChange: isCardPaymentMethod(snapshot),
+  };
+}
+
 export function razorpayContactPrefill(phone?: string): string | undefined {
   if (!phone) return undefined;
   const digits = phone.replace(/\D/g, '');
