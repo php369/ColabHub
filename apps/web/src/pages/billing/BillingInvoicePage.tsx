@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../utils/api';
 import { Wordmark } from '../../components/common/Wordmark';
 import { HostedBillingLegalNav } from '../../components/billing/HostedBillingLegalNav';
+import { ContactLink } from '../../components/ui/ContactLink';
+import { Skeleton } from '../../components/ui/skeleton';
 import type { PaymentMethodSnapshot } from '../../components/billing/PaymentMethodLogo';
 
 interface HostedInvoice {
@@ -28,6 +30,9 @@ interface HostedInvoice {
   planLabel: string;
   paymentMethod?: PaymentMethodSnapshot;
 }
+
+/** Fixed square card — skeleton and loaded content share the same footprint. */
+const CARD_SIZE = 'min(400px, calc(100vw - 3rem))';
 
 function formatPaise(paise: number): string {
   return `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -54,12 +59,16 @@ function formatPeriodRange(start: string, end: string): string {
   return `${left} – ${right}`;
 }
 
+function totalTax(tax: HostedInvoice['taxAmount']): number {
+  return tax.cgst + tax.sgst + tax.igst;
+}
+
 function PaidDocumentIcon() {
   return (
-    <div className="relative mx-auto h-14 w-12" aria-hidden>
+    <div className="relative mx-auto h-16 w-14" aria-hidden>
       <div className="h-full w-full rounded-[3px] border border-[#E4DDD2] bg-white shadow-sm">
-        <div className="mx-2 mt-3 space-y-1.5">
-          <div className="h-1 w-7 rounded-full bg-[#E4DDD2]" />
+        <div className="mx-2.5 mt-3.5 space-y-1.5">
+          <div className="h-1 w-8 rounded-full bg-[#E4DDD2]" />
           <div className="h-1 w-5 rounded-full bg-[#E4DDD2]" />
           <div className="h-1 w-6 rounded-full bg-[#E4DDD2]" />
         </div>
@@ -71,11 +80,57 @@ function PaidDocumentIcon() {
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function InvoiceCardShell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-6 py-2 text-sm">
+    <div
+      className="flex flex-col justify-center rounded-lg border border-[#EDE6DA] bg-white px-7 py-8 shadow-[0_24px_60px_-28px_rgba(46,42,38,0.28)] sm:px-8"
+      style={{ width: CARD_SIZE, height: CARD_SIZE, minWidth: CARD_SIZE, minHeight: CARD_SIZE }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function InvoiceCardSkeleton() {
+  return (
+    <InvoiceCardShell>
+      <div className="flex h-full flex-col justify-center" aria-hidden>
+        <Skeleton className="mx-auto h-16 w-14 rounded-[3px] bg-[#F3EDE2]/80" />
+        <Skeleton className="mx-auto mt-4 h-3.5 w-20 bg-[#F3EDE2]/70" />
+        <Skeleton className="mx-auto mt-3 h-10 w-36 bg-[#F3EDE2]/75" />
+        <Skeleton className="mx-auto mt-3 h-3.5 w-44 bg-[#F3EDE2]/55" />
+        <div className="mt-6 space-y-2">
+          <Skeleton className="h-3.5 w-full bg-[#F3EDE2]/50" />
+          <Skeleton className="h-3.5 w-full bg-[#F3EDE2]/45" />
+        </div>
+        <Skeleton className="mt-5 h-12 w-full rounded-md bg-[#F3EDE2]/65" />
+      </div>
+    </InvoiceCardShell>
+  );
+}
+
+function MetaRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 text-[13px] leading-snug">
       <span className="text-[#8A837A]">{label}</span>
       <span className="text-right text-[#2E2A26]">{value}</span>
+    </div>
+  );
+}
+
+function BreakdownRow({
+  label,
+  value,
+  valueClassName,
+}: {
+  label: string;
+  value: string;
+  valueClassName?: string;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 text-[13px]">
+      <span className="text-[#7A736A]">{label}</span>
+      <span className={`tabular-nums font-medium text-[#2E2A26] ${valueClassName ?? ''}`}>{value}</span>
     </div>
   );
 }
@@ -133,66 +188,61 @@ export function BillingInvoicePage() {
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#f7efe3] text-[#2E2A26]">
       <div
-        className={`flex min-h-screen flex-col items-center px-4 py-10 transition-[transform] duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none sm:py-16 ${
+        className={`flex min-h-screen flex-col items-center justify-center gap-10 px-6 py-10 transition-[transform] duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none sm:gap-10 sm:px-10 sm:py-10 ${
           detailsOpen ? 'lg:-translate-x-[min(18vw,210px)]' : ''
         }`}
       >
-        <div className="w-full max-w-[440px]">
-          <Link to="/billing" className="inline-flex" aria-label="Back to billing">
-            <Wordmark />
-          </Link>
+        <Link to="/billing" className="inline-flex shrink-0" aria-label="Back to billing">
+          <Wordmark className="[&_img]:h-8 [&_img]:w-8 [&_span]:text-[1.75rem]" />
+        </Link>
 
-          <div className="mt-8 rounded-lg border border-[#EDE6DA] bg-white px-8 py-10 shadow-[0_24px_60px_-28px_rgba(46,42,38,0.28)] sm:px-10">
-            {status === 'loading' && (
-              <div className="flex flex-col items-center gap-3 py-16 text-[#7A736A]">
-                <Loader2 className="h-6 w-6 animate-spin" />
-                <p className="text-sm">Loading invoice…</p>
+        {status === 'loading' && <InvoiceCardSkeleton />}
+
+        {status === 'not-found' && (
+          <InvoiceCardShell>
+            <div className="flex h-full flex-col items-center justify-center text-center">
+              <p className="text-sm text-[#7A736A]">This invoice could not be found.</p>
+              <Link to="/billing" className="mt-4 text-sm font-medium text-[#2E2A26] underline-offset-2 hover:underline">
+                Back to billing
+              </Link>
+            </div>
+          </InvoiceCardShell>
+        )}
+
+        {status === 'found' && invoice && (
+          <InvoiceCardShell>
+            <div className="flex h-full flex-col justify-center">
+              <PaidDocumentIcon />
+              <p className="mt-4 text-center text-[13px] text-[#8A837A]">Invoice paid</p>
+              <p className="mt-1.5 text-center font-heading text-[2.15rem] font-bold leading-none tracking-tight">
+                {formatPaise(invoice.total)}
+              </p>
+              <button
+                type="button"
+                onClick={() => setDetailsOpen((v) => !v)}
+                className="mx-auto mt-2.5 block text-[13px] text-[#8A837A] underline-offset-2 hover:text-[#2E2A26] hover:underline"
+              >
+                {detailsOpen ? 'Close invoice and payment details ✕' : 'View invoice and payment details ›'}
+              </button>
+
+              <div className="mt-5 space-y-1.5">
+                <MetaRow label="Invoice number" value={invoice.invoiceNumber ?? '—'} />
+                <MetaRow label="Payment date" value={formatLongDate(invoice.timestamp)} />
               </div>
-            )}
 
-            {status === 'not-found' && (
-              <div className="py-10 text-center">
-                <p className="text-sm text-[#7A736A]">This invoice could not be found.</p>
-                <Link to="/billing" className="mt-4 inline-block text-sm font-medium text-[#2E2A26] underline-offset-2 hover:underline">
-                  Back to billing
-                </Link>
-              </div>
-            )}
+              <button
+                type="button"
+                onClick={() => void handleDownload()}
+                disabled={downloading}
+                className="mt-5 flex h-12 w-full items-center justify-center rounded-md border border-[#2E2A26] bg-[#2E2A26] text-[15px] font-semibold text-[#f7efe3] disabled:opacity-60"
+              >
+                {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Download Invoice'}
+              </button>
+            </div>
+          </InvoiceCardShell>
+        )}
 
-            {status === 'found' && invoice && (
-              <>
-                <PaidDocumentIcon />
-                <p className="mt-5 text-center text-[13px] text-[#8A837A]">Invoice paid</p>
-                <p className="mt-2 text-center font-heading text-[2.35rem] font-bold leading-none tracking-tight">
-                  {formatPaise(invoice.total)}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setDetailsOpen((v) => !v)}
-                  className="mx-auto mt-3 block text-[13px] text-[#8A837A] underline-offset-2 hover:text-[#2E2A26] hover:underline"
-                >
-                  {detailsOpen ? 'Close invoice and payment details ✕' : 'View invoice and payment details ›'}
-                </button>
-
-                <div className="mt-8 space-y-3 border-t border-[#F0EBE3] pt-6 text-sm">
-                  <Row label="Invoice number" value={invoice.invoiceNumber ?? '—'} />
-                  <Row label="Payment date" value={formatLongDate(invoice.timestamp)} />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => void handleDownload()}
-                  disabled={downloading}
-                  className="mt-8 flex h-11 w-full items-center justify-center rounded-md border border-[#2E2A26] text-sm font-semibold text-[#2E2A26] transition-colors hover:bg-[#FAF7F2] disabled:opacity-60"
-                >
-                  {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Download invoice'}
-                </button>
-              </>
-            )}
-          </div>
-
-          <HostedBillingLegalNav className="mt-8 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-[#A8A094]" />
-        </div>
+        <HostedBillingLegalNav className="flex shrink-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-[#A8A094]" />
       </div>
 
       {detailsOpen && (
@@ -234,6 +284,22 @@ export function BillingInvoicePage() {
                       : invoice.payer.name}
                   </dd>
                 </div>
+                {invoice.billedTo === 'university' && (
+                  <>
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#8A837A]">Paid by</dt>
+                      <dd className="text-right text-[#2E2A26]">{invoice.payer.name}</dd>
+                    </div>
+                    {(invoice.payer.mobile || invoice.payer.email) && (
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-[#8A837A]">Contact</dt>
+                        <dd className="text-right text-[#2E2A26]">
+                          {[invoice.payer.mobile, invoice.payer.email].filter(Boolean).join(' · ')}
+                        </dd>
+                      </div>
+                    )}
+                  </>
+                )}
                 <div className="flex justify-between gap-4">
                   <dt className="text-[#8A837A]">From</dt>
                   <dd className="text-right text-[#2E2A26]">{invoice.provider.legalName}</dd>
@@ -256,54 +322,35 @@ export function BillingInvoicePage() {
                 <p className="tabular-nums text-[#2E2A26]">{formatPaise(invoice.subtotal)}</p>
               </div>
 
-              <div className="mt-4 border-t border-[#F0EBE3] pt-3 text-sm">
-                <div className="flex justify-between gap-4">
-                  <span className="text-[#8A837A]">Subtotal</span>
-                  <span className="tabular-nums">{formatPaise(invoice.subtotal)}</span>
+              <div className="mt-4 border-t border-[#E7E0D4] pt-4">
+                <div className="space-y-2">
+                  <BreakdownRow label="Subtotal" value={formatPaise(invoice.subtotal)} />
+                  {invoice.discountAmount > 0 && (
+                    <BreakdownRow
+                      label={`Promotion${invoice.promoCodeUsed ? ` (${invoice.promoCodeUsed})` : ''}`}
+                      value={`−${formatPaise(invoice.discountAmount)}`}
+                      valueClassName="text-emerald-700"
+                    />
+                  )}
+                  <BreakdownRow label="GST (18%)" value={formatPaise(totalTax(invoice.taxAmount))} />
                 </div>
-                {invoice.discountAmount > 0 && (
-                  <div className="mt-2 flex justify-between gap-4">
-                    <span className="text-[#8A837A]">
-                      {invoice.promoCodeUsed
-                        ? `${invoice.promoCodeUsed}${invoice.promoPercentOff != null ? ` (${invoice.promoPercentOff}% off)` : ''}`
-                        : 'Discount'}
-                    </span>
-                    <span className="tabular-nums">−{formatPaise(invoice.discountAmount)}</span>
-                  </div>
-                )}
-                {invoice.taxAmount.igst > 0 && (
-                  <div className="mt-2 flex justify-between gap-4 text-[#8A837A]">
-                    <span>GST (18%)</span>
-                    <span className="tabular-nums">{formatPaise(invoice.taxAmount.igst)}</span>
-                  </div>
-                )}
-                {(invoice.taxAmount.cgst > 0 || invoice.taxAmount.sgst > 0) && (
-                  <>
-                    <div className="mt-2 flex justify-between gap-4 text-[#8A837A]">
-                      <span>CGST</span>
-                      <span className="tabular-nums">{formatPaise(invoice.taxAmount.cgst)}</span>
-                    </div>
-                    <div className="mt-2 flex justify-between gap-4 text-[#8A837A]">
-                      <span>SGST</span>
-                      <span className="tabular-nums">{formatPaise(invoice.taxAmount.sgst)}</span>
-                    </div>
-                  </>
-                )}
-                <div className="mt-3 flex justify-between gap-4 border-t border-[#F0EBE3] pt-3 font-semibold">
-                  <span>Total due</span>
-                  <span className="tabular-nums">{formatPaise(invoice.total)}</span>
+                <div className="mt-4 flex items-center justify-between border-t border-[#E7E0D4] pt-4">
+                  <span className="text-[13px] font-semibold text-[#2E2A26]">Total</span>
+                  <span className="font-heading text-lg font-bold tabular-nums text-[#2E2A26]">
+                    {formatPaise(invoice.total)}
+                  </span>
                 </div>
-                <div className="mt-2 flex justify-between gap-4">
+                <div className="mt-2 flex justify-between gap-4 text-[13px]">
                   <span className="text-[#8A837A]">Amount paid</span>
-                  <span className="tabular-nums">{formatPaise(invoice.total)}</span>
+                  <span className="tabular-nums text-[#2E2A26]">{formatPaise(invoice.total)}</span>
                 </div>
-                <div className="mt-2 flex justify-between gap-4">
+                <div className="mt-1.5 flex justify-between gap-4 text-[13px]">
                   <span className="text-[#8A837A]">Amount remaining</span>
-                  <span className="tabular-nums">{formatPaise(0)}</span>
+                  <span className="tabular-nums text-[#2E2A26]">{formatPaise(0)}</span>
                 </div>
               </div>
 
-              <p className="mt-10 text-[13px] font-medium text-[#2E2A26]">Payment history</p>
+              <p className="mt-8 text-[13px] font-medium text-[#2E2A26]">Payment history</p>
               {invoice.total === 0 ? (
                 <p className="mt-2 text-sm text-[#8A837A]">No payments have been made</p>
               ) : (
@@ -313,14 +360,12 @@ export function BillingInvoicePage() {
                 </div>
               )}
             </div>
-            {invoice.provider.email && (
-              <p className="border-t border-[#F0EBE3] px-6 py-4 text-[13px] text-[#8A837A]">
-                Questions?{' '}
-                <a href={`mailto:${invoice.provider.email}`} className="text-[#2E2A26] underline-offset-2 hover:underline">
-                  Contact {invoice.provider.legalName}
-                </a>
-              </p>
-            )}
+            <p className="border-t border-[#F0EBE3] px-6 py-4 text-[13px] text-[#8A837A]">
+              Questions?{' '}
+              <ContactLink className="font-medium text-[#2E2A26] underline-offset-2 hover:underline">
+                Contact ColabHub
+              </ContactLink>
+            </p>
           </>
         )}
       </aside>

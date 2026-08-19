@@ -156,7 +156,7 @@ const footerLink = 'underline-offset-2 hover:underline hover:text-[#7A736A]';
 
 export function BillingPortalPage() {
   const navigate = useNavigate();
-  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [editingBilling, setEditingBilling] = useState(false);
 
   const statusQuery = useApiQuery<BillingStatus>(
@@ -468,18 +468,11 @@ export function BillingPortalPage() {
                     ) : (
                       <p className="mt-1 text-sm text-[#7A736A]">Recurring amount will appear after the next invoice.</p>
                     )}
-                    {unlimitedPromo && status?.appliedPromoCode && (
-                      <p className="mt-1 text-sm text-[#5B5449]">
-                        Promo {status.appliedPromoCode} covers every cycle until it is revoked.
-                      </p>
-                    )}
                     <p className="mt-2 text-sm text-[#7A736A]">{seatLabel}</p>
                     <p className="mt-1.5 text-sm text-[#7A736A]">
                       {isCancelling
                         ? `Your access ends on ${formatDate(status.nextBillingDate)}.`
-                        : unlimitedPromo
-                          ? 'No charge is scheduled while this promo is active.'
-                          : `Your next billing date is ${formatDate(status.nextBillingDate)}.`}
+                        : `Your next billing date is ${formatDate(status.nextBillingDate)}.`}
                     </p>
                     {amounts && !isCancelling && (
                       <p className="mt-0.5 text-sm text-[#7A736A]">
@@ -508,47 +501,28 @@ export function BillingPortalPage() {
                           transition={{ duration: 0.28, ease: [0.4, 0, 0.2, 1] }}
                           className="overflow-hidden"
                         >
-                          <div className="mt-3 rounded-lg bg-[#F4F1EC] px-4 py-3.5 text-[13px]">
-                            {status.nextBillingDate && (
-                              <p className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[#A8A094]">
-                                Through {formatDate(status.nextBillingDate)}
-                              </p>
-                            )}
+                          <div className="mt-3 space-y-2 rounded-lg bg-[#F4F1EC] px-4 py-3.5 text-[13px]">
                             <div className="flex justify-between gap-4">
-                              <span className="text-[#5B5449]">{planLabel}</span>
-                              <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.subtotal)}</span>
+                              <span className="text-[#7A736A]">Subtotal</span>
+                              <span className="tabular-nums font-medium text-[#2E2A26]">{formatPaise(amounts.subtotal)}</span>
                             </div>
                             {(amounts.discountAmount ?? 0) > 0 || unlimitedPromo ? (
-                              <div className="mt-2 flex justify-between gap-4">
-                                <span className="text-[#5B5449]">
-                                  {status.appliedPromoCode
-                                    ? `${status.appliedPromoCode}${unlimitedPromo ? ' (100% off)' : ''}`
-                                    : 'Discount'}
+                              <div className="flex justify-between gap-4">
+                                <span className="text-[#7A736A]">
+                                  Promotion{status.appliedPromoCode ? ` (${status.appliedPromoCode})` : ''}
                                 </span>
-                                <span className="tabular-nums text-[#2E2A26]">
+                                <span className="tabular-nums font-medium text-emerald-700">
                                   −{formatPaise(unlimitedPromo ? amounts.subtotal : (amounts.discountAmount ?? 0))}
                                 </span>
                               </div>
                             ) : null}
-                            {amounts.cgst > 0 && !unlimitedPromo && (
-                              <div className="mt-2 flex justify-between gap-4">
-                                <span className="text-[#7A736A]">CGST</span>
-                                <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.cgst)}</span>
-                              </div>
-                            )}
-                            {amounts.sgst > 0 && !unlimitedPromo && (
-                              <div className="mt-2 flex justify-between gap-4">
-                                <span className="text-[#7A736A]">SGST</span>
-                                <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.sgst)}</span>
-                              </div>
-                            )}
-                            {amounts.igst > 0 && !unlimitedPromo && (
-                              <div className="mt-2 flex justify-between gap-4">
-                                <span className="text-[#7A736A]">GST (18%)</span>
-                                <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.igst)}</span>
-                              </div>
-                            )}
-                            <div className="mt-2.5 flex justify-between gap-4 border-t border-[#E4DDD2] pt-2.5 font-semibold text-[#2E2A26]">
+                            <div className="flex justify-between gap-4">
+                              <span className="text-[#7A736A]">GST (18%)</span>
+                              <span className="tabular-nums font-medium text-[#2E2A26]">
+                                {formatPaise(unlimitedPromo ? 0 : amounts.cgst + amounts.sgst + amounts.igst)}
+                              </span>
+                            </div>
+                            <div className="mt-2 flex justify-between gap-4 border-t border-[#E4DDD2] pt-3 font-semibold text-[#2E2A26]">
                               <span>Total</span>
                               <span className="tabular-nums">{formatPaise(chargedTotal)}</span>
                             </div>
