@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import mongoose from 'mongoose';
 import multer from 'multer';
+import { pipeline } from 'stream/promises';
 import { authenticate, authorize } from '../middleware/auth';
 import { MeetingLog } from '../models/MeetingLog';
 import { Group } from '../models/Group';
@@ -306,8 +307,22 @@ router.get('/:id/mom/file', authenticate, authorize('student', 'faculty', 'coord
     res.setHeader('Content-Type', file.contentType);
     res.setHeader('Content-Disposition', `inline; filename="${file.filename}"`);
     res.setHeader('Cache-Control', 'private, no-store');
-    res.send(file.data);
+    if (file.contentLength) res.setHeader('Content-Length', String(file.contentLength));
+    // M7 (docs/plan/MONETIZATION_PLAN.md): piped, not buffered — every auth/existence check above
+    // already ran to completion inside getMomFileForUser before this line, so headers are only
+    // ever set on a request that's actually allowed to see the file. `stream/promises`' pipeline
+    // (not a manual .pipe() + one-sided error listener) destroys BOTH ends on any failure — an R2
+    // hiccup mid-transfer, or the client disconnecting mid-download — so the R2 connection can't
+    // leak on the failure path a plain .pipe() would.
+    await pipeline(file.stream, res);
   } catch (error) {
+    if (res.headersSent) {
+      // Headers (and possibly some body bytes) already went out — a JSON error body now would
+      // just get appended to a truncated PDF; nothing left to do but end the connection.
+      logger.error(`MoM file stream failed mid-transfer for meeting ${req.params.id}:`, error);
+      res.destroy();
+      return;
+    }
     handleError(res, error, 'MOM_FILE_FETCH_FAILED');
   }
 });

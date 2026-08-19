@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import axios from 'axios';
+import { Readable } from 'stream';
 import { MeetingLog, IMeetingLog, DEFAULT_DURATION_MINUTES } from '../models/MeetingLog';
 import { RescheduleRequest, IRescheduleRequest } from '../models/RescheduleRequest';
 import { MeetingRequest, IMeetingRequest } from '../models/MeetingRequest';
@@ -51,6 +52,23 @@ async function fetchStoredFile(ref: string): Promise<{ data: Buffer; contentType
   return {
     data: Buffer.from(response.data),
     contentType: String(response.headers?.['content-type'] ?? 'application/octet-stream'),
+  };
+}
+
+/**
+ * M7 (docs/plan/MONETIZATION_PLAN.md): the streaming counterpart of fetchStoredFile — for a caller
+ * that only relays bytes to an HTTP response (getMomFileForUser below), not one that needs to touch
+ * the bytes server-side (line ~836's MoM-signing re-read stays on the buffered fetchStoredFile).
+ */
+async function fetchStoredFileStream(ref: string): Promise<{ stream: Readable; contentType: string; contentLength?: number }> {
+  if (StorageService.isObjectRef(ref)) {
+    return StorageService.getObjectStream(ref);
+  }
+  const response = await axios.get(ref, { responseType: 'stream' });
+  return {
+    stream: response.data,
+    contentType: String(response.headers?.['content-type'] ?? 'application/octet-stream'),
+    contentLength: response.headers?.['content-length'] ? Number(response.headers['content-length']) : undefined,
   };
 }
 
@@ -1026,13 +1044,16 @@ export async function getMeetingForUser(meetingId: string, userId: string) {
  * Streams MoM PDF bytes server-side for the web view-only renderer (D28/Phase 10). Deliberately
  * NOT a presigned R2 URL handed to the client — a presigned URL in the DOM can be opened directly
  * in a new tab, bypassing the canvas renderer entirely. Same participant-based authorization as
- * getMeetingForUser.
+ * getMeetingForUser. M7: genuinely streamed now (piped through the route, never buffered into a
+ * `Buffer` server-side) — the auth/existence checks below still run to completion (and can still
+ * throw a normal MeetingError) before a single byte of the file is read, so the route's try/catch
+ * still handles every failure that matters up to the point streaming actually starts.
  */
 export async function getMomFileForUser(
   meetingId: string,
   userId: string,
   variant: 'draft' | 'signed'
-): Promise<{ data: Buffer; contentType: string; filename: string }> {
+): Promise<{ stream: Readable; contentType: string; contentLength?: number; filename: string }> {
   const meeting = await MeetingLog.findById(meetingId);
   if (!meeting) throw new MeetingError('MEETING_NOT_FOUND', 'Meeting not found');
   if (!isParticipant(meeting, userId)) throw new MeetingError('NOT_AUTHORIZED', 'You are not part of this meeting');
@@ -1040,8 +1061,8 @@ export async function getMomFileForUser(
   const ref = variant === 'signed' ? meeting.momSignedPdfUrl : meeting.momPdfUrl;
   if (!ref) throw new MeetingError('NOT_SUBMITTED', `No ${variant} MoM PDF is on file for this meeting`);
 
-  const { data, contentType } = await fetchStoredFile(ref);
-  return { data, contentType: contentType || 'application/pdf', filename: `mom-${variant}-${meeting._id}.pdf` };
+  const { stream, contentType, contentLength } = await fetchStoredFileStream(ref);
+  return { stream, contentType: contentType || 'application/pdf', contentLength, filename: `mom-${variant}-${meeting._id}.pdf` };
 }
 
 /**

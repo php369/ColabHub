@@ -31,6 +31,31 @@ export interface AuditParams {
   req?: Request;
 }
 
+// M7 (docs/plan/MONETIZATION_PLAN.md): `before`/`after` are typed `Mixed` with no cap — current
+// callers are disciplined (verified by sampling, ~1KB/write, docs/FUTURE_PLANS.md's now-removed
+// note), but nothing at the write path stopped a future caller from passing a full `doc.toObject()`
+// on a large document. 20KB is generous headroom over that ~1KB baseline (comfortably covers every
+// real `.toJSON()` snapshot call site — SystemConfig, ProjectType, Term/TermTrack, Window — none of
+// which carry file content or large arrays) while still catching a genuine anomaly.
+const MAX_AUDIT_DIFF_BYTES = 20_000;
+
+function capAuditDiff(value: unknown): unknown {
+  if (value === undefined) return undefined;
+  let json: string;
+  try {
+    json = JSON.stringify(value);
+  } catch {
+    return { truncated: true, reason: 'unserializable' };
+  }
+  const byteLength = Buffer.byteLength(json, 'utf8');
+  if (byteLength <= MAX_AUDIT_DIFF_BYTES) return value;
+  return {
+    truncated: true,
+    originalBytes: byteLength,
+    preview: json.slice(0, MAX_AUDIT_DIFF_BYTES),
+  };
+}
+
 export async function audit(params: AuditParams): Promise<void> {
   // Marks the request as "explicitly audited" for the safety-net middleware
   // (middleware/auditSafetyNet.ts) regardless of whether the write below
@@ -56,8 +81,8 @@ export async function audit(params: AuditParams): Promise<void> {
       action: params.action,
       entity: params.entity,
       entityId: params.entityId?.toString(),
-      before: params.before,
-      after: params.after,
+      before: capAuditDiff(params.before),
+      after: capAuditDiff(params.after),
       // Best-effort, no extra query — audit() must stay fire-and-forget (G1).
       instituteId: req?.user?.instituteId,
       termId: params.termId,

@@ -1,20 +1,25 @@
 import mongoose from 'mongoose';
 import { logger } from '../utils/logger';
+import { AUDIT_LOG_RETENTION_SECONDS } from '../models/AuditLog';
 
 /**
  * Startup index reconciliation.
  *
  * Mongoose's autoIndex creates indexes that are *missing*, but it never alters an existing
- * index whose name matches yet whose options have since changed in the schema. That gap
- * produced a real production outage: `Institute.emailDomains` was originally a plain unique
- * index and later gained a `partialFilterExpression` in the schema, but the live database kept
- * the plain one. Under a plain unique index an empty array indexes as `undefined` and a missing
- * field as `null` — either way a single shared slot, so only ONE Institute document could exist
- * without email domains. Every self-serve enrollment (which creates exactly such a row) failed
- * E11000 once one existed.
+ * index whose name matches yet whose options have since changed in the schema, and never drops
+ * one whose schema declaration was removed entirely. That gap produced a real production outage:
+ * `Institute.emailDomains` was originally a plain unique index and later gained a
+ * `partialFilterExpression` in the schema, but the live database kept the plain one. Under a
+ * plain unique index an empty array indexes as `undefined` and a missing field as `null` —
+ * either way a single shared slot, so only ONE Institute document could exist without email
+ * domains. Every self-serve enrollment (which creates exactly such a row) failed E11000 once one
+ * existed.
  *
- * This reconciles the specific indexes whose options are known to have drifted. Deliberately
- * NOT `Model.syncIndexes()`: that drops any database index absent from the schema, and
+ * This reconciles the specific indexes known to have drifted (`MANAGED_INDEXES`, options changed
+ * but the key/name stayed the same — drop + recreate under that name) and the specific indexes
+ * known to be stale (`STALE_INDEXES`, dropped from the schema entirely with no replacement of the
+ * same name — drop only, M7's AuditLog cleanup is the first user of this list). Deliberately NOT
+ * `Model.syncIndexes()`: that drops any database index absent from the schema, and
  * `scripts/migrate-institute-model.ts` intentionally created several by hand (SystemConfig's
  * instituteId, Term's compound, User's two partial indexes) that a blanket sync would destroy.
  *
@@ -32,6 +37,13 @@ interface ManagedIndex {
   reason: string;
 }
 
+interface StaleIndex {
+  collection: string;
+  indexName: string;
+  /** Why this index no longer belongs — surfaced in logs when it's actually dropped. */
+  reason: string;
+}
+
 const MANAGED_INDEXES: ManagedIndex[] = [
   {
     collection: 'institutes',
@@ -45,6 +57,35 @@ const MANAGED_INDEXES: ManagedIndex[] = [
       partialFilterExpression: { 'emailDomains.0': { $exists: true } },
     },
     reason: 'pending/self-serve enrollment rows legitimately share an empty emailDomains array',
+  },
+  {
+    collection: 'auditlogs',
+    indexName: 'createdAt_-1',
+    keys: { createdAt: -1 },
+    options: {
+      // M7 (docs/plan/MONETIZATION_PLAN.md): the pre-existing plain createdAt index gains a 3-year
+      // TTL — same key/name as before (models/AuditLog.ts explains why the name is kept unchanged
+      // rather than flipped to ascending), so this is purely an options change, not a missing index.
+      // Constant imported from the model itself so the two declarations can't drift apart.
+      expireAfterSeconds: AUDIT_LOG_RETENTION_SECONDS,
+    },
+    reason: 'M7 AuditLog retention — a plain (non-TTL) createdAt index predates the retention window',
+  },
+];
+
+// M7: the two AuditLog indexes dropped from models/AuditLog.ts's schema declaration — see that
+// file's comment for why each one stopped earning its keep. autoIndex never removes an index
+// whose schema declaration disappears, so without this list they'd survive in production forever.
+const STALE_INDEXES: StaleIndex[] = [
+  {
+    collection: 'auditlogs',
+    indexName: 'entity_1_entityId_1_createdAt_-1',
+    reason: 'entityId is never a query filter — replaced by a single-field entity_1 index',
+  },
+  {
+    collection: 'auditlogs',
+    indexName: 'termId_1_createdAt_-1',
+    reason: 'termId is parsed by the API but never sent by any current frontend caller',
   },
 ];
 
@@ -65,6 +106,19 @@ async function dropIndexIfPresent(collection: string, indexName: string): Promis
   }
 }
 
+/** Options this reconciliation currently tracks drift on — extend here, not with a new ad-hoc diff, as more managed indexes gain option-level changes. */
+function optionsDrifted(existing: any, wanted: ManagedIndex['options']): boolean {
+  const wantedPfe = JSON.stringify(wanted.partialFilterExpression ?? null);
+  const actualPfe = JSON.stringify(existing?.partialFilterExpression ?? null);
+  if (wantedPfe !== actualPfe) return true;
+
+  const wantedTtl = wanted.expireAfterSeconds ?? null;
+  const actualTtl = existing?.expireAfterSeconds ?? null;
+  if (wantedTtl !== actualTtl) return true;
+
+  return false;
+}
+
 async function reconcileOne(spec: ManagedIndex): Promise<void> {
   const collection = mongoose.connection.collection(spec.collection);
 
@@ -79,14 +133,12 @@ async function reconcileOne(spec: ManagedIndex): Promise<void> {
     throw error;
   }
 
-  const wanted = JSON.stringify(spec.options.partialFilterExpression ?? null);
-  const actual = JSON.stringify((existing as any)?.partialFilterExpression ?? null);
-  if (existing && wanted === actual) return; // already correct — the steady-state path, silent
+  if (existing && !optionsDrifted(existing, spec.options)) return; // already correct — the steady-state path, silent
 
   if (existing) {
     logger.warn(
       `Index reconciliation: ${spec.collection}.${spec.indexName} is stale ` +
-      `(partialFilterExpression=${actual}, expected ${wanted}) — ${spec.reason}`
+      `(${JSON.stringify({ partialFilterExpression: (existing as any)?.partialFilterExpression, expireAfterSeconds: (existing as any)?.expireAfterSeconds })}) — ${spec.reason}`
     );
     await dropIndexIfPresent(spec.collection, spec.indexName);
   }
@@ -98,8 +150,25 @@ async function reconcileOne(spec: ManagedIndex): Promise<void> {
   const after = (await collection.indexes()).find((i: any) => i.name === spec.indexName);
   logger.info(
     `Index reconciliation: ${spec.collection}.${spec.indexName} now ` +
-    `${JSON.stringify({ unique: (after as any)?.unique, partialFilterExpression: (after as any)?.partialFilterExpression })}`
+    `${JSON.stringify({ unique: (after as any)?.unique, partialFilterExpression: (after as any)?.partialFilterExpression, expireAfterSeconds: (after as any)?.expireAfterSeconds })}`
   );
+}
+
+async function dropStaleOne(spec: StaleIndex): Promise<void> {
+  const collection = mongoose.connection.collection(spec.collection);
+
+  let existing: mongoose.mongo.IndexDescription | undefined;
+  try {
+    const indexes = await collection.indexes();
+    existing = indexes.find((i: any) => i.name === spec.indexName);
+  } catch (error: any) {
+    if (error?.codeName === 'NamespaceNotFound' || error?.code === 26) return;
+    throw error;
+  }
+  if (!existing) return; // already gone — the steady-state path, silent
+
+  logger.warn(`Index reconciliation: ${spec.collection}.${spec.indexName} is stale — ${spec.reason}`);
+  await dropIndexIfPresent(spec.collection, spec.indexName);
 }
 
 export async function ensureManagedIndexes(): Promise<void> {
@@ -111,8 +180,18 @@ export async function ensureManagedIndexes(): Promise<void> {
       // dropIndex privileges. Logged loudly (rather than thrown) so the API still serves every
       // other route, and so the deploy log says plainly whether the fix landed.
       logger.error(
-        `Index reconciliation FAILED for ${spec.collection}.${spec.indexName} — ` +
-        `run 'pnpm --filter @srm-portal/api fix-institute-email-domains-index --yes' manually:`,
+        `Index reconciliation FAILED for ${spec.collection}.${spec.indexName} — reconcile manually:`,
+        error
+      );
+    }
+  }
+
+  for (const spec of STALE_INDEXES) {
+    try {
+      await dropStaleOne(spec);
+    } catch (error) {
+      logger.error(
+        `Stale index drop FAILED for ${spec.collection}.${spec.indexName} — drop manually:`,
         error
       );
     }

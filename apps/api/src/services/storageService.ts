@@ -1,3 +1,4 @@
+import { Readable } from 'stream';
 import {
   PutObjectCommand,
   DeleteObjectCommand,
@@ -115,6 +116,26 @@ export class StorageService {
     const result = await r2Client.send(new GetObjectCommand({ Bucket: STORAGE_BUCKET, Key: key }));
     const bytes = await result.Body!.transformToByteArray();
     return { data: Buffer.from(bytes), contentType: result.ContentType ?? 'application/octet-stream' };
+  }
+
+  /**
+   * M7 (docs/plan/MONETIZATION_PLAN.md): stream an object's bytes rather than buffering the whole
+   * thing into memory first — used by the MoM file download route, which only needs to relay bytes
+   * to the client, not touch them server-side (unlike `downloadObject`, which
+   * `meetingService.ts`'s MoM-signing flow still needs buffered since it re-reads the PDF to stamp
+   * it). `result.Body` is typed as a cross-runtime union by the SDK, but in this Node process it is
+   * always a real `Readable` (an `IncomingMessage`) with an `SdkStreamMixin` attached — the same
+   * object `downloadObject` already calls `.transformToByteArray()` on, just piped instead of
+   * collected here.
+   */
+  static async getObjectStream(pathOrRef: string): Promise<{ stream: Readable; contentType: string; contentLength?: number }> {
+    const key = StorageService.keyFromRef(pathOrRef);
+    const result = await r2Client.send(new GetObjectCommand({ Bucket: STORAGE_BUCKET, Key: key }));
+    return {
+      stream: result.Body as Readable,
+      contentType: result.ContentType ?? 'application/octet-stream',
+      contentLength: result.ContentLength,
+    };
   }
 
   /**

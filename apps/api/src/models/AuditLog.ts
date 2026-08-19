@@ -52,12 +52,50 @@ const AuditLogSchema = new Schema<IAuditLog>({
   },
 });
 
-// Indexes shaped for the Phase 8 audit viewer (filter by entity/actor/action/term/date)
-AuditLogSchema.index({ entity: 1, entityId: 1, createdAt: -1 });
-AuditLogSchema.index({ 'actor.userId': 1, createdAt: -1 });
-AuditLogSchema.index({ termId: 1, createdAt: -1 });
+// M7 (docs/plan/MONETIZATION_PLAN.md): consolidated from 5 indexes down to 4, checked against the
+// audit viewer's actual query shapes (services/auditService.ts's buildAuditQuery /
+// routes/audit.ts's parseFilters) rather than reviewed in isolation — see docs/FUTURE_PLANS.md's
+// now-removed entry for the original finding that they overlapped heavily. Mongoose's `autoIndex`
+// only ever creates indexes that are *missing* — it never drops one whose schema declaration was
+// removed or whose options changed — so the two drops and the createdAt option change below are
+// NOT self-applying in production; config/ensureIndexes.ts's `MANAGED_INDEXES`/`STALE_INDEXES`
+// reconcile the live collection to match on every boot, same mechanism as the Institute
+// emailDomains fix that module's own comment documents.
+//
+// - {entity,entityId,createdAt} dropped: `entityId` is never a query filter anywhere in the app
+//   (buildAuditQuery has no such branch) — a compound index can't use its own sort suffix
+//   (createdAt) once a non-leading field (entityId) is left unconstrained, so this index never
+//   actually served an `entity`-filtered, `createdAt`-sorted query the way it looked like it would.
+//   Its one real use — `entity` alone, unsorted — is `getAuditFacets()`'s `distinct('entity')`,
+//   replaced below by a dedicated single-field index rather than lost.
+// - {termId,createdAt} dropped: `termId` is parsed by parseFilters but no frontend caller
+//   (SystemAuditLogsModule.tsx) ever sends it — genuinely dead today, unlike the two kept below.
+// - {instituteId,createdAt} kept: the default, most common query — Master Control's per-institute
+//   scoped view (G10), always sorted by createdAt.
+// - {'actor.userId',createdAt} kept: an exact-match, indexable, API-accepted filter distinct from
+//   the free-text `actorEmail` regex (which is unanchored and can never use an index either way).
+// - {entity} new, single-field: keeps getAuditFacets()'s `distinct('entity')` on a DISTINCT_SCAN
+//   instead of degrading to a full collection scan once the 3-field index above is gone.
+// - {createdAt} kept (same key/direction/name as before — only its options changed, which is why
+//   this one needs reconciliation rather than just a missing-index create) for the global-admin
+//   "all institutes" view (no instituteId filter), and is now also the TTL index (see below).
 AuditLogSchema.index({ instituteId: 1, createdAt: -1 });
-AuditLogSchema.index({ createdAt: -1 });
+AuditLogSchema.index({ 'actor.userId': 1, createdAt: -1 });
+AuditLogSchema.index({ entity: 1 });
+// Retention (folded from docs/FUTURE_PLANS.md's "AuditLog retention policy" entry): a native Mongo
+// TTL index rather than a scheduled purge job — audit rows need no per-institute-configurable
+// window the way Notification's D23 retention does (accountability value doesn't vary by tenant),
+// so a single fixed long window needs no app-level job/lock/schedule at all. 3 years, matching the
+// FUTURE_PLANS note's "long TTL (2-3 years)" option — the plan's "better: export-to-R2" alternative
+// is unwarranted at this row size (~100-200MB/year, confirmed 2026-08-09), so archiving before
+// deletion isn't worth the added pipeline. Kept as {createdAt:-1} (the pre-existing key/direction,
+// hence pre-existing index name `createdAt_-1`) rather than flipped to ascending — MongoDB rejects
+// a createIndex on an existing key pattern whose options differ (IndexOptionsConflict), so adding
+// expireAfterSeconds here is a same-name drop+recreate either way; keeping the name unchanged lets
+// ensureIndexes.ts's existing reconciliation pattern do it deliberately instead of silently
+// colliding with a same-key different-name index that autoIndex would otherwise just add alongside.
+export const AUDIT_LOG_RETENTION_SECONDS = 3 * 365 * 24 * 60 * 60;
+AuditLogSchema.index({ createdAt: -1 }, { expireAfterSeconds: AUDIT_LOG_RETENTION_SECONDS });
 
 export const AuditLog = mongoose.model<IAuditLog>('AuditLog', AuditLogSchema);
 export default AuditLog;
