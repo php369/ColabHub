@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
+import { ContactLink } from '../ui/ContactLink';
 import { scrollToId } from '../../utils/smoothScroll';
 import { ROUTES } from '../../utils/constants';
 
@@ -68,9 +69,9 @@ export function Footer({ variant = 'links', className, isAuthenticated = false }
     return (
       <div className={className ?? 'text-center text-xs text-textSecondary'}>
         © {year} ColabHub ·{' '}
-        <Link to="/contact" className="transition-colors hover:text-text">
+        <ContactLink className="transition-colors hover:text-text">
           Contact
-        </Link>
+        </ContactLink>
       </div>
     );
   }
@@ -135,9 +136,9 @@ export function Footer({ variant = 'links', className, isAuthenticated = false }
               <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-textSecondary">Support</h3>
               <ul className="mt-4 space-y-2.5 text-sm">
                 <li>
-                  <Link to="/contact" className="text-textSecondary transition-colors hover:text-text">
+                  <ContactLink className="text-textSecondary transition-colors hover:text-text">
                     Contact
-                  </Link>
+                  </ContactLink>
                 </li>
               </ul>
             </nav>

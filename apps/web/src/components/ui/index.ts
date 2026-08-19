@@ -15,7 +15,7 @@ export { CommandPalette } from './CommandPalette';
 export { RichTextEditor } from './RichTextEditor';
 export { NumericStepper } from './NumericStepper';
 export { Separator } from './Separator';
-export { ContactPopoverButton } from './ContactPopoverButton';
+export { ContactLink } from './ContactLink';
 
 // Interactive Components
 export { AnimatedCounter } from './AnimatedCounter';
