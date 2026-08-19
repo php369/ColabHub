@@ -1,7 +1,7 @@
 import { Institute, IInstitute } from '../../models/Institute';
 import { PaymentRecord } from '../../models/PaymentRecord';
 import { RazorpayWebhookEvent } from '../../models/RazorpayWebhookEvent';
-import { getRazorpayGateway } from './razorpayGateway';
+import { getRazorpayGateway, isRazorpayBillable } from './razorpayGateway';
 import { generateInvoiceForPayment } from './invoiceService';
 import { sendNotification } from '../notifications/notificationService';
 import { audit } from '../auditService';
@@ -317,6 +317,17 @@ async function handleSubscriptionCancelled(payload: any): Promise<void> {
   const institute = await findInstituteBySubscription(sub.id);
   if (!institute) return;
 
+  // Unpaid onboarding checkout being thrown away (promo revoke, abandoned Razorpay object).
+  // Do not treat the institute as a cancelled subscriber — they never had access.
+  if (!institute.accessState) {
+    if (institute.razorpaySubscriptionId === sub.id) {
+      institute.razorpaySubscriptionId = undefined;
+      await institute.save();
+      invalidateInstituteCache();
+    }
+    return;
+  }
+
   // Fires once Razorpay actually ends the subscription — either the cycle-end cancellation our
   // own POST /billing/cancel requested (institute.cancelAtCycleEnd was true), or an immediate
   // cancellation triggered some other way (support/dashboard). Either way this webhook, not the
@@ -337,8 +348,75 @@ async function handleSubscriptionCancelled(payload: any): Promise<void> {
   await notifyInstituteAdmins(institute, 'billing.subscription-cancelled', {});
 }
 
+/**
+ * 100% first-cycle (or delayed 100% recurring) checkouts have no Razorpay charge today.
+ * Access is granted when the mandate is authorized, not on subscription.charged.
+ * Guarded on a pending ₹0 PaymentRecord so a normal paid checkout stays capture-driven.
+ */
+async function handleZeroChargeMandate(payload: any): Promise<void> {
+  const sub = payload.payload.subscription.entity;
+  const institute = await findInstituteBySubscription(sub.id);
+  if (!institute) return;
+
+  const record = await PaymentRecord.findOne({ razorpaySubscriptionId: sub.id, status: 'pending' });
+  if (!record || isRazorpayBillable(record.total)) return;
+  if (institute.accessState) return;
+
+  try {
+    const invoice = await generateInvoiceForPayment(record);
+    record.ourInvoiceNumber = invoice.invoiceNumber;
+    record.ourInvoiceUrl = invoice.url;
+  } catch (error) {
+    logger.error('Zero-charge checkout: invoice generation failed — access is still granted', {
+      paymentRecordId: String(record._id),
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  record.status = 'success';
+  await record.save();
+
+  await provisionInstituteOnFirstPayment(institute);
+  institute.billingStatus = 'active';
+  institute.accessState = 'frozen-pending-dns';
+  institute.nextBillingDate = sub.charge_at ? new Date(sub.charge_at * 1000) : institute.nextBillingDate;
+  if (record.promoCodeUsed) {
+    await lockSingleInstitutePromoOnPayment(record.promoCodeUsed, institute._id);
+  }
+  // Unlimited 100% recurring: mandate is on file, but Razorpay cannot bill ₹0, so pause until revoke.
+  const holdUntilRevoke = !!institute.appliedPromoCode && !institute.promoEndsAfterPaidCount;
+  if (holdUntilRevoke && institute.razorpaySubscriptionId) {
+    try {
+      await getRazorpayGateway().pauseSubscription(institute.razorpaySubscriptionId);
+    } catch (error) {
+      logger.error('Failed to pause Razorpay subscription for a 100% recurring promo — next cycle may charge full price', {
+        instituteId: String(institute._id),
+        subscriptionId: institute.razorpaySubscriptionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  await institute.save();
+  invalidateInstituteCache();
+
+  await audit({
+    action: 'billing.payment-captured',
+    entity: 'PaymentRecord',
+    entityId: record._id,
+    after: { instituteId: String(institute._id), total: record.total, cycle: 1, zeroCharge: true },
+  });
+
+  await notifyInstituteAdmins(institute, 'billing.payment-succeeded', {
+    amount: 'Rs. 0.00',
+    invoiceNumber: record.ourInvoiceNumber ?? '',
+    invoiceUrl: record.ourInvoiceUrl ?? '',
+    nextBillingDate: institute.nextBillingDate?.toISOString() ?? '',
+  });
+}
+
 const HANDLERS: Record<string, (payload: any) => Promise<void>> = {
   'subscription.charged': handleSubscriptionCharged,
+  'subscription.authenticated': handleZeroChargeMandate,
+  'subscription.activated': handleZeroChargeMandate,
   'subscription.pending': handleSubscriptionPending,
   'subscription.halted': handleSubscriptionHalted,
   'subscription.completed': handleSubscriptionCompleted,

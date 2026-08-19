@@ -7,6 +7,7 @@ import { config } from '../../config/environment';
 import { audit } from '../auditService';
 import { invalidateInstituteCache } from '../instituteService';
 import { logger } from '../../utils/logger';
+import { PaymentRecord } from '../../models/PaymentRecord';
 
 export interface RecurringCycleSnapshot {
   subtotal: number;
@@ -89,6 +90,16 @@ export async function endRecurringPromoOnInstitute(institute: IInstitute, reason
         reason,
       });
     }
+    try {
+      await getRazorpayGateway().resumeSubscription(institute.razorpaySubscriptionId);
+    } catch (error) {
+        logger.warn('Razorpay resume after promo revoke failed — subscription may not have been paused', {
+        instituteId: String(institute._id),
+        subscriptionId: institute.razorpaySubscriptionId,
+        reason,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   institute.appliedPromoCode = undefined;
@@ -122,7 +133,48 @@ export async function endRecurringPromoForCode(code: string, reason: string): Pr
   return institutes.length;
 }
 
-/** Safety net for a payment whose checkout never ran the permanent lock (legacy pending subs). */
+/**
+ * Revoke: throw away unpaid checkouts that still carry this promo so they cannot complete
+ * at the discounted Razorpay amount. Immediate cancel (they never paid). Failures against
+ * Razorpay are logged — a subscription that was never authorized often cannot be cancelled,
+ * and our pending row is still marked failed so createCheckout will not reuse it.
+ */
+export async function cancelPendingCheckoutsForCode(code: string): Promise<number> {
+  const normalized = code.trim().toUpperCase();
+  const records = await PaymentRecord.find({ promoCodeUsed: normalized, status: 'pending' });
+  const gateway = getRazorpayGateway();
+  for (const record of records) {
+    if (record.razorpaySubscriptionId) {
+      try {
+        await gateway.cancelSubscription(record.razorpaySubscriptionId, false);
+      } catch (error) {
+        logger.error('Failed to cancel unpaid promo checkout at Razorpay — pending row is still voided locally', {
+          paymentRecordId: String(record._id),
+          subscriptionId: record.razorpaySubscriptionId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    record.status = 'failed';
+    await record.save();
+
+    const institute = await Institute.findById(record.instituteId);
+    if (!institute) continue;
+    if (institute.billingStatus === 'active') continue;
+    if (institute.razorpaySubscriptionId && record.razorpaySubscriptionId
+      && institute.razorpaySubscriptionId === record.razorpaySubscriptionId) {
+      institute.razorpaySubscriptionId = undefined;
+    }
+    if (institute.appliedPromoCode === normalized) {
+      institute.appliedPromoCode = undefined;
+      institute.promoEndsAfterPaidCount = undefined;
+    }
+    await institute.save();
+    invalidateInstituteCache();
+  }
+  return records.length;
+}
+
 export async function lockSingleInstitutePromoOnPayment(code: string, instituteId: IInstitute['_id']): Promise<void> {
   const normalized = code.trim().toUpperCase();
   await PromoCode.updateOne(

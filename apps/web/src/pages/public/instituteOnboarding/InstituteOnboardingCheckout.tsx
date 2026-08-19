@@ -43,7 +43,7 @@ interface PreviewResult {
 
 interface CheckoutResult {
   paymentRecordId: string;
-  razorpaySubscriptionId: string;
+  razorpaySubscriptionId?: string;
   razorpayKeyId?: string;
   cycleOneAmountPaise: number;
   cycleTwoAmountPaise: number;
@@ -200,6 +200,12 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
   }, [paymentState, onPaid]);
 
   const openRazorpay = useCallback(async (checkoutResult: CheckoutResult) => {
+    if (!checkoutResult.razorpaySubscriptionId) {
+      setPaymentState('captured');
+      toast.success('Free access is being set up.');
+      onPaid();
+      return;
+    }
     const ready = await loadRazorpayCheckoutScript();
     if (!ready || !(window as any).Razorpay) {
       setError('Could not load the payment element — check your connection and try again.');
@@ -215,7 +221,11 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
       theme: { color: RAZORPAY_THEME_HEX },
       handler: () => {
         setPaymentState('captured');
-        toast.success('Payment received — confirming with your bank now.');
+        toast.success(
+          checkoutResult.cycleOneAmountPaise === 0
+            ? 'Payment method saved — confirming now.'
+            : 'Payment received — confirming with your bank now.',
+        );
         onPaid();
       },
       modal: { ondismiss: () => setPaymentState('dismissed') },
@@ -434,7 +444,9 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
 
               <h2 className="mt-7 text-base font-semibold text-[#2E2A26]">Payment</h2>
               <p className="mt-1.5 text-sm leading-relaxed text-[#7A736A]">
-                You'll securely enter your card, UPI, or netbanking details in Razorpay's window.
+                {totalPaise === 0
+                  ? 'Today is ₹0. Razorpay still needs a card or UPI so billing can start later if this offer ends.'
+                  : "You'll securely enter your card, UPI, or netbanking details in Razorpay's window."}
               </p>
 
               <button
@@ -445,6 +457,10 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
               >
                 {loading || paymentState === 'processing' ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
+                ) : result && !result.razorpaySubscriptionId ? (
+                  'Start free access'
+                ) : result && result.cycleOneAmountPaise === 0 ? (
+                  'Set up payment method'
                 ) : result ? (
                   `Subscribe — pay ${formatPaise(result.cycleOneAmountPaise)}`
                 ) : (

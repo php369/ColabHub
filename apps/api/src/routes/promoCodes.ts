@@ -6,7 +6,7 @@ import { PromoCode } from '../models/PromoCode';
 import { PaymentRecord } from '../models/PaymentRecord';
 import { Institute } from '../models/Institute';
 import { audit } from '../services/auditService';
-import { endRecurringPromoForCode } from '../services/paymentGateway/promoRecurring';
+import { endRecurringPromoForCode, cancelPendingCheckoutsForCode } from '../services/paymentGateway/promoRecurring';
 
 /**
  * M5 (MONETIZATION_PLAN.md): global-admin-only promo-code management panel. Deliberately
@@ -129,6 +129,11 @@ router.patch('/:id', authenticate, authorize('admin'), asyncHandler(async (req: 
   await promo.save();
 
   if (before.active && !promo.active) {
+    try {
+      await cancelPendingCheckoutsForCode(promo.code);
+    } catch {
+      // Local pending rows are the source of truth; Razorpay cancel is best-effort.
+    }
     try {
       await endRecurringPromoForCode(promo.code, 'promo-revoked');
     } catch {

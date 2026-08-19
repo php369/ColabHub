@@ -11,6 +11,7 @@ import { PromoCode } from '../../models/PromoCode';
 import { PlatformBillingConfig } from '../../models/PlatformBillingConfig';
 import { User } from '../../models/User';
 import { invalidateInstituteCache } from '../../services/instituteService';
+import { StorageService } from '../../services/storageService';
 
 const LOG_ONLY_PLAN_ID_PREFIX = 'plan_logonly_';
 
@@ -36,6 +37,8 @@ jest.mock('../../services/paymentGateway/razorpayGateway', () => {
       fetchSubscription: jest.fn(),
       cancelSubscription: jest.fn(),
       updateSubscriptionPlan: jest.fn(),
+      pauseSubscription: jest.fn(),
+      resumeSubscription: jest.fn(),
       verifyWebhookSignature: jest.fn(),
     }),
   };
@@ -70,6 +73,7 @@ describe('M4 — checkoutService', () => {
       paidCount: 0,
       remainingCount: params.totalCount,
     }));
+    (StorageService.uploadFile as jest.Mock).mockResolvedValue({ url: 'r2://invoices/test.pdf', path: 'invoices/test.pdf', size: 100 });
 
     const institute = await Institute.create({
       name: 'M4 Checkout Test University',
@@ -190,6 +194,57 @@ describe('M4 — checkoutService', () => {
     });
     await expect(createCheckout({ instituteId: String(other._id), promoCode: openCode.code })).rejects.toThrow(CheckoutError);
     await Institute.deleteMany({ _id: other._id });
+  });
+
+  it('does not send ₹0 to Razorpay for a 100% first-cycle promo — uses the full-price plan and a zero addon', async () => {
+    const promo = await PromoCode.create({
+      code: 'FREE100', discountType: 'percent', discountValue: 100, active: true, createdBy: adminId,
+    });
+    const result = await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
+    expect(result.cycleOneAmountPaise).toBe(0);
+    expect(result.cycleTwoAmountPaise).toBeGreaterThan(0);
+    expect(result.razorpaySubscriptionId).toBeDefined();
+    expect(mockCreateSubscription).toHaveBeenCalled();
+    expect(mockCreateSubscription.mock.calls[0][0].cycleOneAmountPaise).toBe(0);
+    for (const call of mockCreatePlan.mock.calls) {
+      expect((call[0] as { amountPaise: number }).amountPaise).toBeGreaterThanOrEqual(100);
+    }
+  });
+
+  it('collects a Razorpay mandate for an unlimited 100% recurring promo instead of skipping checkout', async () => {
+    const promo = await PromoCode.create({
+      code: 'COMP100', discountType: 'percent', discountValue: 100, active: true, createdBy: adminId,
+      duration: 'recurring',
+    });
+    const result = await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
+    expect(result.cycleOneAmountPaise).toBe(0);
+    expect(result.razorpaySubscriptionId).toBeDefined();
+    expect(mockCreateSubscription).toHaveBeenCalled();
+    expect(mockCreateSubscription.mock.calls[0][0].cycleOneAmountPaise).toBe(0);
+    for (const call of mockCreatePlan.mock.calls) {
+      expect((call[0] as { amountPaise: number }).amountPaise).toBeGreaterThanOrEqual(100);
+    }
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.appliedPromoCode).toBe('COMP100');
+    const record = await PaymentRecord.findById(result.paymentRecordId);
+    expect(record!.status).toBe('pending');
+    expect(record!.total).toBe(0);
+  });
+
+  it('delays Razorpay start_at for a 100% recurring promo with a cycle limit, still on the full-price plan', async () => {
+    const promo = await PromoCode.create({
+      code: 'YEARFREE', discountType: 'percent', discountValue: 100, active: true, createdBy: adminId,
+      duration: 'recurring', recurringCycleLimit: 12,
+    });
+    const before = Math.floor(Date.now() / 1000);
+    await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
+    expect(mockCreateSubscription).toHaveBeenCalled();
+    const startAt = mockCreateSubscription.mock.calls[0][0].startAt as number;
+    expect(startAt).toBeGreaterThanOrEqual(before + 12 * 30 * 24 * 60 * 60 - 5);
+    expect(mockCreateSubscription.mock.calls[0][0].cycleOneAmountPaise).toBe(0);
+    for (const call of mockCreatePlan.mock.calls) {
+      expect((call[0] as { amountPaise: number }).amountPaise).toBeGreaterThanOrEqual(100);
+    }
   });
 
   it('rejects an inactive promo code', async () => {

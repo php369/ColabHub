@@ -3,7 +3,7 @@ import { Institute, IInstitute } from '../../models/Institute';
 import { PromoCode, IPromoCode } from '../../models/PromoCode';
 import { PaymentRecord } from '../../models/PaymentRecord';
 import { PlatformBillingConfig } from '../../models/PlatformBillingConfig';
-import { getRazorpayGateway } from './razorpayGateway';
+import { getRazorpayGateway, isRazorpayBillable } from './razorpayGateway';
 import { computeCycleAmounts, gstinMatchesStateName, CycleAmounts, DiscountInput, STANDARD_TIER_MONTHLY_PRICE_PAISE } from './pricingService';
 import {
   freezeRecurringCycleAmounts,
@@ -113,7 +113,7 @@ export interface CreateCheckoutInput {
 
 export interface CreateCheckoutResult {
   paymentRecordId: string;
-  razorpaySubscriptionId: string;
+  razorpaySubscriptionId?: string;
   razorpayKeyId: string | undefined;
   cycleOneAmountPaise: number;
   cycleTwoAmountPaise: number;
@@ -193,6 +193,8 @@ interface ResolvedCheckoutPricing {
   promo: ResolvedPromo | undefined;
   cycleOne: CycleAmounts;
   cycleTwo: CycleAmounts;
+  /** Always undiscounted — used when a 100% recurring promo cannot mint a ₹0 Razorpay plan. */
+  cycleFull: CycleAmounts;
 }
 
 /**
@@ -240,8 +242,9 @@ async function resolveCheckoutPricing(institute: IInstitute, promoCodeInput: str
   const cycleOne = computeCycleAmounts(monthlyAmountPaise, sameState, promo);
   const recurringPromo = promo?.duration === 'recurring' ? promo : undefined;
   const cycleTwo = computeCycleAmounts(monthlyAmountPaise, sameState, recurringPromo);
+  const cycleFull = computeCycleAmounts(monthlyAmountPaise, sameState, undefined);
 
-  return { tier, monthlyAmountPaise, promo, cycleOne, cycleTwo };
+  return { tier, monthlyAmountPaise, promo, cycleOne, cycleTwo, cycleFull };
 }
 
 export interface PreviewCheckoutResult {
@@ -299,21 +302,28 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
   if (institute.razorpaySubscriptionId) {
     const pendingRecord = await PaymentRecord.findOne({ instituteId: institute._id, razorpaySubscriptionId: institute.razorpaySubscriptionId, status: 'pending' });
     if (pendingRecord) {
-      return {
-        paymentRecordId: String(pendingRecord._id),
-        razorpaySubscriptionId: institute.razorpaySubscriptionId,
-        razorpayKeyId: config.RAZORPAY_KEY_ID,
-        cycleOneAmountPaise: pendingRecord.total,
-        cycleTwoAmountPaise: institute.recurringCycleAmounts?.total ?? pendingRecord.total,
-        subtotalPaise: pendingRecord.subtotal,
-        discountAmountPaise: pendingRecord.discountAmount,
-        taxPaise: pendingRecord.taxAmount.cgst + pendingRecord.taxAmount.sgst + pendingRecord.taxAmount.igst,
-        promoCode: pendingRecord.promoCodeUsed,
-      };
+      let reusable = true;
+      if (pendingRecord.promoCodeUsed) {
+        const live = await PromoCode.findOne({ code: pendingRecord.promoCodeUsed });
+        if (!live?.active) reusable = false;
+      }
+      if (reusable) {
+        return {
+          paymentRecordId: String(pendingRecord._id),
+          razorpaySubscriptionId: institute.razorpaySubscriptionId,
+          razorpayKeyId: config.RAZORPAY_KEY_ID,
+          cycleOneAmountPaise: pendingRecord.total,
+          cycleTwoAmountPaise: institute.recurringCycleAmounts?.total ?? pendingRecord.total,
+          subtotalPaise: pendingRecord.subtotal,
+          discountAmountPaise: pendingRecord.discountAmount,
+          taxPaise: pendingRecord.taxAmount.cgst + pendingRecord.taxAmount.sgst + pendingRecord.taxAmount.igst,
+          promoCode: pendingRecord.promoCodeUsed,
+        };
+      }
     }
   }
 
-  const { tier, promo, cycleOne, cycleTwo } = await resolveCheckoutPricing(institute, input.promoCode);
+  const { tier, promo, cycleOne, cycleTwo, cycleFull } = await resolveCheckoutPricing(institute, input.promoCode);
 
   // Claim a one-institute code before talking to Razorpay so a concurrent checkout cannot
   // mint a second subscription, then lose the lock. Preview never locks — only Pay does.
@@ -324,8 +334,20 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
     }
   }
 
+  const cycleOneBillable = isRazorpayBillable(cycleOne.total);
+  const recurringPlanBillable = isRazorpayBillable(planAmountPaise(cycleTwo));
+  // Unlimited 100% recurring still goes through Razorpay so a card/UPI mandate is on file.
+  // We cannot mint a ₹0 plan; the full-price plan is paused after authorization until revoke.
+  const unlimitedHundredOff = !cycleOneBillable && !recurringPlanBillable && !promo?.recurringCycleLimit;
+
   const gateway = getRazorpayGateway();
-  const startAt = Math.floor(Date.now() / 1000) + BILLING_PERIOD_SECONDS;
+  const now = Math.floor(Date.now() / 1000);
+  // 100% recurring with a cycle limit: skip the free months on Razorpay by delaying start_at,
+  // and bill the full-price plan when the free period ends. 100% first-cycle keeps the usual
+  // +30d start_at (cycle 2) with no addon for cycle 1.
+  const startAt = !cycleOneBillable && !recurringPlanBillable && promo?.recurringCycleLimit
+    ? now + promo.recurringCycleLimit * BILLING_PERIOD_SECONDS
+    : now + BILLING_PERIOD_SECONDS;
   const subscriptionParams = {
     startAt,
     totalCount: MAX_TOTAL_COUNT,
@@ -336,7 +358,8 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
     notes: { instituteId: String(institute._id) },
   };
 
-  const useRecurringDiscountedPlan = promo?.duration === 'recurring' && cycleTwo.discountAmount > 0;
+  const useRecurringDiscountedPlan = promo?.duration === 'recurring' && recurringPlanBillable && cycleTwo.discountAmount > 0;
+  const delayedFullPriceAfterFreePeriod = !cycleOneBillable && !recurringPlanBillable && !!promo?.recurringCycleLimit;
 
   async function resolveCheckoutPlanId(forceRecreateFullPrice: boolean): Promise<string> {
     const fullPricePlanId = tier === 'standard'
@@ -389,36 +412,16 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
     status: 'pending',
     razorpaySubscriptionId: subscription.id,
     timestamp: new Date(),
-    billedTo: institute.billToUniversity ? 'university' : 'individual',
-    payer: {
-      name: institute.pointOfContact.name,
-      email: institute.pointOfContact.email,
-      mobile: institute.pointOfContact.phone,
-    },
-    addressee: institute.billToUniversity
-      ? {
-          legalName: institute.legalName,
-          gstin: institute.gstin,
-          line1: institute.billingAddress!.line1,
-          line2: institute.billingAddress!.line2,
-          city: institute.billingAddress!.city,
-          state: institute.billingAddress!.state,
-          pin: institute.billingAddress!.pin,
-        }
-      : {
-          line1: institute.payerAddress!.line1,
-          line2: institute.payerAddress!.line2,
-          city: institute.payerAddress!.city,
-          state: institute.payerAddress!.state,
-          pin: institute.payerAddress!.pin,
-        },
+    ...invoiceParties(institute),
   });
 
   institute.razorpaySubscriptionId = subscription.id;
-  institute.recurringCycleAmounts = freezeRecurringCycleAmounts(cycleTwo);
-  if (useRecurringDiscountedPlan && promo) {
+  institute.recurringCycleAmounts = freezeRecurringCycleAmounts(
+    delayedFullPriceAfterFreePeriod || unlimitedHundredOff ? cycleFull : cycleTwo,
+  );
+  if ((useRecurringDiscountedPlan || unlimitedHundredOff) && promo) {
     institute.appliedPromoCode = promo.code;
-    institute.promoEndsAfterPaidCount = promo.recurringCycleLimit;
+    institute.promoEndsAfterPaidCount = unlimitedHundredOff ? undefined : promo.recurringCycleLimit;
   } else {
     institute.appliedPromoCode = undefined;
     institute.promoEndsAfterPaidCount = undefined;
@@ -452,3 +455,32 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
     promoCode: promo?.code,
   };
 }
+
+function invoiceParties(institute: IInstitute) {
+  return {
+    billedTo: (institute.billToUniversity ? 'university' : 'individual') as 'university' | 'individual',
+    payer: {
+      name: institute.pointOfContact.name,
+      email: institute.pointOfContact.email,
+      mobile: institute.pointOfContact.phone,
+    },
+    addressee: institute.billToUniversity
+      ? {
+          legalName: institute.legalName,
+          gstin: institute.gstin,
+          line1: institute.billingAddress!.line1,
+          line2: institute.billingAddress!.line2,
+          city: institute.billingAddress!.city,
+          state: institute.billingAddress!.state,
+          pin: institute.billingAddress!.pin,
+        }
+      : {
+          line1: institute.payerAddress!.line1,
+          line2: institute.payerAddress!.line2,
+          city: institute.payerAddress!.city,
+          state: institute.payerAddress!.state,
+          pin: institute.payerAddress!.pin,
+        },
+  };
+}
+

@@ -81,6 +81,25 @@ function subscriptionCancelledPayload(subscriptionId: string) {
   };
 }
 
+function subscriptionAuthenticatedPayload(subscriptionId: string) {
+  return {
+    entity: 'event', account_id: 'acc_test', event: 'subscription.authenticated', contains: ['subscription'],
+    payload: {
+      subscription: {
+        entity: {
+          id: subscriptionId, entity: 'subscription', plan_id: 'plan_test', customer_id: 'cust_test',
+          status: 'authenticated', type: 2, current_start: null, current_end: null, ended_at: null,
+          quantity: 1, notes: {}, charge_at: 1570213800, start_at: 1570213800, end_at: 2102178600,
+          auth_attempts: 0, total_count: 1200, paid_count: 0, customer_notify: true,
+          created_at: 1567689895, expire_by: null, short_url: null, has_scheduled_changes: false,
+          change_scheduled_at: null, source: 'api', remaining_count: 1200,
+        },
+      },
+    },
+    created_at: 1567689900,
+  };
+}
+
 function subscriptionPendingPayload(subscriptionId: string) {
   return {
     entity: 'event', account_id: 'acc_test', event: 'subscription.pending', contains: ['subscription'],
@@ -435,6 +454,52 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     const institute = await Institute.findById(instituteId);
     expect(institute!.accessState).toBe('cancelled');
     expect(institute!.billingStatus).toBe('cancelled');
+  });
+
+  it('zero-charge pending checkout unlocks on subscription.authenticated, not on a ₹0 charge', async () => {
+    const subId = `sub_${instituteId}_zero`;
+    await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: subId });
+    invalidateInstituteCache();
+
+    await PaymentRecord.create({
+      instituteId, subtotal: 40_00_000, discountAmount: 40_00_000, taxAmount: { cgst: 0, sgst: 0, igst: 0 },
+      total: 0, status: 'pending', razorpaySubscriptionId: subId, timestamp: new Date(),
+      billedTo: 'university',
+      payer: { name: 'Jane POC', email: 'poc@example.com', mobile: '9876543210' },
+      addressee: { legalName: 'Test University Legal', gstin: '27AAAAA0000A1Z5', line1: '1 Campus Rd', city: 'Mumbai', state: 'Maharashtra', pin: '400001' },
+    });
+
+    const body = JSON.stringify(subscriptionAuthenticatedPayload(subId));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('zero-auth'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBe('frozen-pending-dns');
+    expect(institute!.billingStatus).toBe('active');
+    const record = await PaymentRecord.findOne({ razorpaySubscriptionId: subId });
+    expect(record!.status).toBe('success');
+    expect(record!.total).toBe(0);
+  });
+
+  it('subscription.authenticated is a no-op for a billable pending checkout (capture-driven)', async () => {
+    const subId = `sub_${instituteId}_auth_paid`;
+    await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: subId });
+    invalidateInstituteCache();
+
+    await PaymentRecord.create({
+      instituteId, subtotal: 40_00_000, discountAmount: 0, taxAmount: { cgst: 0, sgst: 0, igst: 7_20_000 },
+      total: 47_20_000, status: 'pending', razorpaySubscriptionId: subId, timestamp: new Date(),
+      billedTo: 'university',
+      payer: { name: 'Jane POC', email: 'poc@example.com', mobile: '9876543210' },
+      addressee: { legalName: 'Test University Legal', gstin: '27AAAAA0000A1Z5', line1: '1 Campus Rd', city: 'Mumbai', state: 'Maharashtra', pin: '400001' },
+    });
+
+    const body = JSON.stringify(subscriptionAuthenticatedPayload(subId));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('auth-paid'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBeUndefined();
+    const record = await PaymentRecord.findOne({ razorpaySubscriptionId: subId });
+    expect(record!.status).toBe('pending');
   });
 
   it('dedupes a redelivered event by X-Razorpay-Event-Id — second delivery is a no-op', async () => {

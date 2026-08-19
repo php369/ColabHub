@@ -281,7 +281,7 @@ export function PromoCodesPage() {
         open={!!revokeTarget}
         onOpenChange={(open) => { if (!open) setRevokeTarget(null); }}
         title="Revoke promo code"
-        description={revokeTarget ? `"${revokeTarget.code}" will stop working for new checkouts, and any institute already using it will lose the discount from their next billing cycle. Reopening later will not put those discounts back.` : ''}
+        description={revokeTarget ? `"${revokeTarget.code}" will stop working for new checkouts. Unpaid checkouts using it will be cancelled. Institutes already subscribed lose the discount from their next billing cycle. Reopening later will not put those discounts back.` : ''}
         confirmText="Revoke"
         destructive
         onConfirm={() => { if (revokeTarget) patchMutation.mutate({ id: revokeTarget._id, active: false }); }}

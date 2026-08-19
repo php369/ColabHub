@@ -53,7 +53,7 @@ describe('M5 — promo code management', () => {
   afterEach(async () => {
     await PromoCode.deleteMany({ code: /^M5TEST/ });
     await PaymentRecord.deleteMany({ instituteId });
-    await Institute.updateOne({ _id: instituteId }, { $unset: { appliedPromoCode: 1, promoEndsAfterPaidCount: 1 } });
+    await Institute.updateOne({ _id: instituteId }, { $unset: { appliedPromoCode: 1, promoEndsAfterPaidCount: 1, razorpaySubscriptionId: 1 } });
   });
 
   it('creates a percent promo code, rejecting a >100% value', async () => {
@@ -157,6 +157,29 @@ describe('M5 — promo code management', () => {
     expect(reopened.body.data.promoCode.closedToNew).toBe(false);
     const notRestored = await Institute.findById(instituteId);
     expect(notRestored!.appliedPromoCode).toBeUndefined();
+  });
+
+  it('revoke marks unpaid pending checkouts as failed so they cannot complete at the discounted amount', async () => {
+    const created = await request(app).post('/api/v1/promo-codes').set('Authorization', `Bearer ${adminToken}`)
+      .send({ code: `M5TEST-PENDING-${suffix()}`, discountType: 'percent', discountValue: 20 });
+    const promo = created.body.data.promoCode;
+
+    await PaymentRecord.create({
+      instituteId, subtotal: 4000000, discountAmount: 800000, taxAmount: { cgst: 0, sgst: 0, igst: 576000 },
+      total: 3776000, promoCodeUsed: promo.code, billedTo: 'individual' as const, status: 'pending',
+      razorpaySubscriptionId: 'sub_pending_promo',
+      payer: { name: 'Test Payer', email: 'payer@example.com', mobile: '9999999999' },
+      addressee: { line1: 'Addr', city: 'City', state: 'State', pin: '000000' },
+    });
+    await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: 'sub_pending_promo' });
+
+    const revoked = await request(app).patch(`/api/v1/promo-codes/${promo._id}`).set('Authorization', `Bearer ${adminToken}`).send({ active: false });
+    expect(revoked.status).toBe(200);
+
+    const pending = await PaymentRecord.findOne({ promoCodeUsed: promo.code });
+    expect(pending!.status).toBe('failed');
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.razorpaySubscriptionId).toBeUndefined();
   });
 
   it('reconstructs redemptions from successful PaymentRecords only, ignoring pending/failed', async () => {

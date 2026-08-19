@@ -19,6 +19,13 @@ import { logger } from '../../utils/logger';
 
 const RAZORPAY_API_BASE = 'https://api.razorpay.com/v1';
 
+/** Razorpay rejects plan and addon amounts below ₹1. Never send 0 to /plans or addons. */
+export const RAZORPAY_MIN_AMOUNT_PAISE = 100;
+
+export function isRazorpayBillable(amountPaise: number): boolean {
+  return amountPaise >= RAZORPAY_MIN_AMOUNT_PAISE;
+}
+
 /** Log-only stub plan ids — never valid against the live Razorpay API. */
 export const LOG_ONLY_PLAN_ID_PREFIX = 'plan_logonly_';
 
@@ -86,6 +93,9 @@ export interface RazorpayGateway {
    * cycle — the institute-facing cancel action always uses this; `false` is immediate and is
    * currently unused by any route but kept available for support/admin tooling. */
   cancelSubscription(subscriptionId: string, cancelAtCycleEnd: boolean): Promise<void>;
+  /** Pause so a 100% recurring promo can collect a mandate without charging until revoke. */
+  pauseSubscription(subscriptionId: string): Promise<void>;
+  resumeSubscription(subscriptionId: string): Promise<void>;
   /** Swap the subscription onto a different Plan (`now` or at `cycle_end`). Used to end a recurring promo. */
   updateSubscriptionPlan(subscriptionId: string, planId: string, scheduleChangeAt: 'now' | 'cycle_end'): Promise<void>;
   fetchSubscriptionInvoices(subscriptionId: string): Promise<RazorpaySubscriptionInvoice[]>;
@@ -148,25 +158,30 @@ class LiveRazorpayGateway implements RazorpayGateway {
   }
 
   async createSubscription(params: RazorpaySubscriptionParams): Promise<RazorpaySubscription> {
+    const body: Record<string, unknown> = {
+      plan_id: params.planId,
+      total_count: params.totalCount,
+      quantity: 1,
+      start_at: params.startAt,
+      customer_notify: 1,
+      notes: params.notes ?? {},
+    };
+    // A ₹0 addon (100% first-cycle promo) is rejected with "amount must be at least ₹1".
+    // Omit it: cycle 1 is free, the Plan bills from start_at (our cycle 2).
+    if (isRazorpayBillable(params.cycleOneAmountPaise)) {
+      body.addons = [
+        {
+          item: {
+            name: params.cycleOneDescription,
+            amount: params.cycleOneAmountPaise,
+            currency: 'INR',
+          },
+        },
+      ];
+    }
     const data = await this.request('/subscriptions', {
       method: 'POST',
-      body: JSON.stringify({
-        plan_id: params.planId,
-        total_count: params.totalCount,
-        quantity: 1,
-        start_at: params.startAt,
-        customer_notify: 1,
-        notes: params.notes ?? {},
-        addons: [
-          {
-            item: {
-              name: params.cycleOneDescription,
-              amount: params.cycleOneAmountPaise,
-              currency: 'INR',
-            },
-          },
-        ],
-      }),
+      body: JSON.stringify(body),
     });
     return mapSubscription(data);
   }
@@ -180,6 +195,20 @@ class LiveRazorpayGateway implements RazorpayGateway {
     await this.request(`/subscriptions/${subscriptionId}/cancel`, {
       method: 'POST',
       body: JSON.stringify({ cancel_at_cycle_end: cancelAtCycleEnd ? 1 : 0 }),
+    });
+  }
+
+  async pauseSubscription(subscriptionId: string): Promise<void> {
+    await this.request(`/subscriptions/${subscriptionId}/pause`, {
+      method: 'POST',
+      body: JSON.stringify({ pause_at: 'now' }),
+    });
+  }
+
+  async resumeSubscription(subscriptionId: string): Promise<void> {
+    await this.request(`/subscriptions/${subscriptionId}/resume`, {
+      method: 'POST',
+      body: JSON.stringify({ resume_at: 'now' }),
     });
   }
 
@@ -241,6 +270,14 @@ class LogOnlyRazorpayGateway implements RazorpayGateway {
 
   async cancelSubscription(subscriptionId: string, cancelAtCycleEnd: boolean): Promise<void> {
     logger.info(`💳 [log-only razorpay] cancelSubscription ${subscriptionId} cancelAtCycleEnd=${cancelAtCycleEnd}`);
+  }
+
+  async pauseSubscription(subscriptionId: string): Promise<void> {
+    logger.info(`💳 [log-only razorpay] pauseSubscription ${subscriptionId}`);
+  }
+
+  async resumeSubscription(subscriptionId: string): Promise<void> {
+    logger.info(`💳 [log-only razorpay] resumeSubscription ${subscriptionId}`);
   }
 
   async updateSubscriptionPlan(subscriptionId: string, planId: string, scheduleChangeAt: 'now' | 'cycle_end'): Promise<void> {
