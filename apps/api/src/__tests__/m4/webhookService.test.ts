@@ -501,7 +501,7 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     });
   });
 
-  it('M3.1: subscription.cancelled flips accessState/billingStatus to cancelled regardless of how it was triggered', async () => {
+  it('M3.1: subscription.cancelled with no remaining cycle flips accessState to cancelled', async () => {
     const subId = `sub_${instituteId}_cancel`;
     await Institute.updateOne({ _id: instituteId }, {
       razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active', cancelAtCycleEnd: true,
@@ -514,6 +514,24 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     const institute = await Institute.findById(instituteId);
     expect(institute!.accessState).toBe('cancelled');
     expect(institute!.billingStatus).toBe('cancelled');
+  });
+
+  it('subscription.cancelled during a remaining cycle keeps access until nextBillingDate', async () => {
+    const subId = `sub_${instituteId}_cancel_honor`;
+    await Institute.updateOne({ _id: instituteId }, {
+      razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active', cancelAtCycleEnd: true,
+      nextBillingDate: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000),
+    });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionCancelledPayload(subId));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('cancelled-honor'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBe('active');
+    expect(institute!.billingStatus).toBe('active');
+    expect(institute!.cancelAtCycleEnd).toBe(true);
+    expect(getEffectiveAccessState(institute!)).toBe('active');
   });
 
   it('subscription.cancelled after unpaid DNS withdraws access (frozen-pending-dns → cancelled)', async () => {
@@ -600,7 +618,7 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     expect(institute!.cardOnFile?.method).toBe('netbanking');
     expect(institute!.cardOnFile?.bank).toBe('HDFC');
     expect(mockRefundPayment).toHaveBeenCalledWith('pay_hold_1', 100);
-    expect(mockUpdateSubscriptionStartAt).toHaveBeenCalled();
+    expect(mockUpdateSubscriptionStartAt).not.toHaveBeenCalled();
   });
 
   it('subscription.authenticated is a no-op for a billable pending checkout (capture-driven)', async () => {

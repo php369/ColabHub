@@ -216,15 +216,19 @@ describe('M3.1 — POST /billing/cancel', () => {
     expect(institute!.cancelAtCycleEnd).toBeFalsy(); // nothing persisted from the failed attempt — a retry is safe
   });
 
-  it('cancels immediately when Razorpay has no billing cycle yet (authenticated)', async () => {
+  it('cancels Razorpay immediately for authenticated subs but keeps access until nextBillingDate', async () => {
     mockFetchSubscription.mockResolvedValueOnce({
-      id: 'sub_mock', status: 'authenticated', shortUrl: null, chargeAt: null, startAt: 0, paidCount: 0, remainingCount: 12,
+      id: 'sub_mock', status: 'authenticated', shortUrl: null, chargeAt: Math.floor(Date.now() / 1000) + 20 * 24 * 60 * 60, startAt: 0, paidCount: 0, remainingCount: 12,
     });
     const res = await request(app).post('/api/v1/billing/cancel').set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(200);
-    expect(res.body.data.immediate).toBe(true);
-    expect(res.body.data.cancelAtCycleEnd).toBe(false);
+    expect(res.body.data.immediate).toBe(false);
+    expect(res.body.data.cancelAtCycleEnd).toBe(true);
     expect(mockCancelSubscription).toHaveBeenCalledWith(subscriptionId, false);
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBe('active');
+    expect(institute!.cancelAtCycleEnd).toBe(true);
   });
 
   it('rejects a second cancel request once one is already scheduled', async () => {

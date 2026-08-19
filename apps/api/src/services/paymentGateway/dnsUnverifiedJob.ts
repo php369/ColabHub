@@ -21,14 +21,19 @@ export async function scheduleCancelAtCycleEnd(
 
   try {
     await getRazorpayGateway().cancelSubscription(institute.razorpaySubscriptionId, true);
-  } catch (error) {
-    logger.error('Failed to schedule cycle-end cancellation', {
-      instituteId: String(institute._id),
-      subscriptionId: institute.razorpaySubscriptionId,
-      reason,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return false;
+  } catch (cycleEndError) {
+    try {
+      await getRazorpayGateway().cancelSubscription(institute.razorpaySubscriptionId, false);
+    } catch (error) {
+      logger.error('Failed to schedule cycle-end cancellation', {
+        instituteId: String(institute._id),
+        subscriptionId: institute.razorpaySubscriptionId,
+        reason,
+        error: error instanceof Error ? error.message : String(error),
+        cycleEndError: cycleEndError instanceof Error ? cycleEndError.message : String(cycleEndError),
+      });
+      return false;
+    }
   }
 
   institute.cancelAtCycleEnd = true;

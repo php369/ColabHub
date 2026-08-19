@@ -2,7 +2,7 @@ import { WindowService } from '../services/windowService';
 import { purgeExpiredNotifications } from '../services/notifications/retentionService';
 import { runDigestJob } from '../services/notifications/digestService';
 import { runDeadlineReminders } from '../services/deadlineReminderService';
-import { runGracePeriodExpiryCheck } from '../services/paymentGateway/gracePeriodJob';
+import { runGracePeriodExpiryCheck, runScheduledCancelExpiry } from '../services/paymentGateway/gracePeriodJob';
 import { runUnverifiedDnsSubscriptionExpiry } from '../services/paymentGateway/dnsUnverifiedJob';
 import { purgeAbandonedEnrollments } from '../services/enrollmentCleanupService';
 import { acquireJobLock } from './jobLock';
@@ -86,6 +86,17 @@ const jobs: JobDefinition[] = [
       const result = await runGracePeriodExpiryCheck();
       if (result.suspended > 0) {
         logger.info(`Grace period expiry: suspended ${result.suspended} institute(s) for non-payment`);
+      }
+    },
+  },
+  {
+    name: 'billing-scheduled-cancel-expiry',
+    schedule: '*/15 * * * *',
+    fallbackIntervalMs: 15 * 60 * 1000,
+    run: async () => {
+      const result = await runScheduledCancelExpiry();
+      if (result.ended > 0) {
+        logger.info(`Scheduled cancel expiry: ended access for ${result.ended} institute(s)`);
       }
     },
   },

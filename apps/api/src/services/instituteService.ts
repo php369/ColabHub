@@ -311,11 +311,22 @@ export async function runDnsVerificationCheck(institute: IInstitute): Promise<Dn
  * authority for read paths (the gate in middleware/auth.ts), not a substitute for the write.
  */
 export function getEffectiveAccessState(
-  institute: Pick<IInstitute, 'accessState' | 'gracePeriodEndsAt'> | null | undefined
+  institute: Pick<IInstitute, 'accessState' | 'gracePeriodEndsAt' | 'cancelAtCycleEnd' | 'nextBillingDate'> | null | undefined
 ): InstituteAccessState {
   const stored = institute?.accessState ?? 'active';
+  if (stored === 'cancelled' || stored === 'suspended-non-payment') return stored;
   if (stored === 'overdue' && institute?.gracePeriodEndsAt && institute.gracePeriodEndsAt.getTime() < Date.now()) {
     return 'suspended-non-payment';
+  }
+  // Razorpay may end an e-mandate immediately (authenticated / emandate cannot cycle-end
+  // cancel). We still owe the institute the rest of the billed cycle — lock out only once
+  // that date has passed, even if this job never runs.
+  if (
+    institute?.cancelAtCycleEnd
+    && institute.nextBillingDate
+    && institute.nextBillingDate.getTime() <= Date.now()
+  ) {
+    return 'cancelled';
   }
   return stored;
 }

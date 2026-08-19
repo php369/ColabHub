@@ -378,10 +378,15 @@ router.get('/invoices/:invoiceNumber', authenticate, authorize('admin', 'institu
 const CYCLE_END_CANCEL_STATUSES = new Set(['active', 'pending', 'halted']);
 const ALREADY_ENDED_STATUSES = new Set(['cancelled', 'completed', 'expired']);
 
+function hasPortalAccess(institute: { accessState?: string | null }): boolean {
+  return !!institute.accessState && institute.accessState !== 'cancelled';
+}
+
 /**
- * POST /cancel — cycle-end when Razorpay has a billing cycle in progress; immediate cancel when
- * the subscription is only authenticated/paused/created (cycle-end is rejected with 400).
- * `accessState` still flips only from `subscription.cancelled`.
+ * POST /cancel — Razorpay cycle-end when a billing cycle is in progress; immediate on Razorpay
+ * when the sub is only authenticated/paused/created (cycle-end is a 400, especially e-mandate).
+ * If the institute already has portal access, we still honor the remaining cycle ourselves:
+ * `accessState` flips only when `nextBillingDate` passes (webhook + lazy gate + job).
  */
 router.post('/cancel', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const instituteId = resolveScopedInstituteId(req);
@@ -401,9 +406,11 @@ router.post('/cancel', authenticate, authorize('admin', 'institute-admin'), asyn
 
   const gateway = getRazorpayGateway();
   let liveStatus: string | undefined;
+  let liveChargeAt: number | null = null;
   try {
     const live = await gateway.fetchSubscription(institute.razorpaySubscriptionId);
     liveStatus = live.status;
+    liveChargeAt = live.chargeAt;
   } catch (err) {
     logger.warn(`Razorpay fetchSubscription failed before cancel for institute ${institute._id}: ${(err as Error).message}`);
   }
@@ -411,6 +418,24 @@ router.post('/cancel', authenticate, authorize('admin', 'institute-admin'), asyn
   if (liveStatus && ALREADY_ENDED_STATUSES.has(liveStatus)) {
     institute.cancelAtCycleEnd = true;
     institute.cancelReason = 'user-requested';
+    if (hasPortalAccess(institute) && (institute.nextBillingDate || liveChargeAt)) {
+      if (!institute.nextBillingDate && liveChargeAt) {
+        institute.nextBillingDate = new Date(liveChargeAt * 1000);
+      }
+      await institute.save();
+      invalidateInstituteCache();
+      await audit({
+        req,
+        action: 'billing.cancel-requested',
+        entity: 'Institute',
+        entityId: institute._id,
+        after: { subscriptionId: institute.razorpaySubscriptionId, reconciled: liveStatus, honorUntil: institute.nextBillingDate },
+      });
+      return res.json({
+        success: true,
+        data: { cancelAtCycleEnd: true, immediate: false, effectiveAt: institute.nextBillingDate },
+      });
+    }
     institute.billingStatus = 'cancelled';
     institute.accessState = 'cancelled';
     await institute.save();
@@ -425,11 +450,11 @@ router.post('/cancel', authenticate, authorize('admin', 'institute-admin'), asyn
     return res.json({ success: true, data: { cancelAtCycleEnd: false, immediate: true, effectiveAt: new Date().toISOString() } });
   }
 
-  const preferCycleEnd = !liveStatus || CYCLE_END_CANCEL_STATUSES.has(liveStatus);
+  const razorpayCycleEnd = !liveStatus || CYCLE_END_CANCEL_STATUSES.has(liveStatus);
   try {
-    await gateway.cancelSubscription(institute.razorpaySubscriptionId, preferCycleEnd);
+    await gateway.cancelSubscription(institute.razorpaySubscriptionId, razorpayCycleEnd);
   } catch (err) {
-    if (preferCycleEnd) {
+    if (razorpayCycleEnd) {
       try {
         await gateway.cancelSubscription(institute.razorpaySubscriptionId, false);
       } catch (retryErr) {
@@ -447,26 +472,34 @@ router.post('/cancel', authenticate, authorize('admin', 'institute-admin'), asyn
       });
     }
   }
+
+  if (liveChargeAt && !institute.nextBillingDate) {
+    institute.nextBillingDate = new Date(liveChargeAt * 1000);
+  }
+  if (hasPortalAccess(institute) && !institute.nextBillingDate) {
+    institute.nextBillingDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  }
+
   institute.cancelAtCycleEnd = true;
   institute.cancelReason = 'user-requested';
   await institute.save();
   invalidateInstituteCache();
 
-  const immediate = !preferCycleEnd;
+  const honorUntilCycleEnd = hasPortalAccess(institute) && !!institute.nextBillingDate && institute.nextBillingDate.getTime() > Date.now();
   await audit({
     req,
     action: 'billing.cancel-requested',
     entity: 'Institute',
     entityId: institute._id,
-    after: { subscriptionId: institute.razorpaySubscriptionId, effectiveAt: institute.nextBillingDate, immediate },
+    after: { subscriptionId: institute.razorpaySubscriptionId, effectiveAt: institute.nextBillingDate, immediate: !honorUntilCycleEnd },
   });
 
   res.json({
     success: true,
     data: {
-      cancelAtCycleEnd: !immediate,
-      immediate,
-      effectiveAt: immediate ? new Date().toISOString() : institute.nextBillingDate,
+      cancelAtCycleEnd: honorUntilCycleEnd,
+      immediate: !honorUntilCycleEnd,
+      effectiveAt: honorUntilCycleEnd ? institute.nextBillingDate : new Date().toISOString(),
     },
   });
 }));

@@ -41,3 +41,52 @@ export async function runGracePeriodExpiryCheck(): Promise<{ suspended: number }
   if (suspended > 0) invalidateInstituteCache();
   return { suspended };
 }
+
+/**
+ * Write half of cycle-end cancel: Razorpay may have already ended the mandate (e-mandate
+ * authenticated subs cannot cancel_at_cycle_end). Access stays until `nextBillingDate`; this
+ * job persists `cancelled` and sends the withdrawn-access email when that date passes.
+ * `getEffectiveAccessState` already locks out on read without this write.
+ */
+export async function runScheduledCancelExpiry(): Promise<{ ended: number }> {
+  const now = new Date();
+  const candidates = await Institute.find({
+    cancelAtCycleEnd: true,
+    accessState: { $nin: ['cancelled'] },
+    nextBillingDate: { $exists: true, $lte: now },
+  });
+
+  let ended = 0;
+  for (const institute of candidates) {
+    institute.billingStatus = 'cancelled';
+    institute.accessState = 'cancelled';
+    await institute.save();
+    ended++;
+
+    await audit({
+      action: 'billing.subscription-cancelled',
+      entity: 'Institute',
+      entityId: institute._id,
+      after: { scheduledExpiry: true, nextBillingDate: institute.nextBillingDate, reason: institute.cancelReason },
+    });
+
+    if (institute.pointOfContact?.email) {
+      const endedTemplate =
+        institute.cancelReason === 'dns-unverified' ? 'billing.access-revoked-dns'
+        : institute.cancelReason === 'payment-method-removed' ? 'billing.access-revoked-payment-method'
+        : 'billing.subscription-cancelled';
+      await sendNotification({
+        email: institute.pointOfContact.email,
+        templateKey: endedTemplate,
+        data: {
+          instituteName: institute.name,
+          pocName: institute.pointOfContact.name ?? '',
+        },
+        channels: ['email'],
+      });
+    }
+  }
+
+  if (ended > 0) invalidateInstituteCache();
+  return { ended };
+}

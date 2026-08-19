@@ -1,6 +1,7 @@
 import { Institute, IInstitute } from '../../models/Institute';
 import { PaymentRecord } from '../../models/PaymentRecord';
 import { RazorpayWebhookEvent } from '../../models/RazorpayWebhookEvent';
+import { User } from '../../models/User';
 import { getRazorpayGateway, isRazorpayBillable, UNLIMITED_PROMO_HOLD_SECONDS } from './razorpayGateway';
 import { generateInvoiceForPayment } from './invoiceService';
 import { sendNotification } from '../notifications/notificationService';
@@ -34,7 +35,14 @@ const GRACE_PERIOD_MS = 2 * 24 * 60 * 60 * 1000;
 async function notifyInstituteAdmins(institute: IInstitute, templateKey: string, data: Record<string, string | number>) {
   const email = institute.pointOfContact?.email;
   if (!email) return;
-  await sendNotification({ email, templateKey, data, channels: ['in-app', 'email'] });
+  const admin = await User.findOne({ instituteId: institute._id, role: 'institute-admin' }).select('_id');
+  await sendNotification({
+    email,
+    userId: admin?._id,
+    templateKey,
+    data,
+    channels: admin ? ['in-app', 'email'] : ['email'],
+  });
 }
 
 async function findInstituteBySubscription(subscriptionId: string): Promise<IInstitute | null> {
@@ -353,11 +361,24 @@ async function handleSubscriptionCancelled(payload: any): Promise<void> {
     return;
   }
 
-  // Fires once Razorpay actually ends the subscription — either the cycle-end cancellation our
-  // own POST /billing/cancel requested (institute.cancelAtCycleEnd was true), or an immediate
-  // cancellation triggered some other way (support/dashboard). Either way this webhook, not the
-  // cancel route itself, is the sole authority that flips access — the route only ever records the
-  // *request*, matching the plan's "full access through the paid cycle" decision.
+  const remainingCycle = institute.nextBillingDate && institute.nextBillingDate.getTime() > Date.now();
+  if (remainingCycle) {
+    // e-mandate / authenticated subs cannot cancel_at_cycle_end — Razorpay ends now.
+    // Keep portal access until nextBillingDate; the lazy gate + scheduled-cancel job flip later.
+    institute.cancelAtCycleEnd = true;
+    if (!institute.cancelReason) institute.cancelReason = 'user-requested';
+    await institute.save();
+    invalidateInstituteCache();
+    await audit({
+      action: 'billing.cancel-scheduled',
+      entity: 'Institute',
+      entityId: institute._id,
+      after: { subscriptionId: sub.id, honorUntil: institute.nextBillingDate, reason: institute.cancelReason },
+    });
+    return;
+  }
+
+  // Cycle already elapsed (or no date to honor): this webhook is the write that withdraws access.
   institute.billingStatus = 'cancelled';
   institute.accessState = 'cancelled';
   const cancelReason = institute.cancelReason;
@@ -451,6 +472,12 @@ async function refundZeroDueHoldCharge(record: { total: number }, payment: any):
 
 export async function deferUnlimitedPromoHold(institute: IInstitute): Promise<void> {
   if (!isUnlimitedPromoHold(institute) || !institute.razorpaySubscriptionId) return;
+  const method = (institute.cardOnFile?.method ?? '').toLowerCase();
+  // Razorpay rejects PATCH start_at on e-mandate: "subscriptions cannot be updated when
+  // payment mode is emandate". Skipping avoids a 400 on every billing-status poll.
+  if (method === 'emandate' || method === 'nach' || method === 'enach' || method === 'netbanking') {
+    return;
+  }
   const gateway = getRazorpayGateway();
   const targetStart = Math.floor(Date.now() / 1000) + UNLIMITED_PROMO_HOLD_SECONDS;
   let live: { status: string; chargeAt: number | null } | undefined;
@@ -476,10 +503,18 @@ export async function deferUnlimitedPromoHold(institute: IInstitute): Promise<vo
       invalidateInstituteCache();
       return;
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/payment mode is emandate/i.test(message)) {
+        logger.info('Skipping start_at delay — Razorpay cannot update e-mandate subscriptions', {
+          instituteId: String(institute._id),
+          subscriptionId: institute.razorpaySubscriptionId,
+        });
+        return;
+      }
       logger.warn('Could not delay Razorpay start_at for an unlimited 100% promo hold', {
         instituteId: String(institute._id),
         subscriptionId: institute.razorpaySubscriptionId,
-        error: error instanceof Error ? error.message : String(error),
+        error: message,
       });
     }
   }
