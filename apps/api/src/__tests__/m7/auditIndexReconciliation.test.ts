@@ -51,20 +51,27 @@ describe('config/ensureIndexes — AuditLog retention + stale-index cleanup (M7)
     expect(createdAtIndexNames).toEqual(['createdAt_-1']);
   });
 
-  it('drops the two stale indexes (entity+entityId+createdAt, termId+createdAt) if present', async () => {
+  it('drops the three stale indexes (entity+entityId+createdAt, termId+createdAt, and the untraceable createdAt_1) if present', async () => {
     const col = mongoose.connection.collection(COLLECTION);
     await col.createIndex({ entity: 1, entityId: 1, createdAt: -1 }, { name: 'entity_1_entityId_1_createdAt_-1' });
     await col.createIndex({ termId: 1, createdAt: -1 }, { name: 'termId_1_createdAt_-1' });
+    // Reproduces the real anomaly found live in production post-deploy — untraceable to any
+    // schema declaration in this codebase's history, dropped rather than left unexplained.
+    await col.createIndex({ createdAt: 1 }, { name: 'createdAt_1', expireAfterSeconds: 94608000 });
 
     const before = await indexesByName();
     expect(before['entity_1_entityId_1_createdAt_-1']).toBeDefined();
     expect(before['termId_1_createdAt_-1']).toBeDefined();
+    expect(before['createdAt_1']).toBeDefined();
 
     await ensureManagedIndexes();
 
     const after = await indexesByName();
     expect(after['entity_1_entityId_1_createdAt_-1']).toBeUndefined();
     expect(after['termId_1_createdAt_-1']).toBeUndefined();
+    expect(after['createdAt_1']).toBeUndefined();
+    // The real TTL index survives untouched — dropping the phantom doesn't touch retention.
+    expect(after['createdAt_-1'].expireAfterSeconds).toBe(94608000);
   });
 
   it('is idempotent — a second run against an already-reconciled collection changes nothing and does not throw', async () => {

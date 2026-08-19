@@ -87,6 +87,17 @@ const STALE_INDEXES: StaleIndex[] = [
     indexName: 'termId_1_createdAt_-1',
     reason: 'termId is parsed by the API but never sent by any current frontend caller',
   },
+  {
+    collection: 'auditlogs',
+    indexName: 'createdAt_1',
+    // Found live in production post-deploy, not traceable to any schema declaration in this
+    // codebase's git history (models/AuditLog.ts has only ever declared {createdAt:-1}) — almost
+    // certainly a manual/exploratory leftover from earlier development, not something this app's
+    // own code created. Harmless to drop regardless of origin: a single-field index is scannable
+    // in either direction, so `createdAt_-1` (this same file's MANAGED_INDEXES entry) already
+    // covers everything this one could, including the identical 3-year TTL.
+    reason: 'redundant with createdAt_-1 (same field, same TTL) — untraceable to any schema declaration, dropped rather than left unexplained',
+  },
 ];
 
 /** Matches migrate-institute-model.ts's own dropIndexSafely: IndexNotFound is a no-op, not a failure. */
