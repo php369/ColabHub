@@ -1,9 +1,20 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Check, Copy, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
+import {
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  Circle,
+  Copy,
+  Globe,
+  Loader2,
+  ShieldCheck,
+} from 'lucide-react';
 import { api } from '../../utils/api';
 import { useApiMutation, useApiQuery } from '../../hooks/api/useApiQuery';
+import { Button } from '../ui/Button';
+import { cn } from '../../lib/utils';
 
 interface DnsDomainStatus {
   domain: string;
@@ -23,120 +34,332 @@ interface DnsStatusResponse {
 }
 
 /**
- * M2/MD2: the frozen-pending-dns state machine's UI enforcement — a non-dismissable modal shown
- * on every login while `user.accessState === 'frozen-pending-dns'` (M1's original design note:
- * frontend gating is presentation only, the server-side gate in middleware/auth.ts is the real
- * boundary, exempted narrowly for exactly the two routes this modal calls). The dashboard behind
- * it stays mounted (AppLayout renders this as an overlay, not a replacement) — "visually present
- * but inert" per the plan, not hidden.
+ * M2/MD2: non-dismissable overlay while `accessState === 'frozen-pending-dns'`.
+ * Server-side gate in middleware/auth.ts is the real boundary; this is presentation only.
  */
 export function InstituteFrozenDnsModal({ isOpen }: { isOpen: boolean }) {
-  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [checkResult, setCheckResult] = useState<'idle' | 'not-found'>('idle');
 
   const statusQuery = useApiQuery<DnsStatusResponse>(
     ['institute-frozen-dns-status'],
     () => api.get('/institutes/me/dns-status'),
-    { enabled: isOpen }
+    { enabled: isOpen },
   );
 
-  const verifyMutation = useApiMutation<{ status: DnsDomainStatus[]; complete: boolean; accessState: string }, void>(
+  const verifyMutation = useApiMutation<
+    { status: DnsDomainStatus[]; complete: boolean; accessState: string },
+    void
+  >(
     () => api.post('/institutes/me/verify-dns'),
     {
-      onSuccess: (data) => {
+      onMutate: () => setCheckResult('idle'),
+      onSuccess: async (data) => {
+        await statusQuery.refetch();
         if (data.complete) {
-          toast.success("Domain ownership verified — you're all set. Reloading…");
+          toast.success('Domain verified — opening your portal…');
           setTimeout(() => window.location.reload(), 900);
         } else {
-          const stillPending = data.status.filter((s) => !s.verified).length;
-          toast.info(`${stillPending} domain${stillPending === 1 ? '' : 's'} still waiting on a matching TXT record.`);
+          setCheckResult('not-found');
         }
       },
-    }
+    },
   );
 
-  if (!isOpen) return null;
-
-  const copyValue = (value: string, field: string) => {
+  const copyText = (value: string, key: string, label = 'Copied') => {
     navigator.clipboard.writeText(value).then(
-      () => { setCopiedField(field); setTimeout(() => setCopiedField(null), 1500); toast.success('Copied'); },
-      () => toast.error('Could not copy — copy it manually')
+      () => {
+        setCopiedKey(key);
+        setTimeout(() => setCopiedKey(null), 1500);
+        toast.success(label);
+      },
+      () => toast.error('Could not copy — select the text manually'),
     );
   };
 
+  if (!isOpen) return null;
+
   const data = statusQuery.data;
+  const pendingCount = data?.dnsVerificationStatus.filter((s) => !s.verified).length ?? 0;
+  const verifiedCount = data?.dnsVerificationStatus.filter((s) => s.verified).length ?? 0;
+  const deadlineLabel = data?.nextBillingDate
+    ? new Date(data.nextBillingDate).toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/90 px-4 py-8 sm:py-10">
       <motion.div
-        initial={{ opacity: 0, y: 12, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
-        className="w-full max-w-lg rounded-2xl border border-border bg-surface p-7 shadow-2xl"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: 'easeOut' }}
+        className="flex max-h-[min(92vh,720px)] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-[0_40px_80px_-40px_rgba(0,0,0,0.35)]"
       >
-        <div className="mb-5 text-center">
-          <ShieldAlert className="mx-auto mb-3 h-9 w-9 text-warning" />
-          <h2 className="font-heading text-lg font-bold text-text">One step left — prove domain ownership</h2>
-          <p className="mt-1 text-sm text-textSecondary">
-            Payment for this first billing cycle is complete and is not refundable, even if DNS is
-            never verified. Add a DNS TXT record for each domain below, then verify — the portal
-            unlocks when you do. If verification is not finished by the end of this paid cycle, the
-            subscription does not renew and ends then.
+        <header className="shrink-0 border-b border-border px-6 pb-5 pt-6 sm:px-8">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Domain setup</p>
+          <h2 className="mt-2 font-heading text-2xl font-bold tracking-tight text-text [text-wrap:balance]">
+            Verify domain ownership
+          </h2>
+          <p className="mt-2 max-w-md text-sm leading-relaxed text-textSecondary [text-wrap:pretty]">
+            Your payment is complete. Add the TXT record below at your DNS provider — then check verification.
           </p>
+          <SetupProgress verifiedCount={verifiedCount} total={data?.dnsVerificationStatus.length ?? 0} />
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 sm:px-8">
+          {statusQuery.isLoading ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-12">
+              <Loader2 className="h-6 w-6 animate-spin text-textSecondary" />
+              <p className="text-sm text-textSecondary">Loading your domains…</p>
+            </div>
+          ) : !data ? (
+            <div className="rounded-lg border border-error/30 bg-error/5 px-4 py-6 text-center">
+              <p className="text-sm font-medium text-text">Could not load domain status</p>
+              <p className="mt-1 text-xs text-textSecondary">Refresh the page and try again.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {deadlineLabel && pendingCount > 0 && (
+                <div className="flex gap-3 rounded-lg border border-warning/25 bg-warning/10 px-4 py-3">
+                  <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+                  <div>
+                    <p className="text-sm font-medium text-text">Verify before {deadlineLabel}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-textSecondary">
+                      If DNS is still unverified at cycle end, access ends and the subscription does not renew.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {pendingCount > 0 && (
+                <p className="text-xs font-medium uppercase tracking-wide text-textSecondary">
+                  {pendingCount === 1 ? '1 domain left' : `${pendingCount} domains left`}
+                </p>
+              )}
+
+              {data.dnsVerificationStatus.map((domainStatus) => (
+                <DomainCard
+                  key={domainStatus.domain}
+                  domainStatus={domainStatus}
+                  txtHost={data.dnsVerificationTxtHost}
+                  token={data.dnsVerificationToken}
+                  copiedKey={copiedKey}
+                  onCopy={copyText}
+                />
+              ))}
+            </div>
+          )}
         </div>
 
-        {statusQuery.isLoading ? (
-          <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-textSecondary" /></div>
-        ) : !data ? (
-          <p className="text-center text-sm text-error">Couldn't load your domain status — try refreshing.</p>
-        ) : (
-          <div className="space-y-3">
-            {data.dnsVerificationStatus.map((s) => (
-              <div key={s.domain} className="rounded-xl border border-border bg-background p-3.5">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="font-mono text-sm font-semibold text-text">{s.domain}</span>
-                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${s.verified ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning'}`}>
-                    {s.verified && <Check className="h-3 w-3" />}
-                    {s.verified ? 'verified' : 'pending'}
-                  </span>
-                </div>
-                {!s.verified && (
-                  <div className="space-y-1.5 text-xs text-textSecondary">
-                    <div className="flex items-center gap-2"><span className="w-10 shrink-0 font-semibold">Type</span><code className="min-w-0 flex-1 truncate rounded bg-surface px-1.5 py-0.5 font-mono">TXT</code></div>
-                    <div className="flex items-center gap-2">
-                      <span className="w-10 shrink-0 font-semibold">Host</span>
-                      <code className="min-w-0 flex-1 truncate rounded bg-surface px-1.5 py-0.5 font-mono">{data.dnsVerificationTxtHost}.{s.domain}</code>
-                      <button type="button" onClick={() => copyValue(`${data.dnsVerificationTxtHost}.${s.domain}`, `host-${s.domain}`)} className="shrink-0 text-text hover:text-primary">
-                        {copiedField === `host-${s.domain}` ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="w-10 shrink-0 font-semibold">Value</span>
-                      <code className="min-w-0 flex-1 truncate rounded bg-surface px-1.5 py-0.5 font-mono">{data.dnsVerificationToken}</code>
-                      <button type="button" onClick={() => copyValue(data.dnsVerificationToken ?? '', `value-${s.domain}`)} className="shrink-0 text-text hover:text-primary">
-                        {copiedField === `value-${s.domain}` ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
+        <footer className="shrink-0 space-y-3 border-t border-border px-6 py-5 sm:px-8">
+          <Button
+            type="button"
+            variant="primary"
+            size="lg"
+            className="h-11 w-full gap-2 text-sm font-semibold"
+            onClick={() => verifyMutation.mutate()}
+            disabled={verifyMutation.isPending || statusQuery.isLoading || !data}
+          >
+            {verifyMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <ShieldCheck className="h-4 w-4" />
+            )}
+            {pendingCount === 0 ? 'Unlock portal' : 'Check verification'}
+          </Button>
 
-            <button
-              type="button"
-              onClick={() => verifyMutation.mutate()}
-              disabled={verifyMutation.isPending}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-60"
-            >
-              {verifyMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-              Verify now
-            </button>
-            <p className="text-center text-xs text-textSecondary">
-              DNS changes can take a few minutes to propagate — it&apos;s fine to check back later.
-              {data.nextBillingDate ? ` Verify before ${new Date(data.nextBillingDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} so the subscription can continue.` : ''}
+          {checkResult === 'not-found' && (
+            <p className="rounded-lg border border-warning/25 bg-warning/10 px-3 py-2.5 text-center text-xs leading-relaxed text-text">
+              TXT record not found yet. Confirm host and value at your DNS provider, wait a few minutes, then check again.
             </p>
-          </div>
-        )}
+          )}
+
+          <p className="text-center text-xs text-textSecondary">
+            DNS updates can take a few minutes to propagate worldwide.
+          </p>
+
+          <p className="text-center text-[11px] leading-relaxed text-textSecondary">
+            First billing cycle is non-refundable.{' '}
+            <a
+              href="/cancellation"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-primary underline-offset-2 hover:underline"
+            >
+              Cancellation policy
+            </a>
+          </p>
+        </footer>
       </motion.div>
+    </div>
+  );
+}
+
+function SetupProgress({ verifiedCount, total }: { verifiedCount: number; total: number }) {
+  const steps = useMemo(
+    () => [
+      { label: 'Payment', done: true },
+      { label: 'DNS', done: total > 0 && verifiedCount >= total, active: verifiedCount < total },
+      { label: 'Portal', done: false, active: total > 0 && verifiedCount >= total },
+    ],
+    [verifiedCount, total],
+  );
+
+  return (
+    <ol className="mt-5 flex items-center gap-2 sm:gap-3" aria-label="Setup progress">
+      {steps.map((step, index) => (
+        <li key={step.label} className="flex min-w-0 flex-1 items-center gap-2">
+          <span
+            className={cn(
+              'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold',
+              step.done && 'border-success/40 bg-success/15 text-success',
+              !step.done && step.active && 'border-primary/40 bg-primary/10 text-primary',
+              !step.done && !step.active && 'border-border bg-background text-textSecondary',
+            )}
+          >
+            {step.done ? <Check className="h-3.5 w-3.5" /> : step.active ? <Circle className="h-2 w-2 fill-current" /> : index + 1}
+          </span>
+          <span
+            className={cn(
+              'truncate text-xs font-medium',
+              step.done || step.active ? 'text-text' : 'text-textSecondary',
+            )}
+          >
+            {step.label}
+          </span>
+          {index < steps.length - 1 && (
+            <span className="mx-1 hidden h-px min-w-[12px] flex-1 bg-border sm:block" aria-hidden />
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function DomainCard({
+  domainStatus,
+  txtHost,
+  token,
+  copiedKey,
+  onCopy,
+}: {
+  domainStatus: DnsDomainStatus;
+  txtHost: string;
+  token?: string;
+  copiedKey: string | null;
+  onCopy: (value: string, key: string, label?: string) => void;
+}) {
+  const host = `${txtHost}.${domainStatus.domain}`;
+  const value = token ?? '';
+  const recordBlock = `Type: TXT\nHost: ${host}\nValue: ${value}`;
+
+  if (domainStatus.verified) {
+    return (
+      <div className="flex items-center gap-3 rounded-lg border border-success/30 bg-success/5 px-4 py-3.5">
+        <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
+        <div className="min-w-0">
+          <p className="truncate font-mono text-sm font-semibold text-text">{domainStatus.domain}</p>
+          <p className="text-xs text-success">Verified</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <article className="rounded-lg border border-border bg-background">
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Globe className="h-4 w-4 shrink-0 text-textSecondary" aria-hidden />
+          <span className="truncate font-mono text-sm font-semibold text-text">{domainStatus.domain}</span>
+        </div>
+        <span className="shrink-0 rounded-full bg-warning/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-warning">
+          Pending
+        </span>
+      </div>
+
+      <div className="space-y-3 px-4 py-4">
+        <DnsField label="Type" value="TXT" mono />
+        <DnsField
+          label="Host"
+          value={host}
+          copyKey={`host-${domainStatus.domain}`}
+          copiedKey={copiedKey}
+          onCopy={onCopy}
+        />
+        <DnsField
+          label="Value"
+          value={value}
+          copyKey={`value-${domainStatus.domain}`}
+          copiedKey={copiedKey}
+          onCopy={onCopy}
+          breakAll
+        />
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="w-full gap-2 text-xs"
+          onClick={() => onCopy(recordBlock, `all-${domainStatus.domain}`, 'Record copied for your IT team')}
+        >
+          {copiedKey === `all-${domainStatus.domain}` ? (
+            <Check className="h-3.5 w-3.5" />
+          ) : (
+            <Copy className="h-3.5 w-3.5" />
+          )}
+          Copy full record for IT
+        </Button>
+      </div>
+    </article>
+  );
+}
+
+function DnsField({
+  label,
+  value,
+  mono = false,
+  copyKey,
+  copiedKey,
+  onCopy,
+  breakAll = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+  copyKey?: string;
+  copiedKey?: string | null;
+  onCopy?: (value: string, key: string, label?: string) => void;
+  breakAll?: boolean;
+}) {
+  const canCopy = copyKey && onCopy;
+
+  return (
+    <div className="grid grid-cols-[4.5rem_1fr_auto] items-start gap-2 sm:grid-cols-[5rem_1fr_auto]">
+      <span className="pt-2 text-[11px] font-semibold uppercase tracking-wide text-textSecondary">{label}</span>
+      <code
+        className={cn(
+          'block rounded-md border border-border bg-surface px-2.5 py-2 text-xs text-text',
+          mono && 'font-mono',
+          breakAll ? 'break-all' : 'truncate',
+        )}
+      >
+        {value}
+      </code>
+      {canCopy ? (
+        <button
+          type="button"
+          onClick={() => onCopy(value, copyKey)}
+          className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border text-textSecondary transition-colors hover:border-primary/30 hover:text-primary"
+          aria-label={`Copy ${label.toLowerCase()}`}
+        >
+          {copiedKey === copyKey ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
+        </button>
+      ) : (
+        <span className="w-8" aria-hidden />
+      )}
     </div>
   );
 }
