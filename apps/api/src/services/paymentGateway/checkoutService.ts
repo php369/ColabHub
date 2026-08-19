@@ -127,21 +127,18 @@ interface ResolvedPromo extends DiscountInput {
 }
 
 /** Validates a promo code against active/expiry/maxUses/tierRestriction (MD8) — throws
- * CheckoutError on any rejection rather than silently ignoring an invalid code. */
+ * CheckoutError on any rejection. One generic message only (no hints about expiry/tier/usage). */
 async function resolvePromoDiscount(code: string | undefined, tier: 'standard' | 'institution'): Promise<ResolvedPromo | undefined> {
   if (!code) return undefined;
   const promo = await PromoCode.findOne({ code: code.trim().toUpperCase() });
-  if (!promo || !promo.active) {
+  const valid =
+    promo &&
+    promo.active &&
+    !(promo.expiresAt && promo.expiresAt.getTime() < Date.now()) &&
+    !(promo.maxUses !== undefined && promo.usedCount >= promo.maxUses) &&
+    !(promo.tierRestriction && promo.tierRestriction !== tier);
+  if (!valid) {
     throw new CheckoutError('PROMO_INVALID', 'This promo code is not valid.');
-  }
-  if (promo.expiresAt && promo.expiresAt.getTime() < Date.now()) {
-    throw new CheckoutError('PROMO_EXPIRED', 'This promo code has expired.');
-  }
-  if (promo.maxUses !== undefined && promo.usedCount >= promo.maxUses) {
-    throw new CheckoutError('PROMO_EXHAUSTED', 'This promo code has reached its usage limit.');
-  }
-  if (promo.tierRestriction && promo.tierRestriction !== tier) {
-    throw new CheckoutError('PROMO_WRONG_TIER', 'This promo code does not apply to your plan.');
   }
   return { code: promo.code, discountType: promo.discountType, discountValue: promo.discountValue };
 }

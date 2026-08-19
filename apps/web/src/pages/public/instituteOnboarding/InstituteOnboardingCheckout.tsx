@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Check, Loader2, Mail, Phone, ShieldCheck, Tag, XCircle } from 'lucide-react';
+import { Check, Loader2, Mail, Phone, ShieldCheck, XCircle } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { Wordmark } from '../../../components/common/Wordmark';
 import { Skeleton } from '../../../components/ui/skeleton';
@@ -26,7 +26,7 @@ import { RAZORPAY_PRIVACY_URL, RAZORPAY_TERMS_URL } from '../../../utils/razorpa
  * quote) rather than only after the visitor commits — GST math depends only on the billing address
  * already on file and our own provider state, nothing about it needs Razorpay. Only the *final*
  * numbers (once `result` is set) come from a real, locked-in Razorpay subscription — preview
- * amounts can still shift if the promo code changes.
+ * amounts update when the visitor clicks Apply on a promo code.
  */
 
 interface PreviewResult {
@@ -101,7 +101,8 @@ function loadRazorpayCheckoutScript(): Promise<boolean> {
 }
 
 export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, contactPhone, contactName, amountRupees, seatLimit, expectedStudentCount, billing, onPaid }: InstituteOnboardingCheckoutProps) {
-  const [promoCode, setPromoCode] = useState('');
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromoCode, setAppliedPromoCode] = useState('');
   const [promoOpen, setPromoOpen] = useState(false);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [previewLoading, setPreviewLoading] = useState(true);
@@ -115,7 +116,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
     void loadRazorpayCheckoutScript();
   }, []);
 
-  const fetchPreview = useCallback(async (code: string) => {
+  const fetchPreview = useCallback(async (code: string): Promise<boolean> => {
     setPreviewError(null);
     setPreviewLoading(true);
     try {
@@ -124,8 +125,10 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
       });
       if (!res.success || !res.data) throw new Error(res.error?.message ?? 'Could not load pricing.');
       setPreview(res.data);
+      return true;
     } catch (e: any) {
-      setPreviewError(e.message ?? 'Could not apply that code.');
+      setPreviewError(e.message ?? 'This promo code is not valid.');
+      return false;
     } finally {
       setPreviewLoading(false);
     }
@@ -137,13 +140,17 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  // Re-quote 500ms after the visitor stops typing a promo code — only once the checkout hasn't
-  // already been locked in (`result`), and only while the field is actually open.
-  useEffect(() => {
-    if (!promoOpen || result) return undefined;
-    const handle = setTimeout(() => { void fetchPreview(promoCode); }, 500);
-    return () => clearTimeout(handle);
-  }, [promoCode, promoOpen, result, fetchPreview]);
+  const handleApplyPromo = useCallback(async () => {
+    if (result) return;
+    const code = promoInput.trim();
+    const ok = await fetchPreview(code);
+    if (ok) setAppliedPromoCode(code);
+  }, [promoInput, result, fetchPreview]);
+
+  const openPromoField = useCallback(() => {
+    setPromoOpen(true);
+    if (appliedPromoCode) setPromoInput(appliedPromoCode);
+  }, [appliedPromoCode]);
 
   // M2: the webhook unlocks frozen-pending-dns asynchronously (Razorpay -> our server), so a
   // client-side "payment authorized" moment doesn't mean the parent's own state has caught up
@@ -193,7 +200,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
     setLoading(true);
     try {
       const res = await api.post<CheckoutResult>(`/institutes/onboarding/${token}/checkout`, {
-        promoCode: promoCode.trim() || undefined,
+        promoCode: appliedPromoCode.trim() || undefined,
       }, undefined, 0);
       if (!res.success || !res.data) throw new Error(res.error?.message ?? 'Checkout could not be created.');
       setResult(res.data);
@@ -203,7 +210,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
       setError(e.message ?? 'Something went wrong creating the checkout.');
       setLoading(false);
     }
-  }, [result, token, promoCode, openRazorpay]);
+  }, [result, token, appliedPromoCode, openRazorpay]);
 
   const addressee = billing.billToUniversity ? billing.billingAddress : billing.payerAddress;
   const tierInfo = PRICING_TIERS.find((t) => t.id === tier);
@@ -249,7 +256,8 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
           </ul>
 
           <div className="mt-8 border-t border-[#E7E0D4] pt-6">
-            {previewLoading && !result ? (
+            {/* Skeleton only on the first quote — re-quotes while typing must not unmount the promo field. */}
+            {previewLoading && !preview && !result ? (
               <div className="space-y-2.5" aria-hidden>
                 <Skeleton className="h-4 w-full rounded-md bg-[#E7E0D4]/60" />
                 <Skeleton className="h-4 w-full rounded-md bg-[#E7E0D4]/45" />
@@ -257,52 +265,78 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
               </div>
             ) : (
               <>
-            <div className="flex items-center justify-between text-[13px]">
-              <span className="text-[#7A736A]">Subtotal</span>
-              <span className="font-medium text-[#2E2A26]">{formatPaise(subtotalPaise)}</span>
+            <div className={`space-y-2 transition-opacity duration-150 ${previewLoading && preview && !result ? 'opacity-60' : ''}`}>
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-[#7A736A]">Subtotal</span>
+                <span className="font-medium text-[#2E2A26]">{formatPaise(subtotalPaise)}</span>
+              </div>
+
+              {!result && (
+                <div className="pt-1">
+                  {promoOpen ? (
+                    <div>
+                      <div className={`flex items-stretch overflow-hidden rounded-lg border bg-white ${previewError ? 'border-[#BE4D3A]' : 'border-[#E7E0D4]'}`}>
+                        <input
+                          autoFocus
+                          value={promoInput}
+                          onChange={(e) => {
+                            setPromoInput(e.target.value.toUpperCase());
+                            if (previewError) setPreviewError(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void handleApplyPromo();
+                            }
+                          }}
+                          placeholder="Promotion code"
+                          aria-invalid={previewError ? true : undefined}
+                          aria-describedby={previewError ? 'promo-error' : undefined}
+                          className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-[13px] text-[#2E2A26] placeholder:text-[#A8A094] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleApplyPromo()}
+                          disabled={previewLoading && !!preview}
+                          className="shrink-0 border-l border-[#E7E0D4] px-4 text-[13px] font-semibold text-[#B85C38] transition-colors hover:bg-[#B85C38]/5 disabled:opacity-50"
+                        >
+                          {previewLoading && preview ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Apply'}
+                        </button>
+                      </div>
+                      {previewError && (
+                        <p id="promo-error" className="mt-1.5 text-[11px] text-[#BE4D3A]" role="alert">
+                          {previewError}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={openPromoField}
+                      className="w-full rounded-lg border border-[#E7E0D4] bg-[#E7E0D4]/35 py-2.5 text-center text-[13px] text-[#7A736A] transition-colors hover:bg-[#E7E0D4]/55"
+                    >
+                      Add promotion code
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {discountAmountPaise > 0 && (
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-[#7A736A]">Promotion {promoCodeApplied ? `(${promoCodeApplied})` : ''}</span>
+                  <span className="font-medium text-emerald-700">−{formatPaise(discountAmountPaise)}</span>
+                </div>
+              )}
+
+              {taxPaise !== undefined && (
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-[#7A736A]">GST (18%)</span>
+                  <span className="font-medium text-[#2E2A26]">{formatPaise(taxPaise)}</span>
+                </div>
+              )}
             </div>
 
-            {discountAmountPaise > 0 && (
-              <div className="mt-2 flex items-center justify-between text-[13px]">
-                <span className="text-[#7A736A]">Promotion {promoCodeApplied ? `(${promoCodeApplied})` : ''}</span>
-                <span className="font-medium text-emerald-700">−{formatPaise(discountAmountPaise)}</span>
-              </div>
-            )}
-
-            {taxPaise !== undefined && (
-              <div className="mt-2 flex items-center justify-between text-[13px]">
-                <span className="text-[#7A736A]">GST (18%)</span>
-                <span className="font-medium text-[#2E2A26]">{formatPaise(taxPaise)}</span>
-              </div>
-            )}
-
-            {!result && (
-              <div className="mt-3">
-                {promoOpen ? (
-                  <div className="relative">
-                    <Tag className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#A8A094]" />
-                    <input
-                      autoFocus
-                      value={promoCode}
-                      onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                      placeholder="Promotion code"
-                      className="w-full rounded-lg border border-[#E7E0D4] bg-white py-2 pl-8 pr-3 text-[13px] text-[#2E2A26] focus:outline-none focus:ring-2 focus:ring-[#B85C38]/30"
-                    />
-                    {previewError && <p className="mt-1.5 text-[11px] text-[#BE4D3A]">{previewError}</p>}
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setPromoOpen(true)}
-                    className="text-[13px] font-medium text-[#B85C38] underline-offset-2 hover:underline"
-                  >
-                    Add promotion code
-                  </button>
-                )}
-              </div>
-            )}
-
-            <div className="mt-4 flex items-center justify-between border-t border-[#E7E0D4] pt-4">
+            <div className={`mt-4 flex items-center justify-between border-t border-[#E7E0D4] pt-4 transition-opacity duration-150 ${previewLoading && preview && !result ? 'opacity-60' : ''}`}>
               <span className="text-[13px] font-semibold text-[#2E2A26]">Total due today</span>
               <span className="font-heading text-lg font-bold text-[#2E2A26]">{formatPaise(totalPaise)}</span>
             </div>
