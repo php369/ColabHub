@@ -85,6 +85,7 @@ describe('M0 — schema + role foundation', () => {
     expect(promo.usedCount).toBe(0);
     expect(promo.duration).toBe('first-cycle');
     expect(promo.redemptionScope).toBe('open');
+    expect(promo.closedToNew).toBe(false);
   });
 
   it('creates an InstitutePocEmailOtpVerification with only required fields', async () => {

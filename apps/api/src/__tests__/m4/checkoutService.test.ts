@@ -42,7 +42,7 @@ jest.mock('../../services/paymentGateway/razorpayGateway', () => {
 });
 
 // eslint-disable-next-line import/first
-import { createCheckout, CheckoutError } from '../../services/paymentGateway/checkoutService';
+import { createCheckout, previewCheckout, CheckoutError } from '../../services/paymentGateway/checkoutService';
 
 describe('M4 — checkoutService', () => {
   let instituteId: mongoose.Types.ObjectId;
@@ -134,15 +134,20 @@ describe('M4 — checkoutService', () => {
     expect(institute!.recurringCycleAmounts?.discountAmount).toBeGreaterThan(0);
   });
 
-  it('locks a single-institute promo to the first checkout and rejects a second institute', async () => {
+  it('locks a single-institute promo on the first checkout attempt, even without payment', async () => {
     const promo = await PromoCode.create({
       code: 'PRIVATE10', discountType: 'percent', discountValue: 10, active: true, createdBy: adminId,
       redemptionScope: 'single-institute', maxUses: 1,
     });
+    await previewCheckout({ instituteId: String(instituteId), promoCode: promo.code });
+    const afterPreview = await PromoCode.findById(promo._id);
+    expect(afterPreview!.lockedToInstituteId).toBeUndefined();
+    expect(afterPreview!.usedCount).toBe(0);
+
     await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
-    const reserved = await PromoCode.findById(promo._id);
-    expect(reserved!.reservedByInstituteId?.toString()).toBe(String(instituteId));
-    expect(reserved!.usedCount).toBe(0);
+    const locked = await PromoCode.findById(promo._id);
+    expect(locked!.lockedToInstituteId?.toString()).toBe(String(instituteId));
+    expect(locked!.usedCount).toBe(1);
 
     const other = await Institute.create({
       name: 'Other Uni', status: 'active', emailDomains: [domain()], timezone: 'Asia/Kolkata',
@@ -152,6 +157,38 @@ describe('M4 — checkoutService', () => {
     });
     invalidateInstituteCache();
     await expect(createCheckout({ instituteId: String(other._id), promoCode: promo.code })).rejects.toThrow(CheckoutError);
+    await Institute.deleteMany({ _id: other._id });
+  });
+
+  it('rejects a closed-to-new promo for a new institute, and still accepts the locked institute', async () => {
+    const promo = await PromoCode.create({
+      code: 'CLOSED10', discountType: 'percent', discountValue: 10, active: true, createdBy: adminId,
+      redemptionScope: 'single-institute', maxUses: 1,
+    });
+    await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
+    await PaymentRecord.deleteMany({ instituteId });
+    await Institute.updateOne({ _id: instituteId }, { $unset: { razorpaySubscriptionId: 1 } });
+    await PromoCode.updateOne({ _id: promo._id }, { closedToNew: true });
+    invalidateInstituteCache();
+
+    const again = await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
+    expect(again.promoCode).toBe('CLOSED10');
+    const afterRetry = await PromoCode.findById(promo._id);
+    expect(afterRetry!.usedCount).toBe(1);
+
+    const other = await Institute.create({
+      name: 'Other Closed Uni', status: 'active', emailDomains: [domain()], timezone: 'Asia/Kolkata',
+      plan: 'standard', billToUniversity: true, legalName: 'Other Legal', gstin: '27DDDDD0000D1Z5',
+      billingAddress: { line1: '8 Other Rd', city: 'Mumbai', state: 'Maharashtra', pin: '400008' },
+      pointOfContact: { name: 'Other POC', email: 'other2@example.com', phone: '9876543288' },
+    });
+    invalidateInstituteCache();
+    await expect(createCheckout({ instituteId: String(other._id), promoCode: promo.code })).rejects.toThrow(CheckoutError);
+
+    const openCode = await PromoCode.create({
+      code: 'SHUT10', discountType: 'percent', discountValue: 10, active: true, createdBy: adminId, closedToNew: true,
+    });
+    await expect(createCheckout({ instituteId: String(other._id), promoCode: openCode.code })).rejects.toThrow(CheckoutError);
     await Institute.deleteMany({ _id: other._id });
   });
 

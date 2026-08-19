@@ -53,6 +53,7 @@ describe('M5 — promo code management', () => {
   afterEach(async () => {
     await PromoCode.deleteMany({ code: /^M5TEST/ });
     await PaymentRecord.deleteMany({ instituteId });
+    await Institute.updateOne({ _id: instituteId }, { $unset: { appliedPromoCode: 1, promoEndsAfterPaidCount: 1 } });
   });
 
   it('creates a percent promo code, rejecting a >100% value', async () => {
@@ -68,6 +69,7 @@ describe('M5 — promo code management', () => {
     expect(res.body.data.promoCode.active).toBe(true);
     expect(res.body.data.promoCode.duration).toBe('first-cycle');
     expect(res.body.data.promoCode.redemptionScope).toBe('open');
+    expect(res.body.data.promoCode.closedToNew).toBe(false);
   });
 
   it('creates a recurring single-institute promo, forcing maxUses to 1', async () => {
@@ -122,18 +124,39 @@ describe('M5 — promo code management', () => {
     expect(dupe.body.error.code).toBe('PROMO_CODE_EXISTS');
   });
 
-  it('lists promo codes and toggles active state', async () => {
+  it('lists promo codes and supports close-to-new without ending live discounts, and revoke that does', async () => {
     const created = await request(app).post('/api/v1/promo-codes').set('Authorization', `Bearer ${adminToken}`)
-      .send({ code: `M5TEST-TOGGLE-${suffix()}`, discountType: 'flat', discountValue: 100, maxUses: 5 });
+      .send({ code: `M5TEST-TOGGLE-${suffix()}`, discountType: 'flat', discountValue: 100, maxUses: 5, duration: 'recurring' });
     const id = created.body.data.promoCode._id;
+    const code = created.body.data.promoCode.code;
 
     const list = await request(app).get('/api/v1/promo-codes').set('Authorization', `Bearer ${adminToken}`);
     expect(list.status).toBe(200);
     expect(list.body.data.promoCodes.some((p: any) => p._id === id)).toBe(true);
 
-    const toggled = await request(app).patch(`/api/v1/promo-codes/${id}`).set('Authorization', `Bearer ${adminToken}`).send({ active: false });
-    expect(toggled.status).toBe(200);
-    expect(toggled.body.data.promoCode.active).toBe(false);
+    await Institute.updateOne({ _id: instituteId }, { appliedPromoCode: code });
+
+    const closed = await request(app).patch(`/api/v1/promo-codes/${id}`).set('Authorization', `Bearer ${adminToken}`).send({ closedToNew: true });
+    expect(closed.status).toBe(200);
+    expect(closed.body.data.promoCode.active).toBe(true);
+    expect(closed.body.data.promoCode.closedToNew).toBe(true);
+    const stillApplied = await Institute.findById(instituteId);
+    expect(stillApplied!.appliedPromoCode).toBe(code);
+
+    const revoked = await request(app).patch(`/api/v1/promo-codes/${id}`).set('Authorization', `Bearer ${adminToken}`).send({ active: false });
+    expect(revoked.status).toBe(200);
+    expect(revoked.body.data.promoCode.active).toBe(false);
+    expect(revoked.body.data.promoCode.closedToNew).toBe(true);
+    const stripped = await Institute.findById(instituteId);
+    expect(stripped!.appliedPromoCode).toBeUndefined();
+
+    const reopened = await request(app).patch(`/api/v1/promo-codes/${id}`).set('Authorization', `Bearer ${adminToken}`)
+      .send({ active: true, closedToNew: false });
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.data.promoCode.active).toBe(true);
+    expect(reopened.body.data.promoCode.closedToNew).toBe(false);
+    const notRestored = await Institute.findById(instituteId);
+    expect(notRestored!.appliedPromoCode).toBeUndefined();
   });
 
   it('reconstructs redemptions from successful PaymentRecords only, ignoring pending/failed', async () => {

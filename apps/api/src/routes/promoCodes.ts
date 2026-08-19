@@ -97,12 +97,15 @@ router.post('/', authenticate, authorize('admin'), asyncHandler(async (req: Requ
   res.status(201).json({ success: true, data: { promoCode: promo } });
 }));
 
-const toggleActiveSchema = z.object({
-  active: z.boolean(),
+const patchPromoSchema = z.object({
+  active: z.boolean().optional(),
+  closedToNew: z.boolean().optional(),
+}).refine((data) => data.active !== undefined || data.closedToNew !== undefined, {
+  message: 'Nothing to update',
 });
 
 router.patch('/:id', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
-  const parsed = toggleActiveSchema.safeParse(req.body);
+  const parsed = patchPromoSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({
       success: false,
@@ -113,19 +116,34 @@ router.patch('/:id', authenticate, authorize('admin'), asyncHandler(async (req: 
   if (!promo) {
     return res.status(404).json({ success: false, error: { code: 'PROMO_CODE_NOT_FOUND', message: 'Promo code not found' } });
   }
-  const before = { active: promo.active };
-  promo.active = parsed.data.active;
+  const before = { active: promo.active, closedToNew: promo.closedToNew === true };
+  if (typeof promo.closedToNew !== 'boolean') promo.closedToNew = false;
+
+  if (parsed.data.active === false) {
+    promo.active = false;
+    promo.closedToNew = true;
+  } else {
+    if (parsed.data.active === true) promo.active = true;
+    if (parsed.data.closedToNew !== undefined) promo.closedToNew = parsed.data.closedToNew;
+  }
   await promo.save();
 
   if (before.active && !promo.active) {
     try {
-      await endRecurringPromoForCode(promo.code, 'promo-deactivated');
-    } catch (err) {
-      // Deactivate must still succeed — Razorpay plan-swap is best-effort and already logged.
+      await endRecurringPromoForCode(promo.code, 'promo-revoked');
+    } catch {
+      // Revoke must still succeed — Razorpay plan-swap is best-effort and already logged.
     }
   }
 
-  await audit({ req, action: 'promo-code.toggle-active', entity: 'PromoCode', entityId: promo._id, before, after: { active: promo.active } });
+  await audit({
+    req,
+    action: 'promo-code.patch',
+    entity: 'PromoCode',
+    entityId: promo._id,
+    before,
+    after: { active: promo.active, closedToNew: promo.closedToNew },
+  });
 
   res.json({ success: true, data: { promoCode: promo } });
 }));

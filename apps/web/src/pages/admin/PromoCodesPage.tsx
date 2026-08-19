@@ -6,7 +6,6 @@ import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys } from '../../lib/queryKeys';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
-import { Switch } from '../../components/ui/switch';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Modal } from '../../components/ui/Modal';
@@ -34,6 +33,7 @@ interface PromoCodeRow {
   duration?: 'first-cycle' | 'recurring';
   redemptionScope?: 'open' | 'single-institute';
   recurringCycleLimit?: number;
+  closedToNew?: boolean;
   createdAt: string;
 }
 
@@ -53,6 +53,19 @@ function formatRupees(paise: number): string {
   return `₹${(paise / 100).toLocaleString('en-IN')}`;
 }
 
+function promoLifecycle(code: PromoCodeRow): 'open' | 'closed' | 'revoked' {
+  if (!code.active) return 'revoked';
+  if (code.closedToNew) return 'closed';
+  return 'open';
+}
+
+function lifecycleBadge(code: PromoCodeRow) {
+  const state = promoLifecycle(code);
+  if (state === 'open') return <Badge variant="success" size="sm">Open</Badge>;
+  if (state === 'closed') return <Badge variant="warning" size="sm">Closed to new</Badge>;
+  return <Badge variant="default" size="sm">Revoked</Badge>;
+}
+
 export function PromoCodesPage() {
   const codesQuery = useApiQuery<{ promoCodes: PromoCodeRow[] }>(
     queryKeys.admin.promoCodes(),
@@ -63,11 +76,27 @@ export function PromoCodesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [redemptionsTarget, setRedemptionsTarget] = useState<PromoCodeRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PromoCodeRow | null>(null);
+  const [closeTarget, setCloseTarget] = useState<PromoCodeRow | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<PromoCodeRow | null>(null);
+  const [reopenTarget, setReopenTarget] = useState<PromoCodeRow | null>(null);
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
 
-  const toggleMutation = useApiMutation<{ promoCode: PromoCodeRow }, { id: string; active: boolean }>(
-    ({ id, active }) => api.patch(`/promo-codes/${id}`, { active }),
-    { invalidates: [queryKeys.admin.promoCodes()] }
+  const patchMutation = useApiMutation<{ promoCode: PromoCodeRow }, { id: string; active?: boolean; closedToNew?: boolean }>(
+    ({ id, ...body }) => api.patch(`/promo-codes/${id}`, body),
+    {
+      invalidates: [queryKeys.admin.promoCodes()],
+      successMessage: (_data, vars) => {
+        if (vars.active === false) return 'Promo code revoked';
+        if (vars.closedToNew === true) return 'Closed to new customers';
+        if (vars.closedToNew === false || vars.active === true) return 'Promo code reopened to new customers';
+        return 'Promo code updated';
+      },
+      onSuccess: () => {
+        setCloseTarget(null);
+        setRevokeTarget(null);
+        setReopenTarget(null);
+      },
+    }
   );
 
   const deleteMutation = useApiMutation<{ deleted: boolean }, string>(
@@ -141,7 +170,7 @@ export function PromoCodesPage() {
                       >
                         {copiedCodeId === code._id ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
                       </button>
-                      <Badge variant={code.active ? 'success' : 'default'} size="sm">{code.active ? 'Active' : 'Inactive'}</Badge>
+                      {lifecycleBadge(code)}
                       {code.tierRestriction && (
                         <Badge variant="secondary" size="sm">{code.tierRestriction === 'standard' ? 'Standard only' : 'Institution only'}</Badge>
                       )}
@@ -166,10 +195,51 @@ export function PromoCodesPage() {
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
                     <Button size="sm" variant="ghost" onClick={() => setRedemptionsTarget(code)}>
                       View redemptions
                     </Button>
+                    {promoLifecycle(code) === 'open' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={patchMutation.isPending}
+                        onClick={() => setCloseTarget(code)}
+                      >
+                        Close to new
+                      </Button>
+                    )}
+                    {promoLifecycle(code) === 'closed' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={patchMutation.isPending}
+                        onClick={() => patchMutation.mutate({ id: code._id, closedToNew: false })}
+                      >
+                        Reopen
+                      </Button>
+                    )}
+                    {promoLifecycle(code) === 'revoked' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={patchMutation.isPending}
+                        onClick={() => setReopenTarget(code)}
+                      >
+                        Reopen
+                      </Button>
+                    )}
+                    {promoLifecycle(code) !== 'revoked' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={patchMutation.isPending}
+                        onClick={() => setRevokeTarget(code)}
+                        className="text-textSecondary hover:text-error"
+                      >
+                        Revoke
+                      </Button>
+                    )}
                     <Button
                       size="icon"
                       variant="ghost"
@@ -180,12 +250,6 @@ export function PromoCodesPage() {
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
-                    <Switch
-                      checked={code.active}
-                      disabled={toggleMutation.isPending}
-                      onCheckedChange={(active) => toggleMutation.mutate({ id: code._id, active })}
-                      aria-label={code.active ? 'Deactivate code' : 'Activate code'}
-                    />
                   </div>
                 </div>
               </div>
@@ -204,6 +268,31 @@ export function PromoCodesPage() {
         confirmText="Delete"
         destructive
         onConfirm={() => { if (deleteTarget) deleteMutation.mutate(deleteTarget._id); }}
+      />
+      <ConfirmDialog
+        open={!!closeTarget}
+        onOpenChange={(open) => { if (!open) setCloseTarget(null); }}
+        title="Close to new customers"
+        description={closeTarget ? `"${closeTarget.code}" will stop working at new checkouts. Institutes already subscribed keep the discount until you revoke it or their cycle limit ends.` : ''}
+        confirmText="Close to new"
+        onConfirm={() => { if (closeTarget) patchMutation.mutate({ id: closeTarget._id, closedToNew: true }); }}
+      />
+      <ConfirmDialog
+        open={!!revokeTarget}
+        onOpenChange={(open) => { if (!open) setRevokeTarget(null); }}
+        title="Revoke promo code"
+        description={revokeTarget ? `"${revokeTarget.code}" will stop working for new checkouts, and any institute already using it will lose the discount from their next billing cycle. Reopening later will not put those discounts back.` : ''}
+        confirmText="Revoke"
+        destructive
+        onConfirm={() => { if (revokeTarget) patchMutation.mutate({ id: revokeTarget._id, active: false }); }}
+      />
+      <ConfirmDialog
+        open={!!reopenTarget}
+        onOpenChange={(open) => { if (!open) setReopenTarget(null); }}
+        title="Reopen promo code"
+        description={reopenTarget ? `"${reopenTarget.code}" will work at new checkouts again. Institutes that already lost the discount stay at full price.` : ''}
+        confirmText="Reopen"
+        onConfirm={() => { if (reopenTarget) patchMutation.mutate({ id: reopenTarget._id, active: true, closedToNew: false }); }}
       />
     </>
   );
@@ -313,7 +402,7 @@ function CreatePromoCodeModal({ open, onClose }: { open: boolean; onClose: () =>
           </Select>
           <p className="mt-1.5 text-xs text-textSecondary">
             {redemptionScope === 'single-institute'
-              ? 'The first institute that successfully pays with this code locks it. Anyone else who types it will see an invalid-code error — a leak cannot become an open discount.'
+              ? 'The first institute that starts checkout with this code locks it — even if they never pay. Anyone else who types it will see an invalid-code error.'
               : 'Anyone can apply it until max uses or the redeem-by date. Use this for a public onboarding offer.'}
           </p>
         </div>
@@ -339,7 +428,7 @@ function CreatePromoCodeModal({ open, onClose }: { open: boolean; onClose: () =>
                 placeholder="No limit — until you deactivate"
               />
               <p className="mt-1.5 text-xs text-textSecondary">
-                Example: 12 = one year of monthly discount after they subscribe. Leave empty to keep discounting until you turn the code off. Turning a code off also ends the discount for institutes already using it, from their next cycle.
+                Example: 12 = one year of monthly discount after they subscribe. Leave empty to keep discounting until you close or revoke the code. Close to new stops future checkouts; current subscribers keep the discount. Revoke also ends the discount for them from their next cycle.
               </p>
             </div>
           ) : (
@@ -360,7 +449,7 @@ function CreatePromoCodeModal({ open, onClose }: { open: boolean; onClose: () =>
         </div>
 
         <p className="text-xs text-textSecondary">
-          The redeem-by date only stops new checkouts. It does not by itself cut off a recurring discount already on a subscription — use discounted-cycle limit or deactivate for that.
+          The redeem-by date only stops new checkouts. It does not cut off a recurring discount already on a subscription — use discounted-cycle limit or revoke for that.
         </p>
 
         <div className="flex justify-end gap-2">

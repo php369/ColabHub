@@ -6,7 +6,6 @@ import { PlatformBillingConfig } from '../../models/PlatformBillingConfig';
 import { getRazorpayGateway } from './razorpayGateway';
 import { computeCycleAmounts, gstinMatchesStateName, CycleAmounts, DiscountInput, STANDARD_TIER_MONTHLY_PRICE_PAISE } from './pricingService';
 import {
-  SINGLE_INSTITUTE_RESERVE_MS,
   freezeRecurringCycleAmounts,
   planAmountPaise,
 } from './promoRecurring';
@@ -135,21 +134,12 @@ interface ResolvedPromo extends DiscountInput {
 
 const PROMO_INVALID = () => new CheckoutError('PROMO_INVALID', 'This promo code is not valid.');
 
-function isSingleInstituteHeldByOther(promo: IPromoCode, instituteId: string, now: Date): boolean {
+function isSingleInstituteHeldByOther(promo: IPromoCode, instituteId: string): boolean {
   if (promo.redemptionScope !== 'single-institute') return false;
-  if (promo.lockedToInstituteId && String(promo.lockedToInstituteId) !== instituteId) return true;
-  if (
-    promo.reservedByInstituteId
-    && String(promo.reservedByInstituteId) !== instituteId
-    && promo.reservedUntil
-    && promo.reservedUntil.getTime() > now.getTime()
-  ) {
-    return true;
-  }
-  return false;
+  return !!(promo.lockedToInstituteId && String(promo.lockedToInstituteId) !== instituteId);
 }
 
-/** Validates a promo code against active/expiry/maxUses/tier/lock (MD8 + recurring opt-in).
+/** Validates a promo code against active/closedToNew/expiry/maxUses/tier/lock.
  * One generic message only (no hints about expiry/tier/usage/lock). */
 async function resolvePromoDiscount(
   code: string | undefined,
@@ -159,13 +149,15 @@ async function resolvePromoDiscount(
   if (!code) return undefined;
   const promo = await PromoCode.findOne({ code: code.trim().toUpperCase() });
   const now = new Date();
+  const lockedToCaller = !!(promo?.lockedToInstituteId && String(promo.lockedToInstituteId) === instituteId);
   const valid =
     promo &&
     promo.active &&
+    (!promo.closedToNew || lockedToCaller) &&
     !(promo.expiresAt && promo.expiresAt.getTime() < now.getTime()) &&
-    !(promo.maxUses !== undefined && promo.usedCount >= promo.maxUses) &&
+    !(promo.maxUses !== undefined && promo.usedCount >= promo.maxUses && !lockedToCaller) &&
     !(promo.tierRestriction && promo.tierRestriction !== tier) &&
-    !isSingleInstituteHeldByOther(promo, instituteId, now);
+    !isSingleInstituteHeldByOther(promo, instituteId);
   if (!valid) throw PROMO_INVALID();
   return {
     code: promo.code,
@@ -176,26 +168,23 @@ async function resolvePromoDiscount(
   };
 }
 
-async function reserveSingleInstitutePromo(promoCode: string, instituteId: string): Promise<void> {
-  const now = new Date();
-  const reservedUntil = new Date(now.getTime() + SINGLE_INSTITUTE_RESERVE_MS);
-  const result = await PromoCode.updateOne(
+/** First checkout attempt permanently claims a one-institute code, even if payment never captures. */
+async function lockSingleInstitutePromoAtCheckout(promoCode: string, instituteId: string): Promise<void> {
+  const already = await PromoCode.updateOne(
+    { code: promoCode, redemptionScope: 'single-institute', lockedToInstituteId: instituteId },
+    { $set: { lockedToInstituteId: instituteId } },
+  );
+  if (already.matchedCount > 0) return;
+
+  const claimed = await PromoCode.updateOne(
     {
       code: promoCode,
       redemptionScope: 'single-institute',
-      $and: [
-        { $or: [{ lockedToInstituteId: { $exists: false } }, { lockedToInstituteId: null }, { lockedToInstituteId: instituteId }] },
-        { $or: [
-          { reservedByInstituteId: { $exists: false } },
-          { reservedByInstituteId: null },
-          { reservedByInstituteId: instituteId },
-          { reservedUntil: { $lte: now } },
-        ] },
-      ],
+      $or: [{ lockedToInstituteId: { $exists: false } }, { lockedToInstituteId: null }],
     },
-    { $set: { reservedByInstituteId: instituteId, reservedUntil } },
+    { $set: { lockedToInstituteId: instituteId }, $inc: { usedCount: 1 } },
   );
-  if (result.matchedCount === 0) throw PROMO_INVALID();
+  if (claimed.matchedCount === 0) throw PROMO_INVALID();
 }
 
 interface ResolvedCheckoutPricing {
@@ -326,6 +315,15 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
 
   const { tier, promo, cycleOne, cycleTwo } = await resolveCheckoutPricing(institute, input.promoCode);
 
+  // Claim a one-institute code before talking to Razorpay so a concurrent checkout cannot
+  // mint a second subscription, then lose the lock. Preview never locks — only Pay does.
+  if (promo) {
+    const live = await PromoCode.findOne({ code: promo.code });
+    if (live?.redemptionScope === 'single-institute') {
+      await lockSingleInstitutePromoAtCheckout(promo.code, String(institute._id));
+    }
+  }
+
   const gateway = getRazorpayGateway();
   const startAt = Math.floor(Date.now() / 1000) + BILLING_PERIOD_SECONDS;
   const subscriptionParams = {
@@ -430,9 +428,7 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
 
   if (promo) {
     const live = await PromoCode.findOne({ code: promo.code });
-    if (live?.redemptionScope === 'single-institute') {
-      await reserveSingleInstitutePromo(promo.code, String(institute._id));
-    } else {
+    if (live?.redemptionScope !== 'single-institute') {
       await PromoCode.updateOne({ code: promo.code }, { $inc: { usedCount: 1 } });
     }
   }

@@ -8,9 +8,6 @@ import { audit } from '../auditService';
 import { invalidateInstituteCache } from '../instituteService';
 import { logger } from '../../utils/logger';
 
-/** How long a single-institute code stays reserved for an unpaid checkout. */
-export const SINGLE_INSTITUTE_RESERVE_MS = 30 * 24 * 60 * 60 * 1000;
-
 export interface RecurringCycleSnapshot {
   subtotal: number;
   discountAmount: number;
@@ -125,9 +122,10 @@ export async function endRecurringPromoForCode(code: string, reason: string): Pr
   return institutes.length;
 }
 
+/** Safety net for a payment whose checkout never ran the permanent lock (legacy pending subs). */
 export async function lockSingleInstitutePromoOnPayment(code: string, instituteId: IInstitute['_id']): Promise<void> {
   const normalized = code.trim().toUpperCase();
-  const firstLock = await PromoCode.updateOne(
+  await PromoCode.updateOne(
     {
       code: normalized,
       redemptionScope: 'single-institute',
@@ -135,14 +133,7 @@ export async function lockSingleInstitutePromoOnPayment(code: string, instituteI
     },
     {
       $set: { lockedToInstituteId: instituteId },
-      $unset: { reservedByInstituteId: 1, reservedUntil: 1 },
       $inc: { usedCount: 1 },
     },
   );
-  if (firstLock.matchedCount === 0) {
-    await PromoCode.updateOne(
-      { code: normalized, lockedToInstituteId: instituteId },
-      { $unset: { reservedByInstituteId: 1, reservedUntil: 1 } },
-    );
-  }
 }
