@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAuthStore } from '../../stores/authStore';
 import { LoginLayout } from '../../components/auth/LoginLayout';
 import { UnauthorizedCharacter3D } from '../../components/auth/UnauthorizedCharacter3D';
 import { ROUTES } from '../../utils/constants';
@@ -63,8 +64,16 @@ export function AuthCallbackPage() {
         setAuthState('success');
 
         const returnTo = consumeReturnTo();
+        const signedIn = useAuthStore.getState().user;
+        const locked = signedIn?.accessState === 'cancelled' || signedIn?.accessState === 'suspended-non-payment';
+        let dest = returnTo || ROUTES.DASHBOARD;
+        if (locked && signedIn?.role === 'institute-admin' && signedIn.billingDeskOpen) {
+          dest = '/billing';
+        } else if (locked && signedIn?.exportGrantActive) {
+          dest = '/dashboard/admin/control/exports';
+        }
         setTimeout(() => {
-          navigate(returnTo || ROUTES.DASHBOARD, { replace: true });
+          navigate(dest, { replace: true });
         }, 2000);
 
       } catch (err) {

@@ -7,6 +7,7 @@ import { renderTemplate, TemplateData } from './templates';
 import { getEffectiveSystemConfig } from '../systemConfigService';
 import { resolveInstituteByEmail } from '../instituteService';
 import { publishNudge } from './notificationBus';
+import { resolveEffectiveChannels } from './channelPolicy';
 
 /**
  * G9: the channel matrix is per-institute (GD1) — this resolves the
@@ -76,25 +77,7 @@ async function resolveChannels(
   instituteId?: string
 ): Promise<Array<'in-app' | 'email'>> {
   const config = await getEffectiveSystemConfig(instituteId);
-  const rule = config.notificationChannels[templateKey];
-  if (!rule) return requested;
-  return requested.filter((c) => (c === 'in-app' ? rule.inApp : rule.email));
-}
-
-/**
- * D19 digest batching: a template's email can be routed to the daily
- * digest job (notifications/digestService.ts's runDigestJob) instead of
- * dispatching immediately. Digest-mode rows are created with status
- * 'digest-pending', never plain 'pending' — that distinction is load-
- * bearing: the immediate path below also passes through 'pending' between
- * `create()` and the adapter call, and if digest rows shared that status
- * the digest job's claim query could race an in-flight immediate send for
- * the same row (double-send). Keeping the two statuses disjoint makes that
- * impossible by construction rather than by timing.
- */
-async function getEmailMode(templateKey: string, instituteId?: string): Promise<'immediate' | 'digest'> {
-  const config = await getEffectiveSystemConfig(instituteId);
-  return config.notificationChannels[templateKey]?.emailMode ?? 'immediate';
+  return resolveEffectiveChannels(templateKey, requested, config.notificationChannels[templateKey]);
 }
 
 export async function sendNotification(params: SendNotificationParams): Promise<SendNotificationResult> {
@@ -145,8 +128,6 @@ export async function sendNotification(params: SendNotificationParams): Promise<
         throw new Error('email notification requires email or a userId with an email');
       }
 
-      const emailMode = await getEmailMode(params.templateKey, recipientInstituteId);
-
       doc = await Notification.create({
         userId: params.userId,
         email: to,
@@ -155,26 +136,21 @@ export async function sendNotification(params: SendNotificationParams): Promise<
         subject: rendered.subject,
         body: rendered.text,
         data: params.data,
-        status: emailMode === 'digest' ? 'digest-pending' : 'pending',
+        status: 'pending',
       });
 
-      if (emailMode === 'digest') {
-        // runDigestJob batches and dispatches it later; never touched here.
-        result.notifications.push(doc);
-      } else {
-        const adapter = getEmailAdapter();
-        const sendResult = await adapter.send({
-          to,
-          subject: rendered.subject,
-          html: rendered.html,
-          text: rendered.text,
-        });
+      const adapter = getEmailAdapter();
+      const sendResult = await adapter.send({
+        to,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+      });
 
-        doc.status = sendResult.loggedOnly ? 'logged' : 'sent';
-        doc.sentAt = new Date();
-        await doc.save();
-        result.notifications.push(doc);
-      }
+      doc.status = sendResult.loggedOnly ? 'logged' : 'sent';
+      doc.sentAt = new Date();
+      await doc.save();
+      result.notifications.push(doc);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       logger.error(`Email notification failed (${params.templateKey}): ${message}`);

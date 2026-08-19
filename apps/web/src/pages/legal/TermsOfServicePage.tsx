@@ -15,7 +15,7 @@ import {
   Mail,
 } from 'lucide-react';
 
-const LAST_UPDATED = 'July 23, 2026';
+const LAST_UPDATED = 'August 20, 2026';
 const CONTACT_EMAIL = 'support@colabhub.in';
 
 const TOS_TOC: TocItem[] = [
@@ -61,9 +61,9 @@ export function TermsOfServicePage() {
       <LegalSection id="tos-1" heading="1. Eligibility and institutional participation" icon={UserCheck}>
         <p>
           Access is available to users who are authorized by a participating institution, including
-          eligible students, faculty, coordinators, administrators, and other approved users.
-          Eligibility may be determined through institutional records, approved email domains,
-          allowlists, enrollment information, or administrator approval.
+          eligible students, faculty, coordinators, institute-admins, administrators, and other
+          approved users. Eligibility may be determined through institutional records, approved
+          email domains, allowlists, enrollment information, or administrator approval.
         </p>
         <p>
           {instituteName} is a participating institution and customer of the portal. It is not the
@@ -153,9 +153,18 @@ export function TermsOfServicePage() {
           <Link to="/refund" className="underline hover:text-text font-medium text-primary">
             Refund Policy
           </Link>
-          . Suspension or termination may remove access to active portal features, but submitted
-          academic records may be retained according to the participating institution's requirements
-          and the Privacy Policy.
+          . Suspension or termination may remove access to active portal features. After a
+          subscription ends we keep academic records for one month. Restore and export during that
+          hold are request-and-approve — not self-serve pay or a billing-page download. After the
+          hold we remove academic data as described in the Privacy Policy. Issued invoices remain
+          on file.
+        </p>
+        <p>
+          Paid institutes are billed monthly through Razorpay. Access is locked after the two-day
+          payment grace or at cycle end after a scheduled cancel. During a scheduled cancel, the
+          institute-admin can keep the subscription by adding a payment method; that authorizes
+          Autopay for the next cycle and does not charge the plan amount today. After lockout there
+          is no self-serve checkout.
         </p>
       </LegalSection>
 

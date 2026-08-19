@@ -16,7 +16,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 
-const LAST_UPDATED = 'July 23, 2026';
+const LAST_UPDATED = 'August 20, 2026';
 const CONTACT_EMAIL = 'support@colabhub.in';
 
 const PRIVACY_TOC: TocItem[] = [
@@ -108,6 +108,11 @@ export function PrivacyPolicyPage() {
       <LegalSection id="sec-3" heading="3. Information we collect" icon={Database}>
         <ul className="list-disc pl-5 space-y-2">
           <li>Account information such as name, email address, role, and institution eligibility.</li>
+          <li>Mobile number for onboarding SMS OTP (point of contact) and, where collected, student or faculty verification.</li>
+          <li>Billing details: legal name, GSTIN, structured billing address, and reimbursement choice.</li>
+          <li>Payment-method snapshots Razorpay returns after a successful charge (last4, VPA, bank name — never a full card PAN).</li>
+          <li>Cloudflare Turnstile tokens on public enrollment, used only to check that a form was submitted by a person.</li>
+          <li>DNS verification records (TXT challenge token and per-domain verified timestamps) when domain verification is required.</li>
           <li>Academic information such as department, batch, enrollment, group, and project details.</li>
           <li>Submitted content such as reports, presentations, links, remarks, and meeting documents.</li>
           <li>Meeting schedules, attendance, reschedule requests, and portal-created Calendar event references.</li>
@@ -184,9 +189,11 @@ export function PrivacyPolicyPage() {
       <LegalSection id="sec-9" heading="9. Transactional emails and notifications" icon={Mail}>
         <p>
           The portal may send transactional emails for actionable or deadline-related events, such
-          as application decisions, meeting changes, reminders, and grade releases. Depending on
-          the deployment configuration, email delivery may be provided by Resend. The portal does
-          not send marketing emails.
+          as billing failures, enrollment links, and (if an institute-admin turns email on) academic
+          notices. Email delivery is provided by Resend. SMS one-time passwords to the institute
+          point of contact are sent through MSG91 using TRAI DLT-registered templates — DLT is an
+          India regulatory requirement for transactional SMS, not a company we hired. The portal
+          does not send marketing emails or marketing SMS.
         </p>
       </LegalSection>
 
@@ -203,7 +210,18 @@ export function PrivacyPolicyPage() {
         <p>
           Academic records, including projects, submissions, evaluations, grades, and meeting records,
           may be retained according to the participating institution's academic and record-keeping
-          requirements.
+          requirements while the institute is active.
+        </p>
+        <p>
+          If a subscription payment fails, access continues for two days. After that grace period
+          (or at the end of a paid cycle after a voluntary cancellation), portal access is locked.
+          Academic data is then held for one month. For the first seven days an institute-admin can
+          open billing and request restore or a data export; ColabHub must approve those requests.
+          There is no self-serve checkout after lockout, and no JSON dump on the billing page.
+          Export, if granted, is a 48-hour window on Control Panel → Exports. After one month we
+          remove academic and operational data. Issued invoices and audit records are kept. Email
+          domains are released so the institution can enroll again. Academic data removed after
+          that window cannot be restored.
         </p>
         <p>
           Account data is retained while the account is active or while it is needed to provide the
@@ -219,11 +237,14 @@ export function PrivacyPolicyPage() {
         <p>We may use the following service providers to operate the portal:</p>
         <ul className="list-disc pl-5 space-y-2">
           <li><strong>Google</strong> for authentication and Calendar integration.</li>
+          <li><strong>Razorpay</strong> for subscriptions, Autopay / eNACH / UPI / card mandates, and GST-adjacent payment records.</li>
+          <li><strong>MSG91</strong> for SMS OTP to the institute point-of-contact mobile (templated transactional SMS).</li>
+          <li><strong>TRAI DLT</strong> is not a vendor. India requires SMS templates on the DLT registry; MSG91 delivers through an approved header and template.</li>
+          <li><strong>Resend</strong> for transactional email.</li>
+          <li><strong>Cloudflare</strong> for R2 file storage and Turnstile bot checks on public enrollment.</li>
+          <li><strong>MongoDB Atlas</strong> for database hosting.</li>
           <li><strong>Vercel</strong> for web application hosting.</li>
           <li><strong>Render</strong> for backend API hosting.</li>
-          <li><strong>MongoDB Atlas</strong> for database hosting.</li>
-          <li><strong>Cloudflare R2</strong> for uploaded file storage.</li>
-          <li><strong>Resend</strong>, where enabled, for transactional email delivery.</li>
         </ul>
       </LegalSection>
 

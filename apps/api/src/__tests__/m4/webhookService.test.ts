@@ -409,6 +409,8 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     const institute = await Institute.findById(instituteId);
     expect(institute!.accessState).toBe('suspended-non-payment');
     expect(institute!.billingStatus).toBe('suspended');
+    expect(institute!.accessSuspendedAt).toBeDefined();
+    expect(institute!.dataRetentionEndsAt).toBeDefined();
   });
 
   it('a handler failure releases the dedupe claim so a retry re-processes instead of being silently swallowed', async () => {
@@ -514,6 +516,8 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     const institute = await Institute.findById(instituteId);
     expect(institute!.accessState).toBe('cancelled');
     expect(institute!.billingStatus).toBe('cancelled');
+    expect(institute!.accessSuspendedAt).toBeDefined();
+    expect(institute!.dataRetentionEndsAt).toBeDefined();
   });
 
   it('subscription.cancelled during a remaining cycle keeps access until nextBillingDate', async () => {
@@ -548,6 +552,31 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     const institute = await Institute.findById(instituteId);
     expect(institute!.accessState).toBe('cancelled');
     expect(institute!.billingStatus).toBe('cancelled');
+  });
+
+  it('a resume charge on a cancelled institute restores access and does not re-freeze DNS', async () => {
+    const subId = `sub_${instituteId}_resume`;
+    await Institute.updateOne({ _id: instituteId }, {
+      razorpaySubscriptionId: subId,
+      accessState: 'cancelled',
+      billingStatus: 'cancelled',
+      accessSuspendedAt: new Date(Date.now() - 86400000),
+      dataRetentionEndsAt: new Date(Date.now() + 80 * 24 * 60 * 60 * 1000),
+      requireDnsVerification: false,
+    });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionChargedPayload({
+      subscriptionId: subId, paymentId: 'pay_resume', paidCount: 1, amount: 47_20_000, chargeAt: 1789299797,
+    }));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('resume-charge'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBe('active');
+    expect(institute!.billingStatus).toBe('active');
+    expect(institute!.accessSuspendedAt).toBeUndefined();
+    expect(institute!.dataRetentionEndsAt).toBeUndefined();
+    expect(getEffectiveAccessState(institute!)).toBe('active');
   });
 
   it('zero-charge pending checkout unlocks on subscription.authenticated, not on a ₹0 charge', async () => {
@@ -701,5 +730,52 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
 
     await PromoCode.deleteMany({ _id: promo._id });
     await User.deleteMany({ _id: admin._id });
+  });
+
+  it('subscription.authenticated on a continuation sub switches Institute and clears cancelAtCycleEnd', async () => {
+    const oldId = `sub_${instituteId}_old`;
+    const newId = `sub_${instituteId}_cont`;
+    const chargeAt = Math.floor(Date.now() / 1000) + 86400;
+    await Institute.updateOne({ _id: instituteId }, {
+      razorpaySubscriptionId: oldId,
+      accessState: 'active',
+      billingStatus: 'active',
+      cancelAtCycleEnd: true,
+      continuationSubscriptionId: newId,
+      continuationStartsAt: new Date(chargeAt * 1000),
+      nextBillingDate: new Date(Date.now() + 86400000),
+    });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionAuthenticatedPayload(newId));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('cont-auth'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.razorpaySubscriptionId).toBe(newId);
+    expect(institute!.continuationSubscriptionId).toBeFalsy();
+    expect(institute!.cancelAtCycleEnd).toBeFalsy();
+    expect(institute!.formerRazorpaySubscriptionIds).toContain(oldId);
+    expect(institute!.accessState).toBe('active');
+  });
+
+  it('subscription.cancelled on a former id does not lock or re-set cancel flags', async () => {
+    const oldId = `sub_${instituteId}_former`;
+    const liveId = `sub_${instituteId}_live`;
+    await Institute.updateOne({ _id: instituteId }, {
+      razorpaySubscriptionId: liveId,
+      formerRazorpaySubscriptionIds: [oldId],
+      accessState: 'active',
+      billingStatus: 'active',
+      cancelAtCycleEnd: false,
+    });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionCancelledPayload(oldId));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('former-cancel'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBe('active');
+    expect(institute!.billingStatus).toBe('active');
+    expect(institute!.cancelAtCycleEnd).toBeFalsy();
   });
 });

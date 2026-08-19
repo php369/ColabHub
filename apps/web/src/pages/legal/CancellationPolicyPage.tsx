@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { LegalPageLayout, LegalSection, TocItem } from './LegalPageLayout';
 import { Calendar, Ban, ShieldCheck, RefreshCw, Mail, CreditCard } from 'lucide-react';
 
-const LAST_UPDATED = 'August 19, 2026';
+const LAST_UPDATED = 'August 20, 2026';
 const CONTACT_EMAIL = 'support@colabhub.in';
 
 const TOC: TocItem[] = [
@@ -10,8 +10,9 @@ const TOC: TocItem[] = [
   { id: 'cancel-2', heading: '2. Access after you cancel' },
   { id: 'cancel-3', heading: '3. Automatic end at cycle close' },
   { id: 'cancel-4', heading: '4. What is not cancelled' },
-  { id: 'cancel-5', heading: '5. Resubscribing' },
-  { id: 'cancel-6', heading: '6. Contact' },
+  { id: 'cancel-5', heading: '5. Failed payment and grace' },
+  { id: 'cancel-6', heading: '6. Resubscribing' },
+  { id: 'cancel-7', heading: '7. Contact' },
 ];
 
 export function CancellationPolicyPage() {
@@ -50,11 +51,13 @@ export function CancellationPolicyPage() {
         <p>
           After you confirm, your institution keeps full access until the end of the cycle you have
           already paid for. The billing portal shows that end date. No further monthly charges are
-          collected after that date.
+          collected after that date. There is no extra grace period after a voluntary cancellation.
         </p>
         <p>
-          When the cycle ends, the subscription is marked cancelled and portal access for that
-          institute is withdrawn until a new subscription is started.
+          When the cycle ends, the subscription is marked cancelled and portal access is locked.
+          For seven days an institute-admin can still open billing to request restore or export.
+          ColabHub must approve those requests and send a payment link; there is no self-serve
+          checkout after lockout. Other users cannot use the portal until access is restored.
         </p>
       </LegalSection>
 
@@ -71,8 +74,8 @@ export function CancellationPolicyPage() {
         <p>
           Payment method removed. If a payment method was added and is later deleted, expires, or
           can no longer be debited, you keep access until the end of the cycle already paid. We do
-          not take the next charge. Access is then withdrawn. This applies whether or not DNS
-          verification was completed.
+          not take the next charge. Access is then locked under the same one-month data retention
+          described below. This applies whether or not DNS verification was completed.
         </p>
         <p>
           DNS still unverified. If you have paid the first cycle but have not completed domain
@@ -89,8 +92,10 @@ export function CancellationPolicyPage() {
 
       <LegalSection id="cancel-4" heading="4. What is not cancelled" icon={ShieldCheck}>
         <p>
-          Cancelling the subscription does not delete your data on request by itself. Records remain
-          subject to the{' '}
+          Cancelling the subscription does not delete your data on request by itself. After access
+          ends we keep academic records for one month. Restore and export in that window are
+          approved by ColabHub, not a download button on billing. After that window academic data
+          is removed and cannot be restored. Issued invoices stay on file. Details are in the{' '}
           <Link to="/privacy" className="underline hover:text-text font-medium text-primary">
             Privacy Policy
           </Link>{' '}
@@ -98,22 +103,34 @@ export function CancellationPolicyPage() {
           <Link to="/terms" className="underline hover:text-text font-medium text-primary">
             Terms of Service
           </Link>
-          . Invoices already issued stay on file and are not rewritten.
+          .
         </p>
       </LegalSection>
 
-      <LegalSection id="cancel-5" heading="5. Resubscribing" icon={RefreshCw}>
+      <LegalSection id="cancel-5" heading="5. Failed payment and grace" icon={CreditCard}>
         <p>
-          After a subscription has fully ended, contact your ColabHub account owner or{' '}
-          <a href={`mailto:${CONTACT_EMAIL}`} className="underline hover:text-text font-medium text-primary">
-            {CONTACT_EMAIL}
-          </a>{' '}
-          to start a new subscription. A cancellation that is only scheduled (access still active)
-          cannot be undone from the portal — write to us if you confirmed by mistake.
+          If a scheduled charge fails, full access continues for two days. During that grace period
+          the institute-admin is asked to pay from the billing page. After grace, access is locked.
+          We then keep academic data for one month. Restore during that window is only through an
+          approved ColabHub payment link. There is no additional fee or fine.
         </p>
       </LegalSection>
 
-      <LegalSection id="cancel-6" heading="6. Contact" icon={Mail}>
+      <LegalSection id="cancel-6" heading="6. Resubscribing" icon={RefreshCw}>
+        <p>
+          While academic data is still retained, a ColabHub account owner can email a resume
+          payment link. An institute-admin can request restore during the first seven days after
+          lockout. After the one-month window, academic data is gone and a new enrollment is
+          required.
+        </p>
+        <p>
+          A cancellation that is only scheduled (access still active) can be continued from billing
+          by adding a payment method. That authorizes Autopay for the next cycle and does not
+          charge the plan amount today. After lockout, Keep subscription is no longer available.
+        </p>
+      </LegalSection>
+
+      <LegalSection id="cancel-7" heading="7. Contact" icon={Mail}>
         <p>
           Questions about cancellation: {' '}
           <a href={`mailto:${CONTACT_EMAIL}`} className="underline hover:text-text font-medium text-primary">

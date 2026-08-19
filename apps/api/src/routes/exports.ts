@@ -4,19 +4,24 @@ import { authenticate } from '../middleware/auth';
 import { rbacGuard } from '../middleware/rbac';
 import { asyncHandler } from '../middleware/errorHandler';
 import { requireTrackInInstitute } from '../middleware/instituteScopeGuard';
+import { PanelService } from '../services/panelService';
 import {
   buildRosterRows, ROSTER_COLUMNS,
   buildMarksExport,
+  buildStudentRows, STUDENT_COLUMNS,
+  buildFacultyRows, FACULTY_COLUMNS,
+  buildGroupRows, GROUP_COLUMNS,
+  buildProjectRows, PROJECT_COLUMNS,
+  buildApplicationRows, APPLICATION_COLUMNS,
+  buildWindowRows, WINDOW_COLUMNS,
   rowsToCsv, rowsToXlsx,
+  exportFilename,
   ExportServiceError,
+  ExportColumn,
 } from '../services/exportService';
 
-/**
- * Phase 8 export framework — roster + marks, CSV and XLSX. Coordinator +
- * admin. Column set for marks is DOM-driven (exportService.buildMarksExport);
- * roster columns are fixed (they're not DOM-shaped data).
- */
 const router: express.Router = express.Router();
+const EXPORT_ROLES = ['coordinator', 'admin', 'institute-admin'] as const;
 
 function validTrackId(req: Request, res: Response): boolean {
   if (!mongoose.Types.ObjectId.isValid(req.params.trackId)) {
@@ -38,26 +43,30 @@ function sendXlsx(res: Response, filename: string, buffer: Buffer) {
   res.send(buffer);
 }
 
+function scopedInstituteId(req: Request): string | undefined {
+  return req.user!.role === 'admin' ? (req.query.instituteId as string | undefined) : req.user!.instituteId;
+}
+
 const trackIdFromParams = (req: Request) => req.params.trackId;
 
-router.get('/roster/:trackId/csv', authenticate, rbacGuard('coordinator', 'admin'), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
+router.get('/roster/:trackId/csv', authenticate, rbacGuard(...EXPORT_ROLES), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   const rows = await buildRosterRows(req.params.trackId);
-  sendCsv(res, `roster-${req.params.trackId}.csv`, rowsToCsv(ROSTER_COLUMNS, rows));
+  sendCsv(res, exportFilename('roster', req.params.trackId.slice(-6), 'csv'), rowsToCsv(ROSTER_COLUMNS, rows));
 }));
 
-router.get('/roster/:trackId/xlsx', authenticate, rbacGuard('coordinator', 'admin'), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
+router.get('/roster/:trackId/xlsx', authenticate, rbacGuard(...EXPORT_ROLES), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   const rows = await buildRosterRows(req.params.trackId);
   const buffer = await rowsToXlsx('Roster', ROSTER_COLUMNS, rows);
-  sendXlsx(res, `roster-${req.params.trackId}.xlsx`, buffer);
+  sendXlsx(res, exportFilename('roster', req.params.trackId.slice(-6), 'xlsx'), buffer);
 }));
 
-router.get('/marks/:trackId/csv', authenticate, rbacGuard('coordinator', 'admin'), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
+router.get('/marks/:trackId/csv', authenticate, rbacGuard(...EXPORT_ROLES), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   try {
     const { columns, rows } = await buildMarksExport(req.params.trackId);
-    sendCsv(res, `marks-${req.params.trackId}.csv`, rowsToCsv(columns, rows));
+    sendCsv(res, exportFilename('marks', req.params.trackId.slice(-6), 'csv'), rowsToCsv(columns, rows));
   } catch (error) {
     if (error instanceof ExportServiceError) {
       return res.status(404).json({ success: false, error: { code: error.code, message: error.message } });
@@ -66,18 +75,76 @@ router.get('/marks/:trackId/csv', authenticate, rbacGuard('coordinator', 'admin'
   }
 }));
 
-router.get('/marks/:trackId/xlsx', authenticate, rbacGuard('coordinator', 'admin'), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
+router.get('/marks/:trackId/xlsx', authenticate, rbacGuard(...EXPORT_ROLES), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   try {
     const { columns, rows } = await buildMarksExport(req.params.trackId);
     const buffer = await rowsToXlsx('Marks', columns, rows);
-    sendXlsx(res, `marks-${req.params.trackId}.xlsx`, buffer);
+    sendXlsx(res, exportFilename('marks', req.params.trackId.slice(-6), 'xlsx'), buffer);
   } catch (error) {
     if (error instanceof ExportServiceError) {
       return res.status(404).json({ success: false, error: { code: error.code, message: error.message } });
     }
     throw error;
   }
+}));
+
+router.get('/panels/:trackId/csv', authenticate, rbacGuard(...EXPORT_ROLES), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
+  if (!validTrackId(req, res)) return;
+  const csv = await PanelService.exportCsv(req.params.trackId, 'panels');
+  sendCsv(res, exportFilename('panels', req.params.trackId.slice(-6), 'csv'), csv);
+}));
+
+async function sendInstitutePack(
+  req: Request,
+  res: Response,
+  kind: string,
+  columns: ExportColumn[],
+  builder: (instituteId: string) => Promise<Record<string, unknown>[]>,
+  format: 'csv' | 'xlsx',
+) {
+  const instituteId = scopedInstituteId(req);
+  if (!instituteId) {
+    return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
+  }
+  const rows = await builder(instituteId);
+  const filename = exportFilename(kind, undefined, format);
+  if (format === 'csv') {
+    sendCsv(res, filename, rowsToCsv(columns, rows));
+    return;
+  }
+  const buffer = await rowsToXlsx(kind, columns, rows);
+  sendXlsx(res, filename, buffer);
+}
+
+router.get('/students/:format', authenticate, rbacGuard(...EXPORT_ROLES), asyncHandler(async (req: Request, res: Response) => {
+  const format = req.params.format === 'xlsx' ? 'xlsx' : 'csv';
+  await sendInstitutePack(req, res, 'students', STUDENT_COLUMNS, buildStudentRows, format);
+}));
+
+router.get('/faculty/:format', authenticate, rbacGuard(...EXPORT_ROLES), asyncHandler(async (req: Request, res: Response) => {
+  const format = req.params.format === 'xlsx' ? 'xlsx' : 'csv';
+  await sendInstitutePack(req, res, 'faculty', FACULTY_COLUMNS, buildFacultyRows, format);
+}));
+
+router.get('/groups/:format', authenticate, rbacGuard(...EXPORT_ROLES), asyncHandler(async (req: Request, res: Response) => {
+  const format = req.params.format === 'xlsx' ? 'xlsx' : 'csv';
+  await sendInstitutePack(req, res, 'groups', GROUP_COLUMNS, buildGroupRows, format);
+}));
+
+router.get('/projects/:format', authenticate, rbacGuard(...EXPORT_ROLES), asyncHandler(async (req: Request, res: Response) => {
+  const format = req.params.format === 'xlsx' ? 'xlsx' : 'csv';
+  await sendInstitutePack(req, res, 'projects', PROJECT_COLUMNS, buildProjectRows, format);
+}));
+
+router.get('/applications/:format', authenticate, rbacGuard(...EXPORT_ROLES), asyncHandler(async (req: Request, res: Response) => {
+  const format = req.params.format === 'xlsx' ? 'xlsx' : 'csv';
+  await sendInstitutePack(req, res, 'applications', APPLICATION_COLUMNS, buildApplicationRows, format);
+}));
+
+router.get('/windows/:format', authenticate, rbacGuard(...EXPORT_ROLES), asyncHandler(async (req: Request, res: Response) => {
+  const format = req.params.format === 'xlsx' ? 'xlsx' : 'csv';
+  await sendInstitutePack(req, res, 'term-windows', WINDOW_COLUMNS, buildWindowRows, format);
 }));
 
 export default router;

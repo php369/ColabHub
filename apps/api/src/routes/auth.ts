@@ -18,6 +18,7 @@ import {
 import { checkUserAuthorization } from '../services/authService';
 import { getEffectiveSystemConfig } from '../services/systemConfigService';
 import { getInstituteByIdCached, getEffectiveAccessState } from '../services/instituteService';
+import { isBillingDeskOpen, isExportGrantActive, hasAuthorizedContinuation } from '../services/paymentGateway/billingLifecycle';
 import { asyncHandler } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
 import { serializeUserFields } from '../utils/serializeUser';
@@ -314,9 +315,19 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
     // here too or a just-provisioned institute-admin's first login shows an unlocked dashboard
     // for up to 5 minutes (until the next poll) instead of "on every login" per the plan.
     let accessState: string | undefined;
+    let billingDeskOpen: boolean | undefined;
+    let exportGrantActive: boolean | undefined;
+    let cancelAtCycleEnd: boolean | undefined;
+    let nextBillingDate: string | undefined;
+    let exportGrantExpiresAt: string | undefined;
     if (authResult.instituteId) {
       const loginInstitute = await getInstituteByIdCached(authResult.instituteId);
       accessState = getEffectiveAccessState(loginInstitute);
+      billingDeskOpen = isBillingDeskOpen(loginInstitute);
+      exportGrantActive = isExportGrantActive(loginInstitute);
+      cancelAtCycleEnd = !!loginInstitute?.cancelAtCycleEnd && !hasAuthorizedContinuation(loginInstitute);
+      nextBillingDate = loginInstitute?.nextBillingDate?.toISOString();
+      exportGrantExpiresAt = loginInstitute?.exportGrantExpiresAt?.toISOString();
     }
 
     res.json({
@@ -329,6 +340,11 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
           id: user._id.toString(),
           role: authResult.role, // Return the actual role including coordinator
           accessState,
+          billingDeskOpen,
+          exportGrantActive,
+          cancelAtCycleEnd,
+          nextBillingDate,
+          exportGrantExpiresAt,
           ...serializeUserFields(user),
         },
       },
@@ -497,9 +513,19 @@ router.get('/me', asyncHandler(async (req: Request, res: Response) => {
     // every accessState (M1's original finding) and is the one place the frontend can safely
     // learn "am I frozen" before the gate would otherwise 403 every other request.
     let accessState: string | undefined;
+    let billingDeskOpen: boolean | undefined;
+    let exportGrantActive: boolean | undefined;
+    let cancelAtCycleEnd: boolean | undefined;
+    let nextBillingDate: string | undefined;
+    let exportGrantExpiresAt: string | undefined;
     if (authResult.instituteId) {
       const institute = await getInstituteByIdCached(authResult.instituteId);
       accessState = getEffectiveAccessState(institute);
+      billingDeskOpen = isBillingDeskOpen(institute);
+      exportGrantActive = isExportGrantActive(institute);
+      cancelAtCycleEnd = !!institute?.cancelAtCycleEnd && !hasAuthorizedContinuation(institute);
+      nextBillingDate = institute?.nextBillingDate?.toISOString();
+      exportGrantExpiresAt = institute?.exportGrantExpiresAt?.toISOString();
     }
 
     res.json({
@@ -509,6 +535,11 @@ router.get('/me', asyncHandler(async (req: Request, res: Response) => {
           id: user._id.toString(),
           role: authResult.role, // Use current role from authorization check
           accessState,
+          billingDeskOpen,
+          exportGrantActive,
+          cancelAtCycleEnd,
+          nextBillingDate,
+          exportGrantExpiresAt,
           ...serializeUserFields(user),
         },
         permissions: getUserPermissions(authResult.role),

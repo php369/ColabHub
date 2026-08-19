@@ -64,6 +64,18 @@ function formatDateTime(value: TemplateData[string]): string {
   });
 }
 
+function formatDate(value: TemplateData[string]): string {
+  if (typeof value !== 'string' || !value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function billingLinkHtml(url: unknown, label: string): string {
+  if (!url) return '';
+  return `<p><a href="${escapeHtml(String(url))}">${escapeHtml(label)}</a></p>`;
+}
+
 // ---------------------------------------------------------------------------
 // Built-in templates
 // ---------------------------------------------------------------------------
@@ -336,13 +348,45 @@ registerTemplate('billing.payment-succeeded', (d) => {
   };
 });
 
-registerSimple('billing.payment-failed',
-  () => `Action needed: payment failed`,
-  d => `Your scheduled payment of ${d.amount} could not be processed. Your institute's access is not affected yet, but please update your payment method within ${d.graceDays} days to avoid a suspension.`);
+registerTemplate('billing.payment-failed', (d) => {
+  const graceEnds = formatDate(d.graceEndsAt) || `${d.graceDays ?? 2} days`;
+  const billingUrl = d.billingUrl ? String(d.billingUrl) : '';
+  const subject = 'Action needed: payment failed';
+  const text =
+    `Your scheduled payment of ${d.amount} could not be processed. Full portal access continues until ${graceEnds}. `
+    + `Pay from the billing page${billingUrl ? ` (${billingUrl})` : ''} to keep access uninterrupted. `
+    + `If the payment is still unresolved after this date, access is locked. We then keep academic data for one month. Restore after lockout is only through an approved ColabHub payment link.`;
+  return {
+    subject,
+    text,
+    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+      + `<p>Your scheduled payment of ${escapeHtml(d.amount)} could not be processed. Full portal access continues until <strong>${escapeHtml(graceEnds)}</strong>.</p>`
+      + `<p>Pay from the billing page to keep access uninterrupted.</p>`
+      + billingLinkHtml(billingUrl, 'Open billing')
+      + `<p>If the payment is still unresolved after this date, access is locked. We then keep academic data for one month. Restore after lockout is only through an approved ColabHub payment link.</p>`
+      + `</div>`,
+  };
+});
 
-registerSimple('billing.suspended',
-  () => `Institute access suspended — payment overdue`,
-  d => `Your institute's access has been suspended after ${d.graceDays} days of an unresolved payment failure. The billing page remains reachable so you can resolve this — every other page is blocked until payment succeeds.`);
+registerTemplate('billing.suspended', (d) => {
+  const retention = formatDate(d.retentionEndsAt) || 'one month from today';
+  const billingUrl = d.billingUrl ? String(d.billingUrl) : '';
+  const subject = 'Institute access locked — payment overdue';
+  const text =
+    `Portal access for your institute is locked after ${d.graceDays ?? 2} days of an unresolved payment failure. `
+    + `For seven days you can request restore or a data export from the billing page. ColabHub must approve those requests. `
+    + `We keep academic data until ${retention}. After that date academic data is removed and cannot be restored. Invoices stay on file.`;
+  return {
+    subject,
+    text,
+    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+      + `<p>Portal access for your institute is locked after ${escapeHtml(d.graceDays ?? 2)} days of an unresolved payment failure.</p>`
+      + `<p>For seven days you can request restore or a data export from the billing page. ColabHub must approve those requests. We keep academic data until <strong>${escapeHtml(retention)}</strong>.</p>`
+      + billingLinkHtml(billingUrl, 'Open billing')
+      + `<p>After that date academic data is removed and cannot be restored. Invoices stay on file.</p>`
+      + `</div>`,
+  };
+});
 
 registerSimple('billing.reactivated',
   () => `Institute access restored`,
@@ -352,9 +396,42 @@ registerSimple('billing.subscription-completed',
   () => `Subscription cycle limit reached`,
   () => `Your institute's billing subscription has reached its cycle limit and will not auto-renew further. Contact support to set up continued billing.`);
 
-registerSimple('billing.subscription-cancelled',
-  () => `Your ColabHub subscription has ended`,
-  () => `Your ColabHub subscription has ended and portal access for this institute has been withdrawn. If you would like to subscribe again, write to support@colabhub.in — we would be glad to help you start a new subscription.`);
+registerSimple('billing.subscription-continued',
+  () => `Your ColabHub subscription will continue`,
+  d => `A payment method is on file. You will not be charged today. The next plan charge is ${formatDateTime(d.nextBillingDate)}.`);
+
+registerSimple('billing.access-ending-soon',
+  d => `Access to ${d.instituteName ?? 'your institute'} ends soon`,
+  d => `This institute's subscription is set to end on ${formatDate(d.endDate) || formatDateTime(d.endDate)}. You keep full access until then. After that date the portal is locked.`);
+
+registerSimple('billing.resume-requested',
+  d => `Resume requested — ${d.instituteName}`,
+  d => `${d.pocName || 'An institute admin'} asked to restore billing for ${d.instituteName}. Review the request on Institute Enrolments.`);
+
+registerSimple('billing.export-requested',
+  d => `Data export requested — ${d.instituteName}`,
+  d => `${d.pocName || 'An institute admin'} asked for export access for ${d.instituteName}. Review the request on Institute Enrolments.`);
+
+registerTemplate('billing.subscription-cancelled', (d) => {
+  const retention = formatDate(d.retentionEndsAt);
+  const billingUrl = d.billingUrl ? String(d.billingUrl) : '';
+  const subject = 'Your ColabHub subscription has ended';
+  const retainLine = retention
+    ? `We keep academic data until ${retention}. Restore and export after lockout are only available if ColabHub approves a request. After that date academic data is removed and cannot be restored.`
+    : `We keep academic data for one month. Restore and export after lockout are only available if ColabHub approves a request. After that window, that data is removed and cannot be restored.`;
+  const text =
+    `Your ColabHub subscription has ended and portal access for this institute is locked. ${retainLine} Invoices stay on file.`;
+  return {
+    subject,
+    text,
+    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+      + `<p>Your ColabHub subscription has ended and portal access for this institute is locked.</p>`
+      + `<p>${escapeHtml(retainLine)}</p>`
+      + billingLinkHtml(billingUrl, 'Open billing')
+      + `<p>Invoices stay on file.</p>`
+      + `</div>`,
+  };
+});
 
 registerSimple('billing.dns-unverified-ending',
   () => `Subscription will not renew — domain verification incomplete`,
@@ -367,13 +444,18 @@ registerSimple('billing.payment-method-removed',
 registerTemplate('billing.access-revoked-dns', (d) => {
   const name = String(d.pocName || '').trim() || 'there';
   const institute = String(d.instituteName || 'your institution');
+  const retention = formatDate(d.retentionEndsAt);
+  const billingUrl = d.billingUrl ? String(d.billingUrl) : '';
   const subject = `Access to ColabHub has ended — ${institute}`;
+  const retainLine = retention
+    ? `We keep any data already collected until ${retention}. Restore and export are only available if ColabHub approves a request. After that, academic data is removed and cannot be restored.`
+    : `We keep any data already collected for one month. Restore and export are only available if ColabHub approves a request. After that, academic data is removed and cannot be restored.`;
   const text =
     `Dear ${name},\n\n`
     + `Thank you for starting with ColabHub for ${institute}.\n\n`
-    + `Your first billing cycle was paid. Completing domain (DNS) verification was required to unlock the portal. That step was not finished by the end of the paid cycle, so the subscription has now ended and access for this institute has been withdrawn.\n\n`
+    + `Your first billing cycle was paid. Completing domain (DNS) verification was required to unlock the portal. That step was not finished by the end of the paid cycle, so the subscription has now ended and access is locked.\n\n`
     + `The amount already paid is not refundable. A successful payment shows intent to take that first cycle; DNS verification is an onboarding obligation, not a condition that reverses a completed charge. Please see our Refund Policy for the full terms.\n\n`
-    + `If you decide to use ColabHub again, write to support@colabhub.in. We will help you start a new subscription. We hope to work with you in the future.\n\n`
+    + `${retainLine}${billingUrl ? ` Billing: ${billingUrl}` : ''}\n\n`
     + `The ColabHub team`;
   return {
     subject,
@@ -381,9 +463,10 @@ registerTemplate('billing.access-revoked-dns', (d) => {
     html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
       + `<p>Dear ${escapeHtml(name)},</p>`
       + `<p>Thank you for starting with ColabHub for <strong>${escapeHtml(institute)}</strong>.</p>`
-      + `<p>Your first billing cycle was paid. Completing domain (DNS) verification was required to unlock the portal. That step was not finished by the end of the paid cycle, so the subscription has now ended and access for this institute has been withdrawn.</p>`
+      + `<p>Your first billing cycle was paid. Completing domain (DNS) verification was required to unlock the portal. That step was not finished by the end of the paid cycle, so the subscription has now ended and access is locked.</p>`
       + `<p>The amount already paid is not refundable. A successful payment shows intent to take that first cycle; DNS verification is an onboarding obligation, not a condition that reverses a completed charge. Please see our Refund Policy for the full terms.</p>`
-      + `<p>If you decide to use ColabHub again, write to <a href="mailto:support@colabhub.in">support@colabhub.in</a>. We will help you start a new subscription. We hope to work with you in the future.</p>`
+      + `<p>${escapeHtml(retainLine)}</p>`
+      + billingLinkHtml(billingUrl, 'Open billing')
       + `<p>The ColabHub team</p>`
       + `</div>`,
   };
@@ -392,19 +475,88 @@ registerTemplate('billing.access-revoked-dns', (d) => {
 registerTemplate('billing.access-revoked-payment-method', (d) => {
   const name = String(d.pocName || '').trim() || 'there';
   const institute = String(d.instituteName || 'your institution');
+  const retention = formatDate(d.retentionEndsAt);
+  const billingUrl = d.billingUrl ? String(d.billingUrl) : '';
   const subject = `Access to ColabHub has ended — ${institute}`;
+  const retainLine = retention
+    ? `We keep academic data until ${retention}. Restore and export are only available if ColabHub approves a request. After that date academic data is removed and cannot be restored.`
+    : `We keep academic data for one month. Restore and export are only available if ColabHub approves a request. After that window, academic data is removed and cannot be restored.`;
   const text =
     `Dear ${name},\n\n`
-    + `Your ColabHub subscription for ${institute} has ended. The payment method on file was no longer available, so the subscription could not renew. Access for this institute has now been withdrawn.\n\n`
-    + `The cycle already paid is not refunded. If you would like to subscribe again, write to support@colabhub.in — we would be glad to help.\n\n`
+    + `Your ColabHub subscription for ${institute} has ended. The payment method on file was no longer available, so the subscription could not renew. Access is now locked.\n\n`
+    + `The cycle already paid is not refunded. ${retainLine}${billingUrl ? ` Billing: ${billingUrl}` : ''}\n\n`
     + `The ColabHub team`;
   return {
     subject,
     text,
     html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
       + `<p>Dear ${escapeHtml(name)},</p>`
-      + `<p>Your ColabHub subscription for <strong>${escapeHtml(institute)}</strong> has ended. The payment method on file was no longer available, so the subscription could not renew. Access for this institute has now been withdrawn.</p>`
-      + `<p>The cycle already paid is not refunded. If you would like to subscribe again, write to <a href="mailto:support@colabhub.in">support@colabhub.in</a> — we would be glad to help.</p>`
+      + `<p>Your ColabHub subscription for <strong>${escapeHtml(institute)}</strong> has ended. The payment method on file was no longer available, so the subscription could not renew. Access is now locked.</p>`
+      + `<p>The cycle already paid is not refunded. ${escapeHtml(retainLine)}</p>`
+      + billingLinkHtml(billingUrl, 'Open billing')
+      + `<p>The ColabHub team</p>`
+      + `</div>`,
+  };
+});
+
+registerTemplate('billing.upcoming-renewal', (d) => {
+  const when = formatDate(d.nextBillingDate) || formatDateTime(d.nextBillingDate);
+  const billingUrl = d.billingUrl ? String(d.billingUrl) : '';
+  const subject = `Upcoming ColabHub renewal on ${when || 'your next billing date'}`;
+  const text =
+    `Your ColabHub subscription renews on ${when || 'the next billing date'} for ${d.amount}. `
+    + `No action is needed if your payment method is current. You can review billing details${billingUrl ? ` at ${billingUrl}` : ' on the billing page'}.`;
+  return {
+    subject,
+    text,
+    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+      + `<p>Your ColabHub subscription renews on <strong>${escapeHtml(when || 'the next billing date')}</strong> for ${escapeHtml(d.amount)}.</p>`
+      + `<p>No action is needed if your payment method is current.</p>`
+      + billingLinkHtml(billingUrl, 'Review billing')
+      + `</div>`,
+  };
+});
+
+registerTemplate('billing.data-purged', (d) => {
+  const name = String(d.pocName || '').trim() || 'there';
+  const institute = String(d.instituteName || 'your institution');
+  const subject = `Academic data removed — ${institute}`;
+  const text =
+    `Dear ${name},\n\n`
+    + `The one-month retention window for ${institute} has ended. Academic data for this institute has been removed and cannot be restored. Issued invoices remain on file.\n\n`
+    + `A new enrollment would start fresh. Write to support@colabhub.in if you want to subscribe again.\n\n`
+    + `The ColabHub team`;
+  return {
+    subject,
+    text,
+    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+      + `<p>Dear ${escapeHtml(name)},</p>`
+      + `<p>The one-month retention window for <strong>${escapeHtml(institute)}</strong> has ended. Academic data for this institute has been removed and cannot be restored. Issued invoices remain on file.</p>`
+      + `<p>A new enrollment would start fresh. Write to <a href="mailto:support@colabhub.in">support@colabhub.in</a> if you want to subscribe again.</p>`
+      + `<p>The ColabHub team</p>`
+      + `</div>`,
+  };
+});
+
+registerTemplate('billing.resume-link', (d) => {
+  const name = String(d.pocName || '').trim() || 'there';
+  const institute = String(d.instituteName || 'your institution');
+  const resumeUrl = String(d.resumeUrl || '');
+  const expires = formatDate(d.expiresAt) || formatDateTime(d.expiresAt);
+  const subject = `Resume ColabHub billing — ${institute}`;
+  const text =
+    `Dear ${name},\n\n`
+    + `Use this link to set up payment and restore access for ${institute}: ${resumeUrl}\n\n`
+    + `This link expires on ${expires || 'its expiry date'}. Paying restores the same institute and the academic data still on file.\n\n`
+    + `The ColabHub team`;
+  return {
+    subject,
+    text,
+    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+      + `<p>Dear ${escapeHtml(name)},</p>`
+      + `<p>Use this link to set up payment and restore access for <strong>${escapeHtml(institute)}</strong>.</p>`
+      + billingLinkHtml(resumeUrl, 'Resume payment')
+      + `<p>This link expires on ${escapeHtml(expires || 'its expiry date')}. Paying restores the same institute and the academic data still on file.</p>`
       + `<p>The ColabHub team</p>`
       + `</div>`,
   };

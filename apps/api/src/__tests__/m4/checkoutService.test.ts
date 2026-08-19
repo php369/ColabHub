@@ -332,6 +332,30 @@ describe('M4 — checkoutService', () => {
     await expect(createCheckout({ instituteId: String(instituteId) })).rejects.toThrow(CheckoutError);
   });
 
+  it('allows checkout to resume a cancelled institute still inside the retention window', async () => {
+    const first = await createCheckout({ instituteId: String(instituteId) });
+    await Institute.updateOne({ _id: instituteId }, {
+      billingStatus: 'cancelled',
+      accessState: 'cancelled',
+      accessSuspendedAt: new Date(),
+      dataRetentionEndsAt: new Date(Date.now() + 80 * 24 * 60 * 60 * 1000),
+    });
+    invalidateInstituteCache();
+    const resumed = await createCheckout({ instituteId: String(instituteId) });
+    expect(resumed.razorpaySubscriptionId).toBeTruthy();
+    expect(resumed.razorpaySubscriptionId).not.toBe(first.razorpaySubscriptionId);
+    expect(mockCancelSubscription).toHaveBeenCalled();
+  });
+
+  it('rejects checkout after academic data was purged', async () => {
+    await Institute.updateOne({ _id: instituteId }, {
+      accessState: 'cancelled',
+      dataPurgedAt: new Date(),
+    });
+    invalidateInstituteCache();
+    await expect(createCheckout({ instituteId: String(instituteId) })).rejects.toMatchObject({ code: 'DATA_PURGED', statusCode: 410 });
+  });
+
   it('rejects checkout when the GSTIN state contradicts the billing address state', async () => {
     await Institute.updateOne({ _id: instituteId }, { gstin: '33AAAAA0000A1Z5' }); // Tamil Nadu code, address says Maharashtra
     invalidateInstituteCache();

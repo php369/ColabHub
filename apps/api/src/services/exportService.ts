@@ -94,6 +94,165 @@ export async function buildMarksExport(trackId: string): Promise<{ columns: Expo
   return { columns, rows };
 }
 
+export const STUDENT_COLUMNS: ExportColumn[] = [
+  { key: 'name', label: 'Name' },
+  { key: 'email', label: 'Email' },
+  { key: 'studentId', label: 'Student ID' },
+  { key: 'department', label: 'Department' },
+  { key: 'role', label: 'Role' },
+  { key: 'createdAt', label: 'Created' },
+];
+
+export const FACULTY_COLUMNS: ExportColumn[] = [
+  { key: 'name', label: 'Name' },
+  { key: 'email', label: 'Email' },
+  { key: 'facultyId', label: 'Faculty ID' },
+  { key: 'department', label: 'Department' },
+  { key: 'designation', label: 'Designation' },
+];
+
+export const GROUP_COLUMNS: ExportColumn[] = [
+  { key: 'groupCode', label: 'Group code' },
+  { key: 'members', label: 'Members' },
+  { key: 'project', label: 'Project' },
+  { key: 'faculty', label: 'Faculty' },
+  { key: 'status', label: 'Status' },
+];
+
+export const PROJECT_COLUMNS: ExportColumn[] = [
+  { key: 'projectId', label: 'Project ID' },
+  { key: 'title', label: 'Title' },
+  { key: 'faculty', label: 'Faculty' },
+  { key: 'department', label: 'Department' },
+  { key: 'status', label: 'Status' },
+  { key: 'capacity', label: 'Capacity' },
+];
+
+export const APPLICATION_COLUMNS: ExportColumn[] = [
+  { key: 'applicant', label: 'Applicant' },
+  { key: 'project', label: 'Project' },
+  { key: 'status', label: 'Status' },
+  { key: 'path', label: 'Path' },
+  { key: 'submittedAt', label: 'Submitted' },
+];
+
+export const WINDOW_COLUMNS: ExportColumn[] = [
+  { key: 'term', label: 'Term' },
+  { key: 'windowType', label: 'Window' },
+  { key: 'component', label: 'Component' },
+  { key: 'startDate', label: 'Opens' },
+  { key: 'endDate', label: 'Closes' },
+];
+
+function isoDate(value: unknown): string {
+  if (!value) return '';
+  const d = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+}
+
+export async function buildStudentRows(instituteId: string): Promise<Record<string, unknown>[]> {
+  const { User } = await import('../models/User');
+  const users = await User.find({ instituteId, role: 'student' })
+    .select('name email studentId department role createdAt')
+    .lean();
+  return users.map((u: any) => ({
+    name: u.name ?? '',
+    email: u.email ?? '',
+    studentId: u.studentId ?? '',
+    department: u.department ?? '',
+    role: u.role ?? '',
+    createdAt: isoDate(u.createdAt),
+  }));
+}
+
+export async function buildFacultyRows(instituteId: string): Promise<Record<string, unknown>[]> {
+  const { User } = await import('../models/User');
+  const users = await User.find({ instituteId, role: { $in: ['faculty', 'coordinator'] } })
+    .select('name email facultyId department designation role')
+    .lean();
+  return users.map((u: any) => ({
+    name: u.name ?? '',
+    email: u.email ?? '',
+    facultyId: u.facultyId ?? '',
+    department: u.department ?? '',
+    designation: u.designation ?? u.role ?? '',
+  }));
+}
+
+export async function buildGroupRows(instituteId: string): Promise<Record<string, unknown>[]> {
+  const { Group } = await import('../models/Group');
+  const groups = await Group.find({ instituteId })
+    .populate('members', 'name studentId')
+    .populate('assignedProjectId projectId', 'title projectId')
+    .populate('assignedFacultyId facultyId', 'name')
+    .lean();
+  return groups.map((g: any) => {
+    const members = (g.members ?? []).map((m: any) => `${m.name ?? ''} (${m.studentId ?? ''})`.trim()).join('; ');
+    const project = g.assignedProjectId ?? g.projectId;
+    const faculty = g.assignedFacultyId ?? g.facultyId;
+    return {
+      groupCode: g.groupCode ?? '',
+      members,
+      project: project?.title ?? project?.projectId ?? '',
+      faculty: faculty?.name ?? '',
+      status: g.status ?? '',
+    };
+  });
+}
+
+export async function buildProjectRows(instituteId: string): Promise<Record<string, unknown>[]> {
+  const { Project } = await import('../models/Project');
+  const projects = await Project.find({ instituteId })
+    .select('projectId title facultyName department status capacity')
+    .lean();
+  return projects.map((p: any) => ({
+    projectId: p.projectId ?? '',
+    title: p.title ?? '',
+    faculty: p.facultyName ?? '',
+    department: p.department ?? '',
+    status: p.status ?? '',
+    capacity: p.capacity ?? '',
+  }));
+}
+
+export async function buildApplicationRows(instituteId: string): Promise<Record<string, unknown>[]> {
+  const { Application } = await import('../models/Application');
+  const apps = await Application.find({ instituteId })
+    .populate('studentId', 'name studentId')
+    .populate('groupId', 'groupCode')
+    .populate('projectId', 'title projectId')
+    .lean();
+  return apps.map((a: any) => ({
+    applicant: a.studentId?.name ?? a.groupId?.groupCode ?? '',
+    project: a.projectId?.title ?? '',
+    status: a.status ?? '',
+    path: a.stream ?? '',
+    submittedAt: isoDate(a.submittedAt ?? a.createdAt),
+  }));
+}
+
+export async function buildWindowRows(instituteId: string): Promise<Record<string, unknown>[]> {
+  const { Term } = await import('../models/Term');
+  const { Window } = await import('../models/Window');
+  const terms = await Term.find({ instituteId }).select('_id name').lean();
+  const termIds = terms.map((t) => t._id);
+  const termName = new Map(terms.map((t: any) => [String(t._id), t.name]));
+  const windows = await Window.find({ termId: { $in: termIds } }).lean();
+  return windows.map((w: any) => ({
+    term: termName.get(String(w.termId)) ?? '',
+    windowType: w.windowType ?? '',
+    component: w.componentKey ?? '',
+    startDate: isoDate(w.startDate),
+    endDate: isoDate(w.endDate),
+  }));
+}
+
+export function exportFilename(kind: string, extra: string | undefined, format: 'csv' | 'xlsx'): string {
+  const date = new Date().toISOString().slice(0, 10);
+  const mid = extra ? `${kind}-${extra}` : kind;
+  return `${mid}-${date}.${format}`;
+}
+
 export function rowsToCsv(columns: ExportColumn[], rows: Record<string, unknown>[]): string {
   const header = columns.map(c => c.label);
   const body = rows.map(r => columns.map(c => r[c.key]));

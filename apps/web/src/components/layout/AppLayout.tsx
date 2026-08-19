@@ -1,10 +1,11 @@
 import { ReactNode, useEffect, useState, Suspense, useRef } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Sidebar } from './Sidebar';
 import { ShellBackdrop } from './ShellBackdrop';
 import { UserOnboardingModal } from '../modals/UserOnboardingModal';
 import { InstituteFrozenDnsModal } from '../modals/InstituteFrozenDnsModal';
+import { InstituteBillingLockout } from '../modals/InstituteBillingLockout';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAuthStore } from '../../stores/authStore';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
@@ -51,6 +52,14 @@ function AppLayoutInner({ children }: AppLayoutProps) {
   // always-reachable affordance rather than trusting an overlay's stacking order. Never gates
   // admin (accessState is never set for a cross-institute admin, GD8).
   const isFrozenPendingDns = user?.accessState === 'frozen-pending-dns';
+  const isBillingLocked = user?.accessState === 'suspended-non-payment' || user?.accessState === 'cancelled';
+  const isInstituteAdmin = user?.role === 'institute-admin';
+  const billingDeskOpen = isInstituteAdmin && isBillingLocked && !!user?.billingDeskOpen;
+  const exportGrantActive = isBillingLocked && !!user?.exportGrantActive;
+  const showOverdueBanner = isInstituteAdmin && user?.accessState === 'overdue';
+  const showCycleEndBanner = !!user?.cancelAtCycleEnd
+    && user?.accessState !== 'cancelled'
+    && user?.accessState !== 'suspended-non-payment';
   // View-only accounts (D11) never connect Calendar or receive notifications
   // — both are personal productivity features, not institute-wide read
   // access, so the bell that drives both is simply not shown to them.
@@ -156,7 +165,46 @@ function AppLayoutInner({ children }: AppLayoutProps) {
         </div>
       )}
 
-      {!needsOnboarding && !isFrozenPendingDns && (
+      {!needsOnboarding && !isFrozenPendingDns && isBillingLocked && (() => {
+        const onBilling = location.pathname === '/billing' || location.pathname.startsWith('/billing/');
+        const onExports = location.pathname.includes('/control/exports');
+        const signOut = (
+          <button
+            type="button"
+            onClick={() => logout()}
+            className="fixed right-6 top-6 z-[110] flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-destructive shadow-sm transition-colors hover:bg-destructive/10"
+          >
+            <XIcon className="w-4 h-4" />
+            Sign Out
+          </button>
+        );
+        if (billingDeskOpen && onBilling) {
+          return (
+            <div className="relative flex-1 overflow-y-auto">
+              {signOut}
+              {children}
+            </div>
+          );
+        }
+        if (exportGrantActive && onExports) {
+          return (
+            <div className="relative flex-1 overflow-y-auto">
+              {signOut}
+              {children}
+            </div>
+          );
+        }
+        if (billingDeskOpen) return <Navigate to="/billing" replace />;
+        if (exportGrantActive) return <Navigate to="/dashboard/admin/control/exports" replace />;
+        return (
+          <div className="relative flex-1">
+            {signOut}
+            <InstituteBillingLockout />
+          </div>
+        );
+      })()}
+
+      {!needsOnboarding && !isFrozenPendingDns && !isBillingLocked && (
         <>
           {/* Sidebar */}
       <Sidebar />
@@ -236,6 +284,29 @@ function AppLayoutInner({ children }: AppLayoutProps) {
                   and symmetric margins were the more visible, repeatedly-
                   reported problem. */}
               <div className={`relative max-w-7xl mx-auto min-h-full ${isMobile ? 'px-4 py-6' : 'p-8'}`}>
+                {showOverdueBanner && (
+                  <div className="mb-6 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-chart-3/30 bg-chart-3/10 px-4 py-3 text-sm text-text">
+                    <p>
+                      A payment failed. Full access continues for a short grace period. Pay from billing
+                      to avoid a lockout.
+                    </p>
+                    <Link
+                      to="/billing"
+                      className="shrink-0 font-medium text-primary underline-offset-2 hover:underline"
+                    >
+                      Open billing
+                    </Link>
+                  </div>
+                )}
+                {showCycleEndBanner && (
+                  <div className="mb-6 rounded-lg border border-chart-3/30 bg-chart-3/10 px-4 py-3 text-sm text-text">
+                    This institute&apos;s subscription is set to end on{' '}
+                    {user?.nextBillingDate
+                      ? new Date(user.nextBillingDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+                      : 'the current cycle end'}
+                    . You keep full access until then.
+                  </div>
+                )}
                 <Suspense fallback={<PageLoader />}>
                   {/* No exit animation, deliberately — this replaces an
                       AnimatePresence(mode="popLayout") crossfade that went

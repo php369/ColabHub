@@ -25,6 +25,7 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M8 | Security hardening & review pass | TODO | | |
 | M3.1 | Billing portal redesign (not in original plan — see below) | DONE | 2026-08-18 | d979d42 |
 | M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | 16e6503 |
+| lockout-export | Billing lockout desk, honor-period continuation, Enrolments/exports/notifications | DONE | 2026-08-20 | |
 
 **M3.1** is out-of-band scope, not one of MONETIZATION_PLAN.md's original M0–M8 phases — it replaces
 the simple in-app `InstituteBillingPage` M3 built (that page's plan text never actually called for a
@@ -585,3 +586,40 @@ retroactively into this entry.
   script were deleted on their confirmation (2026-08-19) — nothing test-related remains in the
   database. Not verified: a real Google OAuth login for a freshly-provisioned POC account (would
   require an actual Google account at a disposable test domain).
+
+### lockout-export — 7-day desk, 1-month hold, honor-period continuation (2026-08-20)
+
+Deltas vs `MONETIZATION_PLAN.md` as originally written (MD2/MD4 in that file were amended in the
+same pass so the plan and this log match what shipped):
+
+- **Retention 90 → 30 days.** `DATA_RETENTION_MS` is 30 days. Academic purge still keeps invoices
+  and audit. Email/legal copy no longer says 90 days or “download from billing”.
+- **7-day billing desk.** `billingDeskEndsAt` / `BILLING_DESK_MS`. Institute-admin billing access
+  after lockout is **not** unlimited (MD2 amended). After the desk, billing 403s except webhook;
+  global admin can still send `/resume/:token` and grant a 48h export until purge.
+- **No self-serve locked checkout; no JSON dump.** `GET /billing/export` removed. Authenticated
+  `POST /billing/checkout` is blocked when locked unless honor-period continuation. Resume is the
+  admin-issued token only.
+- **Request / approve resume + export.** `POST /billing/request-resume` and `request-export` during
+  the desk. Enrolments: approve/dismiss resume, grant/dismiss export (48h `exportGrantExpiresAt`),
+  send-resume-link for the full hold. Export grant = Control Panel Exports only, no sidebar.
+- **Honor-period Keep subscription.** Razorpay cannot uncancel. `createContinuationCheckout` makes
+  a **new** sub with `start_at = max(oldEnd, now+5min)` and no addon. Stored on
+  `continuationSubscriptionId` until Autopay auth; then `formerRazorpaySubscriptionIds`,
+  `razorpaySubscriptionId` = NEW, `cancelAtCycleEnd` cleared. Old `subscription.cancelled` is a
+  no-op. Access stays active across a `CONTINUATION_SKEW_MS` (6h) hole; first plan-charge fail is
+  MD4 overdue, not cancelled.
+- **Digest removed.** `notification-digest` job gone; `emailMode` ignored. Forced routing:
+  OTP/resume/payment links email-only; billing failures email+in-app locked on; academic events
+  in-app only by default. Notification Channels UI is grouped human labels, no raw keys, Resend
+  volume chip kept.
+- **Legal processors.** Privacy §12 now lists Razorpay, MSG91, TRAI DLT (not a vendor), Cloudflare
+  Turnstile + R2. No Supabase. No Sentry as live.
+- **Enrolments rebuilt** as an ops console (inbox, stages including overdue/locked/purged, DNS
+  bypass until first `active` via `firstActivatedAt`).
+- **Exports hub** expanded (students/faculty/groups/projects/applications/windows + roster/marks/
+  panels). Audit CSV stays on Master Control.
+- Tests: desk/request flags, JSON export 404, continuation auth + former-id cancelled no-op,
+  `getEffectiveAccessState` skew gap, digest ignored. `tsc -p apps/api/tsconfig.build.json` green;
+  web `tsc --project tsconfig.build.json` green.
+- **Visual check on 5173:** commit/push API to Render first (Google auth + this backend).

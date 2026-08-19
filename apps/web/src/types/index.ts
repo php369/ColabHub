@@ -9,7 +9,12 @@ export interface User {
   instituteId?: string;
   /** M2/MD2: unset for every legacy (pre-monetization) institute — only self-serve/paid
    * institutes ever carry a gating value. Presentation only; the real gate is server-side. */
-  accessState?: 'frozen-pending-dns' | 'active' | 'overdue' | 'suspended-non-payment';
+  accessState?: 'frozen-pending-dns' | 'active' | 'overdue' | 'suspended-non-payment' | 'cancelled';
+  billingDeskOpen?: boolean;
+  exportGrantActive?: boolean;
+  exportGrantExpiresAt?: string;
+  cancelAtCycleEnd?: boolean;
+  nextBillingDate?: string;
   department?: string;
   studentId?: string;
   facultyId?: string;

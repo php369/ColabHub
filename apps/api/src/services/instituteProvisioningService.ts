@@ -91,6 +91,7 @@ export async function unlockInstituteIfDnsComplete(institute: IInstitute): Promi
   if (!isDnsVerificationComplete(institute)) return false;
 
   institute.accessState = 'active';
+  if (!institute.firstActivatedAt) institute.firstActivatedAt = new Date();
   await institute.save();
   invalidateInstituteCache();
 

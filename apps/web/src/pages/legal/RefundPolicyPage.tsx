@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { LegalPageLayout, LegalSection, TocItem } from './LegalPageLayout';
 import { Receipt, Ban, RefreshCw, CreditCard, Mail, Globe } from 'lucide-react';
 
-const LAST_UPDATED = 'August 19, 2026';
+const LAST_UPDATED = 'August 20, 2026';
 const CONTACT_EMAIL = 'support@colabhub.in';
 
 const TOC: TocItem[] = [
@@ -38,7 +38,9 @@ export function RefundPolicyPage() {
         <p>
           Once a billing cycle has been successfully charged, that cycle is generally
           non-refundable. You keep access through the end of that cycle if you cancel. We do not
-          prorate unused days of an active cycle as a cash refund.
+          prorate unused days of an active cycle as a cash refund. Adding a payment method during
+          that honor period continues the next cycle without a mid-cycle plan charge. After lockout,
+          restore is only through an approved ColabHub link.
         </p>
         <p>
           Promotional discounts apply only to the cycle they were redeemed on, as shown on your

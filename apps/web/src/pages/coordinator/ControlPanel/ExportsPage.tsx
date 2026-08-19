@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Download, FileSpreadsheet, Users, Table2 } from 'lucide-react';
+import { Download, FileSpreadsheet } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { Button } from '../../../components/ui/Button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
@@ -8,20 +8,40 @@ import { useTermTracks } from './hooks/useTermTracks';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { useAuth } from '../../../contexts/AuthContext';
 
-/**
- * P8 export framework (admin + coordinator): roster + marks, CSV/XLSX,
- * DOM-driven column names on the marks side. Panels/assignments export
- * already lives on PanelsPage (P6) — this covers the general-purpose rosters
- * and grade sheets every track needs regardless of whether it runs panels.
- */
+type Format = 'csv' | 'xlsx';
+type TrackKind = 'roster' | 'marks' | 'panels';
+type InstituteKind = 'students' | 'faculty' | 'groups' | 'projects' | 'applications' | 'windows';
+
+const TRACK_PACKS: Array<{ kind: TrackKind; title: string; description: string }> = [
+  { kind: 'roster', title: 'Roster', description: 'Name, registration number, email, group, project, and faculty for every enrolled student.' },
+  { kind: 'marks', title: 'Marks', description: 'Name, registration number, email, one column per DOM component, plus total and publish state.' },
+  { kind: 'panels', title: 'Panels', description: 'Panel assignments for the selected track.' },
+];
+
+const INSTITUTE_PACKS: Array<{ kind: InstituteKind; title: string; description: string }> = [
+  { kind: 'students', title: 'Students', description: 'Every student account: name, email, student ID, department.' },
+  { kind: 'faculty', title: 'Faculty', description: 'Faculty and coordinators: name, email, employee ID, department, designation.' },
+  { kind: 'groups', title: 'Groups', description: 'Group codes, members, assigned project, and faculty.' },
+  { kind: 'projects', title: 'Projects', description: 'Project ID, title, faculty, department, status, capacity.' },
+  { kind: 'applications', title: 'Applications', description: 'Applicant, project, status, path, submitted date.' },
+  { kind: 'windows', title: 'Term windows', description: 'Term, window type, component, open and close dates.' },
+];
+
 export function ExportsPage() {
+  const { user } = useAuth();
   const { basePath, rootLabel } = useControlPanelBase();
-  // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
   const { instituteId } = useInstituteScope();
   const { trackOptions, loading: tracksLoading } = useTermTracks(instituteId);
-  const [selectedTrackId, setSelectedTrackId] = useState<string>('');
+  const [selectedTrackId, setSelectedTrackId] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  const locked = user?.accessState === 'cancelled' || user?.accessState === 'suspended-non-payment';
+  const grantOnly = locked && !!user?.exportGrantActive;
+  const grantUntil = user?.exportGrantExpiresAt
+    ? new Date(user.exportGrantExpiresAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+    : null;
 
   useEffect(() => {
     if (!selectedTrackId && trackOptions.length > 0) {
@@ -29,25 +49,18 @@ export function ExportsPage() {
     }
   }, [trackOptions, selectedTrackId]);
 
-  // P9A.7: deliberately NOT a useApiMutation — this is a side-effecting blob
-  // download with nothing to cache and nothing to invalidate, which would
-  // contort useApiMutation's JSON-envelope/toast/invalidate contract for zero
-  // benefit. The in-flight `busyKey` (disables just the clicked button) and
-  // the error toast below are this exception's required hardening, so a
-  // failed download never silently does nothing.
-  const download = async (kind: 'roster' | 'marks', format: 'csv' | 'xlsx') => {
-    if (!selectedTrackId) return;
-    const key = `${kind}-${format}`;
-    setBusyKey(key);
+  const download = async (url: string, filenameHint: string) => {
+    const path = url.split('?')[0];
+    setBusyKey(path);
     try {
-      const res = await api.get<Response>(`/exports/${kind}/${selectedTrackId}/${format}`);
+      const res = await api.get<Response>(url);
       const blob = await (res.data as unknown as Response).blob();
-      const url = URL.createObjectURL(blob);
+      const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url;
-      a.download = `${kind}-${selectedTrackId}.${format}`;
+      a.href = objectUrl;
+      a.download = filenameHint;
       a.click();
-      URL.revokeObjectURL(url);
+      URL.revokeObjectURL(objectUrl);
     } catch (error: any) {
       toast.error(error.message || 'Export failed');
     } finally {
@@ -55,12 +68,24 @@ export function ExportsPage() {
     }
   };
 
+  const downloadTrack = (kind: TrackKind, format: Format) => {
+    if (!selectedTrackId) return;
+    void download(`/exports/${kind}/${selectedTrackId}/${format}`, `${kind}.${format}`);
+  };
+
+  const downloadInstitute = (kind: InstituteKind, format: Format) => {
+    const qs = instituteId ? `?instituteId=${encodeURIComponent(instituteId)}` : '';
+    void download(`/exports/${kind}/${format}${qs}`, `${kind}.${format}`);
+  };
+
   return (
     <>
       <PageHeader
         title="Exports"
-        description="Download rosters and grade sheets for any finalized track. Marks columns follow the track's own DOM component names."
-        breadcrumbItems={[
+        description={grantOnly
+          ? 'Time-limited access to download institute data. Other pages stay locked.'
+          : 'Download academic packs as CSV or XLSX. Audit logs stay on Master Control.'}
+        breadcrumbItems={grantOnly ? [{ label: 'Exports' }] : [
           { label: 'Dashboard', path: '/dashboard' },
           { label: rootLabel, path: basePath },
           { label: 'Exports' },
@@ -68,72 +93,106 @@ export function ExportsPage() {
       />
 
       <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-6xl mx-auto">
-      <div className="space-y-6 max-w-3xl">
-      <div className="space-y-2">
-        <label className="text-sm font-semibold text-textSecondary">Track</label>
-        <Select
-          value={selectedTrackId}
-          onValueChange={setSelectedTrackId}
-          disabled={tracksLoading || trackOptions.length === 0}
-        >
-          <SelectTrigger className="w-full h-11 rounded-xl border-border bg-surface">
-            <SelectValue placeholder={trackOptions.length === 0 ? "No finalized tracks" : "Select a track"} />
-          </SelectTrigger>
-          <SelectContent>
-            {trackOptions.map((opt) => (
-              <SelectItem key={opt.track._id} value={opt.track._id}>{opt.label}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+        <div className="mx-auto max-w-6xl space-y-10">
+          {grantOnly && (
+            <div className="rounded-lg border border-chart-3/30 bg-chart-3/10 px-4 py-3 text-sm text-text">
+              Export access {grantUntil ? `expires ${grantUntil}` : 'is time-limited'}. Sign out when you are done.
+            </div>
+          )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="rounded-2xl border border-border bg-surface p-5 space-y-3">
-          <div className="flex items-center gap-2 text-lg font-semibold text-text">
-            <Users className="w-5 h-5" /> Roster
-          </div>
-          <p className="text-xs text-textSecondary">Name, reg no, email, group, project, faculty — every enrolled student.</p>
-          <div className="flex gap-2">
-            <Button
-              variant="outline" size="sm" className="gap-2 flex-1" disabled={!selectedTrackId || busyKey === 'roster-csv'}
-              onClick={() => download('roster', 'csv')}
-            >
-              <Download className="w-4 h-4" /> CSV
-            </Button>
-            <Button
-              variant="outline" size="sm" className="gap-2 flex-1" disabled={!selectedTrackId || busyKey === 'roster-xlsx'}
-              onClick={() => download('roster', 'xlsx')}
-            >
-              <FileSpreadsheet className="w-4 h-4" /> XLSX
-            </Button>
-          </div>
-        </div>
+          <section>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">By track</p>
+            <h2 className="mt-2 font-heading text-2xl font-bold tracking-tight text-text [text-wrap:pretty]">
+              Rosters, marks, and panels
+            </h2>
+            <p className="mt-1 max-w-2xl text-sm text-textSecondary">
+              Pick a finalized track, then download.
+            </p>
+            <div className="mt-5 max-w-md space-y-2">
+              <label className="text-sm font-medium text-textSecondary">Track</label>
+              <Select
+                value={selectedTrackId}
+                onValueChange={setSelectedTrackId}
+                disabled={tracksLoading || trackOptions.length === 0}
+              >
+                <SelectTrigger className="h-11 w-full rounded-md border-border bg-surface">
+                  <SelectValue placeholder={trackOptions.length === 0 ? 'No finalized tracks' : 'Select a track'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {trackOptions.map((opt) => (
+                    <SelectItem key={opt.track._id} value={opt.track._id}>{opt.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+              {TRACK_PACKS.map((pack) => (
+                <ExportCard
+                  key={pack.kind}
+                  title={pack.title}
+                  description={pack.description}
+                  disabled={!selectedTrackId}
+                  busyKey={busyKey}
+                  keys={[`/exports/${pack.kind}/${selectedTrackId}/csv`, `/exports/${pack.kind}/${selectedTrackId}/xlsx`]}
+                  onCsv={() => downloadTrack(pack.kind, 'csv')}
+                  onXlsx={() => downloadTrack(pack.kind, 'xlsx')}
+                />
+              ))}
+            </div>
+          </section>
 
-        <div className="rounded-2xl border border-border bg-surface p-5 space-y-3">
-          <div className="flex items-center gap-2 text-lg font-semibold text-text">
-            <Table2 className="w-5 h-5" /> Marks
-          </div>
-          <p className="text-xs text-textSecondary">One column per DOM component (as configured), plus total and publish state.</p>
-          <div className="flex gap-2">
-            <Button
-              variant="outline" size="sm" className="gap-2 flex-1" disabled={!selectedTrackId || busyKey === 'marks-csv'}
-              onClick={() => download('marks', 'csv')}
-            >
-              <Download className="w-4 h-4" /> CSV
-            </Button>
-            <Button
-              variant="outline" size="sm" className="gap-2 flex-1" disabled={!selectedTrackId || busyKey === 'marks-xlsx'}
-              onClick={() => download('marks', 'xlsx')}
-            >
-              <FileSpreadsheet className="w-4 h-4" /> XLSX
-            </Button>
-          </div>
-        </div>
-      </div>
-        </div>
+          <section>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Institute-wide</p>
+            <h2 className="mt-2 font-heading text-2xl font-bold tracking-tight text-text [text-wrap:pretty]">
+              People, groups, and windows
+            </h2>
+            <p className="mt-1 max-w-2xl text-sm text-textSecondary">
+              Identifiers included. Not a full JSON dump.
+            </p>
+            <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {INSTITUTE_PACKS.map((pack) => (
+                <ExportCard
+                  key={pack.kind}
+                  title={pack.title}
+                  description={pack.description}
+                  disabled={!instituteId}
+                  busyKey={busyKey}
+                  keys={[`/exports/${pack.kind}/csv`, `/exports/${pack.kind}/xlsx`]}
+                  onCsv={() => downloadInstitute(pack.kind, 'csv')}
+                  onXlsx={() => downloadInstitute(pack.kind, 'xlsx')}
+                />
+              ))}
+            </div>
+          </section>
         </div>
       </div>
     </>
+  );
+}
+
+function ExportCard({
+  title, description, disabled, busyKey, keys, onCsv, onXlsx,
+}: {
+  title: string;
+  description: string;
+  disabled: boolean;
+  busyKey: string | null;
+  keys: string[];
+  onCsv: () => void;
+  onXlsx: () => void;
+}) {
+  return (
+    <div className="space-y-3 rounded-lg border border-border bg-surface p-5">
+      <h3 className="font-heading text-lg font-semibold text-text">{title}</h3>
+      <p className="text-sm text-textSecondary">{description}</p>
+      <div className="flex gap-2">
+        <Button variant="outline" size="sm" className="flex-1 gap-2" disabled={disabled || busyKey === keys[0]} onClick={onCsv}>
+          <Download className="h-4 w-4" /> CSV
+        </Button>
+        <Button variant="outline" size="sm" className="flex-1 gap-2" disabled={disabled || busyKey === keys[1]} onClick={onXlsx}>
+          <FileSpreadsheet className="h-4 w-4" /> XLSX
+        </Button>
+      </div>
+    </div>
   );
 }

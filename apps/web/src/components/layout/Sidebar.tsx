@@ -33,7 +33,7 @@ import {
   Building2Icon,
   PercentIcon,
 } from '../ui/Icons';
-import { CreditCard, ExternalLink } from 'lucide-react';
+import { CreditCard } from 'lucide-react';
 
 // Icon components for navigation
 const IconComponents = {
@@ -457,17 +457,14 @@ export function Sidebar() {
                   Settings
                 </Link>
                 {user?.role === 'institute-admin' && (
-                  <a
-                    href="/billing"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <Link
+                    to="/billing"
                     onClick={() => setIsProfileMenuOpen(false)}
                     className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
                   >
                     <CreditCard className="w-4 h-4" />
                     Billing
-                    <ExternalLink className="w-3 h-3 ml-auto text-textSecondary" />
-                  </a>
+                  </Link>
                 )}
                 <button
                   onClick={() => logout()}
@@ -662,17 +659,14 @@ export function Sidebar() {
                           Settings
                         </Link>
                         {user?.role === 'institute-admin' && (
-                          <a
-                            href="/billing"
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <Link
+                            to="/billing"
                             onClick={() => setIsProfileMenuOpen(false)}
                             className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
                           >
                             <CreditCard className="w-4 h-4" />
                             Billing
-                            <ExternalLink className="w-3 h-3 ml-auto text-textSecondary" />
-                          </a>
+                          </Link>
                         )}
                         <button
                           onClick={() => logout()}

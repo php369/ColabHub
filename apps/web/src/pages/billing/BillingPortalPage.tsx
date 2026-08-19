@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
   Loader2, Pencil, Building2, User as UserIcon,
-  AlertTriangle, ArrowLeft, ChevronUp, ChevronDown, XCircle, ExternalLink,
+  AlertTriangle, ArrowLeft, ChevronUp, ChevronDown, XCircle,
 } from 'lucide-react';
 import { apiClient } from '@/utils/api';
 import { useApiQuery, useApiMutation } from '@/hooks/api/useApiQuery';
@@ -62,6 +62,20 @@ interface BillingStatus {
   cancelAtCycleEnd?: boolean;
   cardOnFile?: CardOnFile;
   razorpayKeyId?: string;
+  dataRetentionEndsAt?: string;
+  dataPurgedAt?: string;
+  canExport?: boolean;
+  canResume?: boolean;
+  canKeepSubscription?: boolean;
+  continuationPending?: boolean;
+  continuationAuthorized?: boolean;
+  billingDeskOpen?: boolean;
+  canRequestResume?: boolean;
+  canRequestExport?: boolean;
+  resumeRequestedAt?: string;
+  exportRequestedAt?: string;
+  billingDeskEndsAt?: string;
+  exportGrantExpiresAt?: string;
   recurringCycleAmounts?: { subtotal: number; discountAmount?: number; cgst: number; sgst: number; igst: number; total: number };
   appliedPromoCode?: string;
   promoEndsAfterPaidCount?: number;
@@ -81,6 +95,7 @@ interface CheckoutResult {
   razorpayKeyId?: string;
   cycleOneAmountPaise: number;
   cycleTwoAmountPaise?: number;
+  continuation?: boolean;
 }
 
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
@@ -175,11 +190,11 @@ export function BillingPortalPage() {
   }, []);
 
   const handleReturn = useCallback(() => {
-    window.close();
-    setTimeout(() => navigate('/dashboard'), 250);
+    navigate('/dashboard');
   }, [navigate]);
 
   const [settingUp, setSettingUp] = useState(false);
+  const [requesting, setRequesting] = useState<'resume' | 'export' | null>(null);
   const handleSetUpPayment = useCallback(async () => {
     setSettingUp(true);
     try {
@@ -197,13 +212,17 @@ export function BillingPortalPage() {
         key: res.data.razorpayKeyId,
         subscription_id: res.data.razorpaySubscriptionId,
         name: 'ColabHub',
-        description: 'Subscription setup',
+        description: res.data.continuation
+          ? 'Authorize Autopay for the next cycle — you will not be charged the plan amount today'
+          : 'Subscription setup',
         image: RAZORPAY_LOGO_URL,
         theme: { color: RAZORPAY_THEME_HEX },
         ...(prefill ? { prefill } : {}),
         ...(method ? { method } : {}),
         handler: () => {
-          toast.success('Payment received — confirming with your bank now.');
+          toast.success(res.data.continuation
+            ? 'Payment method saved. The next plan charge is at the end of this cycle.'
+            : 'Payment received — confirming with your bank now.');
           void statusQuery.refetch();
         },
       });
@@ -212,6 +231,22 @@ export function BillingPortalPage() {
       toast.error(e.message ?? 'Something went wrong starting checkout.');
     } finally {
       setSettingUp(false);
+    }
+  }, [statusQuery]);
+
+  const handleRequest = useCallback(async (kind: 'resume' | 'export') => {
+    setRequesting(kind);
+    try {
+      const res = await apiClient.post(`/billing/request-${kind}`, {});
+      if (!res.success) throw new Error(res.error?.message ?? 'Request could not be sent.');
+      toast.success(kind === 'resume'
+        ? 'Restore requested. ColabHub will email a payment link if approved.'
+        : 'Export requested. ColabHub will grant access if approved.');
+      void statusQuery.refetch();
+    } catch (e: any) {
+      toast.error(e.message ?? 'Could not send that request.');
+    } finally {
+      setRequesting(null);
     }
   }, [statusQuery]);
 
@@ -351,9 +386,13 @@ export function BillingPortalPage() {
     seatLimit: status?.seatLimit,
     expectedStudentCount: status?.expectedStudentCount,
   });
-  const hasSubscription = !!status?.razorpaySubscriptionId;
-  const isCancelling = !!status?.cancelAtCycleEnd && status?.accessState !== 'cancelled';
+  const honorPeriod = !!status?.cancelAtCycleEnd && status?.accessState !== 'cancelled' && status?.accessState !== 'suspended-non-payment';
+  const hasSubscription = !!status?.razorpaySubscriptionId || honorPeriod || !!status?.canKeepSubscription || !!status?.continuationAuthorized;
+  const isCancelling = honorPeriod && !status?.continuationAuthorized;
   const isCancelled = status?.accessState === 'cancelled';
+  const isLocked = status?.accessState === 'suspended-non-payment' || isCancelled;
+  const canKeep = !!status?.canKeepSubscription;
+  const deskOpen = !!status?.billingDeskOpen;
   const amounts = status?.recurringCycleAmounts;
   const unlimitedPromo = !!status?.appliedPromoCode && status?.promoEndsAfterPaidCount == null;
   const chargedTotal = unlimitedPromo ? 0 : (amounts?.total ?? 0);
@@ -371,14 +410,17 @@ export function BillingPortalPage() {
           <h1 className="font-heading text-[1.85rem] font-bold leading-[1.15] tracking-tight text-[#2E2A26] sm:text-[2.15rem] lg:text-[2.35rem]">
             ColabHub Billing — your plan, invoices, and payments in one place.
           </h1>
-          <button
-            type="button"
-            onClick={handleReturn}
-            className="mt-6 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#5B5449] underline-offset-2 hover:text-[#2E2A26] hover:underline"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Return to dashboard
-          </button>
+          {statusQuery.data?.accessState !== 'cancelled'
+            && statusQuery.data?.accessState !== 'suspended-non-payment' && (
+            <button
+              type="button"
+              onClick={handleReturn}
+              className="mt-6 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#5B5449] underline-offset-2 hover:text-[#2E2A26] hover:underline"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Return to dashboard
+            </button>
+          )}
         </div>
 
         <nav
@@ -416,13 +458,21 @@ export function BillingPortalPage() {
               {isCancelling && (
                 <div className="mb-8 flex items-start gap-2.5 text-sm text-amber-800">
                   <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                  <span>Your subscription is set to end on {formatDate(status.nextBillingDate)}. You&apos;ll keep full access until then.</span>
+                  <span>
+                    {status.continuationPending
+                      ? <>Authorize Autopay to continue. Until you finish, access still ends on {formatDate(status.nextBillingDate)}.</>
+                      : <>Your subscription is set to end on {formatDate(status.nextBillingDate)}. You keep full access until then. Add a payment method now to continue the next cycle — you will not be charged the plan amount today.</>}
+                  </span>
                 </div>
               )}
               {isCancelled && (
                 <div className="mb-8 flex items-start gap-2.5 text-sm text-[#5B5449]">
                   <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                  <span>Your subscription has ended. Contact your ColabHub account owner to resubscribe.</span>
+                  <span>
+                    {status.dataPurgedAt
+                      ? 'Your subscription has ended and academic data was removed after the one-month retention window. Invoices stay on file. A new enrollment would start fresh.'
+                      : `Your subscription has ended and portal access is locked.${status.dataRetentionEndsAt ? ` We keep academic data until ${formatDate(status.dataRetentionEndsAt)}.` : ' We keep academic data for one month.'} Restore and export are available only if ColabHub approves a request.`}
+                  </span>
                 </div>
               )}
               {status.accessState === 'overdue' && (
@@ -431,20 +481,63 @@ export function BillingPortalPage() {
                   <span>
                     A payment is overdue{status.gracePeriodEndsAt ? ` — access continues through ${formatDate(status.gracePeriodEndsAt)}` : ''}.
                     Update your payment method below if the charge failed.
+                    After grace, access is locked. We then keep academic data for one month.
                   </span>
                 </div>
               )}
               {status.accessState === 'suspended-non-payment' && (
                 <div className="mb-8 flex items-start gap-2.5 text-sm text-[#BE4D3A]">
                   <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                  <span>Access is paused after a failed payment. Update your payment method to restore the subscription.</span>
+                  <span>
+                    Access is locked after a failed payment.
+                    {status.dataRetentionEndsAt
+                      ? ` We keep academic data until ${formatDate(status.dataRetentionEndsAt)}.`
+                      : ' We keep academic data for one month.'}
+                    {' '}Restore and export are available only if ColabHub approves a request.
+                  </span>
                 </div>
+              )}
+              {isLocked && deskOpen && (
+                <div className="mb-8 flex flex-wrap gap-2">
+                  {status.canRequestResume ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleRequest('resume')}
+                      disabled={requesting !== null}
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#B85C38] px-4 text-sm font-semibold text-[#FFF8F2] transition-colors hover:bg-[#A04E2E] disabled:opacity-60"
+                    >
+                      {requesting === 'resume' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                      Request restore
+                    </button>
+                  ) : status.resumeRequestedAt ? (
+                    <p className="text-sm text-[#7A736A]">Restore requested {formatDate(status.resumeRequestedAt)}. Waiting for ColabHub.</p>
+                  ) : null}
+                  {status.canRequestExport ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleRequest('export')}
+                      disabled={requesting !== null}
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-[#D9D2C6] bg-white px-4 text-sm font-medium text-[#2E2A26] transition-colors hover:bg-[#FAF7F2] disabled:opacity-60"
+                    >
+                      {requesting === 'export' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                      Request export
+                    </button>
+                  ) : status.exportRequestedAt ? (
+                    <p className="text-sm text-[#7A736A]">Export requested {formatDate(status.exportRequestedAt)}. Waiting for ColabHub.</p>
+                  ) : null}
+                </div>
+              )}
+              {isLocked && !deskOpen && !status.dataPurgedAt && (
+                <p className="mb-8 text-sm text-[#7A736A]">
+                  The seven-day request window has closed. ColabHub can still restore or grant an export until academic data is removed
+                  {status.dataRetentionEndsAt ? ` on ${formatDate(status.dataRetentionEndsAt)}` : ''}.
+                </p>
               )}
 
               <section>
                 <div className="flex items-start justify-between gap-4">
                   <h2 className={sectionLabel}>Current subscription</h2>
-                  {hasSubscription && !isCancelling && !isCancelled && (
+                  {hasSubscription && !isCancelling && !isLocked && (
                     confirmingCancel ? null : (
                       <button
                         type="button"
@@ -471,7 +564,7 @@ export function BillingPortalPage() {
                     <p className="mt-2 text-sm text-[#7A736A]">{seatLabel}</p>
                     {isCancelling ? (
                       <p className="mt-1.5 text-sm text-[#7A736A]">
-                        Your access ends on {formatDate(status.nextBillingDate)}.
+                        Access continues through {formatDate(status.nextBillingDate)}.
                       </p>
                     ) : status.nextBillingDate ? (
                       <p className="mt-1.5 text-sm text-[#7A736A]">
@@ -535,6 +628,23 @@ export function BillingPortalPage() {
                       )}
                     </AnimatePresence>
 
+                    {isCancelling && canKeep && !confirmingCancel && (
+                      <div className="mt-5">
+                        <button
+                          type="button"
+                          onClick={() => void handleSetUpPayment()}
+                          disabled={settingUp}
+                          className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#B85C38] px-5 text-sm font-semibold text-[#FFF8F2] transition-colors hover:bg-[#A04E2E] disabled:opacity-60"
+                        >
+                          {settingUp ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Keep subscription'}
+                        </button>
+                        <p className="mt-2 text-[13px] text-[#7A736A]">
+                          Add a payment method now. You will not be charged the plan amount today — the next charge is on {formatDate(status.nextBillingDate)}.
+                          Your bank may still take a small mandate authentication (₹0 or ₹1). That is not a month of ColabHub.
+                        </p>
+                      </div>
+                    )}
+
                     {confirmingCancel && (
                       <div className="mt-5">
                         <p className="text-sm text-[#2E2A26]">
@@ -564,7 +674,14 @@ export function BillingPortalPage() {
                   <>
                     <p className="mt-5 text-[15px] font-semibold text-[#2E2A26]">{planLabel}</p>
                     <p className="mt-1 text-sm text-[#7A736A]">{seatLabel}</p>
-                    <p className="mt-2 text-sm text-[#7A736A]">No active subscription — set up payment to activate this plan.</p>
+                    <p className="mt-2 text-sm text-[#7A736A]">
+                      {status.dataPurgedAt
+                        ? 'No active subscription. Academic data for this institute was removed after the one-month window.'
+                        : isLocked
+                          ? 'No active subscription. Restore is only available through an approved ColabHub payment link.'
+                          : 'No active subscription — set up payment to activate this plan.'}
+                    </p>
+                    {!isLocked && (
                     <button
                       type="button"
                       onClick={() => void handleSetUpPayment()}
@@ -573,6 +690,7 @@ export function BillingPortalPage() {
                     >
                       {settingUp ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Set up payment'}
                     </button>
+                    )}
                   </>
                 )}
               </section>
@@ -606,7 +724,7 @@ export function BillingPortalPage() {
                     <button
                       type="button"
                       onClick={() => void handleChangeCard()}
-                      disabled={changingCard || isCancelled}
+                      disabled={changingCard || isLocked}
                       className="rounded p-1.5 text-[#A8A094] transition-colors hover:text-[#2E2A26] disabled:opacity-50"
                       aria-label="Update payment method"
                       title="Update payment method — card or net banking"
@@ -633,6 +751,7 @@ export function BillingPortalPage() {
                       )}
                       <InfoRow label="Address" value={formatAddress(addressee)} />
                     </dl>
+                    {!isLocked && (
                     <button
                       type="button"
                       onClick={() => setEditingBilling(true)}
@@ -641,6 +760,7 @@ export function BillingPortalPage() {
                       <Pencil className="h-3.5 w-3.5" />
                       Update information
                     </button>
+                    )}
                   </>
                 ) : (
                   <div className="mt-5">
@@ -736,7 +856,12 @@ export function BillingPortalPage() {
                             <td className="py-3.5 pr-5 text-[#5B5449]">{planLabel}</td>
                             <td className="py-3.5">
                               {inv.status === 'success' && inv.ourInvoiceNumber ? (
-                                <HostedInvoiceLink href={`/billing/invoice/${encodeURIComponent(inv.ourInvoiceNumber)}`} />
+                                <Link
+                                  to={`/billing/invoice/${encodeURIComponent(inv.ourInvoiceNumber)}`}
+                                  className="inline-flex items-center gap-1 text-[13px] font-medium text-[#5B5449] underline-offset-2 hover:text-[#2E2A26] hover:underline"
+                                >
+                                  Open
+                                </Link>
                               ) : (
                                 <span className="text-[#A8A094]">—</span>
                               )}
@@ -753,20 +878,6 @@ export function BillingPortalPage() {
         </motion.div>
       </div>
     </div>
-  );
-}
-
-function HostedInvoiceLink({ href }: { href: string }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex items-center gap-1 text-[13px] font-medium text-[#5B5449] underline-offset-2 hover:text-[#2E2A26] hover:underline"
-    >
-      Open
-      <ExternalLink className="h-3 w-3 text-[#A8A094]" />
-    </a>
   );
 }
 

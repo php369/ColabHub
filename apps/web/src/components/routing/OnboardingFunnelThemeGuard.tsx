@@ -7,7 +7,8 @@ export function isOnboardingFunnelPath(pathname: string): boolean {
   return pathname === '/enroll'
     || pathname.startsWith('/institute-onboarding/')
     || pathname === '/billing'
-    || pathname.startsWith('/billing/');
+    || pathname.startsWith('/billing/')
+    || pathname.startsWith('/resume/');
 }
 
 /**

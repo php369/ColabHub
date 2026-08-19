@@ -311,16 +311,27 @@ export async function runDnsVerificationCheck(institute: IInstitute): Promise<Dn
  * authority for read paths (the gate in middleware/auth.ts), not a substitute for the write.
  */
 export function getEffectiveAccessState(
-  institute: Pick<IInstitute, 'accessState' | 'gracePeriodEndsAt' | 'cancelAtCycleEnd' | 'nextBillingDate'> | null | undefined
+  institute: Pick<IInstitute, 'accessState' | 'gracePeriodEndsAt' | 'cancelAtCycleEnd' | 'nextBillingDate' | 'continuationSubscriptionId' | 'continuationStartsAt' | 'razorpaySubscriptionId'> | null | undefined
 ): InstituteAccessState {
   const stored = institute?.accessState ?? 'active';
   if (stored === 'cancelled' || stored === 'suspended-non-payment') return stored;
   if (stored === 'overdue' && institute?.gracePeriodEndsAt && institute.gracePeriodEndsAt.getTime() < Date.now()) {
     return 'suspended-non-payment';
   }
-  // Razorpay may end an e-mandate immediately (authenticated / emandate cannot cycle-end
-  // cancel). We still owe the institute the rest of the billed cycle — lock out only once
-  // that date has passed, even if this job never runs.
+  // Replacement Autopay already authorized — never treat the dying old sub as "ended".
+  const continuationAuthorized = !!institute?.continuationStartsAt
+    && !institute.continuationSubscriptionId
+    && !!institute.razorpaySubscriptionId
+    && !institute.cancelAtCycleEnd;
+  if (continuationAuthorized) return stored;
+  if (
+    institute?.cancelAtCycleEnd
+    && institute.continuationStartsAt
+    && !institute.continuationSubscriptionId
+    && institute.razorpaySubscriptionId
+  ) {
+    return stored;
+  }
   if (
     institute?.cancelAtCycleEnd
     && institute.nextBillingDate

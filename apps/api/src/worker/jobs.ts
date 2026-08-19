@@ -1,8 +1,7 @@
 import { WindowService } from '../services/windowService';
 import { purgeExpiredNotifications } from '../services/notifications/retentionService';
-import { runDigestJob } from '../services/notifications/digestService';
 import { runDeadlineReminders } from '../services/deadlineReminderService';
-import { runGracePeriodExpiryCheck, runScheduledCancelExpiry } from '../services/paymentGateway/gracePeriodJob';
+import { runGracePeriodExpiryCheck, runScheduledCancelExpiry, runUpcomingRenewalReminders, runBillingDataRetentionPurge, runCycleEndAccessWarnings } from '../services/paymentGateway/gracePeriodJob';
 import { runUnverifiedDnsSubscriptionExpiry } from '../services/paymentGateway/dnsUnverifiedJob';
 import { purgeAbandonedEnrollments } from '../services/enrollmentCleanupService';
 import { acquireJobLock } from './jobLock';
@@ -19,7 +18,7 @@ import { logger } from '../utils/logger';
  * Replaces the P0-era schedulerService.ts/simpleSchedulerService.ts pair
  * (duplicate node-cron/setInterval implementations of the same one job) —
  * consolidated here so Phase 8's new jobs (notification TTL purge, digest
- * batching, deadline reminders) have one place to register, not a third
+ * billing, deadline reminders) have one place to register, not a third
  * parallel scheduler.
  */
 
@@ -55,17 +54,6 @@ const jobs: JobDefinition[] = [
     schedule: '0 3 * * *', // daily, 3am
     fallbackIntervalMs: 24 * 60 * 60 * 1000,
     run: async () => { await purgeExpiredNotifications(); },
-  },
-  {
-    name: 'notification-digest',
-    schedule: '0 8 * * *', // daily, 8am
-    fallbackIntervalMs: 24 * 60 * 60 * 1000,
-    run: async () => {
-      const result = await runDigestJob();
-      if (result.usersDigested > 0) {
-        logger.info(`Notification digest: ${result.usersDigested} user(s), ${result.itemsSent} sent, ${result.itemsFailed} failed`);
-      }
-    },
   },
   {
     name: 'deadline-reminders',
@@ -108,6 +96,39 @@ const jobs: JobDefinition[] = [
       const result = await runUnverifiedDnsSubscriptionExpiry();
       if (result.scheduled > 0) {
         logger.info(`DNS-unverified cycle end: scheduled cancellation for ${result.scheduled} institute(s)`);
+      }
+    },
+  },
+  {
+    name: 'billing-upcoming-renewal-reminder',
+    schedule: '0 9 * * *',
+    fallbackIntervalMs: 24 * 60 * 60 * 1000,
+    run: async () => {
+      const result = await runUpcomingRenewalReminders();
+      if (result.reminded > 0) {
+        logger.info(`Upcoming renewal reminders: ${result.reminded} institute(s)`);
+      }
+    },
+  },
+  {
+    name: 'billing-cycle-end-access-warning',
+    schedule: '0 9 * * *',
+    fallbackIntervalMs: 24 * 60 * 60 * 1000,
+    run: async () => {
+      const result = await runCycleEndAccessWarnings();
+      if (result.warned > 0) {
+        logger.info(`Cycle-end access warnings: ${result.warned} institute(s)`);
+      }
+    },
+  },
+  {
+    name: 'billing-data-retention-purge',
+    schedule: '20 3 * * *',
+    fallbackIntervalMs: 24 * 60 * 60 * 1000,
+    run: async () => {
+      const result = await runBillingDataRetentionPurge();
+      if (result.purged > 0) {
+        logger.info(`Billing retention purge: removed academic data for ${result.purged} institute(s)`);
       }
     },
   },

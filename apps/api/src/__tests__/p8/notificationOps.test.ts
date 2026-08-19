@@ -21,7 +21,6 @@ import { invalidateSystemConfigCache } from '../../services/systemConfigService'
 import { createTerm, addTrack } from '../../services/termPlanService';
 import { sendNotification } from '../../services/notifications/notificationService';
 import { purgeExpiredNotifications } from '../../services/notifications/retentionService';
-import { runDigestJob } from '../../services/notifications/digestService';
 import { runDeadlineReminders } from '../../services/deadlineReminderService';
 import { getMonthlyEmailVolume, getCurrentMonthEmailCount } from '../../services/notifications/emailVolumeService';
 
@@ -97,62 +96,20 @@ describe('P8 Wave F — notification ops', () => {
     });
   });
 
-  describe('digest batching', () => {
-    it('batches digest-mode notifications into one send and marks them terminal; a re-run is a no-op', async () => {
+  describe('digest removed', () => {
+    it('ignores stored emailMode digest and sends email immediately', async () => {
       const doc = await SystemConfig.findOne({ instituteId: process.env.TEST_INSTITUTE_ID });
-      doc!.notificationChannels = [{ templateKey: 'system.test', inApp: true, email: true, emailMode: 'digest' }];
+      doc!.notificationChannels = [{ templateKey: 'system.test', inApp: true, email: true, emailMode: 'digest' } as any];
       await doc!.save();
       invalidateSystemConfigCache();
 
       const user = await makeUser();
       await sendNotification({ userId: user._id, templateKey: 'system.test', data: { marker: '1' } });
-      await sendNotification({ userId: user._id, templateKey: 'system.test', data: { marker: '2' } });
 
-      const pendingBefore = await Notification.countDocuments({ userId: user._id, channel: 'email', status: 'digest-pending' });
-      expect(pendingBefore).toBe(2); // digest mode: not dispatched immediately
-
-      const result = await runDigestJob();
-      expect(result.usersDigested).toBe(1);
-      expect(result.itemsSent).toBe(2);
-
-      const rows = await Notification.find({ userId: user._id, channel: 'email' });
-      expect(rows.every((r) => r.status === 'logged' || r.status === 'sent')).toBe(true);
-
-      const rerun = await runDigestJob();
-      expect(rerun.usersDigested).toBe(0);
-      expect(rerun.itemsSent).toBe(0);
-    });
-
-    it('immediate-mode templates are unaffected by the digest job', async () => {
-      const user = await makeUser();
-      await sendNotification({ userId: user._id, templateKey: 'system.test', data: {} });
-      const row = await Notification.findOne({ userId: user._id, channel: 'email' });
-      expect(row!.status).not.toBe('digest-pending');
-
-      const result = await runDigestJob();
-      expect(result.usersDigested).toBe(0);
-    });
-
-    it('never claims an immediate-mode row mid-dispatch, even if it is transiently "pending" at the same moment a digest row exists (advisor-caught race)', async () => {
-      const doc = await SystemConfig.findOne({ instituteId: process.env.TEST_INSTITUTE_ID });
-      doc!.notificationChannels = [{ templateKey: 'system.test', inApp: true, email: true, emailMode: 'digest' }];
-      await doc!.save();
-      invalidateSystemConfigCache();
-
-      const user = await makeUser();
-      await sendNotification({ userId: user._id, templateKey: 'system.test', data: { marker: 'digest' } });
-
-      // Simulate an immediate-mode send from a different (unmigrated) template
-      // caught mid-dispatch — status 'pending', not 'digest-pending'.
-      const strandedImmediate = await Notification.create({
-        userId: user._id, email: user.email, channel: 'email', templateKey: 'other.immediate',
-        body: 'in flight', status: 'pending',
-      });
-
-      await runDigestJob();
-
-      const stranded = await Notification.findById(strandedImmediate._id);
-      expect(stranded!.status).toBe('pending'); // untouched — the digest job never matches plain 'pending'
+      const pending = await Notification.countDocuments({ userId: user._id, channel: 'email', status: 'digest-pending' });
+      expect(pending).toBe(0);
+      const email = await Notification.findOne({ userId: user._id, channel: 'email' });
+      expect(['logged', 'sent']).toContain(email!.status);
     });
   });
 

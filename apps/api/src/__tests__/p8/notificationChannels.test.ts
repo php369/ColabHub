@@ -45,12 +45,12 @@ describe('P8 — notification channel matrix (D19)', () => {
   });
 
   describe('sendNotification() channel resolution', () => {
-    it('uses the caller-requested channels unchanged when the template has no matrix entry', async () => {
+    it('uses policy defaults when the template has no matrix entry (academic events are in-app only)', async () => {
       const user = await makeUser();
       const result = await sendNotification({ userId: user._id, templateKey: 'system.test', data: { marker: 'x' } });
       expect(result.errors).toEqual([]);
       const channels = result.notifications.map((n) => n.channel).sort();
-      expect(channels).toEqual(['email', 'in-app']);
+      expect(channels).toEqual(['in-app']);
     });
 
     it('narrows to only the matrix-allowed channels when a rule exists', async () => {
@@ -93,13 +93,16 @@ describe('P8 — notification channel matrix (D19)', () => {
   });
 
   describe('admin routes', () => {
-    it('GET lists every registered template key, defaulting unset ones to both channels', async () => {
+    it('GET lists every registered template key with policy defaults and lock flags', async () => {
       const admin = await makeUser('admin');
       const token = generateAccessToken({ userId: admin._id.toString(), email: admin.email, name: admin.name, role: 'admin' as any });
 
       const res = await request(app).get('/api/v1/admin/notification-channels').set('Authorization', `Bearer ${token}`).expect(200);
-      expect(res.body.data.channels['system.test']).toEqual({ inApp: true, email: true });
-      expect(res.body.data.channels['application.accepted']).toEqual({ inApp: true, email: true });
+      expect(res.body.data.channels['system.test']).toMatchObject({ inApp: true, email: false, lockInApp: false, lockEmail: false });
+      expect(res.body.data.channels['application.accepted']).toMatchObject({ inApp: true, email: false });
+      expect(res.body.data.channels['billing.payment-failed']).toMatchObject({ inApp: true, email: true, lockInApp: true, lockEmail: true });
+      expect(res.body.data.channels['onboarding.email-otp']).toMatchObject({ inApp: false, email: true, lockInApp: true, lockEmail: true });
+      expect(res.body.data.channels['digest.daily']).toBeUndefined();
     });
 
     it('PUT persists a partial matrix and rejects unknown template keys', async () => {

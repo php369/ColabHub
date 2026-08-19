@@ -3,6 +3,7 @@ import { PaymentRecord } from '../../models/PaymentRecord';
 import { RazorpayWebhookEvent } from '../../models/RazorpayWebhookEvent';
 import { User } from '../../models/User';
 import { getRazorpayGateway, isRazorpayBillable, UNLIMITED_PROMO_HOLD_SECONDS } from './razorpayGateway';
+import { GRACE_PERIOD_MS, beginAccessLockout, clearAccessLockout, restoredAccessState, applyAuthorizedContinuation, isFormerRazorpaySubscription } from './billingLifecycle';
 import { generateInvoiceForPayment } from './invoiceService';
 import { sendNotification } from '../notifications/notificationService';
 import { audit } from '../auditService';
@@ -29,9 +30,6 @@ export class WebhookVerificationError extends Error {
   }
 }
 
-// MD4: 2-day grace period before a billing failure escalates to a full lockout.
-const GRACE_PERIOD_MS = 2 * 24 * 60 * 60 * 1000;
-
 async function notifyInstituteAdmins(institute: IInstitute, templateKey: string, data: Record<string, string | number>) {
   const email = institute.pointOfContact?.email;
   if (!email) return;
@@ -46,7 +44,13 @@ async function notifyInstituteAdmins(institute: IInstitute, templateKey: string,
 }
 
 async function findInstituteBySubscription(subscriptionId: string): Promise<IInstitute | null> {
-  const institute = await Institute.findOne({ razorpaySubscriptionId: subscriptionId });
+  const institute = await Institute.findOne({
+    $or: [
+      { razorpaySubscriptionId: subscriptionId },
+      { continuationSubscriptionId: subscriptionId },
+      { formerRazorpaySubscriptionIds: subscriptionId },
+    ],
+  });
   if (!institute) {
     logger.warn(`Razorpay webhook: no institute found for subscription ${subscriptionId} — ignoring`);
   }
@@ -118,6 +122,10 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   const payment = payload.payload.payment.entity;
   const institute = await findInstituteBySubscription(sub.id);
   if (!institute) return;
+  if (isFormerRazorpaySubscription(institute, sub.id)) return;
+  if (institute.continuationSubscriptionId === sub.id) {
+    applyAuthorizedContinuation(institute, sub.id, sub.charge_at);
+  }
 
   const isCycleOne = sub.paid_count === 1;
 
@@ -205,12 +213,23 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   }
 
   const wasOverdue = institute.accessState === 'overdue';
-  const isFirstEverAccessState = !institute.accessState;
+  const isResume = institute.accessState === 'cancelled'
+    || institute.accessState === 'suspended-non-payment'
+    || !!institute.accessSuspendedAt;
+  const isContinuationFirstCharge = !!institute.continuationStartsAt
+    && institute.razorpaySubscriptionId === sub.id
+    && !!institute.accessState
+    && institute.accessState !== 'cancelled'
+    && institute.accessState !== 'suspended-non-payment';
+  const isFirstEverAccessState = !institute.accessState && !isResume;
   institute.billingStatus = 'active';
   if (sub.charge_at) {
     institute.nextBillingDate = new Date(sub.charge_at * 1000);
   }
   institute.gracePeriodEndsAt = undefined;
+  if (isContinuationFirstCharge) {
+    institute.continuationStartsAt = undefined;
+  }
   // Billing-portal (M3.1): the only source of "current payment method on file" — Razorpay has no
   // endpoint to fetch a subscription's current payment method independent of a payment. Refreshes on
   // every successful charge (card, netbanking, eNACH, …).
@@ -218,7 +237,12 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   if (paymentMethod) {
     institute.cardOnFile = paymentMethod;
   }
-  if (isCycleOne || isFirstEverAccessState) {
+  if (isContinuationFirstCharge) {
+    // Already had portal access; this is the first plan invoice of the replacement sub.
+  } else if (isResume) {
+    clearAccessLockout(institute);
+    institute.accessState = restoredAccessState(institute);
+  } else if (isCycleOne || isFirstEverAccessState) {
     // M2: dependent records (SystemConfig, institute-admin User) before the flip — same G14
     // ordering as admin/:id/approve. Idempotent no-op if a prior delivery already provisioned.
     await provisionInstituteOnFirstPayment(institute);
@@ -230,6 +254,11 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
     }
   } else if (wasOverdue) {
     institute.accessState = 'active';
+    if (!institute.firstActivatedAt) institute.firstActivatedAt = new Date();
+  }
+
+  if (institute.accessState === 'active' && !institute.firstActivatedAt) {
+    institute.firstActivatedAt = new Date();
   }
 
   if (
@@ -259,7 +288,7 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
     after: { instituteId: String(institute._id), total: record.total, cycle: isCycleOne ? 1 : 'recurring' },
   });
 
-  await notifyInstituteAdmins(institute, wasOverdue ? 'billing.reactivated' : 'billing.payment-succeeded', {
+  await notifyInstituteAdmins(institute, (wasOverdue || isResume) ? 'billing.reactivated' : 'billing.payment-succeeded', {
     amount: `Rs. ${(record.total / 100).toFixed(2)}`,
     invoiceNumber: invoice.invoiceNumber,
     invoiceUrl: invoice.url,
@@ -292,6 +321,8 @@ async function handleSubscriptionPending(payload: any): Promise<void> {
     await notifyInstituteAdmins(institute, 'billing.payment-failed', {
       amount: institute.recurringCycleAmounts ? `Rs. ${(institute.recurringCycleAmounts.total / 100).toFixed(2)}` : 'your subscription amount',
       graceDays: 2,
+      graceEndsAt: institute.gracePeriodEndsAt?.toISOString() ?? '',
+      billingUrl: `${config.FRONTEND_URL}/billing`,
     });
   }
 }
@@ -327,11 +358,13 @@ async function handleSubscriptionCompleted(payload: any): Promise<void> {
   const sub = payload.payload.subscription.entity;
   const institute = await findInstituteBySubscription(sub.id);
   if (!institute) return;
+  if (isFormerRazorpaySubscription(institute, sub.id)) return;
 
   logger.error(`Razorpay subscription ${sub.id} (institute ${institute._id}) reached its cycle limit and will not auto-renew — this should not happen under normal operation (MAX_TOTAL_COUNT is 30 years / NPCI eNACH tenure)`);
 
   institute.billingStatus = 'suspended';
   institute.accessState = 'suspended-non-payment';
+  beginAccessLockout(institute);
   await institute.save();
   invalidateInstituteCache();
 
@@ -349,6 +382,24 @@ async function handleSubscriptionCancelled(payload: any): Promise<void> {
   const sub = payload.payload.subscription.entity;
   const institute = await findInstituteBySubscription(sub.id);
   if (!institute) return;
+
+  if (isFormerRazorpaySubscription(institute, sub.id)) {
+    await audit({
+      action: 'billing.former-subscription-cancelled',
+      entity: 'Institute',
+      entityId: institute._id,
+      after: { subscriptionId: sub.id },
+    });
+    return;
+  }
+
+  if (institute.continuationSubscriptionId === sub.id) {
+    institute.continuationSubscriptionId = undefined;
+    institute.continuationStartsAt = undefined;
+    await institute.save();
+    invalidateInstituteCache();
+    return;
+  }
 
   // Unpaid onboarding checkout being thrown away (promo revoke, abandoned Razorpay object).
   // Do not treat the institute as a cancelled subscriber — they never had access.
@@ -381,6 +432,7 @@ async function handleSubscriptionCancelled(payload: any): Promise<void> {
   // Cycle already elapsed (or no date to honor): this webhook is the write that withdraws access.
   institute.billingStatus = 'cancelled';
   institute.accessState = 'cancelled';
+  beginAccessLockout(institute);
   const cancelReason = institute.cancelReason;
   await institute.save();
   invalidateInstituteCache();
@@ -399,6 +451,8 @@ async function handleSubscriptionCancelled(payload: any): Promise<void> {
   await notifyInstituteAdmins(institute, endedTemplate, {
     instituteName: institute.name,
     pocName: institute.pointOfContact?.name ?? '',
+    retentionEndsAt: institute.dataRetentionEndsAt?.toISOString() ?? '',
+    billingUrl: `${config.FRONTEND_URL}/billing`,
   });
 }
 
@@ -635,9 +689,32 @@ export async function finalizeAuthorizedCheckout(subscriptionId: string, payment
   return true;
 }
 
+async function tryAuthorizeContinuation(subscriptionId: string, chargeAt?: number | null, payment?: any): Promise<boolean> {
+  const institute = await findInstituteBySubscription(subscriptionId);
+  if (!institute || institute.continuationSubscriptionId !== subscriptionId) return false;
+  applyAuthorizedContinuation(institute, subscriptionId, chargeAt);
+  if (payment) {
+    const paymentMethod = snapshotPaymentMethod(payment);
+    if (paymentMethod) institute.cardOnFile = paymentMethod;
+  }
+  await institute.save();
+  invalidateInstituteCache();
+  await audit({
+    action: 'billing.continuation-authorized',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { subscriptionId, nextBillingDate: institute.nextBillingDate },
+  });
+  await notifyInstituteAdmins(institute, 'billing.subscription-continued', {
+    nextBillingDate: institute.nextBillingDate?.toISOString() ?? '',
+  });
+  return true;
+}
+
 async function handleZeroChargeMandate(payload: any): Promise<void> {
   const sub = payload.payload.subscription.entity;
   const payment = payload.payload.payment?.entity;
+  if (await tryAuthorizeContinuation(sub.id, sub.charge_at, payment)) return;
   const ok = await finalizeAuthorizedCheckout(sub.id, payment);
   if (!ok) return;
   const institute = await Institute.findOne({ razorpaySubscriptionId: sub.id });
@@ -665,6 +742,8 @@ async function handlePaymentCaptured(payload: any): Promise<void> {
 
   const institute = await findInstituteBySubscription(subscriptionId);
   if (!institute) return;
+
+  if (await tryAuthorizeContinuation(subscriptionId, undefined, payment)) return;
 
   const pending = await PaymentRecord.findOne({ razorpaySubscriptionId: subscriptionId, status: 'pending' });
   if (pending && !isRazorpayBillable(pending.total)) {

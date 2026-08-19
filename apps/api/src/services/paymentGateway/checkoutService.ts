@@ -12,8 +12,9 @@ import {
 } from './promoRecurring';
 import { config } from '../../config/environment';
 import { audit } from '../auditService';
-import { invalidateInstituteCache } from '../instituteService';
+import { getEffectiveAccessState, invalidateInstituteCache } from '../instituteService';
 import { logger } from '../../utils/logger';
+import { canResumeSubscription, isDataPurged, isHonorPeriod, continuationStartUnix, isContinuationPendingAuth, applyAuthorizedContinuation } from './billingLifecycle';
 
 /**
  * M4: server-side checkout orchestration. The client only ever supplies an institute id and an
@@ -113,6 +114,8 @@ async function resolveInstitutionPlanId(institute: IInstitute, forceRecreate = f
 export interface CreateCheckoutInput {
   instituteId: string;
   promoCode?: string;
+  /** Public /resume/:token only — authenticated billing checkout must not self-serve while locked. */
+  viaResumeToken?: boolean;
 }
 
 export interface CreateCheckoutResult {
@@ -130,6 +133,8 @@ export interface CreateCheckoutResult {
   promoCode?: string;
   /** True when Razorpay already authorized this checkout — do not reopen Checkout.js. */
   paymentComplete?: boolean;
+  /** Honor-period replacement Autopay: no plan charge today. */
+  continuation?: boolean;
 }
 
 interface ResolvedPromo extends DiscountInput {
@@ -292,12 +297,49 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
   const institute = await Institute.findById(input.instituteId);
   if (!institute) throw new CheckoutError('INSTITUTE_NOT_FOUND', 'Institute not found.');
 
-  // A double-click (or a retry against the throwaway admin-triggered entry point) must not
-  // orphan a live Razorpay subscription — createCheckout unconditionally overwrites
-  // razorpaySubscriptionId below, so without this guard the first subscription keeps billing
-  // with nobody tracking it.
-  if (institute.razorpaySubscriptionId && institute.billingStatus === 'active') {
+  if (isDataPurged(institute)) {
+    throw new CheckoutError(
+      'DATA_PURGED',
+      'This institute\'s academic data was removed after the retention window. Contact support to start a new enrollment.',
+      410,
+    );
+  }
+
+  const effectiveAccess = getEffectiveAccessState(institute);
+  const locked = effectiveAccess === 'cancelled' || effectiveAccess === 'suspended-non-payment';
+  if (locked && !input.viaResumeToken) {
+    throw new CheckoutError(
+      'CHECKOUT_LOCKED',
+      'Payment cannot be set up from billing while access is locked. Use the resume link issued by ColabHub.',
+      403,
+    );
+  }
+  const resuming = locked && !!input.viaResumeToken && canResumeSubscription(institute);
+  if (locked && input.viaResumeToken && !resuming) {
+    throw new CheckoutError(
+      'RETENTION_CLOSED',
+      'The window to resume this institute has closed. Contact support to start a new enrollment.',
+      410,
+    );
+  }
+
+  // A double-click must not orphan a live Razorpay subscription.
+  if (institute.razorpaySubscriptionId && institute.billingStatus === 'active' && !resuming) {
     throw new CheckoutError('ALREADY_SUBSCRIBED', 'This institute already has an active subscription.');
+  }
+
+  if (resuming && institute.razorpaySubscriptionId) {
+    try {
+      await getRazorpayGateway().cancelSubscription(institute.razorpaySubscriptionId, false);
+    } catch (error) {
+      logger.warn('Could not cancel the previous Razorpay subscription before resume checkout', {
+        subscriptionId: institute.razorpaySubscriptionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    institute.razorpaySubscriptionId = undefined;
+    await institute.save();
+    invalidateInstituteCache();
   }
 
   // M2: checkout is now reachable by the self-serve prospect directly (public, token-scoped —
@@ -514,12 +556,127 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
 }
 
 /**
+ * Honor-period "Keep subscription": new Razorpay sub with start_at = current cycle end,
+ * no addon (no plan charge today). Does not replace razorpaySubscriptionId until Autopay is authorized.
+ */
+export async function createContinuationCheckout(instituteId: string): Promise<CreateCheckoutResult> {
+  const institute = await Institute.findById(instituteId);
+  if (!institute) throw new CheckoutError('INSTITUTE_NOT_FOUND', 'Institute not found.');
+  if (!isHonorPeriod(institute) && !isContinuationPendingAuth(institute)) {
+    throw new CheckoutError(
+      'NOT_HONOR_PERIOD',
+      'A payment method can only be added this way while access continues through the current paid cycle.',
+      403,
+    );
+  }
+  const honorUntil = institute.nextBillingDate ?? institute.continuationStartsAt;
+  if (!honorUntil) {
+    throw new CheckoutError('NO_CYCLE_END', 'Cannot schedule the next cycle — no billing date is on file.', 400);
+  }
+
+  if (institute.continuationSubscriptionId) {
+    try {
+      const live = await getRazorpayGateway().fetchSubscription(institute.continuationSubscriptionId);
+      if (live && !['cancelled', 'completed', 'expired', 'halted'].includes(live.status)) {
+        const cycleTwo = institute.recurringCycleAmounts?.total ?? 0;
+        return {
+          paymentRecordId: '',
+          razorpaySubscriptionId: institute.continuationSubscriptionId,
+          razorpayKeyId: config.RAZORPAY_KEY_ID,
+          cycleOneAmountPaise: 0,
+          cycleTwoAmountPaise: cycleTwo,
+          subtotalPaise: 0,
+          discountAmountPaise: 0,
+          taxPaise: 0,
+          continuation: true,
+        };
+      }
+    } catch (error) {
+      logger.warn('Could not reuse continuation subscription; creating a new one', {
+        subscriptionId: institute.continuationSubscriptionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  const gateway = getRazorpayGateway();
+  const tier = institute.plan === 'institution' ? 'institution' : 'standard';
+  let planId: string;
+  try {
+    planId = tier === 'standard'
+      ? await resolveStandardPlanId(false)
+      : await resolveInstitutionPlanId(institute, false);
+  } catch (error) {
+    throw mapGatewayError(error);
+  }
+
+  const startAt = continuationStartUnix(honorUntil);
+  const subscriptionParams = {
+    startAt,
+    totalCount: MAX_TOTAL_COUNT,
+    cycleOneAmountPaise: 0,
+    cycleOneDescription: 'Continuation (no charge today)',
+    notes: { instituteId: String(institute._id), continuation: '1' },
+  };
+
+  let subscription;
+  try {
+    subscription = await gateway.createSubscription({ planId, ...subscriptionParams });
+  } catch (error) {
+    throw mapGatewayError(error);
+  }
+
+  institute.continuationSubscriptionId = subscription.id;
+  institute.continuationStartsAt = new Date(startAt * 1000);
+  await institute.save();
+  invalidateInstituteCache();
+
+  await audit({
+    action: 'billing.continuation-checkout-created',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { continuationSubscriptionId: subscription.id, continuationStartsAt: institute.continuationStartsAt },
+  });
+
+  return {
+    paymentRecordId: '',
+    razorpaySubscriptionId: subscription.id,
+    razorpayKeyId: config.RAZORPAY_KEY_ID,
+    cycleOneAmountPaise: 0,
+    cycleTwoAmountPaise: institute.recurringCycleAmounts?.total ?? 0,
+    subtotalPaise: 0,
+    discountAmountPaise: 0,
+    taxPaise: 0,
+    continuation: true,
+  };
+}
+
+/**
  * Client poll after Razorpay Checkout's success handler. Does not trust the browser:
  * we read the live subscription from Razorpay and only then unlock.
  */
-export async function confirmCheckout(instituteId: string): Promise<{ paymentComplete: boolean; accessState?: string }> {
+export async function confirmCheckout(instituteId: string): Promise<{ paymentComplete: boolean; accessState?: string; continuation?: boolean }> {
   const institute = await Institute.findById(instituteId);
   if (!institute) throw new CheckoutError('INSTITUTE_NOT_FOUND', 'Institute not found.');
+
+  if (institute.continuationSubscriptionId) {
+    try {
+      const live = await getRazorpayGateway().fetchSubscription(institute.continuationSubscriptionId);
+      if (isAuthorizedSubscriptionStatus(live.status)) {
+        applyAuthorizedContinuation(institute, institute.continuationSubscriptionId, live.chargeAt);
+        await institute.save();
+        invalidateInstituteCache();
+        return { paymentComplete: true, accessState: institute.accessState, continuation: true };
+      }
+    } catch (error) {
+      logger.warn('confirmCheckout: could not fetch continuation subscription', {
+        subscriptionId: institute.continuationSubscriptionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return { paymentComplete: false, continuation: true };
+  }
+
   if (institute.accessState && institute.razorpaySubscriptionId) {
     await finalizeAuthorizedCheckout(institute.razorpaySubscriptionId);
     return { paymentComplete: true, accessState: institute.accessState };

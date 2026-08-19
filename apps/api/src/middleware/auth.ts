@@ -3,6 +3,7 @@ import { verifyAccessToken, extractTokenFromHeader } from '../services/jwtServic
 import { getAuthContext } from '../services/roleService';
 import type { EffectiveRole } from '../services/authService';
 import { getInstituteByIdCached, getEffectiveAccessState } from '../services/instituteService';
+import { isBillingDeskOpen, isExportGrantActive } from '../services/paymentGateway/billingLifecycle';
 import { logger } from '../utils/logger';
 
 // Extend Request interface to include user
@@ -71,16 +72,34 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     if (ctx.instituteId) {
       const institute = await getInstituteByIdCached(ctx.instituteId);
       const accessState = getEffectiveAccessState(institute);
-      // MD2/M4: the institute-admin retains billing-page access even under a full
-      // suspended-non-payment lockout — resolving the underlying payment problem requires
-      // reaching this page. `req.originalUrl` (not req.path) so the check is correct
-      // regardless of router-nesting depth — this middleware is shared across every route file.
-      // M3.1: 'cancelled' gets the same exemption — the billing portal is also where the final
-      // invoice history and any future resubscribe path live.
+      // MD2: institute-admin keeps billing only while the 7-day desk is open (or a live
+      // export grant for the exports routes). After the desk, billing is locked too.
       const isBillingRoute = req.originalUrl.startsWith('/api/v1/billing') && !req.originalUrl.startsWith('/api/v1/billing/webhook');
+      const isExportRoute = req.originalUrl.startsWith('/api/v1/exports');
       if ((accessState === 'suspended-non-payment' || accessState === 'cancelled') && isBillingRoute) {
-        next();
+        if (ctx.role === 'institute-admin' && isBillingDeskOpen(institute)) {
+          next();
+          return;
+        }
+        if (ctx.role === 'admin') {
+          next();
+          return;
+        }
+        res.status(403).json({
+          success: false,
+          error: {
+            code: 'BILLING_DESK_CLOSED',
+            message: 'The billing request window for this institute has ended. Contact ColabHub.',
+            timestamp: new Date().toISOString(),
+          },
+        });
         return;
+      }
+      if ((accessState === 'suspended-non-payment' || accessState === 'cancelled') && isExportRoute) {
+        if (ctx.role === 'admin' || (ctx.role === 'institute-admin' && isExportGrantActive(institute))) {
+          next();
+          return;
+        }
       }
       // M2: the frozen-dashboard modal's own DNS-check routes must stay reachable while frozen —
       // otherwise the institute-admin has no way to ever clear frozen-pending-dns. Keyed to these

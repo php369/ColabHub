@@ -19,6 +19,7 @@ import mongoose from 'mongoose';
 import { User } from '../models/User';
 import { SystemConfig } from '../models/SystemConfig';
 import { listTemplateKeys } from '../services/notifications/templates';
+import { channelPolicyFor, clampChannelRule } from '../services/notifications/channelPolicy';
 import { getMonthlyEmailVolume, getCurrentMonthEmailCount } from '../services/notifications/emailVolumeService';
 import {
   getEffectiveSystemConfig,
@@ -183,22 +184,26 @@ const notificationChannelsSchema = z.object({
   channels: z.record(z.object({
     inApp: z.boolean(),
     email: z.boolean(),
-    emailMode: z.enum(['immediate', 'digest']).optional(),
   })),
 }).strict();
 
 /**
  * GET /admin/notification-channels
- * Every registered template key + its current channel rule (D19). A key
- * absent from SystemConfig defaults to {inApp:true, email:true} — matching
- * sendNotification's own fallback when a template has no matrix entry.
+ * Every registered template key + its current channel rule. A key absent from
+ * SystemConfig uses the Resend-thrifty policy default (in-app for academic
+ * events; email-only for OTP/resume links; both for billing failures).
  */
 router.get('/notification-channels', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const instituteId = await resolveAdminInstituteId(req);
   const config = await getEffectiveSystemConfig(instituteId);
-  const keys = listTemplateKeys();
+  const keys = listTemplateKeys().filter((key) => key !== 'digest.daily');
   const channels = Object.fromEntries(
-    keys.map((key) => [key, config.notificationChannels[key] ?? { inApp: true, email: true }])
+    keys.map((key) => {
+      const policy = channelPolicyFor(key);
+      const stored = config.notificationChannels[key];
+      const rule = stored ? clampChannelRule(key, stored) : { inApp: policy.inApp, email: policy.email };
+      return [key, { ...rule, lockInApp: policy.lockInApp, lockEmail: policy.lockEmail }];
+    })
   );
   res.json({ success: true, data: { channels } });
 }));
@@ -246,14 +251,17 @@ router.put('/notification-channels', authenticate, authorize('admin', 'institute
     });
   }
 
-  doc.notificationChannels = Object.entries(parsed.data.channels).map(([templateKey, rule]) => ({
-    templateKey, inApp: rule.inApp, email: rule.email, emailMode: rule.emailMode,
-  }));
+  doc.notificationChannels = Object.entries(parsed.data.channels)
+    .filter(([templateKey]) => templateKey !== 'digest.daily')
+    .map(([templateKey, rule]) => {
+      const clamped = clampChannelRule(templateKey, { inApp: !!rule.inApp, email: !!rule.email });
+      return { templateKey, inApp: clamped.inApp, email: clamped.email };
+    });
   await doc.save();
   invalidateSystemConfigCache(instituteId);
 
   const rowsToRecord = (rows: typeof doc.notificationChannels) =>
-    Object.fromEntries(rows.map((r) => [r.templateKey, { inApp: r.inApp, email: r.email, emailMode: r.emailMode }]));
+    Object.fromEntries(rows.map((r) => [r.templateKey, { inApp: r.inApp, email: r.email }]));
 
   await audit({
     req,

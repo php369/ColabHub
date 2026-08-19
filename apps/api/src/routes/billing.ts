@@ -4,7 +4,9 @@ import { authenticate, authorize } from '../middleware/auth';
 import { asyncHandler } from '../middleware/errorHandler';
 import { PaymentRecord } from '../models/PaymentRecord';
 import { Institute } from '../models/Institute';
-import { createCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
+import { User } from '../models/User';
+import { sendNotification } from '../services/notifications/notificationService';
+import { createCheckout, previewCheckout, createContinuationCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
 import { processRazorpayWebhook, WebhookVerificationError, deferUnlimitedPromoHold, isUnlimitedPromoHold } from '../services/paymentGateway/webhookService';
 import { getRazorpayGateway } from '../services/paymentGateway/razorpayGateway';
 import { gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE } from '../services/paymentGateway/pricingService';
@@ -12,10 +14,23 @@ import { computeRecurringSnapshot } from '../services/paymentGateway/promoRecurr
 import { PromoCode } from '../models/PromoCode';
 import { config } from '../config/environment';
 import { audit } from '../services/auditService';
-import { invalidateInstituteCache } from '../services/instituteService';
+import { invalidateInstituteCache, getEffectiveAccessState } from '../services/instituteService';
 import { logger } from '../utils/logger';
 import { invoicePdfFilename } from '../services/paymentGateway/invoiceService';
 import { StorageService } from '../services/storageService';
+import {
+  beginAccessLockout,
+  canResumeSubscription,
+  computedRetentionEndsAt,
+  loadInstituteByResumeToken,
+  isBillingDeskOpen,
+  isHonorPeriod,
+  isContinuationPendingAuth,
+  hasAuthorizedContinuation,
+  canRequestResumeOrExport,
+  isExportGrantActive,
+} from '../services/paymentGateway/billingLifecycle';
+import { checkoutPreviewRateLimiter, onboardingCheckoutRateLimiter } from '../middleware/userRateLimit';
 
 /**
  * M4/M3 billing routes.
@@ -64,7 +79,13 @@ router.post('/checkout', authenticate, authorize('admin', 'institute-admin'), as
     });
   }
   try {
-    const result = await createCheckout({ instituteId, promoCode: parsed.data.promoCode });
+    const institute = await Institute.findById(instituteId);
+    if (!institute) {
+      return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+    }
+    const result = isHonorPeriod(institute) || isContinuationPendingAuth(institute)
+      ? await createContinuationCheckout(instituteId)
+      : await createCheckout({ instituteId, promoCode: parsed.data.promoCode });
     res.status(201).json({ success: true, data: result });
   } catch (error) {
     if (error instanceof CheckoutError) {
@@ -96,6 +117,108 @@ router.post('/webhook', asyncHandler(async (req: Request, res: Response) => {
   }
 }));
 
+function resumeUnavailableResponse(res: Response) {
+  return res.status(404).json({
+    success: false,
+    error: { code: 'RESUME_LINK_INVALID', message: 'This resume link is invalid or has expired.' },
+  });
+}
+
+router.get('/resume/:token', checkoutPreviewRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+  const institute = await loadInstituteByResumeToken(req.params.token);
+  if (!institute) return resumeUnavailableResponse(res);
+  const preview = await previewCheckout({ instituteId: String(institute._id) });
+  res.json({
+    success: true,
+    data: {
+      instituteName: institute.name,
+      legalName: institute.legalName,
+      retentionEndsAt: computedRetentionEndsAt(institute),
+      pointOfContact: institute.pointOfContact,
+      cycleOneAmountPaise: preview.totalPaise,
+      subtotalPaise: preview.subtotalPaise,
+      taxPaise: preview.taxPaise,
+    },
+  });
+}));
+
+router.post('/resume/:token', onboardingCheckoutRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+  const institute = await loadInstituteByResumeToken(req.params.token);
+  if (!institute) return resumeUnavailableResponse(res);
+  try {
+    const result = await createCheckout({ instituteId: String(institute._id), viaResumeToken: true });
+    res.status(201).json({ success: true, data: result });
+  } catch (error) {
+    if (error instanceof CheckoutError) {
+      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+    }
+    throw error;
+  }
+}));
+
+router.post('/request-resume', authenticate, authorize('institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+  const institute = await Institute.findById(req.user!.instituteId);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+  if (!canRequestResumeOrExport(institute)) {
+    return res.status(403).json({
+      success: false,
+      error: { code: 'REQUEST_WINDOW_CLOSED', message: 'The 7-day window to request restore has ended. Contact ColabHub.' },
+    });
+  }
+  if (institute.resumeRequestedAt) {
+    return res.json({ success: true, data: { alreadyRequested: true, requestedAt: institute.resumeRequestedAt } });
+  }
+  institute.resumeRequestedAt = new Date();
+  await institute.save();
+  invalidateInstituteCache();
+  await notifyPlatformAdmins('billing.resume-requested', {
+    instituteName: institute.name,
+    pocName: institute.pointOfContact?.name ?? '',
+  });
+  await audit({ req, action: 'billing.resume-requested', entity: 'Institute', entityId: institute._id });
+  res.json({ success: true, data: { requestedAt: institute.resumeRequestedAt } });
+}));
+
+router.post('/request-export', authenticate, authorize('institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+  const institute = await Institute.findById(req.user!.instituteId);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+  if (!canRequestResumeOrExport(institute)) {
+    return res.status(403).json({
+      success: false,
+      error: { code: 'REQUEST_WINDOW_CLOSED', message: 'The 7-day window to request an export has ended. Contact ColabHub.' },
+    });
+  }
+  if (institute.exportRequestedAt) {
+    return res.json({ success: true, data: { alreadyRequested: true, requestedAt: institute.exportRequestedAt } });
+  }
+  institute.exportRequestedAt = new Date();
+  await institute.save();
+  invalidateInstituteCache();
+  await notifyPlatformAdmins('billing.export-requested', {
+    instituteName: institute.name,
+    pocName: institute.pointOfContact?.name ?? '',
+  });
+  await audit({ req, action: 'billing.export-requested', entity: 'Institute', entityId: institute._id });
+  res.json({ success: true, data: { requestedAt: institute.exportRequestedAt } });
+}));
+
+async function notifyPlatformAdmins(templateKey: string, data: Record<string, string>) {
+  const admins = await User.find({ role: 'admin' }).select('_id email');
+  for (const admin of admins) {
+    await sendNotification({
+      userId: admin._id,
+      email: admin.email,
+      templateKey,
+      data,
+      channels: admin.email ? ['in-app', 'email'] : ['in-app'],
+    });
+  }
+}
+
 function resolveScopedInstituteId(req: Request): string | undefined {
   return req.user!.role === 'admin' ? (req.query.instituteId as string | undefined) : req.user!.instituteId;
 }
@@ -106,7 +229,7 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
     return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
   }
   const institute = await Institute.findById(instituteId).select(
-    'plan requestedTier seatLimit expectedStudentCount accessState billingStatus nextBillingDate gracePeriodEndsAt razorpaySubscriptionId paymentMethodStatus billToUniversity legalName gstin billingAddress payerAddress cancelAtCycleEnd cardOnFile recurringCycleAmounts appliedPromoCode promoEndsAfterPaidCount pointOfContact.name pointOfContact.email pointOfContact.phone'
+    'plan requestedTier seatLimit expectedStudentCount accessState billingStatus nextBillingDate gracePeriodEndsAt accessSuspendedAt dataRetentionEndsAt dataPurgedAt razorpaySubscriptionId paymentMethodStatus billToUniversity legalName gstin billingAddress payerAddress cancelAtCycleEnd cardOnFile recurringCycleAmounts appliedPromoCode promoEndsAfterPaidCount pointOfContact.name pointOfContact.email pointOfContact.phone billingDeskEndsAt resumeRequestedAt exportRequestedAt exportGrantExpiresAt continuationSubscriptionId continuationStartsAt'
   );
   if (!institute) {
     return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
@@ -120,7 +243,7 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
     await deferUnlimitedPromoHold(institute);
   }
   let nextBillingDate = institute.nextBillingDate;
-  if (institute.razorpaySubscriptionId) {
+  if (institute.razorpaySubscriptionId && !institute.cancelAtCycleEnd && !institute.continuationSubscriptionId) {
     try {
       const live = await getRazorpayGateway().fetchSubscription(institute.razorpaySubscriptionId);
       if (live.chargeAt) {
@@ -140,7 +263,29 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
   }
   const data = institute.toJSON();
   if (nextBillingDate) data.nextBillingDate = nextBillingDate;
-  res.json({ success: true, data: { ...data, razorpayKeyId } });
+  data.accessState = getEffectiveAccessState(institute);
+  const retentionEndsAt = computedRetentionEndsAt(institute);
+  res.json({
+    success: true,
+    data: {
+      ...data,
+      razorpayKeyId,
+      dataRetentionEndsAt: retentionEndsAt,
+      canExport: isExportGrantActive(institute),
+      canResume: canResumeSubscription(institute),
+      canKeepSubscription: isHonorPeriod(institute) || isContinuationPendingAuth(institute),
+      continuationPending: isContinuationPendingAuth(institute),
+      continuationAuthorized: hasAuthorizedContinuation(institute),
+      billingDeskOpen: isBillingDeskOpen(institute),
+      canRequestResume: canRequestResumeOrExport(institute) && !institute.resumeRequestedAt,
+      canRequestExport: canRequestResumeOrExport(institute) && !institute.exportRequestedAt,
+      resumeRequestedAt: institute.resumeRequestedAt,
+      exportRequestedAt: institute.exportRequestedAt,
+      billingDeskEndsAt: institute.billingDeskEndsAt,
+      exportGrantExpiresAt: institute.exportGrantExpiresAt,
+      cancelAtCycleEnd: !!institute.cancelAtCycleEnd && !hasAuthorizedContinuation(institute),
+    },
+  });
 }));
 
 // M3: same shape/caps as institutes.ts's billingAddressInputSchema / Institute.ts's
@@ -438,6 +583,7 @@ router.post('/cancel', authenticate, authorize('admin', 'institute-admin'), asyn
     }
     institute.billingStatus = 'cancelled';
     institute.accessState = 'cancelled';
+    beginAccessLockout(institute);
     await institute.save();
     invalidateInstituteCache();
     await audit({
@@ -482,10 +628,15 @@ router.post('/cancel', authenticate, authorize('admin', 'institute-admin'), asyn
 
   institute.cancelAtCycleEnd = true;
   institute.cancelReason = 'user-requested';
+  const honorUntilCycleEnd = hasPortalAccess(institute) && !!institute.nextBillingDate && institute.nextBillingDate.getTime() > Date.now();
+  if (!honorUntilCycleEnd) {
+    institute.billingStatus = 'cancelled';
+    institute.accessState = 'cancelled';
+    beginAccessLockout(institute);
+  }
   await institute.save();
   invalidateInstituteCache();
 
-  const honorUntilCycleEnd = hasPortalAccess(institute) && !!institute.nextBillingDate && institute.nextBillingDate.getTime() > Date.now();
   await audit({
     req,
     action: 'billing.cancel-requested',

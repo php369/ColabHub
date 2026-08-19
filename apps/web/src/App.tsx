@@ -65,6 +65,7 @@ const ContactPage = lazy(() => import('./pages/legal/ContactPage').then(m => ({ 
 const VerifyDocumentPage = lazy(() => import('./pages/legal/VerifyDocumentPage').then(m => ({ default: m.VerifyDocumentPage })));
 const BillingPortalPage = lazy(() => import('./pages/billing/BillingPortalPage').then(m => ({ default: m.BillingPortalPage })));
 const BillingInvoicePage = lazy(() => import('./pages/billing/BillingInvoicePage').then(m => ({ default: m.BillingInvoicePage })));
+const BillingResumePage = lazy(() => import('./pages/billing/BillingResumePage').then(m => ({ default: m.BillingResumePage })));
 
 const MasterControlPage = lazy(() => import('./pages/admin/MasterControlPage').then(m => ({ default: m.MasterControlPage })));
 const FeedbackPage = lazy(() => import('./pages/admin/FeedbackPage').then(m => ({ default: m.FeedbackPage })));
@@ -375,6 +376,11 @@ function App() {
                             <BillingInvoicePage />
                           </Suspense>
                         </AuthGuard>
+                      } />
+                      <Route path="/resume/:token" element={
+                        <Suspense fallback={<SRMPageLoader />}>
+                          <BillingResumePage />
+                        </Suspense>
                       } />
 
                       {/* Protected routes */}

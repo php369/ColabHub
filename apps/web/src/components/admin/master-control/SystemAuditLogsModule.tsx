@@ -174,7 +174,7 @@ const SystemAuditLogsModule = ({ instituteId, stickyOffset }: AuditLogsProps) =>
                         )}
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-3">
                         <div className="relative flex-1 min-w-0 xl:flex-initial">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
                             <Input

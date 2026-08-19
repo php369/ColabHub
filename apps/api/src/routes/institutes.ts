@@ -34,8 +34,16 @@ import { createCheckout, previewCheckout, confirmCheckout, CheckoutError } from 
 import { finalizeAuthorizedCheckout } from '../services/paymentGateway/webhookService';
 import { gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE, STANDARD_SEAT_CAP, INSTITUTION_SEAT_MAX } from '../services/paymentGateway/pricingService';
 import { sendNotification } from '../services/notifications/notificationService';
+import { listTemplateKeys } from '../services/notifications/templates';
+import { defaultChannelSeed } from '../services/notifications/channelPolicy';
 import { matchesAnyDomain } from '../utils/emailDomain';
 import { PUBLIC_EMAIL_PROVIDER_DOMAINS } from '../utils/publicEmailProviders';
+import {
+  canResumeSubscription,
+  newResumeToken,
+  EXPORT_GRANT_MS,
+  isRetentionOpen,
+} from '../services/paymentGateway/billingLifecycle';
 import {
   pocOtpSendRateLimiter,
   dnsVerifyRateLimiter,
@@ -255,6 +263,7 @@ router.post('/admin/:id/approve', authenticate, authorize('admin'), asyncHandler
     allowedEmailDomains: institute.emailDomains,
     projectIdPatternDefault: BOOTSTRAP_DEFAULTS.projectIdPatternDefault,
     researchAreas: DEFAULT_RESEARCH_AREAS,
+    notificationChannels: defaultChannelSeed(listTemplateKeys().filter((k) => k !== 'digest.daily')),
   });
 
   institute.status = 'active';
@@ -452,6 +461,185 @@ router.patch('/admin/:id/mobile-country-code', authenticate, authorize('admin'),
     after: { mobileCountryCode: institute.mobileCountryCode },
   });
 
+  res.json({ success: true, data: { institute } });
+}));
+
+/**
+ * POST /institutes/admin/:id/send-resume-link — platform-admin issues a public
+ * checkout link so a locked-out institute can resume the same subscription
+ * (and the same academic data) while the 1-month retention window is open.
+ */
+router.post('/admin/:id/send-resume-link', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const institute = await Institute.findById(req.params.id);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+  if (!canResumeSubscription(institute)) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'RESUME_NOT_AVAILABLE',
+        message: 'A resume link can only be issued while access is locked and academic data is still retained.',
+      },
+    });
+  }
+  const pocEmail = institute.pointOfContact?.email;
+  if (!pocEmail) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'NO_POINT_OF_CONTACT', message: 'This institute has no point-of-contact email on file.' },
+    });
+  }
+
+  const { token, expiresAt } = newResumeToken();
+  institute.resumeToken = token;
+  institute.resumeTokenExpiresAt = expiresAt;
+  await institute.save();
+
+  const resumeUrl = `${config.FRONTEND_URL}/resume/${token}`;
+  await sendNotification({
+    email: pocEmail,
+    templateKey: 'billing.resume-link',
+    data: {
+      instituteName: institute.name,
+      pocName: institute.pointOfContact?.name ?? '',
+      resumeUrl,
+      expiresAt: expiresAt.toISOString(),
+    },
+    channels: ['email'],
+  });
+
+  await audit({
+    req,
+    action: 'billing.resume-link-sent',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { expiresAt },
+  });
+
+  res.json({ success: true, data: { resumeUrl, expiresAt } });
+}));
+
+router.post('/admin/:id/approve-resume', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const institute = await Institute.findById(req.params.id);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+  if (!canResumeSubscription(institute)) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'RESUME_NOT_AVAILABLE', message: 'Resume is only available while access is locked and academic data is still retained.' },
+    });
+  }
+  const pocEmail = institute.pointOfContact?.email;
+  if (!pocEmail) {
+    return res.status(400).json({ success: false, error: { code: 'NO_POINT_OF_CONTACT', message: 'This institute has no point-of-contact email on file.' } });
+  }
+  const { token, expiresAt } = newResumeToken();
+  institute.resumeToken = token;
+  institute.resumeTokenExpiresAt = expiresAt;
+  institute.resumeRequestedAt = undefined;
+  await institute.save();
+  const resumeUrl = `${config.FRONTEND_URL}/resume/${token}`;
+  await sendNotification({
+    email: pocEmail,
+    templateKey: 'billing.resume-link',
+    data: {
+      instituteName: institute.name,
+      pocName: institute.pointOfContact?.name ?? '',
+      resumeUrl,
+      expiresAt: expiresAt.toISOString(),
+    },
+    channels: ['email'],
+  });
+  await audit({ req, action: 'billing.resume-approved', entity: 'Institute', entityId: institute._id, after: { expiresAt } });
+  res.json({ success: true, data: { resumeUrl, expiresAt } });
+}));
+
+router.post('/admin/:id/dismiss-resume', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const institute = await Institute.findById(req.params.id);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+  institute.resumeRequestedAt = undefined;
+  await institute.save();
+  await audit({ req, action: 'billing.resume-dismissed', entity: 'Institute', entityId: institute._id });
+  res.json({ success: true, data: { dismissed: true } });
+}));
+
+router.post('/admin/:id/grant-export', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const institute = await Institute.findById(req.params.id);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+  if (!isRetentionOpen(institute)) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'EXPORT_NOT_AVAILABLE', message: 'Export access can only be granted while academic data is still retained.' },
+    });
+  }
+  const expiresAt = new Date(Date.now() + EXPORT_GRANT_MS);
+  institute.exportGrantExpiresAt = expiresAt;
+  institute.exportRequestedAt = undefined;
+  await institute.save();
+  invalidateInstituteCache();
+  const pocEmail = institute.pointOfContact?.email;
+  if (pocEmail) {
+    await sendNotification({
+      email: pocEmail,
+      templateKey: 'generic',
+      data: {
+        subject: `Export access granted — ${institute.name}`,
+        message: `You have 48 hours of access to Control Panel → Exports for ${institute.name}. Sign in with your institute-admin account. Access expires ${expiresAt.toISOString()}.`,
+        instituteName: institute.name,
+      },
+      channels: ['email'],
+    });
+  }
+  await audit({ req, action: 'billing.export-granted', entity: 'Institute', entityId: institute._id, after: { expiresAt } });
+  res.json({ success: true, data: { expiresAt } });
+}));
+
+router.post('/admin/:id/dismiss-export', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const institute = await Institute.findById(req.params.id);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+  institute.exportRequestedAt = undefined;
+  await institute.save();
+  await audit({ req, action: 'billing.export-dismissed', entity: 'Institute', entityId: institute._id });
+  res.json({ success: true, data: { dismissed: true } });
+}));
+
+router.post('/admin/:id/dns-bypass', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const institute = await Institute.findById(req.params.id);
+  if (!institute) {
+    return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
+  }
+  const accessState = getEffectiveAccessState(institute);
+  if (accessState === 'active' || accessState === 'overdue' || institute.firstActivatedAt) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'DNS_BYPASS_LOCKED', message: 'DNS bypass cannot be changed after the institute is active.' },
+    });
+  }
+  const now = new Date();
+  institute.requireDnsVerification = false;
+  institute.dnsVerifiedAt = now;
+  institute.dnsVerifications = (institute.emailDomains ?? []).map((domain) => ({ domain, verifiedAt: now }));
+  if (institute.accessState === 'frozen-pending-dns') {
+    institute.accessState = 'active';
+    if (!institute.firstActivatedAt) institute.firstActivatedAt = now;
+  }
+  await institute.save();
+  invalidateInstituteCache();
+  await audit({
+    req,
+    action: 'institute.dns-bypass',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { requireDnsVerification: false, accessState: institute.accessState },
+  });
   res.json({ success: true, data: { institute } });
 }));
 

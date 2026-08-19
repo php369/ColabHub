@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { Building2, Copy, Check, X, Loader2, Info, Trash2, Search, ShieldCheck, IndianRupee, CreditCard, Lock } from 'lucide-react';
+import { Building2, Copy, Check, X, Loader2, Info, Trash2, Search, ShieldCheck, IndianRupee, Mail, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys } from '../../lib/queryKeys';
 import { Button } from '../../components/ui/Button';
-import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -14,16 +13,8 @@ import { Textarea } from '../../components/ui/Textarea';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
 
-interface IdFormat {
-  mask: string;
-  pattern: string;
-  example: string;
-}
-
-interface CountRange {
-  min: number;
-  max: number;
-}
+interface IdFormat { mask: string; pattern: string; example: string }
+interface CountRange { min: number; max: number }
 
 interface InstituteRow {
   _id: string;
@@ -49,13 +40,47 @@ interface InstituteRow {
   requireDnsVerification: boolean;
   dnsVerifiedAt?: string;
   dnsVerifications?: { domain: string; verifiedAt: string }[];
-  // M2: tier-aware self-serve/admin-mediated funnel.
   requestedTier?: 'standard' | 'institution';
   plan?: 'standard' | 'institution';
-  accessState?: 'frozen-pending-dns' | 'active' | 'overdue' | 'suspended-non-payment';
+  accessState?: 'frozen-pending-dns' | 'active' | 'overdue' | 'suspended-non-payment' | 'cancelled';
   billingStatus?: string;
   adminSetPrice?: number;
+  dataPurgedAt?: string;
+  dataRetentionEndsAt?: string;
+  billingDeskEndsAt?: string;
+  resumeRequestedAt?: string;
+  exportRequestedAt?: string;
+  exportGrantExpiresAt?: string;
+  firstActivatedAt?: string;
 }
+
+type OpsStage =
+  | 'awaiting-submission'
+  | 'awaiting-price'
+  | 'awaiting-payment'
+  | 'awaiting-dns'
+  | 'active'
+  | 'overdue'
+  | 'locked'
+  | 'purged'
+  | 'rejected';
+
+const STAGE_ORDER: OpsStage[] = [
+  'awaiting-price', 'awaiting-payment', 'awaiting-dns', 'overdue', 'locked',
+  'awaiting-submission', 'active', 'purged', 'rejected',
+];
+
+const STAGE_LABEL: Record<OpsStage, string> = {
+  'awaiting-submission': 'Awaiting submission',
+  'awaiting-price': 'Awaiting price',
+  'awaiting-payment': 'Awaiting payment',
+  'awaiting-dns': 'Awaiting DNS',
+  active: 'Active',
+  overdue: 'Overdue',
+  locked: 'Locked',
+  purged: 'Purged',
+  rejected: 'Rejected',
+};
 
 function dnsStatusFor(inst: InstituteRow): 'not-required' | 'pending' | 'verified' {
   if (!inst.requireDnsVerification) return 'not-required';
@@ -64,44 +89,46 @@ function dnsStatusFor(inst: InstituteRow): 'not-required' | 'pending' | 'verifie
   return allVerified ? 'verified' : 'pending';
 }
 
-const STATUS_VARIANT: Record<InstituteRow['status'], 'default' | 'success' | 'warning' | 'error'> = {
-  pending: 'warning',
-  approved: 'success',
-  active: 'success',
-  rejected: 'error',
-  suspended: 'default',
-};
-
-// M2: MONETIZATION_PLAN.md's M2 funnel — Institution: Awaiting Price -> Awaiting Payment ->
-// Awaiting DNS -> Active; Standard: Awaiting Payment -> Awaiting DNS -> Active; both: Suspended /
-// Rejected. "Awaiting Submission" isn't in the plan's list but is real (a self-serve row from
-// /onboarding/start that never got past the wizard) — surfaced so it isn't silently invisible.
-type FunnelStage = 'awaiting-submission' | 'awaiting-price' | 'awaiting-payment' | 'awaiting-dns' | 'active' | 'suspended' | 'rejected';
-
-const STAGE_ORDER: FunnelStage[] = ['awaiting-submission', 'awaiting-price', 'awaiting-payment', 'awaiting-dns', 'active', 'suspended', 'rejected'];
-const STAGE_LABEL: Record<FunnelStage, string> = {
-  'awaiting-submission': 'Awaiting submission',
-  'awaiting-price': 'Awaiting price',
-  'awaiting-payment': 'Awaiting payment',
-  'awaiting-dns': 'Awaiting DNS verification',
-  active: 'Active',
-  suspended: 'Suspended',
-  rejected: 'Rejected',
-};
-
-function funnelStage(inst: InstituteRow): FunnelStage {
+function opsStage(inst: InstituteRow): OpsStage {
   if (inst.status === 'rejected') return 'rejected';
-  if (inst.accessState === 'suspended-non-payment') return 'suspended';
+  if (inst.dataPurgedAt) return 'purged';
+  if (inst.accessState === 'overdue') return 'overdue';
+  if (inst.accessState === 'suspended-non-payment' || inst.accessState === 'cancelled') return 'locked';
   if (inst.accessState === 'frozen-pending-dns') return 'awaiting-dns';
-  if (inst.accessState === 'active' || inst.status === 'active' || inst.status === 'approved') return 'active';
+  if (inst.accessState === 'active') return 'active';
   if (!inst.submittedAt) return 'awaiting-submission';
   if (inst.requestedTier === 'institution' && !inst.adminSetPrice) return 'awaiting-price';
+  if (inst.status === 'active' || inst.status === 'approved') return 'active';
   return 'awaiting-payment';
 }
 
 function formatPaise(paise?: number): string | undefined {
   if (!paise) return undefined;
   return `₹${(paise / 100).toLocaleString('en-IN')}/month`;
+}
+
+function formatDate(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function canResumeUntilPurge(inst: InstituteRow): boolean {
+  return !inst.dataPurgedAt && (inst.accessState === 'suspended-non-payment' || inst.accessState === 'cancelled');
+}
+
+function canBypassDns(inst: InstituteRow): boolean {
+  if (inst.firstActivatedAt) return false;
+  const stage = opsStage(inst);
+  return stage === 'awaiting-dns' || (inst.requireDnsVerification && stage !== 'active' && stage !== 'overdue' && stage !== 'purged' && stage !== 'rejected');
+}
+
+function copyLink(link: string) {
+  navigator.clipboard.writeText(link).then(
+    () => toast.success('Link copied'),
+    () => toast.error('Could not copy — copy it manually')
+  );
 }
 
 export function InstituteEnrolmentsPage() {
@@ -121,7 +148,7 @@ export function InstituteEnrolmentsPage() {
   const [priceDraft, setPriceDraft] = useState('');
   const [search, setSearch] = useState('');
 
-  const visibleInstitutes = search.trim()
+  const visible = search.trim()
     ? institutes.filter((inst) => {
         const q = search.trim().toLowerCase();
         return inst.name.toLowerCase().includes(q)
@@ -130,18 +157,17 @@ export function InstituteEnrolmentsPage() {
       })
     : institutes;
 
-  const standardRows = visibleInstitutes.filter((i) => i.requestedTier === 'standard');
-  const institutionRows = visibleInstitutes.filter((i) => i.requestedTier === 'institution');
-  const legacyRows = visibleInstitutes.filter((i) => !i.requestedTier);
+  const inbox = visible.filter((i) => i.resumeRequestedAt || i.exportRequestedAt);
+  const byStage = new Map<OpsStage, InstituteRow[]>();
+  for (const inst of visible) {
+    const stage = opsStage(inst);
+    byStage.set(stage, [...(byStage.get(stage) ?? []), inst]);
+  }
 
   const approveMutation = useApiMutation<{ institute: InstituteRow }, string>(
     (id) => api.post(`/institutes/admin/${id}/approve`),
-    {
-      successMessage: 'Institute approved — it can now sign in',
-      invalidates: [queryKeys.admin.institutes()],
-    }
+    { successMessage: 'Institute approved — it can now sign in', invalidates: [queryKeys.admin.institutes()] }
   );
-
   const setPriceMutation = useApiMutation<{ institute: InstituteRow }, { id: string; adminSetPriceRupees: number }>(
     ({ id, adminSetPriceRupees }) => api.post(`/institutes/admin/${id}/set-price-and-approve`, { adminSetPriceRupees }),
     {
@@ -150,7 +176,6 @@ export function InstituteEnrolmentsPage() {
       onSuccess: () => { setPriceTarget(null); setPriceDraft(''); },
     }
   );
-
   const setMobileCountryCodeMutation = useApiMutation<{ institute: InstituteRow }, { id: string; mobileCountryCode: string }>(
     ({ id, mobileCountryCode }) => api.patch(`/institutes/admin/${id}/mobile-country-code`, { mobileCountryCode }),
     {
@@ -159,7 +184,6 @@ export function InstituteEnrolmentsPage() {
       onSuccess: (data) => setDetailsTarget(data.institute),
     }
   );
-
   const rejectMutation = useApiMutation<{ institute: InstituteRow }, { id: string; reason: string }>(
     ({ id, reason }) => api.post(`/institutes/admin/${id}/reject`, { reason }),
     {
@@ -168,164 +192,145 @@ export function InstituteEnrolmentsPage() {
       onSuccess: () => { setRejectTarget(null); setRejectReason(''); },
     }
   );
-
   const deleteMutation = useApiMutation<{ deleted: boolean }, string>(
     (id) => api.delete(`/institutes/admin/${id}`),
-    {
-      successMessage: 'Enrollment link deleted',
-      invalidates: [queryKeys.admin.institutes()],
-      onSuccess: () => setDeleteTarget(null),
-    }
+    { successMessage: 'Enrollment link deleted', invalidates: [queryKeys.admin.institutes()], onSuccess: () => setDeleteTarget(null) }
+  );
+  const sendResumeMutation = useApiMutation<{ resumeUrl: string; expiresAt: string }, string>(
+    (id) => api.post(`/institutes/admin/${id}/send-resume-link`),
+    { successMessage: 'Resume payment link emailed to the point of contact', invalidates: [queryKeys.admin.institutes()] }
+  );
+  const approveResumeMutation = useApiMutation<{ resumeUrl: string }, string>(
+    (id) => api.post(`/institutes/admin/${id}/approve-resume`),
+    { successMessage: 'Restore approved — payment link emailed', invalidates: [queryKeys.admin.institutes()] }
+  );
+  const dismissResumeMutation = useApiMutation<{ dismissed: boolean }, string>(
+    (id) => api.post(`/institutes/admin/${id}/dismiss-resume`),
+    { successMessage: 'Restore request dismissed', invalidates: [queryKeys.admin.institutes()] }
+  );
+  const grantExportMutation = useApiMutation<{ expiresAt: string }, string>(
+    (id) => api.post(`/institutes/admin/${id}/grant-export`),
+    { successMessage: 'Export access granted for 48 hours', invalidates: [queryKeys.admin.institutes()] }
+  );
+  const dismissExportMutation = useApiMutation<{ dismissed: boolean }, string>(
+    (id) => api.post(`/institutes/admin/${id}/dismiss-export`),
+    { successMessage: 'Export request dismissed', invalidates: [queryKeys.admin.institutes()] }
+  );
+  const dnsBypassMutation = useApiMutation<{ institute: InstituteRow }, string>(
+    (id) => api.post(`/institutes/admin/${id}/dns-bypass`),
+    { successMessage: 'DNS verification bypassed', invalidates: [queryKeys.admin.institutes()] }
   );
 
-  const copyLink = (link: string) => {
-    navigator.clipboard.writeText(link).then(
-      () => toast.success('Link copied'),
-      () => toast.error('Could not copy — copy it manually')
-    );
+  const openDetails = (inst: InstituteRow) => {
+    setDetailsTarget(inst);
+    setMobileCountryCodeDraft(inst.mobileCountryCode ?? '');
+  };
+
+  const counts = {
+    inbox: inbox.length,
+    funnel: (byStage.get('awaiting-price')?.length ?? 0) + (byStage.get('awaiting-payment')?.length ?? 0) + (byStage.get('awaiting-dns')?.length ?? 0),
+    live: (byStage.get('active')?.length ?? 0) + (byStage.get('overdue')?.length ?? 0),
+    locked: (byStage.get('locked')?.length ?? 0) + (byStage.get('purged')?.length ?? 0),
   };
 
   return (
     <>
       <PageHeader
-        title="Institute Enrolments"
+        title="Enrolments"
+        description="Price, unlock, restore, and export institutes. Requests land here first."
         icon={<Building2 className="w-6 h-6" />}
       />
 
       <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-6xl mx-auto space-y-6">
+        <div className="mx-auto max-w-6xl space-y-8">
           {institutes.length > 0 && (
-            <div className="relative max-w-sm">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-textSecondary" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by name or domain"
-                className="pl-9"
-              />
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="relative max-w-sm flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-textSecondary" />
+                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or domain" className="pl-9" />
+              </div>
+              <p className="text-sm text-textSecondary">
+                {counts.inbox} request{counts.inbox === 1 ? '' : 's'} · {counts.funnel} in funnel · {counts.live} live · {counts.locked} locked
+              </p>
             </div>
           )}
+
           {institutesQuery.isLoading ? (
-            <div className="py-12 text-center text-textSecondary">Loading...</div>
+            <div className="py-12 text-center text-textSecondary">Loading…</div>
           ) : institutesQuery.isError ? (
-            <EmptyState
-              variant="error"
-              title="Couldn't load institutes"
-              description="Something went wrong while fetching institute enrolments."
-              action={<Button onClick={() => institutesQuery.refetch()}>Retry</Button>}
-            />
+            <EmptyState variant="error" title="Couldn't load institutes" description="Something went wrong while fetching enrolments." action={<Button onClick={() => institutesQuery.refetch()}>Retry</Button>} />
           ) : institutes.length === 0 ? (
-            <EmptyState
-              variant="empty"
-              title="No institutes yet"
-              description="Institutes appear here once someone self-enrolls at /enroll."
-            />
-          ) : visibleInstitutes.length === 0 ? (
-            <EmptyState
-              variant="empty"
-              title="No matches"
-              description={`No institute matches "${search}".`}
-            />
+            <EmptyState variant="empty" title="No institutes yet" description="Institutes appear here once someone self-enrolls at /enroll." />
+          ) : visible.length === 0 ? (
+            <EmptyState variant="empty" title="No matches" description={`No institute matches "${search}".`} />
           ) : (
             <>
-              <TierSection
-                title="Standard"
-                subtitle="Fixed-price, self-serve"
-                rows={standardRows}
-                onDetails={(inst) => { setDetailsTarget(inst); setMobileCountryCodeDraft(inst.mobileCountryCode ?? ''); }}
-                onPrice={undefined}
-              />
-              <TierSection
-                title="Institution"
-                subtitle="Custom-priced, admin-mediated"
-                rows={institutionRows}
-                onDetails={(inst) => { setDetailsTarget(inst); setMobileCountryCodeDraft(inst.mobileCountryCode ?? ''); }}
-                onPrice={(inst) => { setPriceTarget(inst); setPriceDraft(''); }}
-              />
-
-              {legacyRows.length > 0 && (
-                <div>
-                  <h2 className="font-heading text-sm font-bold text-text mb-1">Other institutes</h2>
-                  <p className="text-xs text-textSecondary mb-3">Enrolled before paid plans. New enrolments go through Standard or Institution at /enroll.</p>
-                  <div className="space-y-3">
-                    {legacyRows.map((inst) => {
-                      const received = inst.status === 'pending' && !!inst.submittedAt;
-                      const awaitingSubmission = inst.status === 'pending' && !inst.submittedAt;
-                      return (
-                        <div key={inst._id} className="rounded-xl border border-border bg-surface p-4">
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <h3 className="font-bold text-text">{inst.name}</h3>
-                                <Badge variant={STATUS_VARIANT[inst.status]} size="sm">
-                                  {received ? 'received' : inst.status}
-                                </Badge>
-                                {inst.requireDnsVerification && (
-                                  <Badge variant={dnsStatusFor(inst) === 'verified' ? 'success' : 'warning'} size="sm" className="gap-1">
-                                    <ShieldCheck className="w-3 h-3" />
-                                    DNS {dnsStatusFor(inst) === 'verified' ? 'verified' : 'pending'}
-                                  </Badge>
-                                )}
-                              </div>
-                              {inst.emailDomains.length > 0 && (
-                                <p className="text-xs text-textSecondary mt-1">{inst.emailDomains.join(', ')}</p>
-                              )}
-                              {inst.pointOfContact && (
-                                <p className="text-xs text-textSecondary mt-0.5">
-                                  {inst.pointOfContact.name} · {inst.pointOfContact.email}
-                                </p>
-                              )}
-                              {inst.status === 'rejected' && inst.rejectionReason && (
-                                <p className="text-xs text-error mt-1">Reason: {inst.rejectionReason}</p>
-                              )}
-                              {awaitingSubmission && inst.expectedContactEmail && (
-                                <p className="text-xs text-textSecondary mt-0.5">Sent to {inst.expectedContactEmail}</p>
-                              )}
-                              {awaitingSubmission && inst.enrollmentToken && (
-                                <button
-                                  type="button"
-                                  onClick={() => copyLink(`${window.location.origin}/institute-onboarding/${inst.enrollmentToken}`)}
-                                  className="mt-1 flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                                >
-                                  <Copy className="w-3 h-3" /> Copy enrollment link
-                                </button>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              {inst.submittedAt && (
-                                <Button size="sm" variant="ghost" onClick={() => { setDetailsTarget(inst); setMobileCountryCodeDraft(inst.mobileCountryCode ?? ''); }} className="gap-1.5">
-                                  <Info className="w-3.5 h-3.5" /> Details
-                                </Button>
-                              )}
-                              {received && (
-                                <>
-                                  <Button size="sm" variant="outline" onClick={() => setRejectTarget(inst)} className="gap-1.5">
-                                    <X className="w-3.5 h-3.5" /> Reject
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    onClick={() => setApproveTarget(inst)}
-                                    disabled={dnsStatusFor(inst) === 'pending'}
-                                    title={dnsStatusFor(inst) === 'pending' ? 'Waiting on DNS TXT verification — the server refuses Approve until every domain is verified' : undefined}
-                                    className="gap-1.5"
-                                  >
-                                    <Check className="w-3.5 h-3.5" /> Approve
-                                  </Button>
-                                </>
-                              )}
-                              {awaitingSubmission && (
-                                <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(inst)} className="gap-1.5 text-error hover:text-error">
-                                  <Trash2 className="w-3.5 h-3.5" /> Delete
-                                </Button>
-                              )}
-                            </div>
-                          </div>
+              {inbox.length > 0 && (
+                <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Inbox</p>
+                  <h2 className="mt-2 font-heading text-2xl font-bold tracking-tight text-text">Pending restore and export</h2>
+                  <p className="mt-1 text-sm text-textSecondary">Approve sends a payment link or opens Exports for 48 hours. Dismiss clears the request.</p>
+                  <ul className="mt-5 divide-y divide-border">
+                    {inbox.map((inst) => (
+                      <li key={inst._id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          <p className="text-base font-semibold text-text">{inst.submittedAt ? inst.name : 'Unnamed enrollment'}</p>
+                          <p className="mt-0.5 text-sm text-textSecondary">
+                            {inst.resumeRequestedAt && `Restore requested ${formatDate(inst.resumeRequestedAt)}`}
+                            {inst.resumeRequestedAt && inst.exportRequestedAt && ' · '}
+                            {inst.exportRequestedAt && `Export requested ${formatDate(inst.exportRequestedAt)}`}
+                          </p>
+                          {inst.pointOfContact && (
+                            <p className="mt-0.5 text-sm text-textSecondary">{inst.pointOfContact.name} · {inst.pointOfContact.email}</p>
+                          )}
                         </div>
-                      );
-                    })}
-                  </div>
-                </div>
+                        <div className="flex flex-wrap gap-2">
+                          {inst.resumeRequestedAt && (
+                            <>
+                              <Button size="sm" onClick={() => approveResumeMutation.mutate(inst._id)} disabled={approveResumeMutation.isPending}>Approve restore</Button>
+                              <Button size="sm" variant="outline" onClick={() => dismissResumeMutation.mutate(inst._id)} disabled={dismissResumeMutation.isPending}>Dismiss</Button>
+                            </>
+                          )}
+                          {inst.exportRequestedAt && (
+                            <>
+                              <Button size="sm" onClick={() => grantExportMutation.mutate(inst._id)} disabled={grantExportMutation.isPending}>Grant export</Button>
+                              <Button size="sm" variant="outline" onClick={() => dismissExportMutation.mutate(inst._id)} disabled={dismissExportMutation.isPending}>Dismiss</Button>
+                            </>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
+
+              {STAGE_ORDER.filter((s) => (byStage.get(s)?.length ?? 0) > 0).map((stage) => (
+                <section key={stage}>
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">{STAGE_LABEL[stage]}</p>
+                  <div className="mt-3 divide-y divide-border rounded-lg border border-border bg-surface">
+                    {byStage.get(stage)!.map((inst) => (
+                      <InstituteOpsRow
+                        key={inst._id}
+                        inst={inst}
+                        stage={stage}
+                        onDetails={openDetails}
+                        onPrice={(row) => { setPriceTarget(row); setPriceDraft(''); }}
+                        onApprove={(row) => setApproveTarget(row)}
+                        onReject={(row) => setRejectTarget(row)}
+                        onDelete={(row) => setDeleteTarget(row)}
+                        onSendResume={(row) => sendResumeMutation.mutate(row._id)}
+                        onGrantExport={(row) => grantExportMutation.mutate(row._id)}
+                        onDnsBypass={(row) => dnsBypassMutation.mutate(row._id)}
+                        busy={{
+                          resume: sendResumeMutation.isPending,
+                          export: grantExportMutation.isPending,
+                          dns: dnsBypassMutation.isPending,
+                        }}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))}
             </>
           )}
         </div>
@@ -334,9 +339,9 @@ export function InstituteEnrolmentsPage() {
       <Modal isOpen={!!detailsTarget} onClose={() => setDetailsTarget(null)} title={detailsTarget?.name} size="lg">
         {detailsTarget && (
           <dl className="space-y-3 text-sm">
-            {detailsTarget.expectedContactEmail && detailsTarget.pointOfContact?.email &&
-              detailsTarget.expectedContactEmail.toLowerCase() !== detailsTarget.pointOfContact.email.toLowerCase() && (
-              <div className="rounded-lg border border-error/30 bg-error/10 p-3 text-error text-xs font-semibold">
+            {detailsTarget.expectedContactEmail && detailsTarget.pointOfContact?.email
+              && detailsTarget.expectedContactEmail.toLowerCase() !== detailsTarget.pointOfContact.email.toLowerCase() && (
+              <div className="rounded-lg border border-error/30 bg-error/10 p-3 text-xs font-semibold text-error">
                 Contact mismatch: this link was generated for {detailsTarget.expectedContactEmail}, but the form was
                 submitted with contact email {detailsTarget.pointOfContact.email}. Verify before approving.
               </div>
@@ -347,10 +352,7 @@ export function InstituteEnrolmentsPage() {
             <DetailRow label="Email domains" value={detailsTarget.emailDomains.join(', ')} />
             <div className="grid grid-cols-2 gap-3">
               <DetailRow label="Timezone" value={detailsTarget.timezone} />
-              <DetailRow
-                label="Seats"
-                value={typeof detailsTarget.seatLimit === 'number' ? detailsTarget.seatLimit.toLocaleString('en-IN') : undefined}
-              />
+              <DetailRow label="Seats" value={typeof detailsTarget.seatLimit === 'number' ? detailsTarget.seatLimit.toLocaleString('en-IN') : undefined} />
               {detailsTarget.expectedStudentCount && (
                 <DetailRow label="Expected students" value={formatCountRange(detailsTarget.expectedStudentCount)} />
               )}
@@ -358,60 +360,53 @@ export function InstituteEnrolmentsPage() {
                 <DetailRow label="Expected faculty" value={formatCountRange(detailsTarget.expectedFacultyCount)} />
               )}
             </div>
-            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border">
+            <div className="grid grid-cols-2 gap-3 border-t border-border pt-2">
               <DetailRow label="Point of contact" value={detailsTarget.pointOfContact?.name} />
               <DetailRow label="Contact email" value={detailsTarget.pointOfContact?.email} />
               <DetailRow label="Contact phone" value={detailsTarget.pointOfContact?.phone} />
             </div>
             {detailsTarget.requestedTier && (
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border">
+              <div className="grid grid-cols-2 gap-3 border-t border-border pt-2">
                 <DetailRow label="Tier" value={detailsTarget.requestedTier === 'standard' ? 'Standard' : 'Institution'} />
                 <DetailRow label="Price" value={detailsTarget.requestedTier === 'institution' ? formatPaise(detailsTarget.adminSetPrice) ?? 'Not set yet' : '₹40,000/month'} />
                 <DetailRow label="Access state" value={detailsTarget.accessState ?? 'not paid yet'} />
                 <DetailRow label="Billing status" value={detailsTarget.billingStatus ?? 'none'} />
               </div>
             )}
-            <div className="pt-2 border-t border-border">
+            <div className="border-t border-border pt-2">
               <IdFormatDetail label="Student registration number" format={detailsTarget.studentIdFormat} />
             </div>
-            <div>
-              <IdFormatDetail label="Faculty employee ID" format={detailsTarget.facultyIdFormat} />
-            </div>
+            <IdFormatDetail label="Faculty employee ID" format={detailsTarget.facultyIdFormat} />
             {detailsTarget.requireDnsVerification && (
-              <div className="pt-2 border-t border-border">
-                <dt className="text-xs font-semibold text-textSecondary mb-1.5">DNS TXT verification</dt>
+              <div className="border-t border-border pt-2">
+                <dt className="mb-1.5 text-sm font-medium text-textSecondary">DNS TXT verification</dt>
                 <dd className="space-y-1">
                   {detailsTarget.emailDomains.map((domain) => {
                     const verified = (detailsTarget.dnsVerifications ?? []).some((v) => v.domain === domain);
                     return (
                       <div key={domain} className="flex items-center gap-2 text-text">
-                        <ShieldCheck className={`w-3.5 h-3.5 ${verified ? 'text-success' : 'text-textSecondary'}`} />
-                        <span className="font-mono text-xs">{domain}</span>
-                        <Badge variant={verified ? 'success' : 'warning'} size="sm">{verified ? 'verified' : 'pending'}</Badge>
+                        <ShieldCheck className={`h-3.5 w-3.5 ${verified ? 'text-success' : 'text-textSecondary'}`} />
+                        <span className="font-mono text-sm">{domain}</span>
+                        <span className="text-sm text-textSecondary">{verified ? 'verified' : 'pending'}</span>
                       </div>
                     );
                   })}
                 </dd>
               </div>
             )}
-            <div className="pt-3 border-t border-border">
+            <div className="border-t border-border pt-3">
               <Label className="mb-1 block">SMS OTP country code</Label>
-              <p className="text-xs text-textSecondary mb-2">
-                Prepended to every student/faculty mobile number when sending verification codes. Not collected at enrollment for institutes approved before this feature — set it here.
+              <p className="mb-2 text-sm text-textSecondary">
+                Prepended to every student/faculty mobile number when sending verification codes.
               </p>
               <div className="flex items-center gap-2">
-                <Input
-                  value={mobileCountryCodeDraft}
-                  onChange={(e) => setMobileCountryCodeDraft(e.target.value)}
-                  placeholder="+91"
-                  className="max-w-[120px]"
-                />
+                <Input value={mobileCountryCodeDraft} onChange={(e) => setMobileCountryCodeDraft(e.target.value)} placeholder="+91" className="max-w-[120px]" />
                 <Button
                   size="sm"
                   disabled={!mobileCountryCodeDraft.trim() || mobileCountryCodeDraft === (detailsTarget.mobileCountryCode ?? '') || setMobileCountryCodeMutation.isPending}
                   onClick={() => setMobileCountryCodeMutation.mutate({ id: detailsTarget._id, mobileCountryCode: mobileCountryCodeDraft.trim() })}
                 >
-                  {setMobileCountryCodeMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save'}
+                  {setMobileCountryCodeMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Save'}
                 </Button>
               </div>
             </div>
@@ -420,23 +415,14 @@ export function InstituteEnrolmentsPage() {
       </Modal>
 
       <Modal isOpen={!!priceTarget} onClose={() => { setPriceTarget(null); setPriceDraft(''); }} title="Price this institute" size="sm">
-        <p className="text-sm text-textSecondary mb-3">
-          Sets the monthly price and emails {priceTarget?.pointOfContact?.email ?? 'the point of contact'} a payment
-          link — the same enrollment link they already used, now resolving straight to checkout.
+        <p className="mb-3 text-sm text-textSecondary">
+          Sets the monthly price and emails {priceTarget?.pointOfContact?.email ?? 'the point of contact'} a payment link.
         </p>
         <div>
           <Label className="mb-1 block">Monthly price (₹, excl. GST)</Label>
           <div className="relative">
             <IndianRupee className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-textSecondary" />
-            <Input
-              type="number"
-              min="1"
-              value={priceDraft}
-              onChange={(e) => setPriceDraft(e.target.value)}
-              placeholder="e.g. 150000"
-              className="pl-8"
-              autoFocus
-            />
+            <Input type="number" min="1" value={priceDraft} onChange={(e) => setPriceDraft(e.target.value)} placeholder="e.g. 150000" className="pl-8" autoFocus />
           </div>
         </div>
         <div className="mt-4 flex justify-end gap-2">
@@ -446,7 +432,7 @@ export function InstituteEnrolmentsPage() {
             onClick={() => priceTarget && setPriceMutation.mutate({ id: priceTarget._id, adminSetPriceRupees: Number(priceDraft) })}
             className="gap-2"
           >
-            {setPriceMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+            {setPriceMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
             Price & send payment link
           </Button>
         </div>
@@ -460,7 +446,6 @@ export function InstituteEnrolmentsPage() {
         confirmText="Approve"
         onConfirm={() => approveTarget && approveMutation.mutate(approveTarget._id)}
       />
-
       <ConfirmDialog
         open={!!deleteTarget}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
@@ -470,25 +455,14 @@ export function InstituteEnrolmentsPage() {
         destructive
         onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget._id)}
       />
-
       <Modal isOpen={!!rejectTarget} onClose={() => { setRejectTarget(null); setRejectReason(''); }} title="Reject this institute?">
-        <p className="text-sm text-textSecondary mb-3">
-          {rejectTarget?.name}'s link will deactivate. Give a reason — it isn't shown to them automatically today, but keeps the record clear.
+        <p className="mb-3 text-sm text-textSecondary">
+          {rejectTarget?.name}&apos;s link will deactivate. Give a reason — it isn&apos;t shown to them automatically today, but keeps the record clear.
         </p>
-        <Textarea
-          value={rejectReason}
-          onChange={(e) => setRejectReason(e.target.value)}
-          placeholder="Reason for rejection"
-          maxLength={1000}
-          rows={3}
-        />
+        <Textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Reason for rejection" maxLength={1000} rows={3} />
         <div className="mt-3 flex justify-end gap-2">
           <Button variant="outline" onClick={() => { setRejectTarget(null); setRejectReason(''); }}>Cancel</Button>
-          <Button
-            variant="destructive"
-            disabled={!rejectReason.trim() || rejectMutation.isPending}
-            onClick={() => rejectTarget && rejectMutation.mutate({ id: rejectTarget._id, reason: rejectReason.trim() })}
-          >
+          <Button variant="destructive" disabled={!rejectReason.trim() || rejectMutation.isPending} onClick={() => rejectTarget && rejectMutation.mutate({ id: rejectTarget._id, reason: rejectReason.trim() })}>
             Reject
           </Button>
         </div>
@@ -497,101 +471,103 @@ export function InstituteEnrolmentsPage() {
   );
 }
 
-function TierSection({ title, subtitle, rows, onDetails, onPrice }: {
-  title: string;
-  subtitle: string;
-  rows: InstituteRow[];
-  onDetails: (inst: InstituteRow) => void;
-  onPrice: ((inst: InstituteRow) => void) | undefined;
-}) {
-  if (rows.length === 0) return null;
-
-  const byStage = new Map<FunnelStage, InstituteRow[]>();
-  for (const inst of rows) {
-    const stage = funnelStage(inst);
-    byStage.set(stage, [...(byStage.get(stage) ?? []), inst]);
-  }
-
-  return (
-    <div>
-      <div className="mb-3 flex items-baseline gap-2">
-        <h2 className="font-heading text-sm font-bold text-text">{title}</h2>
-        <span className="text-xs text-textSecondary">{subtitle}</span>
-        <Badge variant="default" size="sm">{rows.length}</Badge>
-      </div>
-      <div className="space-y-5">
-        {STAGE_ORDER.filter((s) => byStage.has(s)).map((stage) => (
-          <div key={stage}>
-            <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wide text-textSecondary">{STAGE_LABEL[stage]}</h3>
-            <div className="space-y-3">
-              {byStage.get(stage)!.map((inst) => (
-                <InstituteFunnelRow key={inst._id} inst={inst} stage={stage} onDetails={onDetails} onPrice={onPrice} />
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function InstituteFunnelRow({ inst, stage, onDetails, onPrice }: {
+function InstituteOpsRow({
+  inst, stage, onDetails, onPrice, onApprove, onReject, onDelete, onSendResume, onGrantExport, onDnsBypass, busy,
+}: {
   inst: InstituteRow;
-  stage: FunnelStage;
+  stage: OpsStage;
   onDetails: (inst: InstituteRow) => void;
-  onPrice: ((inst: InstituteRow) => void) | undefined;
+  onPrice: (inst: InstituteRow) => void;
+  onApprove: (inst: InstituteRow) => void;
+  onReject: (inst: InstituteRow) => void;
+  onDelete: (inst: InstituteRow) => void;
+  onSendResume: (inst: InstituteRow) => void;
+  onGrantExport: (inst: InstituteRow) => void;
+  onDnsBypass: (inst: InstituteRow) => void;
+  busy: { resume: boolean; export: boolean; dns: boolean };
 }) {
+  const received = inst.status === 'pending' && !!inst.submittedAt;
+  const unnamed = !inst.submittedAt;
+  const dnsPending = dnsStatusFor(inst) === 'pending';
+
   return (
-    <div className="rounded-xl border border-border bg-surface p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* A self-serve row carries an internal placeholder until its form is submitted —
-                rendered as neutral italic text rather than echoing that raw string. */}
-            {inst.submittedAt ? (
-              <h3 className="font-bold text-text">{inst.name}</h3>
-            ) : (
-              <h3 className="font-bold italic text-textSecondary">Unnamed enrollment</h3>
-            )}
-            {stage === 'awaiting-dns' && (
-              <Badge variant="warning" size="sm" className="gap-1"><ShieldCheck className="w-3 h-3" /> DNS pending</Badge>
-            )}
-            {stage === 'suspended' && <Badge variant="error" size="sm" className="gap-1"><Lock className="w-3 h-3" /> Suspended</Badge>}
-            {stage === 'active' && <Badge variant="success" size="sm">Active</Badge>}
-            {inst.requestedTier === 'institution' && inst.adminSetPrice !== undefined && (
-              <Badge variant="default" size="sm" className="gap-1"><IndianRupee className="w-3 h-3" /> {formatPaise(inst.adminSetPrice)}</Badge>
-            )}
-          </div>
-          {inst.emailDomains.length > 0 && (
-            <p className="text-xs text-textSecondary mt-1">{inst.emailDomains.join(', ')}</p>
+    <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <h3 className={`text-base font-semibold ${unnamed ? 'italic text-textSecondary' : 'text-text'}`}>
+            {unnamed ? 'Unnamed enrollment' : inst.name}
+          </h3>
+          {inst.requestedTier && (
+            <span className="text-sm text-textSecondary">{inst.requestedTier === 'standard' ? 'Standard' : 'Institution'}</span>
           )}
-          {inst.pointOfContact && (
-            <p className="text-xs text-textSecondary mt-0.5">{inst.pointOfContact.name} · {inst.pointOfContact.email}</p>
-          )}
-          {stage === 'awaiting-submission' && inst.enrollmentToken && (
-            <button
-              type="button"
-              onClick={() => navigator.clipboard.writeText(`${window.location.origin}/institute-onboarding/${inst.enrollmentToken}`).then(
-                () => toast.success('Link copied'), () => toast.error('Could not copy — copy it manually')
-              )}
-              className="mt-1 flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-            >
-              <Copy className="w-3 h-3" /> Copy enrollment link
-            </button>
+          {inst.adminSetPrice !== undefined && inst.requestedTier === 'institution' && (
+            <span className="text-sm text-textSecondary">{formatPaise(inst.adminSetPrice)}</span>
           )}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {inst.submittedAt && (
-            <Button size="sm" variant="ghost" onClick={() => onDetails(inst)} className="gap-1.5">
-              <Info className="w-3.5 h-3.5" /> Details
+        {inst.emailDomains.length > 0 && (
+          <p className="mt-1 text-sm text-textSecondary">{inst.emailDomains.join(', ')}</p>
+        )}
+        {inst.pointOfContact && (
+          <p className="mt-0.5 text-sm text-textSecondary">{inst.pointOfContact.name} · {inst.pointOfContact.email}</p>
+        )}
+        {stage === 'locked' && inst.dataRetentionEndsAt && (
+          <p className="mt-1 text-sm text-textSecondary">Data held until {formatDate(inst.dataRetentionEndsAt)}</p>
+        )}
+        {stage === 'awaiting-submission' && inst.enrollmentToken && (
+          <button
+            type="button"
+            onClick={() => copyLink(`${window.location.origin}/institute-onboarding/${inst.enrollmentToken}`)}
+            className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+          >
+            <Copy className="h-3.5 w-3.5" /> Copy enrollment link
+          </button>
+        )}
+        {stage === 'rejected' && inst.rejectionReason && (
+          <p className="mt-1 text-sm text-error">Reason: {inst.rejectionReason}</p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
+        {inst.submittedAt && (
+          <Button size="sm" variant="ghost" onClick={() => onDetails(inst)} className="gap-1.5">
+            <Info className="h-3.5 w-3.5" /> Details
+          </Button>
+        )}
+        {stage === 'awaiting-price' && (
+          <Button size="sm" onClick={() => onPrice(inst)}>Set price</Button>
+        )}
+        {canBypassDns(inst) && (
+          <Button size="sm" variant="outline" onClick={() => onDnsBypass(inst)} disabled={busy.dns} className="gap-1.5">
+            {busy.dns ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+            Bypass DNS
+          </Button>
+        )}
+        {canResumeUntilPurge(inst) && (
+          <>
+            <Button size="sm" variant="outline" onClick={() => onSendResume(inst)} disabled={busy.resume} className="gap-1.5">
+              {busy.resume ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+              Send resume link
             </Button>
-          )}
-          {stage === 'awaiting-price' && onPrice && (
-            <Button size="sm" onClick={() => onPrice(inst)} className="gap-1.5">
-              <CreditCard className="w-3.5 h-3.5" /> Set Price & Approve
+            <Button size="sm" variant="outline" onClick={() => onGrantExport(inst)} disabled={busy.export} className="gap-1.5">
+              {busy.export ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+              Grant export
             </Button>
-          )}
-        </div>
+          </>
+        )}
+        {received && (
+          <>
+            <Button size="sm" variant="outline" onClick={() => onReject(inst)} className="gap-1.5">
+              <X className="h-3.5 w-3.5" /> Reject
+            </Button>
+            <Button size="sm" onClick={() => onApprove(inst)} disabled={dnsPending} title={dnsPending ? 'Waiting on DNS TXT verification' : undefined} className="gap-1.5">
+              <Check className="h-3.5 w-3.5" /> Approve
+            </Button>
+          </>
+        )}
+        {stage === 'awaiting-submission' && (
+          <Button size="sm" variant="ghost" onClick={() => onDelete(inst)} className="gap-1.5 text-error hover:text-error">
+            <Trash2 className="h-3.5 w-3.5" /> Delete
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -600,7 +576,7 @@ function InstituteFunnelRow({ inst, stage, onDetails, onPrice }: {
 function DetailRow({ label, value }: { label: string; value?: string }) {
   return (
     <div>
-      <dt className="text-xs font-semibold text-textSecondary">{label}</dt>
+      <dt className="text-sm font-medium text-textSecondary">{label}</dt>
       <dd className="text-text">{value || '—'}</dd>
     </div>
   );
@@ -609,10 +585,8 @@ function DetailRow({ label, value }: { label: string; value?: string }) {
 function IdFormatDetail({ label, format }: { label: string; format?: IdFormat }) {
   return (
     <div>
-      <dt className="text-xs font-semibold text-textSecondary">{label}</dt>
-      <dd className="text-text">
-        {format ? `${format.mask} (e.g. ${format.example})` : '—'}
-      </dd>
+      <dt className="text-sm font-medium text-textSecondary">{label}</dt>
+      <dd className="text-text">{format ? `${format.mask} (e.g. ${format.example})` : '—'}</dd>
     </div>
   );
 }

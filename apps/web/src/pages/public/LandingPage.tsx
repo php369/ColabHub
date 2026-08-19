@@ -70,7 +70,7 @@ const FAQS: { question: string; answer: React.ReactNode }[] = [
   },
   {
     question: 'How is our data handled?',
-    answer: 'Google sign-in for identity, encrypted storage, and a full audit trail on every record change. Your data stays exportable at any time. Full details are in our Privacy Policy and Terms of Service, linked below.',
+    answer: 'Google sign-in for identity, encrypted storage, and a full audit trail on every record change. While the institute is active, coordinators and institute-admins can export academic data from Control Panel. After a lockout, export is available only if ColabHub grants it. Full details are in our Privacy Policy and Terms of Service, linked below.',
   },
 ];
 

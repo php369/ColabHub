@@ -53,7 +53,6 @@ export function InstituteFrozenDnsModal({ isOpen }: { isOpen: boolean }) {
   >(
     () => api.post('/institutes/me/verify-dns'),
     {
-      onMutate: () => setCheckResult('idle'),
       onSuccess: async (data) => {
         await statusQuery.refetch();
         if (data.complete) {
@@ -160,7 +159,10 @@ export function InstituteFrozenDnsModal({ isOpen }: { isOpen: boolean }) {
             variant="primary"
             size="lg"
             className="h-11 w-full gap-2 text-sm font-semibold"
-            onClick={() => verifyMutation.mutate()}
+            onClick={() => {
+              setCheckResult('idle');
+              verifyMutation.mutate();
+            }}
             disabled={verifyMutation.isPending || statusQuery.isLoading || !data}
           >
             {verifyMutation.isPending ? (

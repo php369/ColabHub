@@ -171,8 +171,32 @@ export interface IInstitute extends Document {
   razorpayCustomerId?: string;
   paymentMethodStatus?: string;
   nextBillingDate?: Date;
-  /** MD4: set when a charge fails or a cycle rolls over with no payment method; drives the overdue -> suspended-non-payment transition. */
+  /** MD4: set when a charge fails; drives the overdue -> suspended-non-payment transition. */
   gracePeriodEndsAt?: Date;
+  /** When portal access was withdrawn (grace expiry or cycle-end cancel). Starts the 1-month retain. */
+  accessSuspendedAt?: Date;
+  /** Academic data is grant-exportable / resumable until this instant; then we purge. */
+  dataRetentionEndsAt?: Date;
+  /** Institute-admin billing desk (request resume/export) closes at this instant. */
+  billingDeskEndsAt?: Date;
+  resumeRequestedAt?: Date;
+  exportRequestedAt?: Date;
+  exportGrantExpiresAt?: Date;
+  /** Replacement Razorpay sub created during honor period, not yet Autopay-authorized. */
+  continuationSubscriptionId?: string;
+  /** First plan charge of the replacement sub (start_at). Kept until that charge lands. */
+  continuationStartsAt?: Date;
+  formerRazorpaySubscriptionIds?: string[];
+  /** Dedupes the last-7-days access-ending notice against this nextBillingDate. */
+  cycleEndWarnedFor?: Date;
+  firstActivatedAt?: Date;
+  /** Set once academic data has been deleted after the retention window. Invoices stay. */
+  dataPurgedAt?: Date;
+  /** Platform-admin issued resume checkout token (public /resume/:token). */
+  resumeToken?: string;
+  resumeTokenExpiresAt?: Date;
+  /** Dedupes the week-before renewal reminder against this nextBillingDate. */
+  upcomingRenewalRemindedFor?: Date;
   /** MD12 reimbursement checkbox: true = invoice addressed to the university (legalName/gstin/billingAddress required), false = addressed to payerAddress. */
   billToUniversity?: boolean;
   legalName?: string;
@@ -181,10 +205,7 @@ export interface IInstitute extends Document {
   billingAddress?: IBillingAddress;
   /** MD12 opt-out path: the individual payer's own address, used when billToUniversity is false. */
   payerAddress?: IBillingAddress;
-  /** Billing-portal (M3.1): true once a cycle-end cancellation has been requested (`cancel_at_cycle_end: 1`)
-   * but not yet taken effect — access stays 'active' through the paid cycle by design; the
-   * `subscription.cancelled` webhook flips accessState/billingStatus to 'cancelled' once Razorpay
-   * actually ends it. Never set back to false — 'cancelled' state supersedes it. */
+  /** True while a cycle-end cancellation is scheduled. Cleared when they authorize a replacement Autopay. */
   cancelAtCycleEnd?: boolean;
   /** Why cycle-end cancel was scheduled — selects the access-ended email when Razorpay fires cancelled. */
   cancelReason?: 'dns-unverified' | 'payment-method-removed' | 'user-requested';
@@ -366,6 +387,21 @@ const InstituteSchema = new Schema<IInstitute>({
   paymentMethodStatus: { type: String, trim: true, maxlength: 100 },
   nextBillingDate: { type: Date },
   gracePeriodEndsAt: { type: Date },
+  accessSuspendedAt: { type: Date },
+  dataRetentionEndsAt: { type: Date },
+  dataPurgedAt: { type: Date },
+  resumeToken: { type: String, trim: true, maxlength: 80, unique: true, sparse: true },
+  resumeTokenExpiresAt: { type: Date },
+  billingDeskEndsAt: { type: Date },
+  resumeRequestedAt: { type: Date },
+  exportRequestedAt: { type: Date },
+  exportGrantExpiresAt: { type: Date },
+  continuationSubscriptionId: { type: String, trim: true, maxlength: 200 },
+  continuationStartsAt: { type: Date },
+  formerRazorpaySubscriptionIds: [{ type: String, trim: true, maxlength: 200 }],
+  cycleEndWarnedFor: { type: Date },
+  firstActivatedAt: { type: Date },
+  upcomingRenewalRemindedFor: { type: Date },
   billToUniversity: { type: Boolean },
   legalName: { type: String, trim: true, maxlength: 200 },
   gstin: {
