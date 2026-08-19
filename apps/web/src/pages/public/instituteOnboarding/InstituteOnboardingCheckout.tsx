@@ -179,6 +179,12 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
     if (appliedPromoCode) setPromoInput(appliedPromoCode);
   }, [appliedPromoCode]);
 
+  const closePromoField = useCallback(() => {
+    setPromoMode('idle');
+    setPromoInput('');
+    setPreviewError(null);
+  }, []);
+
   // M2: the webhook unlocks frozen-pending-dns asynchronously (Razorpay -> our server), so a
   // client-side "payment authorized" moment doesn't mean the parent's own state has caught up
   // yet. Poll onPaid (the parent's refetch) until the parent stops rendering this component at
@@ -301,7 +307,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
               {!result && (
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
-                    key={promoMode === 'applied' ? `applied-${appliedPromoCode}` : promoMode}
+                    key={promoMode === 'applied' ? `applied-${appliedPromoCode}` : 'editor'}
                     initial={{ opacity: 0, y: promoMode === 'applied' ? 6 : 0 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: promoMode === 'applied' ? -4 : 0 }}
@@ -318,6 +324,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
                       error={previewError}
                       formatAmount={formatPaise}
                       onOpen={openPromoField}
+                      onClose={closePromoField}
                       onInputChange={setPromoInput}
                       onApply={() => void handleApplyPromo()}
                       onRemove={() => void handleRemovePromo()}

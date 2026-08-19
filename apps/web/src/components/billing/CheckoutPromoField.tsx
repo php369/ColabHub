@@ -27,6 +27,7 @@ interface CheckoutPromoFieldProps {
   error: string | null;
   formatAmount: (paise: number) => string;
   onOpen: () => void;
+  onClose: () => void;
   onInputChange: (value: string) => void;
   onApply: () => void;
   onRemove: () => void;
@@ -44,6 +45,7 @@ export function CheckoutPromoField({
   error,
   formatAmount,
   onOpen,
+  onClose,
   onInputChange,
   onApply,
   onRemove,
@@ -53,6 +55,7 @@ export function CheckoutPromoField({
   const [focused, setFocused] = useState(false);
   const showApply = mode === 'input' && inputValue.trim().length > 0;
   const discountLabel = formatDiscountLabel(subtotalPaise, discountAmountPaise);
+  const isExpanded = mode === 'input';
 
   useEffect(() => {
     if (mode === 'input') {
@@ -66,6 +69,14 @@ export function CheckoutPromoField({
     onInputChange(value.toUpperCase());
     if (error) onClearError();
   }, [error, onClearError, onInputChange]);
+
+  const handleInputBlur = useCallback(() => {
+    setFocused(false);
+    // Defer so Apply clicks still register before we collapse.
+    window.setTimeout(() => {
+      if (!inputValue.trim() && !busy && !error) onClose();
+    }, 120);
+  }, [inputValue, busy, error, onClose]);
 
   if (mode === 'applied') {
     return (
@@ -118,49 +129,45 @@ export function CheckoutPromoField({
 
   return (
     <div className="pt-1">
-      <AnimatePresence mode="wait" initial={false}>
-        {mode === 'idle' ? (
-          <motion.button
-            key="idle"
-            type="button"
-            onClick={onOpen}
-            initial={{ opacity: 0.85 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0, scale: 0.985 }}
-            transition={{ duration: 0.18, ease: FIELD_EASE }}
-            className="w-full rounded-lg border border-[#E7E0D4] bg-[#E7E0D4]/35 py-2.5 text-center text-[13px] text-[#7A736A] transition-colors hover:bg-[#E7E0D4]/55"
-          >
-            Add promotion code
-          </motion.button>
-        ) : (
-          <motion.div
-            key="input"
-            initial={{ opacity: 0, scaleX: 0.92, scaleY: 0.96 }}
-            animate={{ opacity: 1, scaleX: 1, scaleY: 1 }}
-            exit={{ opacity: 0, scaleX: 0.96 }}
-            transition={{ duration: 0.28, ease: FIELD_EASE }}
-            style={{ originX: 0.5 }}
-            className="w-full"
-          >
-            <div
-              className={`flex items-stretch overflow-hidden rounded-lg border bg-white shadow-[0_1px_2px_rgba(46,42,38,0.04)] transition-[border-color,box-shadow] duration-200 ${
-                error
-                  ? 'border-[#BE4D3A]'
-                  : focused
-                    ? 'border-[#B85C38]/45 ring-2 ring-[#B85C38]/15'
-                    : 'border-[#E7E0D4]'
-              }`}
-            >
+      <motion.div
+        layout
+        initial={false}
+        transition={{ layout: { duration: 0.28, ease: FIELD_EASE } }}
+        style={{ originX: 0 }}
+        className={isExpanded ? 'block w-full max-w-full' : 'inline-block max-w-full'}
+      >
+        <motion.div
+          layout
+          initial={false}
+          transition={{ layout: { duration: 0.28, ease: FIELD_EASE } }}
+          className={
+            isExpanded
+              ? `flex items-stretch overflow-hidden rounded-lg border bg-white shadow-[0_1px_2px_rgba(46,42,38,0.04)] transition-[border-color,box-shadow] duration-200 ${
+                  error
+                    ? 'border-[#BE4D3A]'
+                    : focused
+                      ? 'border-[#B85C38]/45 ring-2 ring-[#B85C38]/15'
+                      : 'border-[#E7E0D4]'
+                }`
+              : 'inline-flex overflow-hidden rounded-full bg-[#E7E0D4]/55 transition-colors hover:bg-[#E7E0D4]/70'
+          }
+        >
+          {isExpanded ? (
+            <>
               <input
                 ref={inputRef}
                 value={inputValue}
                 onChange={(e) => handleInputChange(e.target.value)}
                 onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
+                onBlur={handleInputBlur}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && showApply && !busy) {
                     e.preventDefault();
                     onApply();
+                  }
+                  if (e.key === 'Escape' && !inputValue.trim() && !busy) {
+                    e.preventDefault();
+                    onClose();
                   }
                 }}
                 placeholder="Add promotion code"
@@ -191,6 +198,7 @@ export function CheckoutPromoField({
                       animate={{ opacity: 1, width: 'auto' }}
                       exit={{ opacity: 0, width: 0 }}
                       transition={{ duration: 0.2, ease: FIELD_EASE }}
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={onApply}
                       className="overflow-hidden whitespace-nowrap px-4 text-[13px] font-semibold text-[#B85C38] transition-colors hover:bg-[#B85C38]/5"
                     >
@@ -199,10 +207,18 @@ export function CheckoutPromoField({
                   ) : null}
                 </AnimatePresence>
               </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpen}
+              className="whitespace-nowrap px-3.5 py-2 text-[13px] font-semibold text-[#2E2A26]"
+            >
+              Add promotion code
+            </button>
+          )}
+        </motion.div>
+      </motion.div>
 
       <AnimatePresence initial={false}>
         {error && mode === 'input' && (
