@@ -2,9 +2,12 @@ import { useLayoutEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTheme } from '../../contexts/ThemeContext';
 
-/** Must stay in sync with index.html FOUC script and App.tsx onboarding routes. */
+/** Must stay in sync with index.html FOUC script and App.tsx hosted billing / onboarding routes. */
 export function isOnboardingFunnelPath(pathname: string): boolean {
-  return pathname === '/enroll' || pathname.startsWith('/institute-onboarding/');
+  return pathname === '/enroll'
+    || pathname.startsWith('/institute-onboarding/')
+    || pathname === '/billing'
+    || pathname.startsWith('/billing/');
 }
 
 /**

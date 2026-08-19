@@ -23,6 +23,7 @@ import { StorageService } from '../../services/storageService';
 
 const mockCancelSubscription = jest.fn(async () => undefined);
 const mockPauseSubscription = jest.fn(async () => undefined);
+const mockUpdateSubscriptionStartAt = jest.fn(async () => undefined);
 const mockRefundPayment = jest.fn(async () => undefined);
 const mockFetchInvoice = jest.fn(async (invoiceId: string) => ({ id: invoiceId, subscriptionId: null as string | null }));
 const mockFetchPayment = jest.fn();
@@ -38,6 +39,7 @@ jest.mock('../../services/paymentGateway/razorpayGateway', () => {
         verifyWebhookSignature: gateway.verifyWebhookSignature.bind(gateway),
         cancelSubscription: (...args: unknown[]) => mockCancelSubscription(...args),
         pauseSubscription: (...args: unknown[]) => mockPauseSubscription(...args),
+        updateSubscriptionStartAt: (...args: unknown[]) => mockUpdateSubscriptionStartAt(...args),
         refundPayment: (...args: unknown[]) => mockRefundPayment(...args),
         fetchInvoice: (...args: unknown[]) => mockFetchInvoice(...args as [string]),
         fetchPayment: (...args: unknown[]) => mockFetchPayment(...args),
@@ -213,6 +215,7 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     (StorageService.uploadFile as jest.Mock).mockResolvedValue({ url: 'r2://invoices/test.pdf', path: 'invoices/test.pdf', size: 100 });
     mockCancelSubscription.mockResolvedValue(undefined);
     mockPauseSubscription.mockResolvedValue(undefined);
+    mockUpdateSubscriptionStartAt.mockResolvedValue(undefined);
     mockRefundPayment.mockResolvedValue(undefined);
     mockFetchInvoice.mockReset();
     mockFetchInvoice.mockImplementation(async (invoiceId: string) => ({ id: invoiceId, subscriptionId: null }));
@@ -280,7 +283,8 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     const record = await PaymentRecord.findById(pending._id);
     expect(record!.status).toBe('success');
     expect(record!.razorpayPaymentId).toBe('pay_cycle1');
-    expect(record!.ourInvoiceNumber).toMatch(/^INV-\d{4}-\d{6}$/);
+    expect(record!.ourInvoiceNumber).toMatch(/^[A-Z0-9]{8}-\d{4}$/);
+    expect(record!.invoicePublicToken).toBeTruthy();
     expect(record!.ourInvoiceUrl).toBe('r2://invoices/test.pdf');
   });
 
@@ -593,8 +597,10 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     const record = await PaymentRecord.findOne({ razorpaySubscriptionId: subId });
     expect(record!.status).toBe('success');
     expect(record!.razorpayPaymentId).toBe('pay_hold_1');
+    expect(institute!.cardOnFile?.method).toBe('netbanking');
+    expect(institute!.cardOnFile?.bank).toBe('HDFC');
     expect(mockRefundPayment).toHaveBeenCalledWith('pay_hold_1', 100);
-    expect(mockPauseSubscription).toHaveBeenCalledWith(subId);
+    expect(mockUpdateSubscriptionStartAt).toHaveBeenCalled();
   });
 
   it('subscription.authenticated is a no-op for a billable pending checkout (capture-driven)', async () => {

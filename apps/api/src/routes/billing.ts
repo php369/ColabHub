@@ -5,7 +5,7 @@ import { asyncHandler } from '../middleware/errorHandler';
 import { PaymentRecord } from '../models/PaymentRecord';
 import { Institute } from '../models/Institute';
 import { createCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
-import { processRazorpayWebhook, WebhookVerificationError } from '../services/paymentGateway/webhookService';
+import { processRazorpayWebhook, WebhookVerificationError, deferUnlimitedPromoHold, isUnlimitedPromoHold } from '../services/paymentGateway/webhookService';
 import { getRazorpayGateway } from '../services/paymentGateway/razorpayGateway';
 import { gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE } from '../services/paymentGateway/pricingService';
 import { computeRecurringSnapshot } from '../services/paymentGateway/promoRecurring';
@@ -14,6 +14,8 @@ import { config } from '../config/environment';
 import { audit } from '../services/auditService';
 import { invalidateInstituteCache } from '../services/instituteService';
 import { logger } from '../utils/logger';
+import { invoicePdfFilename } from '../services/paymentGateway/invoiceService';
+import { StorageService } from '../services/storageService';
 
 /**
  * M4/M3 billing routes.
@@ -104,7 +106,7 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
     return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
   }
   const institute = await Institute.findById(instituteId).select(
-    'plan requestedTier seatLimit expectedStudentCount accessState billingStatus nextBillingDate gracePeriodEndsAt razorpaySubscriptionId paymentMethodStatus billToUniversity legalName gstin billingAddress payerAddress cancelAtCycleEnd cardOnFile recurringCycleAmounts pointOfContact.name pointOfContact.email pointOfContact.phone'
+    'plan requestedTier seatLimit expectedStudentCount accessState billingStatus nextBillingDate gracePeriodEndsAt razorpaySubscriptionId paymentMethodStatus billToUniversity legalName gstin billingAddress payerAddress cancelAtCycleEnd cardOnFile recurringCycleAmounts appliedPromoCode promoEndsAfterPaidCount pointOfContact.name pointOfContact.email pointOfContact.phone'
   );
   if (!institute) {
     return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
@@ -114,6 +116,9 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
   // every Checkout.js integration on this site already embeds in page source, so returning it
   // here is not a credential leak. Omitted (undefined) in log-only mode, same as everywhere else.
   const razorpayKeyId = config.RAZORPAY_KEY_ID;
+  if (isUnlimitedPromoHold(institute) && institute.razorpaySubscriptionId) {
+    await deferUnlimitedPromoHold(institute);
+  }
   res.json({ success: true, data: { ...institute.toJSON(), razorpayKeyId } });
 }));
 
@@ -259,11 +264,7 @@ router.patch('/details', authenticate, authorize('admin', 'institute-admin'), as
 }));
 
 /**
- * GET /invoices — joins our own invoice ledger (PaymentRecord, MD11) with Razorpay's own
- * subscription-invoice records (short_url, its own invoice id) by `razorpayPaymentId`, so the
- * billing portal can show both references per row without a second client-side round trip.
- * Razorpay side is best-effort: a live-API hiccup here must not break loading of our own
- * (authoritative) invoice history, so failures are logged and swallowed, not surfaced as a 500.
+ * GET /invoices — ColabHub ledger only (MD11). Hosted page is `/billing/invoice/{ourInvoiceNumber}`.
  */
 router.get('/invoices', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const instituteId = resolveScopedInstituteId(req);
@@ -271,32 +272,95 @@ router.get('/invoices', authenticate, authorize('admin', 'institute-admin'), asy
     return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
   }
   const records = await PaymentRecord.find({ instituteId }).sort({ timestamp: -1 }).limit(100);
-
-  const institute = await Institute.findById(instituteId).select('razorpaySubscriptionId');
-  const gateway = getRazorpayGateway();
-  let razorpayByPaymentId = new Map<string, { shortUrl: string | null }>();
-  if (institute?.razorpaySubscriptionId && gateway.mode === 'razorpay') {
-    try {
-      const invoices = await gateway.fetchSubscriptionInvoices(institute.razorpaySubscriptionId);
-      razorpayByPaymentId = new Map(invoices.filter((inv) => inv.paymentId).map((inv) => [inv.paymentId as string, { shortUrl: inv.shortUrl }]));
-    } catch (err) {
-      logger.warn(`Razorpay invoice fetch failed for subscription ${institute.razorpaySubscriptionId} — showing our own invoices only: ${(err as Error).message}`);
-    }
-  }
-
-  const data = records.map((rec) => ({
-    ...rec.toJSON(),
-    razorpayInvoiceUrl: rec.razorpayPaymentId ? razorpayByPaymentId.get(rec.razorpayPaymentId)?.shortUrl ?? null : null,
-  }));
-  res.json({ success: true, data });
+  res.json({ success: true, data: records.map((rec) => rec.toJSON()) });
 }));
 
+function providerFromConfig() {
+  const from = config.EMAIL_FROM;
+  const angled = from?.match(/<([^>]+)>/);
+  const email = angled?.[1] ?? (from?.includes('@') ? from : undefined);
+  return {
+    legalName: config.PROVIDER_LEGAL_NAME ?? 'ColabHub',
+    gstin: config.PROVIDER_GSTIN,
+    line1: config.PROVIDER_ADDRESS_LINE1,
+    city: config.PROVIDER_ADDRESS_CITY,
+    state: config.PROVIDER_ADDRESS_STATE,
+    pin: config.PROVIDER_ADDRESS_PIN,
+    email,
+  };
+}
+
+async function loadScopedInvoice(req: Request, invoiceNumber: string) {
+  const record = await PaymentRecord.findOne({ ourInvoiceNumber: invoiceNumber, status: 'success' });
+  if (!record) return null;
+  if (req.user!.role !== 'admin' && String(record.instituteId) !== req.user!.instituteId) {
+    return null;
+  }
+  const institute = await Institute.findById(record.instituteId).select('name plan requestedTier cardOnFile');
+  return { record, institute };
+}
+
+function hostedInvoicePayload(record: InstanceType<typeof PaymentRecord>, institute: { name?: string; plan?: string; requestedTier?: string; cardOnFile?: unknown } | null) {
+  const periodEnd = new Date(record.timestamp);
+  periodEnd.setUTCMonth(periodEnd.getUTCMonth() + 1);
+  const discountPct = record.subtotal > 0 ? Math.round((record.discountAmount / record.subtotal) * 100) : 0;
+  return {
+    invoiceNumber: record.ourInvoiceNumber,
+    filename: record.ourInvoiceNumber ? invoicePdfFilename(record.ourInvoiceNumber) : undefined,
+    status: 'paid',
+    timestamp: record.timestamp,
+    periodStart: record.timestamp,
+    periodEnd,
+    subtotal: record.subtotal,
+    discountAmount: record.discountAmount,
+    promoCodeUsed: record.promoCodeUsed,
+    promoPercentOff: record.discountAmount > 0 ? discountPct : undefined,
+    taxAmount: record.taxAmount,
+    total: record.total,
+    billedTo: record.billedTo,
+    payer: record.payer,
+    addressee: record.addressee,
+    provider: providerFromConfig(),
+    instituteName: institute?.name,
+    planLabel: institute?.plan === 'institution' || institute?.requestedTier === 'institution'
+      ? 'ColabHub Institution'
+      : 'ColabHub Standard',
+    paymentMethod: institute?.cardOnFile,
+  };
+}
+
+router.get('/invoices/:invoiceNumber/pdf', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+  const loaded = await loadScopedInvoice(req, req.params.invoiceNumber);
+  if (!loaded?.record.ourInvoiceUrl) {
+    return res.status(404).json({ success: false, error: { code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' } });
+  }
+  const { record } = loaded;
+  const filename = record.ourInvoiceNumber ? invoicePdfFilename(record.ourInvoiceNumber) : 'Invoice.pdf';
+  try {
+    const file = await StorageService.downloadObject(record.ourInvoiceUrl);
+    res.setHeader('Content-Type', file.contentType || 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(file.data);
+  } catch {
+    return res.status(404).json({ success: false, error: { code: 'INVOICE_NOT_FOUND', message: 'Invoice file is unavailable' } });
+  }
+}));
+
+router.get('/invoices/:invoiceNumber', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+  const loaded = await loadScopedInvoice(req, req.params.invoiceNumber);
+  if (!loaded) {
+    return res.status(404).json({ success: false, error: { code: 'INVOICE_NOT_FOUND', message: 'Invoice not found' } });
+  }
+  res.json({ success: true, data: hostedInvoicePayload(loaded.record, loaded.institute) });
+}));
+
+const CYCLE_END_CANCEL_STATUSES = new Set(['active', 'pending', 'halted']);
+const ALREADY_ENDED_STATUSES = new Set(['cancelled', 'completed', 'expired']);
+
 /**
- * POST /cancel — cycle-end cancellation only (locked product decision: full access continues
- * through the already-paid cycle). Records the *request*; `institute.accessState` is only ever
- * flipped to 'cancelled' by the `subscription.cancelled` webhook once Razorpay actually ends it
- * (webhookService.ts's handleSubscriptionCancelled) — never here, so this route can't race a
- * webhook that arrives before its own response does.
+ * POST /cancel — cycle-end when Razorpay has a billing cycle in progress; immediate cancel when
+ * the subscription is only authenticated/paused/created (cycle-end is rejected with 400).
+ * `accessState` still flips only from `subscription.cancelled`.
  */
 router.post('/cancel', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const instituteId = resolveScopedInstituteId(req);
@@ -314,34 +378,76 @@ router.post('/cancel', authenticate, authorize('admin', 'institute-admin'), asyn
     return res.status(400).json({ success: false, error: { code: 'ALREADY_CANCELLING', message: 'A cancellation is already scheduled for this subscription' } });
   }
 
+  const gateway = getRazorpayGateway();
+  let liveStatus: string | undefined;
   try {
-    await getRazorpayGateway().cancelSubscription(institute.razorpaySubscriptionId, true);
+    const live = await gateway.fetchSubscription(institute.razorpaySubscriptionId);
+    liveStatus = live.status;
   } catch (err) {
-    // Razorpay's own API is the source of truth on whether this specific subscription can be
-    // cancelled (e.g. rejects a subscription that never completed its first authorization) — a
-    // raw 500 here would be exactly the kind of edge case this route exists to handle gracefully.
-    // Nothing is persisted above this point, so a retry after the underlying issue is resolved is
-    // always safe.
-    logger.error(`Razorpay cancelSubscription failed for institute ${institute._id} (subscription ${institute.razorpaySubscriptionId}): ${(err as Error).message}`);
-    return res.status(502).json({
-      success: false,
-      error: { code: 'RAZORPAY_CANCEL_FAILED', message: 'Could not cancel your subscription with Razorpay right now — please try again shortly or contact support.' },
+    logger.warn(`Razorpay fetchSubscription failed before cancel for institute ${institute._id}: ${(err as Error).message}`);
+  }
+
+  if (liveStatus && ALREADY_ENDED_STATUSES.has(liveStatus)) {
+    institute.cancelAtCycleEnd = true;
+    institute.cancelReason = 'user-requested';
+    institute.billingStatus = 'cancelled';
+    institute.accessState = 'cancelled';
+    await institute.save();
+    invalidateInstituteCache();
+    await audit({
+      req,
+      action: 'billing.cancel-requested',
+      entity: 'Institute',
+      entityId: institute._id,
+      after: { subscriptionId: institute.razorpaySubscriptionId, reconciled: liveStatus },
     });
+    return res.json({ success: true, data: { cancelAtCycleEnd: false, immediate: true, effectiveAt: new Date().toISOString() } });
+  }
+
+  const preferCycleEnd = !liveStatus || CYCLE_END_CANCEL_STATUSES.has(liveStatus);
+  try {
+    await gateway.cancelSubscription(institute.razorpaySubscriptionId, preferCycleEnd);
+  } catch (err) {
+    if (preferCycleEnd) {
+      try {
+        await gateway.cancelSubscription(institute.razorpaySubscriptionId, false);
+      } catch (retryErr) {
+        logger.error(`Razorpay cancelSubscription failed for institute ${institute._id} (subscription ${institute.razorpaySubscriptionId}): ${(retryErr as Error).message}`);
+        return res.status(502).json({
+          success: false,
+          error: { code: 'RAZORPAY_CANCEL_FAILED', message: 'Could not cancel your subscription with Razorpay right now — please try again shortly or contact support.' },
+        });
+      }
+    } else {
+      logger.error(`Razorpay cancelSubscription failed for institute ${institute._id} (subscription ${institute.razorpaySubscriptionId}): ${(err as Error).message}`);
+      return res.status(502).json({
+        success: false,
+        error: { code: 'RAZORPAY_CANCEL_FAILED', message: 'Could not cancel your subscription with Razorpay right now — please try again shortly or contact support.' },
+      });
+    }
   }
   institute.cancelAtCycleEnd = true;
   institute.cancelReason = 'user-requested';
   await institute.save();
   invalidateInstituteCache();
 
+  const immediate = !preferCycleEnd;
   await audit({
     req,
     action: 'billing.cancel-requested',
     entity: 'Institute',
     entityId: institute._id,
-    after: { subscriptionId: institute.razorpaySubscriptionId, effectiveAt: institute.nextBillingDate },
+    after: { subscriptionId: institute.razorpaySubscriptionId, effectiveAt: institute.nextBillingDate, immediate },
   });
 
-  res.json({ success: true, data: { cancelAtCycleEnd: true, effectiveAt: institute.nextBillingDate } });
+  res.json({
+    success: true,
+    data: {
+      cancelAtCycleEnd: !immediate,
+      immediate,
+      effectiveAt: immediate ? new Date().toISOString() : institute.nextBillingDate,
+    },
+  });
 }));
 
 export default router;

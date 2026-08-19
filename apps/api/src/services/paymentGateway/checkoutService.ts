@@ -3,7 +3,7 @@ import { Institute, IInstitute } from '../../models/Institute';
 import { PromoCode, IPromoCode } from '../../models/PromoCode';
 import { PaymentRecord } from '../../models/PaymentRecord';
 import { PlatformBillingConfig } from '../../models/PlatformBillingConfig';
-import { getRazorpayGateway, isRazorpayBillable, RAZORPAY_MIN_AMOUNT_PAISE, upiAutopaySupported } from './razorpayGateway';
+import { getRazorpayGateway, isRazorpayBillable, RAZORPAY_MIN_AMOUNT_PAISE, UNLIMITED_PROMO_HOLD_SECONDS } from './razorpayGateway';
 import { finalizeAuthorizedCheckout, isAuthorizedSubscriptionStatus } from './webhookService';
 import { computeCycleAmounts, gstinMatchesStateName, CycleAmounts, DiscountInput, STANDARD_TIER_MONTHLY_PRICE_PAISE } from './pricingService';
 import {
@@ -130,8 +130,6 @@ export interface CreateCheckoutResult {
   promoCode?: string;
   /** True when Razorpay already authorized this checkout — do not reopen Checkout.js. */
   paymentComplete?: boolean;
-  /** True when Razorpay Checkout can offer UPI Autopay/QR for the mandate it will actually create. */
-  upiAutopaySupported: boolean;
 }
 
 interface ResolvedPromo extends DiscountInput {
@@ -264,7 +262,6 @@ export interface PreviewCheckoutResult {
   promoRecurring?: boolean;
   promoRecurringCycleLimit?: number;
   cycleTwoAmountPaise?: number;
-  upiAutopaySupported: boolean;
 }
 
 /**
@@ -279,8 +276,6 @@ export async function previewCheckout(input: CreateCheckoutInput): Promise<Previ
   if (!institute) throw new CheckoutError('INSTITUTE_NOT_FOUND', 'Institute not found.');
 
   const { cycleOne, cycleTwo, promo } = await resolveCheckoutPricing(institute, input.promoCode);
-  const unlimitedHundredOffHold = promo?.duration === 'recurring' && !promo.recurringCycleLimit
-    && !isRazorpayBillable(cycleOne.total) && !isRazorpayBillable(planAmountPaise(cycleTwo));
   return {
     subtotalPaise: cycleOne.subtotal,
     discountAmountPaise: cycleOne.discountAmount,
@@ -290,11 +285,6 @@ export async function previewCheckout(input: CreateCheckoutInput): Promise<Previ
     promoRecurring: promo?.duration === 'recurring' || undefined,
     promoRecurringCycleLimit: promo?.recurringCycleLimit,
     cycleTwoAmountPaise: cycleTwo.total,
-    upiAutopaySupported: upiAutopaySupported({
-      cycleOneTotalPaise: cycleOne.total,
-      cycleTwoTotalPaise: cycleTwo.total,
-      unlimitedHundredOffHold,
-    }),
   };
 }
 
@@ -347,7 +337,6 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
             taxPaise: paid!.taxAmount.cgst + paid!.taxAmount.sgst + paid!.taxAmount.igst,
             promoCode: paid!.promoCodeUsed,
             paymentComplete: true,
-            upiAutopaySupported: false,
           };
         }
         if (staleTenure || unusableStatus) {
@@ -365,8 +354,7 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
           await institute.save();
           invalidateInstituteCache();
         } else {
-          // Unlimited 100% stores full-price cycleFull on recurringCycleAmounts (invoice after revoke),
-          // which must not be treated as the Autopay mandate amount — that is the ₹1 hold plan.
+          // Unlimited 100% stores full-price cycleFull on recurringCycleAmounts (invoice after revoke).
           const unlimitedHundredOffHold = pendingRecord.total === 0
             && !!institute.appliedPromoCode
             && institute.promoEndsAfterPaidCount == null;
@@ -381,11 +369,6 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
             discountAmountPaise: pendingRecord.discountAmount,
             taxPaise: pendingRecord.taxAmount.cgst + pendingRecord.taxAmount.sgst + pendingRecord.taxAmount.igst,
             promoCode: pendingRecord.promoCodeUsed,
-            upiAutopaySupported: upiAutopaySupported({
-              cycleOneTotalPaise: pendingRecord.total,
-              cycleTwoTotalPaise: cycleTwoForMandate,
-              unlimitedHundredOffHold,
-            }),
           };
         }
       }
@@ -405,19 +388,21 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
 
   const cycleOneBillable = isRazorpayBillable(cycleOne.total);
   const recurringPlanBillable = isRazorpayBillable(planAmountPaise(cycleTwo));
-  // Unlimited 100% recurring still goes through Razorpay so a card/UPI mandate is on file.
-  // Razorpay rejects a ₹0 plan, so we mint a ₹1 hold plan (their minimum) and pause after
-  // authorization until revoke — that is what Checkout's UPI QR can actually register against.
+  // Unlimited 100% recurring still goes through Razorpay so a card/netbanking mandate is on file.
+  // Razorpay rejects a ₹0 plan, so we mint a ₹1 hold plan (their minimum) and delay start_at
+  // far into the future until the promo is revoked — pausing an authenticated sub would cancel it.
   const unlimitedHundredOff = !cycleOneBillable && !recurringPlanBillable && !promo?.recurringCycleLimit;
 
   const gateway = getRazorpayGateway();
   const now = Math.floor(Date.now() / 1000);
   // 100% recurring with a cycle limit: skip the free months on Razorpay by delaying start_at,
-  // and bill the full-price plan when the free period ends. 100% first-cycle keeps the usual
-  // +30d start_at (cycle 2) with no addon for cycle 1.
-  const startAt = !cycleOneBillable && !recurringPlanBillable && promo?.recurringCycleLimit
-    ? now + promo.recurringCycleLimit * BILLING_PERIOD_SECONDS
-    : now + BILLING_PERIOD_SECONDS;
+  // and bill the full-price plan when the free period ends. Unlimited 100% delays the ₹1 hold
+  // Plan so Razorpay never charges ₹1 next month. 100% first-cycle keeps the usual +30d start_at.
+  const startAt = unlimitedHundredOff
+    ? now + UNLIMITED_PROMO_HOLD_SECONDS
+    : !cycleOneBillable && !recurringPlanBillable && promo?.recurringCycleLimit
+      ? now + promo.recurringCycleLimit * BILLING_PERIOD_SECONDS
+      : now + BILLING_PERIOD_SECONDS;
   const subscriptionParams = {
     startAt,
     totalCount: MAX_TOTAL_COUNT,
@@ -525,11 +510,6 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
     discountAmountPaise: cycleOne.discountAmount,
     taxPaise: cycleOne.taxAmount.cgst + cycleOne.taxAmount.sgst + cycleOne.taxAmount.igst,
     promoCode: promo?.code,
-    upiAutopaySupported: upiAutopaySupported({
-      cycleOneTotalPaise: cycleOne.total,
-      cycleTwoTotalPaise: cycleTwo.total,
-      unlimitedHundredOffHold: unlimitedHundredOff,
-    }),
   };
 }
 

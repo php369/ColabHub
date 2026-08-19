@@ -36,6 +36,11 @@ export interface PaymentMethodSnapshot {
   wallet?: string;
 }
 
+export function hasPaymentMethodSnapshot(payment?: PaymentMethodSnapshot | null): boolean {
+  if (!payment) return false;
+  return !!(payment.method || payment.last4 || payment.bank || payment.vpa || payment.network);
+}
+
 interface PaymentMethodLogoProps {
   payment?: PaymentMethodSnapshot;
   /** Legacy: card network string when only network is known. */

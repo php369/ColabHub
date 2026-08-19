@@ -39,8 +39,10 @@ jest.mock('../../services/paymentGateway/razorpayGateway', () => {
       fetchSubscription: (...args: unknown[]) => mockFetchSubscription(...args),
       cancelSubscription: (...args: unknown[]) => mockCancelSubscription(...args),
       updateSubscriptionPlan: jest.fn(),
+      updateSubscriptionStartAt: jest.fn(),
       pauseSubscription: jest.fn(),
       resumeSubscription: jest.fn(),
+      fetchPayment: jest.fn(),
       verifyWebhookSignature: jest.fn(),
     }),
   };
@@ -117,7 +119,6 @@ describe('M4 — checkoutService', () => {
     expect(record!.discountAmount).toBe(0);
     expect(record!.subtotal - record!.discountAmount + record!.taxAmount.cgst + record!.taxAmount.sgst + record!.taxAmount.igst).toBe(record!.total);
     expect(result.cycleOneAmountPaise).toBe(result.cycleTwoAmountPaise); // no promo -> identical
-    expect(result.upiAutopaySupported).toBe(false);
     expect(mockCreateSubscription.mock.calls[0][0].totalCount).toBe(360);
   });
 
@@ -144,14 +145,13 @@ describe('M4 — checkoutService', () => {
     expect(institute!.recurringCycleAmounts?.discountAmount).toBeGreaterThan(0);
   });
 
-  it('enables UPI Autopay when a recurring promo brings the mandate under ₹15,000', async () => {
+  it('mints a dedicated discounted plan when a recurring promo brings the mandate under ₹15,000', async () => {
     const promo = await PromoCode.create({
       code: 'RECUR80', discountType: 'percent', discountValue: 80, active: true, createdBy: adminId,
       duration: 'recurring',
     });
     const result = await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
     expect(result.cycleOneAmountPaise).toBeLessThanOrEqual(15_00_000);
-    expect(result.upiAutopaySupported).toBe(true);
     expect(mockCreatePlan).toHaveBeenCalledWith(expect.objectContaining({ amountPaise: 8_00_000 }));
   });
 
@@ -220,7 +220,6 @@ describe('M4 — checkoutService', () => {
     const result = await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
     expect(result.cycleOneAmountPaise).toBe(0);
     expect(result.cycleTwoAmountPaise).toBeGreaterThan(0);
-    expect(result.upiAutopaySupported).toBe(false);
     expect(result.razorpaySubscriptionId).toBeDefined();
     expect(mockCreateSubscription).toHaveBeenCalled();
     expect(mockCreateSubscription.mock.calls[0][0].cycleOneAmountPaise).toBe(0);
@@ -236,10 +235,11 @@ describe('M4 — checkoutService', () => {
     });
     const result = await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
     expect(result.cycleOneAmountPaise).toBe(0);
-    expect(result.upiAutopaySupported).toBe(true);
     expect(result.razorpaySubscriptionId).toBeDefined();
     expect(mockCreateSubscription).toHaveBeenCalled();
     expect(mockCreateSubscription.mock.calls[0][0].cycleOneAmountPaise).toBe(0);
+    const startAt = mockCreateSubscription.mock.calls[0][0].startAt as number;
+    expect(startAt).toBeGreaterThan(Math.floor(Date.now() / 1000) + 5 * 365 * 24 * 60 * 60);
     expect(mockCreatePlan).toHaveBeenCalledWith(expect.objectContaining({ amountPaise: 100 }));
     const institute = await Institute.findById(instituteId);
     expect(institute!.appliedPromoCode).toBe('COMP100');
@@ -253,7 +253,6 @@ describe('M4 — checkoutService', () => {
     });
     const reused = await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
     expect(reused.razorpaySubscriptionId).toBe(result.razorpaySubscriptionId);
-    expect(reused.upiAutopaySupported).toBe(true);
     expect(reused.cycleTwoAmountPaise).toBe(0);
   });
 

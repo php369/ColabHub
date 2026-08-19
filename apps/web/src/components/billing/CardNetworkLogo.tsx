@@ -4,5 +4,6 @@ export {
   PaymentMethodLogo,
   paymentMethodSubtitle,
   paymentMethodTitle,
+  hasPaymentMethodSnapshot,
   type PaymentMethodSnapshot,
 } from './PaymentMethodLogo';

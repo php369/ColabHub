@@ -63,6 +63,8 @@ const CancellationPolicyPage = lazy(() => import('./pages/legal/CancellationPoli
 const RefundPolicyPage = lazy(() => import('./pages/legal/RefundPolicyPage').then(m => ({ default: m.RefundPolicyPage })));
 const ContactPage = lazy(() => import('./pages/legal/ContactPage').then(m => ({ default: m.ContactPage })));
 const VerifyDocumentPage = lazy(() => import('./pages/legal/VerifyDocumentPage').then(m => ({ default: m.VerifyDocumentPage })));
+const BillingPortalPage = lazy(() => import('./pages/billing/BillingPortalPage').then(m => ({ default: m.BillingPortalPage })));
+const BillingInvoicePage = lazy(() => import('./pages/billing/BillingInvoicePage').then(m => ({ default: m.BillingInvoicePage })));
 
 const MasterControlPage = lazy(() => import('./pages/admin/MasterControlPage').then(m => ({ default: m.MasterControlPage })));
 const FeedbackPage = lazy(() => import('./pages/admin/FeedbackPage').then(m => ({ default: m.FeedbackPage })));
@@ -70,7 +72,6 @@ const NotificationChannelsPage = lazy(() => import('./pages/admin/NotificationCh
 const InstituteEnrolmentsPage = lazy(() => import('./pages/admin/InstituteEnrolmentsPage').then(m => ({ default: m.InstituteEnrolmentsPage })));
 const PromoCodesPage = lazy(() => import('./pages/admin/PromoCodesPage').then(m => ({ default: m.PromoCodesPage })));
 const AdminCheckoutPage = lazy(() => import('./pages/admin/billing/AdminCheckoutPage').then(m => ({ default: m.AdminCheckoutPage })));
-const BillingPortalPage = lazy(() => import('./pages/billing/BillingPortalPage').then(m => ({ default: m.BillingPortalPage })));
 const InstituteOnboardingPage = lazy(() => import('./pages/public/InstituteOnboardingPage').then(m => ({ default: m.InstituteOnboardingPage })));
 const InstituteEnrollLandingPage = lazy(() => import('./pages/public/InstituteEnrollLandingPage').then(m => ({ default: m.InstituteEnrollLandingPage })));
 const ProfilePage = lazy(() => import('./pages/profile/ProfilePage').then(m => ({ default: m.ProfilePage })));
@@ -365,6 +366,13 @@ function App() {
                         <AuthGuard requiredRole={['admin', 'institute-admin']}>
                           <Suspense fallback={<SRMPageLoader />}>
                             <BillingPortalPage />
+                          </Suspense>
+                        </AuthGuard>
+                      } />
+                      <Route path="/billing/invoice/:invoiceNumber" element={
+                        <AuthGuard requiredRole={['admin', 'institute-admin']}>
+                          <Suspense fallback={<SRMPageLoader />}>
+                            <BillingInvoicePage />
                           </Suspense>
                         </AuthGuard>
                       } />

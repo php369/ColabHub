@@ -1,12 +1,17 @@
 /**
- * Razorpay Standard Checkout helpers for subscription setup.
- *
- * UPI QR on a *subscription* checkout is UPI Autopay. Prefer the server flag
- * (`upiAutopaySupported`); fall back to the two cycle totals when the flag is
- * missing. Do not use list price — unlimited 100% off uses a ₹1 hold plan.
+ * Checkout.js method filter: card and netbanking only. UPI Autopay is not offered
+ * on subscriptions (mandate UX + ₹15k cap), including onboarding and payment-method update.
  */
-
-export const UPI_AUTOPAY_LIMIT_PAISE = 15_00_000;
+export function razorpayCheckoutMethodOptions() {
+  return {
+    upi: false,
+    card: true,
+    netbanking: true,
+    wallet: false,
+    emi: false,
+    paylater: false,
+  };
+}
 
 export function razorpayContactPrefill(phone?: string): string | undefined {
   if (!phone) return undefined;
@@ -25,24 +30,4 @@ export function razorpayPrefill(opts: { name?: string; email?: string; phone?: s
   if (opts.email?.trim()) prefill.email = opts.email.trim();
   if (contact) prefill.contact = contact;
   return Object.keys(prefill).length ? prefill : undefined;
-}
-
-function inferUpiFromCycles(cycleOnePaise?: number, cycleTwoPaise?: number): boolean {
-  if (cycleOnePaise == null || cycleTwoPaise == null) return false;
-  if (cycleOnePaise === 0 && cycleTwoPaise === 0) return true;
-  const authPaise = cycleOnePaise > 0 ? cycleOnePaise : cycleTwoPaise;
-  return authPaise > 0 && authPaise <= UPI_AUTOPAY_LIMIT_PAISE && cycleTwoPaise <= UPI_AUTOPAY_LIMIT_PAISE;
-}
-
-/** Hide UPI when this mandate cannot be registered on Autopay (typically > ₹15,000/cycle). */
-export function razorpayCheckoutMethodOptions(opts: {
-  upiAutopaySupported?: boolean;
-  cycleOnePaise?: number;
-  cycleTwoPaise?: number;
-}) {
-  const offerUpi = opts.upiAutopaySupported === true
-    || (opts.upiAutopaySupported !== false && inferUpiFromCycles(opts.cycleOnePaise, opts.cycleTwoPaise))
-    || (opts.cycleOnePaise === 0 && opts.cycleTwoPaise === 0);
-  if (offerUpi) return undefined;
-  return { upi: false, card: true, netbanking: true };
 }

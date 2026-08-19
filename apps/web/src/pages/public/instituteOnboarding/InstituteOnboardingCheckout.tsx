@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Check, Loader2, Mail, Phone, ShieldCheck, XCircle } from 'lucide-react';
+import { Check, Loader2, Mail, Phone, XCircle } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { Wordmark } from '../../../components/common/Wordmark';
 import { CheckoutPromoField, PROMO_INVALID_MESSAGE, type CheckoutPromoMode } from '../../../components/billing/CheckoutPromoField';
 import { Skeleton } from '../../../components/ui/skeleton';
 import { PRICING_INCLUDED, PRICING_TIERS, formatPlanSeatLabel } from '../../../utils/pricing';
-import { RAZORPAY_PRIVACY_URL, RAZORPAY_TERMS_URL } from '../../../utils/razorpayLegal';
+import { HostedBillingLegalNav } from '../../../components/billing/HostedBillingLegalNav';
 import { razorpayCheckoutMethodOptions, razorpayPrefill } from '../../../utils/razorpayCheckout';
 
 /**
@@ -22,7 +22,7 @@ import { razorpayCheckoutMethodOptions, razorpayPrefill } from '../../../utils/r
  * modal is a fixed template — see the code comment on RAZORPAY_THEME_HEX below — so this page owns
  * everything Razorpay's modal can't be restyled into: the subtotal/discount/tax/total breakdown,
  * the promo code field, and the contact/billing summary. The modal itself only ever collects the
- * card/UPI details, themed with our color and logo.
+ * card/netbanking details, themed with our color and logo.
  *
  * The subtotal/discount/GST breakdown is visible immediately (via /checkout/preview, a read-only
  * quote) rather than only after the visitor commits — GST math depends only on the billing address
@@ -40,7 +40,6 @@ interface PreviewResult {
   promoRecurring?: boolean;
   promoRecurringCycleLimit?: number;
   cycleTwoAmountPaise?: number;
-  upiAutopaySupported?: boolean;
 }
 
 interface CheckoutResult {
@@ -53,7 +52,6 @@ interface CheckoutResult {
   discountAmountPaise: number;
   taxPaise: number;
   promoCode?: string;
-  upiAutopaySupported?: boolean;
   paymentComplete?: boolean;
 }
 
@@ -228,11 +226,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
       return;
     }
     setPaymentState('processing');
-    const method = razorpayCheckoutMethodOptions({
-      upiAutopaySupported: checkoutResult.upiAutopaySupported,
-      cycleOnePaise: checkoutResult.cycleOneAmountPaise,
-      cycleTwoPaise: checkoutResult.cycleTwoAmountPaise,
-    });
+    const method = razorpayCheckoutMethodOptions();
     const prefill = razorpayPrefill({ name: contactName, email: contactEmail, phone: contactPhone });
     const rzp = new (window as any).Razorpay({
       key: checkoutResult.razorpayKeyId,
@@ -505,14 +499,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
                 <p className="mt-2 text-center text-sm text-[#7A736A]">Payment window closed without completing — try again.</p>
               )}
 
-              <p className="mt-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-xs text-[#A8A094]">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span>Secured by Razorpay</span>
-                <span>·</span>
-                <a href={RAZORPAY_TERMS_URL} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Terms</a>
-                <span>·</span>
-                <a href={RAZORPAY_PRIVACY_URL} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Privacy</a>
-              </p>
+              <HostedBillingLegalNav className="mt-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-xs text-[#A8A094]" />
             </>
           )}
         </motion.div>

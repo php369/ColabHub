@@ -152,6 +152,13 @@ export interface IInstitute extends Document {
   appliedPromoCode?: string;
   /** Inclusive paid_count after which the recurring promo must stop (unset = until deactivated). */
   promoEndsAfterPaidCount?: number;
+  /**
+   * Stable 8-char public invoice prefix for this institute (e.g. KVV4TUR8). Assigned on first
+   * invoice and never reused. Display/filename form is `{invoiceCode}-{seq}` → Invoice-KVV4TUR8-0001.
+   */
+  invoiceCode?: string;
+  /** Per-institute invoice sequence; `$inc`'d atomically when an invoice number is reserved. */
+  invoiceSequence?: number;
   /** M4: the cycle-2-onward tax breakdown, computed at checkout (and recomputed if billing
    * address or an applied recurring promo changes). Integer paise. `discountAmount` is 0 when
    * no recurring promo applies — older documents omit it and readers treat that as 0. */
@@ -379,6 +386,15 @@ const InstituteSchema = new Schema<IInstitute>({
     type: String,
     enum: ['dns-unverified', 'payment-method-removed', 'user-requested'],
   },
+  invoiceCode: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    minlength: 8,
+    maxlength: 8,
+    match: [/^[A-Z0-9]{8}$/, 'invoiceCode must be 8 alphanumeric characters'],
+  },
+  invoiceSequence: { type: Number, min: 0, default: 0 },
   cardOnFile: {
     method: { type: String, trim: true, maxlength: 20 },
     last4: { type: String, trim: true, maxlength: 4 },
@@ -411,6 +427,10 @@ InstituteSchema.index(
 );
 InstituteSchema.index({ status: 1 });
 InstituteSchema.index({ enrollmentToken: 1 }, { unique: true, sparse: true });
+InstituteSchema.index(
+  { invoiceCode: 1 },
+  { unique: true, sparse: true }
+);
 
 export const Institute = mongoose.model<IInstitute>('Institute', InstituteSchema);
 export default Institute;

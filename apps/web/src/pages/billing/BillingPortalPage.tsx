@@ -16,10 +16,11 @@ import {
   PaymentMethodLogo,
   paymentMethodSubtitle,
   paymentMethodTitle,
+  hasPaymentMethodSnapshot,
   type PaymentMethodSnapshot,
 } from '@/components/billing/CardNetworkLogo';
-import { RAZORPAY_PRIVACY_URL, RAZORPAY_TERMS_URL } from '@/utils/razorpayLegal';
-import { razorpayCheckoutMethodOptions, razorpayPrefill, UPI_AUTOPAY_LIMIT_PAISE } from '@/utils/razorpayCheckout';
+import { HostedBillingLegalNav } from '@/components/billing/HostedBillingLegalNav';
+import { razorpayCheckoutMethodOptions, razorpayPrefill } from '@/utils/razorpayCheckout';
 
 /**
  * M3.1 — the billing portal. Standalone page, no AppLayout/Sidebar. Sibling of
@@ -61,7 +62,9 @@ interface BillingStatus {
   cancelAtCycleEnd?: boolean;
   cardOnFile?: CardOnFile;
   razorpayKeyId?: string;
-  recurringCycleAmounts?: { subtotal: number; cgst: number; sgst: number; igst: number; total: number };
+  recurringCycleAmounts?: { subtotal: number; discountAmount?: number; cgst: number; sgst: number; igst: number; total: number };
+  appliedPromoCode?: string;
+  promoEndsAfterPaidCount?: number;
   pointOfContact?: { name?: string; email?: string; phone?: string };
 }
 
@@ -71,8 +74,6 @@ interface InvoiceRow {
   total: number;
   status: string;
   ourInvoiceNumber?: string;
-  ourInvoiceUrl?: string;
-  razorpayInvoiceUrl?: string | null;
 }
 
 interface CheckoutResult {
@@ -80,7 +81,6 @@ interface CheckoutResult {
   razorpayKeyId?: string;
   cycleOneAmountPaise: number;
   cycleTwoAmountPaise?: number;
-  upiAutopaySupported?: boolean;
 }
 
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
@@ -191,11 +191,7 @@ export function BillingPortalPage() {
       const ready = await loadRazorpayCheckoutScript();
       if (!ready || !(window as any).Razorpay) throw new Error('Could not load the payment element — check your connection and try again.');
       const poc = statusQuery.data?.pointOfContact;
-      const method = razorpayCheckoutMethodOptions({
-        upiAutopaySupported: res.data.upiAutopaySupported,
-        cycleOnePaise: res.data.cycleOneAmountPaise,
-        cycleTwoPaise: res.data.cycleTwoAmountPaise,
-      });
+      const method = razorpayCheckoutMethodOptions();
       const prefill = razorpayPrefill({ name: poc?.name, email: poc?.email, phone: poc?.phone });
       const rzp = new (window as any).Razorpay({
         key: res.data.razorpayKeyId,
@@ -223,11 +219,11 @@ export function BillingPortalPage() {
   const handleChangeCard = useCallback(async () => {
     const status = statusQuery.data;
     if (!status?.razorpaySubscriptionId) {
-      toast.error('There is no subscription to update a card on.');
+      toast.error('There is no subscription to update.');
       return;
     }
     if (!status.razorpayKeyId) {
-      toast.error('Card updates are unavailable in this environment.');
+      toast.error('Payment method updates are unavailable in this environment.');
       return;
     }
     setChangingCard(true);
@@ -238,45 +234,44 @@ export function BillingPortalPage() {
       return;
     }
     const poc = status.pointOfContact;
-    const method = razorpayCheckoutMethodOptions({
-      upiAutopaySupported: !!status.recurringCycleAmounts
-        && status.recurringCycleAmounts.total > 0
-        && status.recurringCycleAmounts.total <= UPI_AUTOPAY_LIMIT_PAISE,
-      cycleTwoPaise: status.recurringCycleAmounts?.total,
-    });
+    const method = razorpayCheckoutMethodOptions();
     const prefill = razorpayPrefill({ name: poc?.name, email: poc?.email, phone: poc?.phone });
     const rzp = new (window as any).Razorpay({
       key: status.razorpayKeyId,
       subscription_id: status.razorpaySubscriptionId,
       subscription_card_change: true,
       name: 'ColabHub',
-      description: 'Update payment card',
+      description: 'Update payment method',
       image: RAZORPAY_LOGO_URL,
       theme: { color: RAZORPAY_THEME_HEX },
       ...(prefill ? { prefill } : {}),
       ...(method ? { method } : {}),
       handler: () => {
         setChangingCard(false);
-        toast.success('Card updated — this takes effect from your next billing cycle.');
+        toast.success('Payment method updated — this takes effect from your next billing cycle.');
       },
       modal: { ondismiss: () => setChangingCard(false) },
     });
     rzp.on('payment.failed', () => {
       setChangingCard(false);
-      toast.error('Card update did not complete. You can try again.');
+      toast.error('Update did not complete. You can try again.');
     });
     rzp.open();
   }, [statusQuery.data]);
 
   const [confirmingCancel, setConfirmingCancel] = useState(false);
-  const cancelMutation = useApiMutation<{ cancelAtCycleEnd: boolean; effectiveAt?: string }, void>(
+  const cancelMutation = useApiMutation<{ cancelAtCycleEnd: boolean; immediate?: boolean; effectiveAt?: string }, void>(
     () => apiClient.post('/billing/cancel', {}),
     { invalidates: [queryKeys.billing.status()] }
   );
   const handleConfirmCancel = async () => {
     try {
-      await cancelMutation.mutateAsync();
-      toast.success('Cancellation scheduled — you keep full access through the end of your current billing cycle.');
+      const result = await cancelMutation.mutateAsync();
+      if (result?.immediate) {
+        toast.success('Subscription cancelled.');
+      } else {
+        toast.success('Cancellation scheduled — you keep full access through the end of your current billing cycle.');
+      }
       setConfirmingCancel(false);
     } catch {
       // useApiMutation's own onError already toasts the specific server message.
@@ -360,6 +355,8 @@ export function BillingPortalPage() {
   const isCancelling = !!status?.cancelAtCycleEnd && status?.accessState !== 'cancelled';
   const isCancelled = status?.accessState === 'cancelled';
   const amounts = status?.recurringCycleAmounts;
+  const unlimitedPromo = !!status?.appliedPromoCode && status?.promoEndsAfterPaidCount == null;
+  const chargedTotal = unlimitedPromo ? 0 : (amounts?.total ?? 0);
   const addressee = status?.billToUniversity ? status.billingAddress : status?.payerAddress;
   const displayName = status?.pointOfContact?.name?.trim()
     || (status?.billToUniversity ? status.legalName : undefined)
@@ -372,7 +369,7 @@ export function BillingPortalPage() {
 
         <div className="mt-10 max-w-sm lg:mt-0 lg:flex lg:flex-1 lg:flex-col lg:justify-center">
           <h1 className="font-heading text-[1.85rem] font-bold leading-[1.15] tracking-tight text-[#2E2A26] sm:text-[2.15rem] lg:text-[2.35rem]">
-            ColabHub partners with Razorpay for simplified billing.
+            ColabHub Billing — your plan, invoices, and payments in one place.
           </h1>
           <button
             type="button"
@@ -388,15 +385,7 @@ export function BillingPortalPage() {
           aria-label="Billing legal"
           className="mt-10 flex max-w-sm flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#A8A094] lg:mt-auto"
         >
-          <span>Secured by Razorpay</span>
-          <span aria-hidden="true">|</span>
-          <a href={RAZORPAY_TERMS_URL} target="_blank" rel="noreferrer" className={footerLink}>Terms</a>
-          <span aria-hidden="true">|</span>
-          <a href={RAZORPAY_PRIVACY_URL} target="_blank" rel="noreferrer" className={footerLink}>Privacy</a>
-          <span aria-hidden="true">|</span>
-          <a href="/cancellation" target="_blank" rel="noreferrer" className={footerLink}>Cancellation</a>
-          <span aria-hidden="true">|</span>
-          <a href="/refund" target="_blank" rel="noreferrer" className={footerLink}>Refunds</a>
+          <HostedBillingLegalNav className="flex flex-wrap items-center gap-x-2 gap-y-1" linkClassName={footerLink} />
         </nav>
       </div>
 
@@ -441,14 +430,14 @@ export function BillingPortalPage() {
                   <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                   <span>
                     A payment is overdue{status.gracePeriodEndsAt ? ` — access continues through ${formatDate(status.gracePeriodEndsAt)}` : ''}.
-                    Update your card below if the charge failed.
+                    Update your payment method below if the charge failed.
                   </span>
                 </div>
               )}
               {status.accessState === 'suspended-non-payment' && (
                 <div className="mb-8 flex items-start gap-2.5 text-sm text-[#BE4D3A]">
                   <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                  <span>Access is paused after a failed payment. Update your card to restore the subscription.</span>
+                  <span>Access is paused after a failed payment. Update your payment method to restore the subscription.</span>
                 </div>
               )}
 
@@ -473,21 +462,28 @@ export function BillingPortalPage() {
                     <p className="mt-5 text-[15px] font-semibold text-[#2E2A26]">{planLabel}</p>
                     {amounts ? (
                       <p className="mt-1 font-heading text-[1.85rem] font-bold leading-tight tracking-tight text-[#2E2A26]">
-                        {formatPaise(amounts.total)}{' '}
+                        {formatPaise(chargedTotal)}{' '}
                         <span className="text-[1.05rem] font-semibold">every month</span>
                       </p>
                     ) : (
                       <p className="mt-1 text-sm text-[#7A736A]">Recurring amount will appear after the next invoice.</p>
                     )}
+                    {unlimitedPromo && status?.appliedPromoCode && (
+                      <p className="mt-1 text-sm text-[#5B5449]">
+                        Promo {status.appliedPromoCode} covers every cycle until it is revoked.
+                      </p>
+                    )}
                     <p className="mt-2 text-sm text-[#7A736A]">{seatLabel}</p>
                     <p className="mt-1.5 text-sm text-[#7A736A]">
                       {isCancelling
                         ? `Your access ends on ${formatDate(status.nextBillingDate)}.`
-                        : `Your next billing date is ${formatDate(status.nextBillingDate)}.`}
+                        : unlimitedPromo
+                          ? 'No charge is scheduled while this promo is active.'
+                          : `Your next billing date is ${formatDate(status.nextBillingDate)}.`}
                     </p>
                     {amounts && !isCancelling && (
                       <p className="mt-0.5 text-sm text-[#7A736A]">
-                        Your next estimated payment will be {formatPaise(amounts.total)}.
+                        Your next estimated payment will be {formatPaise(chargedTotal)}.
                       </p>
                     )}
 
@@ -522,23 +518,31 @@ export function BillingPortalPage() {
                               <span className="text-[#5B5449]">{planLabel}</span>
                               <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.subtotal)}</span>
                             </div>
-                            <div className="mt-2 flex justify-between gap-4">
-                              <span className="text-[#5B5449]">Subtotal</span>
-                              <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.subtotal)}</span>
-                            </div>
-                            {amounts.cgst > 0 && (
+                            {(amounts.discountAmount ?? 0) > 0 || unlimitedPromo ? (
+                              <div className="mt-2 flex justify-between gap-4">
+                                <span className="text-[#5B5449]">
+                                  {status.appliedPromoCode
+                                    ? `${status.appliedPromoCode}${unlimitedPromo ? ' (100% off)' : ''}`
+                                    : 'Discount'}
+                                </span>
+                                <span className="tabular-nums text-[#2E2A26]">
+                                  −{formatPaise(unlimitedPromo ? amounts.subtotal : (amounts.discountAmount ?? 0))}
+                                </span>
+                              </div>
+                            ) : null}
+                            {amounts.cgst > 0 && !unlimitedPromo && (
                               <div className="mt-2 flex justify-between gap-4">
                                 <span className="text-[#7A736A]">CGST</span>
                                 <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.cgst)}</span>
                               </div>
                             )}
-                            {amounts.sgst > 0 && (
+                            {amounts.sgst > 0 && !unlimitedPromo && (
                               <div className="mt-2 flex justify-between gap-4">
                                 <span className="text-[#7A736A]">SGST</span>
                                 <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.sgst)}</span>
                               </div>
                             )}
-                            {amounts.igst > 0 && (
+                            {amounts.igst > 0 && !unlimitedPromo && (
                               <div className="mt-2 flex justify-between gap-4">
                                 <span className="text-[#7A736A]">GST (18%)</span>
                                 <span className="tabular-nums text-[#2E2A26]">{formatPaise(amounts.igst)}</span>
@@ -546,7 +550,7 @@ export function BillingPortalPage() {
                             )}
                             <div className="mt-2.5 flex justify-between gap-4 border-t border-[#E4DDD2] pt-2.5 font-semibold text-[#2E2A26]">
                               <span>Total</span>
-                              <span className="tabular-nums">{formatPaise(amounts.total)}</span>
+                              <span className="tabular-nums">{formatPaise(chargedTotal)}</span>
                             </div>
                           </div>
                         </motion.div>
@@ -600,8 +604,8 @@ export function BillingPortalPage() {
                   <h2 className={sectionLabel}>Payment method</h2>
                   <div className="mt-5 flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      <PaymentMethodLogo payment={status.cardOnFile} />
-                      {status.cardOnFile ? (
+                      <PaymentMethodLogo payment={hasPaymentMethodSnapshot(status.cardOnFile) ? status.cardOnFile : undefined} />
+                      {hasPaymentMethodSnapshot(status.cardOnFile) ? (
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-[#2E2A26]">
                             {paymentMethodTitle(status.cardOnFile)}
@@ -615,8 +619,8 @@ export function BillingPortalPage() {
                           <p className="text-sm font-medium text-[#2E2A26]">Payment method on file</p>
                           <p className="text-[13px] text-[#7A736A]">
                             {status.paymentMethodStatus === 'failed'
-                              ? 'The last charge failed — update your card to retry.'
-                              : 'Card details appear after the next successful charge.'}
+                              ? 'The last charge failed — update your payment method to retry.'
+                              : 'Details appear after the mandate is confirmed.'}
                           </p>
                         </div>
                       )}
@@ -729,11 +733,10 @@ export function BillingPortalPage() {
                   >
                     <table className="w-full table-fixed text-sm">
                       <colgroup>
-                        <col className="w-[17%]" />
-                        <col className="w-[14%]" />
-                        <col className="w-[12%]" />
                         <col className="w-[22%]" />
-                        <col className="w-[17%]" />
+                        <col className="w-[18%]" />
+                        <col className="w-[16%]" />
+                        <col className="w-[26%]" />
                         <col className="w-[18%]" />
                       </colgroup>
                       <thead>
@@ -742,8 +745,7 @@ export function BillingPortalPage() {
                           <th className="pb-2 pr-5 font-medium">Amount</th>
                           <th className="pb-2 pr-5 font-medium">Status</th>
                           <th className="pb-2 pr-5 font-medium">Description</th>
-                          <th className="pb-2 pr-5 font-medium">ColabHub</th>
-                          <th className="pb-2 font-medium">Razorpay</th>
+                          <th className="pb-2 font-medium">Invoice</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -753,16 +755,9 @@ export function BillingPortalPage() {
                             <td className="py-3.5 pr-5 whitespace-nowrap tabular-nums text-[#2E2A26]">{formatPaise(inv.total)}</td>
                             <td className="py-3.5 pr-5">{invoiceStatusPill(inv.status)}</td>
                             <td className="py-3.5 pr-5 text-[#5B5449]">{planLabel}</td>
-                            <td className="py-3.5 pr-5">
-                              {inv.ourInvoiceUrl ? (
-                                <HostedInvoiceLink href={inv.ourInvoiceUrl} />
-                              ) : (
-                                <span className="text-[#A8A094]">—</span>
-                              )}
-                            </td>
                             <td className="py-3.5">
-                              {inv.razorpayInvoiceUrl ? (
-                                <HostedInvoiceLink href={inv.razorpayInvoiceUrl} />
+                              {inv.status === 'success' && inv.ourInvoiceNumber ? (
+                                <HostedInvoiceLink href={`/billing/invoice/${encodeURIComponent(inv.ourInvoiceNumber)}`} />
                               ) : (
                                 <span className="text-[#A8A094]">—</span>
                               )}

@@ -12,6 +12,7 @@ import { createApp } from '../../app';
 import { User } from '../../models/User';
 import { Institute } from '../../models/Institute';
 import { SystemConfig } from '../../models/SystemConfig';
+import { PaymentRecord } from '../../models/PaymentRecord';
 import { generateAccessToken } from '../../services/jwtService';
 import { invalidateInstituteCache } from '../../services/instituteService';
 import { invalidateSystemConfigCache } from '../../services/systemConfigService';
@@ -22,14 +23,19 @@ import { invalidateSystemConfigCache } from '../../services/systemConfigService'
 // individual tests can override its behavior (e.g. mockRejectedValueOnce) to exercise the
 // route's own graceful-failure handling around a live Razorpay rejection.
 const mockCancelSubscription = jest.fn(async () => undefined);
+const mockFetchSubscription = jest.fn(async () => ({
+  id: 'sub_mock', status: 'active', shortUrl: null, chargeAt: null, startAt: 0, paidCount: 1, remainingCount: 12,
+}));
 jest.mock('../../services/paymentGateway/razorpayGateway', () => ({
   getRazorpayGateway: () => ({
     mode: 'razorpay',
     createPlan: jest.fn(),
     createSubscription: jest.fn(),
-    fetchSubscription: jest.fn(),
+    fetchSubscription: (...args: unknown[]) => mockFetchSubscription(...args),
     cancelSubscription: mockCancelSubscription,
     fetchSubscriptionInvoices: jest.fn(async () => []),
+    updateSubscriptionStartAt: jest.fn(),
+    pauseSubscription: jest.fn(),
     verifyWebhookSignature: jest.fn(),
   }),
 }));
@@ -69,6 +75,7 @@ describe('M4 — billing route gating', () => {
   afterEach(async () => {
     await User.deleteMany({ instituteId });
     await SystemConfig.deleteMany({ instituteId });
+    await PaymentRecord.deleteMany({ instituteId });
     await Institute.deleteMany({ _id: instituteId });
     invalidateInstituteCache();
     invalidateSystemConfigCache(instituteId.toString());
@@ -82,6 +89,32 @@ describe('M4 — billing route gating', () => {
   it('lets a suspended institute-admin reach GET /billing/invoices', async () => {
     const res = await request(app).get('/api/v1/billing/invoices').set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(200);
+  });
+
+  it('lets a suspended institute-admin open a hosted invoice by number and hides other institutes', async () => {
+    const invoiceNumber = `GATE${Date.now().toString(36).slice(-4).toUpperCase()}-0001`;
+    await PaymentRecord.create({
+      instituteId,
+      subtotal: 100,
+      discountAmount: 0,
+      taxAmount: { cgst: 0, sgst: 0, igst: 0 },
+      total: 100,
+      status: 'success',
+      ourInvoiceNumber: invoiceNumber,
+      billedTo: 'individual',
+      payer: { name: 'A', email: 'a@example.com', mobile: '9999999999' },
+      addressee: { line1: '1 St', city: 'Mumbai', state: 'Maharashtra', pin: '400001' },
+    });
+
+    const unauth = await request(app).get(`/api/v1/billing/invoices/${invoiceNumber}`);
+    expect(unauth.status).toBe(401);
+
+    const ok = await request(app).get(`/api/v1/billing/invoices/${invoiceNumber}`).set('Authorization', `Bearer ${adminToken}`);
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.invoiceNumber).toBe(invoiceNumber);
+
+    const missing = await request(app).get('/api/v1/billing/invoices/NOTEXIST-0001').set('Authorization', `Bearer ${adminToken}`);
+    expect(missing.status).toBe(404);
   });
 
   it('still blocks a suspended institute-admin from an unrelated route', async () => {
@@ -115,6 +148,7 @@ describe('M4 — billing route gating', () => {
 describe('M3.1 — POST /billing/cancel', () => {
   const app = createApp();
   let instituteId: mongoose.Types.ObjectId;
+  let subscriptionId: string;
   let adminToken: string;
   const domain = () => `m31-cancel-${Date.now()}-${Math.floor(Math.random() * 1e6)}.example`;
 
@@ -131,11 +165,14 @@ describe('M3.1 — POST /billing/cancel', () => {
     // re-establish the "Razorpay accepted the cancel" default here, same discipline as
     // webhookService.test.ts's StorageService mock.
     mockCancelSubscription.mockReset().mockResolvedValue(undefined);
+    mockFetchSubscription.mockReset().mockResolvedValue({
+      id: 'sub_mock', status: 'active', shortUrl: null, chargeAt: null, startAt: 0, paidCount: 1, remainingCount: 12,
+    });
 
     const testDomain = domain();
     const institute = await Institute.create({
       name: 'M3.1 Cancel Test University', status: 'active', emailDomains: [testDomain], timezone: 'Asia/Kolkata',
-      accessState: 'active', billingStatus: 'active', razorpaySubscriptionId: `sub_cancel_${Date.now()}`,
+      accessState: 'active', billingStatus: 'active', razorpaySubscriptionId: (subscriptionId = `sub_cancel_${Date.now()}`),
       nextBillingDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000),
     });
     instituteId = institute._id;
@@ -170,13 +207,24 @@ describe('M3.1 — POST /billing/cancel', () => {
   });
 
   it('M3.1: a Razorpay-side cancel rejection returns a clean 502, not a raw 500, and persists nothing', async () => {
-    mockCancelSubscription.mockRejectedValueOnce(new Error('Razorpay API error 400 on /subscriptions/sub_x/cancel: subscription cannot be cancelled'));
+    mockCancelSubscription.mockRejectedValue(new Error('Razorpay API error 400 on /subscriptions/sub_x/cancel: subscription cannot be cancelled'));
     const res = await request(app).post('/api/v1/billing/cancel').set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(502);
     expect(res.body.error.code).toBe('RAZORPAY_CANCEL_FAILED');
 
     const institute = await Institute.findById(instituteId);
     expect(institute!.cancelAtCycleEnd).toBeFalsy(); // nothing persisted from the failed attempt — a retry is safe
+  });
+
+  it('cancels immediately when Razorpay has no billing cycle yet (authenticated)', async () => {
+    mockFetchSubscription.mockResolvedValueOnce({
+      id: 'sub_mock', status: 'authenticated', shortUrl: null, chargeAt: null, startAt: 0, paidCount: 0, remainingCount: 12,
+    });
+    const res = await request(app).post('/api/v1/billing/cancel').set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.immediate).toBe(true);
+    expect(res.body.data.cancelAtCycleEnd).toBe(false);
+    expect(mockCancelSubscription).toHaveBeenCalledWith(subscriptionId, false);
   });
 
   it('rejects a second cancel request once one is already scheduled', async () => {

@@ -100,6 +100,17 @@ export async function endRecurringPromoOnInstitute(institute: IInstitute, reason
         error: error instanceof Error ? error.message : String(error),
       });
     }
+    try {
+      const startAt = Math.floor(Date.now() / 1000) + 6 * 60;
+      await getRazorpayGateway().updateSubscriptionStartAt(institute.razorpaySubscriptionId, startAt);
+    } catch (error) {
+      logger.warn('Could not pull Razorpay start_at forward after promo revoke', {
+        instituteId: String(institute._id),
+        subscriptionId: institute.razorpaySubscriptionId,
+        reason,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   institute.appliedPromoCode = undefined;

@@ -22,8 +22,11 @@ const RAZORPAY_API_BASE = 'https://api.razorpay.com/v1';
 /** Razorpay rejects plan and addon amounts below ₹1. Never send 0 to /plans or addons. */
 export const RAZORPAY_MIN_AMOUNT_PAISE = 100;
 
-/** NPCI UPI Autopay typical ceiling. Checkout's UPI QR 400s above this on the *mandate* amount. */
+/** NPCI UPI Autopay typical ceiling — kept for historical tests; checkout no longer offers UPI. */
 export const UPI_AUTOPAY_LIMIT_PAISE = 15_00_000;
+
+/** How far to delay the ₹1 hold Plan so an unlimited 100% promo never charges next month. */
+export const UNLIMITED_PROMO_HOLD_SECONDS = 10 * 365 * 24 * 60 * 60;
 
 export function isRazorpayBillable(amountPaise: number): boolean {
   return amountPaise >= RAZORPAY_MIN_AMOUNT_PAISE;
@@ -128,11 +131,13 @@ export interface RazorpayGateway {
   fetchSubscription(subscriptionId: string): Promise<RazorpaySubscription>;
   /** `cancelAtCycleEnd: true` (`cancel_at_cycle_end: 1`) lets access continue through the paid
    * cycle — the institute-facing cancel action always uses this; `false` is immediate and is
-   * currently unused by any route but kept available for support/admin tooling. */
+   * used when Razorpay has no billing cycle to wait for (authenticated / paused / created). */
   cancelSubscription(subscriptionId: string, cancelAtCycleEnd: boolean): Promise<void>;
-  /** Pause so a 100% recurring promo can collect a mandate without charging until revoke. */
+  /** Pause an *active* subscription. Do not call on `authenticated` — Razorpay cancels it. */
   pauseSubscription(subscriptionId: string): Promise<void>;
   resumeSubscription(subscriptionId: string): Promise<void>;
+  /** Push the first Plan charge out (₹1 hold for unlimited 100% promos). */
+  updateSubscriptionStartAt(subscriptionId: string, startAtUnix: number): Promise<void>;
   /** Swap the subscription onto a different Plan (`now` or at `cycle_end`). Used to end a recurring promo. */
   updateSubscriptionPlan(subscriptionId: string, planId: string, scheduleChangeAt: 'now' | 'cycle_end'): Promise<void>;
   fetchSubscriptionInvoices(subscriptionId: string): Promise<RazorpaySubscriptionInvoice[]>;
@@ -245,6 +250,13 @@ class LiveRazorpayGateway implements RazorpayGateway {
     });
   }
 
+  async updateSubscriptionStartAt(subscriptionId: string, startAtUnix: number): Promise<void> {
+    await this.request(`/subscriptions/${subscriptionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ start_at: startAtUnix }),
+    });
+  }
+
   async resumeSubscription(subscriptionId: string): Promise<void> {
     await this.request(`/subscriptions/${subscriptionId}/resume`, {
       method: 'POST',
@@ -342,6 +354,10 @@ class LogOnlyRazorpayGateway implements RazorpayGateway {
 
   async pauseSubscription(subscriptionId: string): Promise<void> {
     logger.info(`💳 [log-only razorpay] pauseSubscription ${subscriptionId}`);
+  }
+
+  async updateSubscriptionStartAt(subscriptionId: string, startAtUnix: number): Promise<void> {
+    logger.info(`💳 [log-only razorpay] updateSubscriptionStartAt ${subscriptionId} startAt=${startAtUnix}`);
   }
 
   async resumeSubscription(subscriptionId: string): Promise<void> {

@@ -52,6 +52,8 @@ export interface IPaymentRecord extends Document {
   razorpaySubscriptionId?: string;
   ourInvoiceNumber?: string;
   ourInvoiceUrl?: string;
+  /** Unguessable token kept on older records; hosted invoice is now `/billing/invoice/{ourInvoiceNumber}`. */
+  invoicePublicToken?: string;
   timestamp: Date;
 
   // --- MD12 immutable invoice-addressing snapshot ---
@@ -106,6 +108,7 @@ const PaymentRecordSchema = new Schema<IPaymentRecord>({
   razorpaySubscriptionId: { type: String, trim: true, maxlength: 200 },
   ourInvoiceNumber: { type: String, trim: true, maxlength: 50 },
   ourInvoiceUrl: { type: String, trim: true, maxlength: 2000 },
+  invoicePublicToken: { type: String, trim: true, maxlength: 64 },
   timestamp: { type: Date, required: true, default: Date.now },
   billedTo: {
     type: String,
@@ -141,6 +144,10 @@ PaymentRecordSchema.index({ instituteId: 1, timestamp: -1 });
 PaymentRecordSchema.index(
   { ourInvoiceNumber: 1 },
   { unique: true, partialFilterExpression: { ourInvoiceNumber: { $exists: true } } }
+);
+PaymentRecordSchema.index(
+  { invoicePublicToken: 1 },
+  { unique: true, partialFilterExpression: { invoicePublicToken: { $exists: true } } }
 );
 
 export const PaymentRecord = mongoose.model<IPaymentRecord>('PaymentRecord', PaymentRecordSchema);

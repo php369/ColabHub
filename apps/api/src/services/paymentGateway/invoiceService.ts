@@ -1,125 +1,418 @@
-import mongoose, { Schema } from 'mongoose';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import mongoose from 'mongoose';
+import { PDFDocument, StandardFonts, rgb, PDFFont, PDFPage, RGB } from 'pdf-lib';
 import { StorageService } from '../storageService';
 import { config } from '../../config/environment';
+import { Institute } from '../../models/Institute';
 import type { IPaymentRecord } from '../../models/PaymentRecord';
 
 /**
- * M4/MD11/MD12: our own itemized invoice — independent of whatever Razorpay's own receipt shows
- * (Razorpay only ever sees the final charged amount). Generated server-side at payment-success
- * time for every payment, discounted or not, and stored as an immutable snapshot on
- * `PaymentRecord` (addressing/amount fields never re-derived from a later Institute edit).
+ * M4/MD11/MD12: ColabHub itemized tax invoice — independent of Razorpay's receipt.
+ * Number form is `{instituteCode}-{seq}` (e.g. KVV4TUR8-0001); the download filename is
+ * `Invoice-{number}.pdf`. Layout follows a hosted-invoice document: brand bar at the top
+ * edge, Invoice heading + mark, from/bill-to columns, line table, discount-aware totals.
  */
 
-interface IInvoiceCounter extends mongoose.Document {
-  year: number;
-  seq: number;
+const INVOICE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const BRAND = rgb(0, 60 / 255, 211 / 255); // #003CD3 — ColabHub mark
+const INK = rgb(0.12, 0.12, 0.12);
+const MUTED = rgb(0.42, 0.42, 0.42);
+const RULE = rgb(0.82, 0.82, 0.82);
+/** US Letter — 8.50 × 11.00 in at 72 pt/in */
+const PAGE_WIDTH_PT = 612;
+const PAGE_HEIGHT_PT = 792;
+/** Equal inset for title cap-top / logo top from page top, and content from left/right. */
+const MARGIN = 32;
+const BRAND_BAR_H = 3.25;
+const INVOICE_TITLE_SIZE = 20;
+const META_VALUE_X = 100;
+const TOTALS_LABEL_X = 300;
+const TOTALS_VALUE_GAP = 56;
+
+export function invoicePdfFilename(invoiceNumber: string): string {
+  return `Invoice-${invoiceNumber}.pdf`;
 }
 
-const InvoiceCounterSchema = new Schema<IInvoiceCounter>({
-  year: { type: Number, required: true },
-  seq: { type: Number, required: true, default: 0 },
-});
-InvoiceCounterSchema.index({ year: 1 }, { unique: true });
+export function newInvoicePublicToken(): string {
+  return crypto.randomBytes(18).toString('base64url');
+}
 
-const InvoiceCounter = mongoose.model<IInvoiceCounter>('InvoiceCounter', InvoiceCounterSchema);
+function randomInvoiceCode(): string {
+  const bytes = crypto.randomBytes(8);
+  let out = '';
+  for (let i = 0; i < 8; i++) {
+    out += INVOICE_CODE_ALPHABET[bytes[i]! % INVOICE_CODE_ALPHABET.length];
+  }
+  return out;
+}
 
-/** Atomically reserve the next sequential invoice number for the current calendar year —
- * same findOneAndUpdate+$inc+upsert pattern as projectIdService.ts's nextSequence, so concurrent
- * webhook deliveries can never collide on a number. */
-export async function generateInvoiceNumber(atDate: Date = new Date()): Promise<string> {
-  const year = atDate.getUTCFullYear();
-  const counter = await InvoiceCounter.findOneAndUpdate(
-    { year },
-    { $inc: { seq: 1 } },
-    { new: true, upsert: true }
+async function ensureInvoiceCode(instituteId: mongoose.Types.ObjectId): Promise<string> {
+  const existing = await Institute.findById(instituteId).select('invoiceCode');
+  if (existing?.invoiceCode) return existing.invoiceCode;
+
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const code = randomInvoiceCode();
+    try {
+      const updated = await Institute.findOneAndUpdate(
+        { _id: instituteId, $or: [{ invoiceCode: { $exists: false } }, { invoiceCode: null }] },
+        { $set: { invoiceCode: code } },
+        { new: true },
+      );
+      if (updated?.invoiceCode) return updated.invoiceCode;
+      const raced = await Institute.findById(instituteId).select('invoiceCode');
+      if (raced?.invoiceCode) return raced.invoiceCode;
+    } catch (err: any) {
+      if (err?.code !== 11000) throw err;
+    }
+  }
+  throw new Error('Could not allocate a unique invoice code for this institute');
+}
+
+/** Atomically reserve the next per-institute invoice number (`CODE-0001`). */
+export async function generateInvoiceNumber(instituteId: mongoose.Types.ObjectId): Promise<string> {
+  const code = await ensureInvoiceCode(instituteId);
+  const updated = await Institute.findByIdAndUpdate(
+    instituteId,
+    { $inc: { invoiceSequence: 1 } },
+    { new: true, select: 'invoiceSequence' },
   );
-  return `INV-${year}-${String(counter.seq).padStart(6, '0')}`;
+  const seq = updated?.invoiceSequence ?? 1;
+  return `${code}-${String(seq).padStart(4, '0')}`;
 }
 
 function money(paise: number): string {
-  return `Rs. ${(paise / 100).toFixed(2)}`;
+  const rupees = paise / 100;
+  const formatted = rupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `Rs. ${formatted}`;
+}
+
+function formatPeriod(start: Date, end: Date): string {
+  const left = start.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const right = end.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  return `${left} - ${right}`;
+}
+
+function formatLongDate(date: Date): string {
+  return date.toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+}
+
+function addMonths(date: Date, months: number): Date {
+  const d = new Date(date);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return d;
+}
+
+function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (font.widthOfTextAtSize(next, size) <= maxWidth) {
+      current = next;
+    } else {
+      if (current) lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function providerEmail(): string | undefined {
+  const from = config.EMAIL_FROM;
+  if (!from) return undefined;
+  const angled = from.match(/<([^>]+)>/);
+  if (angled?.[1]) return angled[1];
+  return from.includes('@') ? from : undefined;
+}
+
+function providerSupportEmail(): string {
+  return providerEmail() ?? 'support@colabhub.in';
+}
+
+function formatCityStatePin(city?: string, state?: string, pin?: string): string | undefined {
+  const cityState = [city, state].filter(Boolean).join(', ');
+  if (!cityState && !pin) return undefined;
+  if (pin) return cityState ? `${cityState} - ${pin}` : pin;
+  return cityState;
+}
+
+function providerFromLines(): string[] {
+  const lines: string[] = [];
+  if (config.PROVIDER_ADDRESS_LINE1) lines.push(config.PROVIDER_ADDRESS_LINE1);
+  const cityLine = formatCityStatePin(
+    config.PROVIDER_ADDRESS_CITY,
+    config.PROVIDER_ADDRESS_STATE,
+    config.PROVIDER_ADDRESS_PIN,
+  );
+  if (cityLine) lines.push(cityLine);
+  lines.push('India');
+  if (config.PROVIDER_GSTIN) lines.push(`GSTIN: ${config.PROVIDER_GSTIN}`);
+  lines.push(providerSupportEmail());
+  return lines;
+}
+
+interface AddressSection {
+  heading?: string;
+  lines: string[];
+}
+
+function universityAddressLines(record: IPaymentRecord): string[] {
+  const lines: string[] = [];
+  if (record.addressee.legalName?.trim()) lines.push(record.addressee.legalName.trim());
+  if (record.addressee.line1?.trim()) lines.push(record.addressee.line1.trim());
+  if (record.addressee.line2?.trim()) lines.push(record.addressee.line2.trim());
+  const cityLine = formatCityStatePin(record.addressee.city, record.addressee.state, record.addressee.pin);
+  if (cityLine) lines.push(cityLine);
+  lines.push('India');
+  if (record.addressee.gstin?.trim()) lines.push(`GSTIN: ${record.addressee.gstin.trim()}`);
+  return lines;
+}
+
+function payerContactLines(record: IPaymentRecord): string[] {
+  const lines: string[] = [];
+  if (record.payer.name?.trim()) lines.push(record.payer.name.trim());
+  if (record.payer.mobile?.trim()) lines.push(record.payer.mobile.trim());
+  if (record.payer.email?.trim()) lines.push(record.payer.email.trim());
+  return lines;
+}
+
+function billToSections(record: IPaymentRecord): AddressSection[] {
+  if (record.billedTo === 'university') {
+    return [
+      { lines: universityAddressLines(record) },
+      { heading: 'Paid by', lines: payerContactLines(record) },
+    ];
+  }
+  const lines: string[] = [];
+  lines.push(record.payer.name.trim());
+  if (record.addressee.line1?.trim()) lines.push(record.addressee.line1.trim());
+  if (record.addressee.line2?.trim()) lines.push(record.addressee.line2.trim());
+  const cityLine = formatCityStatePin(record.addressee.city, record.addressee.state, record.addressee.pin);
+  if (cityLine) lines.push(cityLine);
+  lines.push('India');
+  if (record.payer.mobile?.trim()) lines.push(record.payer.mobile.trim());
+  if (record.payer.email?.trim()) lines.push(record.payer.email.trim());
+  return [{ lines }];
+}
+
+async function planLabel(record: IPaymentRecord): Promise<string> {
+  if (!record.instituteId) return 'ColabHub Standard';
+  try {
+    const inst = await Institute.findById(record.instituteId).select('plan requestedTier');
+    if (inst?.plan === 'institution' || inst?.requestedTier === 'institution') return 'ColabHub Institution';
+  } catch {
+    // preview scripts may pass a stub without a live Institute
+  }
+  return 'ColabHub Standard';
+}
+
+async function embedBrandMark(doc: PDFDocument): Promise<{ width: number; height: number; draw: (page: PDFPage, x: number, y: number) => void } | null> {
+  const candidates = [
+    path.resolve(__dirname, '../assets/colabhub-mark.png'),
+    path.resolve(__dirname, '../../assets/colabhub-mark.png'),
+    path.resolve(process.cwd(), 'src/assets/colabhub-mark.png'),
+  ];
+  const file = candidates.find((p) => fs.existsSync(p));
+  if (!file) return null;
+  try {
+    const png = await doc.embedPng(fs.readFileSync(file));
+    const height = 36;
+    const width = (png.width / png.height) * height;
+    return {
+      width,
+      height,
+      draw: (page, x, y) => page.drawImage(png, { x, y, width, height }),
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface DrawCtx {
+  page: PDFPage;
+  font: PDFFont;
+  bold: PDFFont;
+  y: number;
+}
+
+function drawText(ctx: DrawCtx, text: string, opts: { x: number; size?: number; font?: PDFFont; color?: RGB; y?: number }) {
+  ctx.page.drawText(text, {
+    x: opts.x,
+    y: opts.y ?? ctx.y,
+    size: opts.size ?? 10,
+    font: opts.font ?? ctx.font,
+    color: opts.color ?? INK,
+  });
+}
+
+function drawRight(ctx: DrawCtx, text: string, opts: { x: number; size?: number; font?: PDFFont; color?: RGB; y?: number }) {
+  const font = opts.font ?? ctx.font;
+  const size = opts.size ?? 10;
+  drawText(ctx, text, { ...opts, font, size, x: opts.x - font.widthOfTextAtSize(text, size) });
+}
+
+function capHeight(fontSize: number): number {
+  return fontSize * 0.718;
+}
+
+function titleBaselineY(pageHeight: number, fontSize: number): number {
+  return pageHeight - MARGIN - capHeight(fontSize);
+}
+
+function drawMetaRow(ctx: DrawCtx, label: string, value: string, x: number) {
+  drawText(ctx, label, { x, size: 10, color: INK });
+  drawText(ctx, value, { x: x + META_VALUE_X, size: 10, color: INK });
+  ctx.y -= 14;
+}
+
+function drawAddressBlock(
+  ctx: DrawCtx,
+  x: number,
+  y: number,
+  title: string,
+  lines: string[],
+  colWidth: number,
+): number {
+  drawText(ctx, title, { x, size: 10, font: ctx.bold, color: INK, y });
+  let cursorY = y - 15;
+  for (const line of lines) {
+    for (const wrapped of wrapText(line, ctx.font, 9, colWidth)) {
+      drawText(ctx, wrapped, { x, size: 9, color: INK, y: cursorY });
+      cursorY -= 12;
+    }
+  }
+  return cursorY;
+}
+
+function drawBillToBlock(
+  ctx: DrawCtx,
+  x: number,
+  y: number,
+  sections: AddressSection[],
+  colWidth: number,
+): number {
+  drawText(ctx, 'Bill to', { x, size: 10, font: ctx.bold, color: INK, y });
+  let cursorY = y - 15;
+  for (const section of sections) {
+    if (section.heading) {
+      cursorY -= 8;
+      drawText(ctx, section.heading, { x, size: 9, font: ctx.bold, color: INK, y: cursorY });
+      cursorY -= 14;
+    }
+    for (const line of section.lines) {
+      for (const wrapped of wrapText(line, ctx.font, 9, colWidth)) {
+        drawText(ctx, wrapped, { x, size: 9, color: INK, y: cursorY });
+        cursorY -= 12;
+      }
+    }
+  }
+  return cursorY;
 }
 
 async function renderInvoicePdf(record: IPaymentRecord, invoiceNumber: string): Promise<Buffer> {
   const doc = await PDFDocument.create();
-  const page = doc.addPage([595.28, 841.89]); // A4
+  const page = doc.addPage([PAGE_WIDTH_PT, PAGE_HEIGHT_PT]);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const black = rgb(0.1, 0.1, 0.1);
-  const gray = rgb(0.4, 0.4, 0.4);
+  const pageWidth = page.getWidth();
+  const pageHeight = page.getHeight();
+  const left = MARGIN;
+  const right = pageWidth - MARGIN;
+  const totalsValueX = right;
+  const totalsLabelMaxWidth = totalsValueX - TOTALS_LABEL_X - TOTALS_VALUE_GAP;
+  const ctx: DrawCtx = { page, font, bold, y: pageHeight - 52 };
+  const itemLabel = await planLabel(record);
 
-  let y = 800;
-  const left = 50;
-  const lineHeight = 16;
+  page.drawRectangle({ x: 0, y: pageHeight - BRAND_BAR_H, width: pageWidth, height: BRAND_BAR_H, color: BRAND });
 
-  const draw = (text: string, opts: { x?: number; size?: number; f?: typeof font; color?: ReturnType<typeof rgb> } = {}) => {
-    page.drawText(text, { x: opts.x ?? left, y, size: opts.size ?? 10, font: opts.f ?? font, color: opts.color ?? black });
+  const mark = await embedBrandMark(doc);
+  if (mark) {
+    mark.draw(page, right - mark.width, pageHeight - MARGIN - mark.height);
+  }
+
+  const titleY = titleBaselineY(pageHeight, INVOICE_TITLE_SIZE);
+  drawText(ctx, 'Invoice', { x: left, size: INVOICE_TITLE_SIZE, font: bold, y: titleY });
+
+  ctx.y = titleY - 22;
+  drawMetaRow(ctx, 'Invoice number', invoiceNumber, left);
+  drawMetaRow(ctx, 'Date of issue', formatLongDate(record.timestamp), left);
+  drawMetaRow(ctx, 'Date due', formatLongDate(record.timestamp), left);
+
+  ctx.y -= 18;
+  const colGap = 20;
+  const contentWidth = right - left;
+  const fromColWidth = Math.round(contentWidth * 0.36);
+  const billColWidth = contentWidth - fromColWidth - colGap;
+  const rightCol = left + fromColWidth + colGap;
+  const blockTop = ctx.y;
+
+  const leftY = drawAddressBlock(ctx, left, blockTop, 'ColabHub', providerFromLines(), fromColWidth);
+  const rightY = drawBillToBlock(ctx, rightCol, blockTop, billToSections(record), billColWidth);
+
+  ctx.y = Math.min(leftY, rightY) - 24;
+  drawText(ctx, `${money(record.total)} due ${formatLongDate(record.timestamp)}`, { x: left, size: 13, font: bold });
+  ctx.y -= 28;
+
+  const cols = { desc: left, qty: 352, unit: 458, amount: right };
+  drawText(ctx, 'Description', { x: cols.desc, size: 9, font: bold, color: MUTED });
+  drawRight(ctx, 'Qty', { x: cols.qty, size: 9, font: bold, color: MUTED });
+  drawRight(ctx, 'Unit price', { x: cols.unit, size: 9, font: bold, color: MUTED });
+  drawRight(ctx, 'Amount', { x: cols.amount, size: 9, font: bold, color: MUTED });
+  ctx.y -= 8;
+  page.drawLine({ start: { x: left, y: ctx.y }, end: { x: right, y: ctx.y }, thickness: 0.9, color: INK });
+  ctx.y -= 18;
+
+  const periodEnd = addMonths(record.timestamp, 1);
+  drawText(ctx, itemLabel, { x: cols.desc, size: 10, font });
+  drawRight(ctx, '1', { x: cols.qty, size: 10 });
+  drawRight(ctx, money(record.subtotal), { x: cols.unit, size: 10 });
+  drawRight(ctx, money(record.subtotal), { x: cols.amount, size: 10 });
+  ctx.y -= 13;
+  drawText(ctx, formatPeriod(record.timestamp, periodEnd), { x: cols.desc, size: 10, color: INK });
+  ctx.y -= 26;
+
+  const drawTotalRow = (label: string, value: string, opts?: { boldValue?: boolean; rule?: boolean }) => {
+    if (opts?.rule) {
+      page.drawLine({ start: { x: TOTALS_LABEL_X, y: ctx.y + 10 }, end: { x: right, y: ctx.y + 10 }, thickness: 0.4, color: RULE });
+    }
+    const valueFont = opts?.boldValue ? bold : font;
+    const labelLines = wrapText(label, font, 10, totalsLabelMaxWidth);
+    const rowStartY = ctx.y;
+    labelLines.forEach((line, index) => {
+      drawText(ctx, line, { x: TOTALS_LABEL_X, y: rowStartY - index * 13, size: 10, font, color: INK });
+    });
+    drawRight(ctx, value, {
+      x: totalsValueX,
+      y: rowStartY,
+      size: 10,
+      font: valueFont,
+      color: INK,
+    });
+    ctx.y -= Math.max(16, labelLines.length * 13 + 3);
   };
-  const nl = (n = 1) => { y -= lineHeight * n; };
 
-  draw('TAX INVOICE', { f: bold, size: 18 });
-  nl(1.5);
-  draw(`Invoice No: ${invoiceNumber}`, { f: bold });
-  nl();
-  draw(`Date: ${record.timestamp.toISOString().slice(0, 10)}`);
-  nl(2);
-
-  draw('From', { f: bold, color: gray, size: 9 });
-  nl();
-  draw(config.PROVIDER_LEGAL_NAME ?? 'Provider legal name not configured', { f: bold });
-  nl();
-  if (config.PROVIDER_GSTIN) { draw(`GSTIN: ${config.PROVIDER_GSTIN}`); nl(); }
-  if (config.PROVIDER_ADDRESS_LINE1) {
-    draw(config.PROVIDER_ADDRESS_LINE1); nl();
-    draw([config.PROVIDER_ADDRESS_CITY, config.PROVIDER_ADDRESS_STATE, config.PROVIDER_ADDRESS_PIN].filter(Boolean).join(', ')); nl();
-  }
-  nl();
-
-  draw('Billed To', { f: bold, color: gray, size: 9 });
-  nl();
-  if (record.billedTo === 'university' && record.addressee.legalName) {
-    draw(record.addressee.legalName, { f: bold }); nl();
-    if (record.addressee.gstin) { draw(`GSTIN: ${record.addressee.gstin}`); nl(); }
-  } else {
-    draw(record.payer.name, { f: bold }); nl();
-  }
-  draw(record.addressee.line1); nl();
-  if (record.addressee.line2) { draw(record.addressee.line2); nl(); }
-  draw(`${record.addressee.city}, ${record.addressee.state} ${record.addressee.pin}`); nl();
-  nl();
-
-  draw('Payment Details', { f: bold, color: gray, size: 9 });
-  nl();
-  draw(`Paid by: ${record.payer.name} (${record.payer.email}, ${record.payer.mobile})`); nl();
-  if (record.razorpayPaymentId) { draw(`Payment reference: ${record.razorpayPaymentId}`); nl(); }
-  nl();
-
-  // Line items
-  draw('Description', { f: bold, x: left }); draw('Amount', { f: bold, x: 480 });
-  nl();
-  page.drawLine({ start: { x: left, y: y + 4 }, end: { x: 545, y: y + 4 }, thickness: 0.5, color: gray });
-  nl();
-  draw('Subtotal'); draw(money(record.subtotal), { x: 480 });
-  nl();
+  drawTotalRow('Subtotal', money(record.subtotal), { rule: true });
   if (record.discountAmount > 0) {
-    draw(`Discount${record.promoCodeUsed ? ` (${record.promoCodeUsed})` : ''}`);
-    draw(`- ${money(record.discountAmount)}`, { x: 480 });
-    nl();
+    const pct = record.subtotal > 0 ? Math.round((record.discountAmount / record.subtotal) * 100) : 0;
+    const promoLabel = record.promoCodeUsed
+      ? `${record.promoCodeUsed} (${pct}% off)`
+      : 'Discount';
+    drawTotalRow(promoLabel, `- ${money(record.discountAmount)}`, { rule: true });
   }
   if (record.taxAmount.cgst > 0 || record.taxAmount.sgst > 0) {
-    draw('CGST'); draw(money(record.taxAmount.cgst), { x: 480 }); nl();
-    draw('SGST'); draw(money(record.taxAmount.sgst), { x: 480 }); nl();
+    drawTotalRow('CGST', money(record.taxAmount.cgst), { rule: true });
+    drawTotalRow('SGST', money(record.taxAmount.sgst), { rule: true });
   }
   if (record.taxAmount.igst > 0) {
-    draw('IGST'); draw(money(record.taxAmount.igst), { x: 480 }); nl();
+    drawTotalRow('GST (18%)', money(record.taxAmount.igst), { rule: true });
   }
-  page.drawLine({ start: { x: left, y: y + 4 }, end: { x: 545, y: y + 4 }, thickness: 0.5, color: gray });
-  nl();
-  draw('Total', { f: bold }); draw(money(record.total), { f: bold, x: 480 });
-  nl(2);
-
-  draw('This is a system-generated invoice.', { size: 8, color: gray });
+  drawTotalRow('Total', money(record.total), { rule: true });
+  drawTotalRow('Amount due', money(record.total), { boldValue: true, rule: true });
 
   const bytes = await doc.save();
   return Buffer.from(bytes);
@@ -128,13 +421,37 @@ async function renderInvoicePdf(record: IPaymentRecord, invoiceNumber: string): 
 export interface GeneratedInvoice {
   invoiceNumber: string;
   url: string;
+  publicToken: string;
 }
 
-/** Renders, uploads, and returns the invoice reference for a payment. Does not mutate/save the
- * PaymentRecord — the caller (webhookService) sets ourInvoiceNumber/ourInvoiceUrl and persists. */
-export async function generateInvoiceForPayment(record: IPaymentRecord): Promise<GeneratedInvoice> {
-  const invoiceNumber = await generateInvoiceNumber(record.timestamp);
+async function uploadInvoicePdf(record: IPaymentRecord, invoiceNumber: string): Promise<string> {
   const pdf = await renderInvoicePdf(record, invoiceNumber);
-  const upload = await StorageService.uploadFile(pdf, `${invoiceNumber}.pdf`, 'invoices', 'application/pdf');
-  return { invoiceNumber, url: upload.url };
+  const upload = await StorageService.uploadFile(
+    pdf,
+    invoicePdfFilename(invoiceNumber),
+    'invoices',
+    'application/pdf',
+  );
+  return upload.url;
+}
+
+/** Renders, uploads, and returns the invoice reference. Does not mutate/save the PaymentRecord. */
+export async function generateInvoiceForPayment(record: IPaymentRecord): Promise<GeneratedInvoice> {
+  const invoiceNumber = await generateInvoiceNumber(record.instituteId);
+  const url = await uploadInvoicePdf(record, invoiceNumber);
+  return { invoiceNumber, url, publicToken: newInvoicePublicToken() };
+}
+
+/** Rebuild the PDF for an already-numbered invoice (layout refresh / address fix). Keeps the number. */
+export async function regenerateInvoicePdf(record: IPaymentRecord): Promise<{ url: string; publicToken: string }> {
+  if (!record.ourInvoiceNumber) {
+    throw new Error('Cannot regenerate an invoice that has no number');
+  }
+  const url = await uploadInvoicePdf(record, record.ourInvoiceNumber);
+  return { url, publicToken: record.invoicePublicToken || newInvoicePublicToken() };
+}
+
+/** Used by scripts/tests that only need the PDF bytes (no upload). */
+export async function renderInvoicePdfForPreview(record: IPaymentRecord, invoiceNumber: string): Promise<Buffer> {
+  return renderInvoicePdf(record, invoiceNumber);
 }

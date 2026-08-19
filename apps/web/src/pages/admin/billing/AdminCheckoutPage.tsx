@@ -24,7 +24,6 @@ interface CheckoutResult {
   razorpayKeyId?: string;
   cycleOneAmountPaise: number;
   cycleTwoAmountPaise: number;
-  upiAutopaySupported?: boolean;
 }
 
 interface BillingStatus {
@@ -140,11 +139,7 @@ export function AdminCheckoutPage() {
       return;
     }
     setPaymentState('processing');
-    const method = razorpayCheckoutMethodOptions({
-      upiAutopaySupported: result.upiAutopaySupported,
-      cycleOnePaise: result.cycleOneAmountPaise,
-      cycleTwoPaise: result.cycleTwoAmountPaise,
-    });
+    const method = razorpayCheckoutMethodOptions();
     const rzp = new (window as any).Razorpay({
       key: result.razorpayKeyId,
       subscription_id: result.razorpaySubscriptionId,
