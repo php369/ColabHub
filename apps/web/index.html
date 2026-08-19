@@ -96,6 +96,7 @@
         const path = window.location.pathname;
         const isPublicThemePath = path === '/' || path === '/login' || path === '/auth/callback'
           || path === '/privacy' || path === '/terms' || path === '/cancellation' || path === '/refund'
+          || path === '/contact'
           || path.indexOf('/verify/') === 0;
         const isOnboardingFunnel = path === '/enroll' || path.indexOf('/institute-onboarding/') === 0;
 

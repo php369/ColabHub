@@ -61,6 +61,7 @@ const PrivacyPolicyPage = lazy(() => import('./pages/legal/PrivacyPolicyPage').t
 const TermsOfServicePage = lazy(() => import('./pages/legal/TermsOfServicePage').then(m => ({ default: m.TermsOfServicePage })));
 const CancellationPolicyPage = lazy(() => import('./pages/legal/CancellationPolicyPage').then(m => ({ default: m.CancellationPolicyPage })));
 const RefundPolicyPage = lazy(() => import('./pages/legal/RefundPolicyPage').then(m => ({ default: m.RefundPolicyPage })));
+const ContactPage = lazy(() => import('./pages/legal/ContactPage').then(m => ({ default: m.ContactPage })));
 const VerifyDocumentPage = lazy(() => import('./pages/legal/VerifyDocumentPage').then(m => ({ default: m.VerifyDocumentPage })));
 
 const MasterControlPage = lazy(() => import('./pages/admin/MasterControlPage').then(m => ({ default: m.MasterControlPage })));
@@ -328,6 +329,11 @@ function App() {
                       <Route path="/refund" element={
                         <Suspense fallback={<LegalPageSkeleton />}>
                           <RefundPolicyPage />
+                        </Suspense>
+                      } />
+                      <Route path="/contact" element={
+                        <Suspense fallback={<LegalPageSkeleton />}>
+                          <ContactPage />
                         </Suspense>
                       } />
                       <Route path="/verify/:docId" element={
