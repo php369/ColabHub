@@ -7,7 +7,10 @@ export const PROMO_INVALID_MESSAGE = 'This promo code is not valid.';
 
 const FIELD_EASE = [0.4, 0, 0.2, 1] as const;
 const PROMO_LABEL = 'Add promotion code';
-const FIELD_TRANSITION = { duration: 0.28, ease: FIELD_EASE } as const;
+const SHELL_HEIGHT = 'h-10';
+const SHELL_RADIUS = 'rounded-lg';
+const WIDTH_TRANSITION = 'transition-[width] duration-[280ms] ease-[cubic-bezier(0.4,0,0.2,1)]';
+const SHELL_SURFACE_TRANSITION = 'transition-[background-color,border-color,box-shadow] duration-[280ms] ease-[cubic-bezier(0.4,0,0.2,1)]';
 
 function formatDiscountLabel(subtotalPaise: number, discountAmountPaise: number): string | null {
   if (discountAmountPaise <= 0 || subtotalPaise <= 0) return null;
@@ -63,12 +66,12 @@ export function CheckoutPromoField({
   const showPromoLabel = !inputValue.trim();
 
   const measureCompactWidth = useCallback(() => {
-    if (shellRef.current) setCompactWidth(shellRef.current.scrollWidth);
-  }, []);
+    if (!isExpanded && shellRef.current) setCompactWidth(shellRef.current.scrollWidth);
+  }, [isExpanded]);
 
   useLayoutEffect(() => {
-    if (!isExpanded) measureCompactWidth();
-  }, [isExpanded, measureCompactWidth]);
+    measureCompactWidth();
+  }, [measureCompactWidth, showPromoLabel]);
 
   useEffect(() => {
     if (!isExpanded) return undefined;
@@ -140,67 +143,65 @@ export function CheckoutPromoField({
 
   return (
     <div className="pt-1">
-      <motion.div
-        initial={false}
-        animate={{ width: isExpanded ? '100%' : (compactWidth ?? 'auto') }}
-        transition={FIELD_TRANSITION}
-        style={{ originX: 0 }}
-        className="inline-block max-w-full align-top"
+      <div
+        className={`inline-block max-w-full align-top ${WIDTH_TRANSITION}`}
+        style={{ width: isExpanded ? '100%' : compactWidth != null ? `${compactWidth}px` : 'max-content' }}
       >
         <div
           ref={shellRef}
-          className={`flex items-stretch overflow-hidden transition-[border-radius,background-color,box-shadow,border-color] duration-200 ${
+          className={`flex ${SHELL_HEIGHT} ${SHELL_RADIUS} items-stretch overflow-hidden ${SHELL_SURFACE_TRANSITION} ${
             isExpanded
               ? `w-full shadow-[0_1px_2px_rgba(46,42,38,0.04)] ${
                   error
-                    ? 'rounded-lg border border-[#BE4D3A] bg-white'
+                    ? 'border border-[#BE4D3A] bg-white'
                     : focused
-                      ? 'rounded-lg border border-[#B85C38]/45 bg-white ring-2 ring-[#B85C38]/15'
-                      : 'rounded-lg border border-[#E7E0D4] bg-white'
+                      ? 'border border-[#B85C38]/45 bg-white ring-2 ring-[#B85C38]/15'
+                      : 'border border-[#E7E0D4] bg-white'
                 }`
-              : 'inline-flex w-max max-w-full rounded-full bg-[#E7E0D4]/55 hover:bg-[#E7E0D4]/70'
+              : 'w-max cursor-pointer border border-transparent bg-[#E7E0D4]/55 hover:bg-[#E7E0D4]/70'
           }`}
         >
-          <div className={`relative ${isExpanded ? 'min-h-[42px] min-w-0 flex-1' : 'shrink-0'}`}>
+          <div className={`relative flex ${SHELL_HEIGHT} min-w-0 items-center ${isExpanded ? 'flex-1' : ''}`}>
             {showPromoLabel && (
               <span
                 aria-hidden
-                className="pointer-events-none block whitespace-nowrap px-3.5 py-2 text-[13px] font-semibold leading-none text-[#2E2A26]"
+                className="pointer-events-none shrink-0 whitespace-nowrap px-3.5 text-[13px] font-semibold leading-none text-[#2E2A26]"
               >
                 {PROMO_LABEL}
               </span>
             )}
-            <input
-              ref={inputRef}
-              value={inputValue}
-              readOnly={!isExpanded}
-              tabIndex={isExpanded ? 0 : -1}
-              onClick={() => { if (!isExpanded) onOpen(); }}
-              onChange={(e) => handleInputChange(e.target.value)}
-              onFocus={() => {
-                if (!isExpanded) onOpen();
-                setFocused(true);
-              }}
-              onBlur={handleInputBlur}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && showApply && !busy) {
-                  e.preventDefault();
-                  onApply();
-                }
-                if (e.key === 'Escape' && !inputValue.trim() && !busy) {
-                  e.preventDefault();
-                  onClose();
-                }
-              }}
-              aria-label={PROMO_LABEL}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? 'checkout-promo-error' : undefined}
-              className={`absolute inset-0 bg-transparent text-[13px] leading-none focus:outline-none ${
-                isExpanded
-                  ? `px-3.5 py-2.5 ${error ? 'text-[#BE4D3A]' : 'text-[#2E2A26]'}`
-                  : 'cursor-pointer text-transparent caret-transparent'
-              }`}
-            />
+            {isExpanded ? (
+              <input
+                ref={inputRef}
+                value={inputValue}
+                onChange={(e) => handleInputChange(e.target.value)}
+                onFocus={() => setFocused(true)}
+                onBlur={handleInputBlur}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && showApply && !busy) {
+                    e.preventDefault();
+                    onApply();
+                  }
+                  if (e.key === 'Escape' && !inputValue.trim() && !busy) {
+                    e.preventDefault();
+                    onClose();
+                  }
+                }}
+                aria-label={PROMO_LABEL}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? 'checkout-promo-error' : undefined}
+                className={`absolute inset-0 bg-transparent px-3.5 text-[13px] leading-none focus:outline-none ${
+                  error ? 'cursor-text text-[#BE4D3A]' : 'cursor-text text-[#2E2A26]'
+                }`}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={onOpen}
+                aria-label={PROMO_LABEL}
+                className="absolute inset-0 cursor-pointer bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B85C38]/30 focus-visible:ring-offset-1"
+              />
+            )}
           </div>
           {isExpanded && (
             <div className="flex shrink-0 items-center">
@@ -235,7 +236,7 @@ export function CheckoutPromoField({
             </div>
           )}
         </div>
-      </motion.div>
+      </div>
 
       <AnimatePresence initial={false}>
         {error && mode === 'input' && (

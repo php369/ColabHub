@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { Check, Loader2, Mail, Phone, ShieldCheck, XCircle } from 'lucide-react';
 import { api } from '../../../utils/api';
@@ -305,33 +305,23 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
               </div>
 
               {!result && (
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={promoMode === 'applied' ? `applied-${appliedPromoCode}` : 'editor'}
-                    initial={{ opacity: 0, y: promoMode === 'applied' ? 6 : 0 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: promoMode === 'applied' ? -4 : 0 }}
-                    transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
-                  >
-                    <CheckoutPromoField
-                      mode={promoMode}
-                      inputValue={promoInput}
-                      appliedCode={appliedPromoCode}
-                      discountAmountPaise={discountAmountPaise}
-                      subtotalPaise={subtotalPaise}
-                      busy={promoBusy}
-                      removing={promoRemoving}
-                      error={previewError}
-                      formatAmount={formatPaise}
-                      onOpen={openPromoField}
-                      onClose={closePromoField}
-                      onInputChange={setPromoInput}
-                      onApply={() => void handleApplyPromo()}
-                      onRemove={() => void handleRemovePromo()}
-                      onClearError={() => setPreviewError(null)}
-                    />
-                  </motion.div>
-                </AnimatePresence>
+                <CheckoutPromoField
+                  mode={promoMode}
+                  inputValue={promoInput}
+                  appliedCode={appliedPromoCode}
+                  discountAmountPaise={discountAmountPaise}
+                  subtotalPaise={subtotalPaise}
+                  busy={promoBusy}
+                  removing={promoRemoving}
+                  error={previewError}
+                  formatAmount={formatPaise}
+                  onOpen={openPromoField}
+                  onClose={closePromoField}
+                  onInputChange={setPromoInput}
+                  onApply={() => void handleApplyPromo()}
+                  onRemove={() => void handleRemovePromo()}
+                  onClearError={() => setPreviewError(null)}
+                />
               )}
 
               {result && discountAmountPaise > 0 && (
