@@ -165,6 +165,7 @@ describe('M3.1 — POST /billing/cancel', () => {
 
     const institute = await Institute.findById(instituteId);
     expect(institute!.cancelAtCycleEnd).toBe(true);
+    expect(institute!.cancelReason).toBe('user-requested');
     expect(institute!.accessState).toBe('active'); // full access continues through the paid cycle
   });
 

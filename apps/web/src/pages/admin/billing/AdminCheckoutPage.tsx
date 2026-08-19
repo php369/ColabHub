@@ -4,6 +4,7 @@ import { CreditCard, Loader2, CheckCircle2, XCircle, Tag } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '../../../components/ui/Button';
+import { razorpayCheckoutMethodOptions } from '../../../utils/razorpayCheckout';
 
 /**
  * M4 — throwaway admin-triggered checkout verification entry point
@@ -23,6 +24,7 @@ interface CheckoutResult {
   razorpayKeyId?: string;
   cycleOneAmountPaise: number;
   cycleTwoAmountPaise: number;
+  upiAutopaySupported?: boolean;
 }
 
 interface BillingStatus {
@@ -138,6 +140,7 @@ export function AdminCheckoutPage() {
       return;
     }
     setPaymentState('processing');
+    const method = razorpayCheckoutMethodOptions(result.upiAutopaySupported);
     const rzp = new (window as any).Razorpay({
       key: result.razorpayKeyId,
       subscription_id: result.razorpaySubscriptionId,
@@ -145,6 +148,7 @@ export function AdminCheckoutPage() {
       description: 'Subscription setup',
       image: RAZORPAY_LOGO_URL,
       theme: { color: RAZORPAY_THEME_HEX },
+      ...(method ? { method } : {}),
       handler: () => setPaymentState('success'),
       modal: { ondismiss: () => setPaymentState('dismissed') },
     });

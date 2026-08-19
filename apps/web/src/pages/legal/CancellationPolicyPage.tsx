@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { LegalPageLayout, LegalSection, TocItem } from './LegalPageLayout';
-import { Calendar, Ban, ShieldCheck, RefreshCw, Mail } from 'lucide-react';
+import { Calendar, Ban, ShieldCheck, RefreshCw, Mail, CreditCard } from 'lucide-react';
 
 const LAST_UPDATED = 'August 19, 2026';
 const CONTACT_EMAIL = 'support@colabhub.in';
@@ -8,9 +8,10 @@ const CONTACT_EMAIL = 'support@colabhub.in';
 const TOC: TocItem[] = [
   { id: 'cancel-1', heading: '1. How cancellation works' },
   { id: 'cancel-2', heading: '2. Access after you cancel' },
-  { id: 'cancel-3', heading: '3. What is not cancelled' },
-  { id: 'cancel-4', heading: '4. Resubscribing' },
-  { id: 'cancel-5', heading: '5. Contact' },
+  { id: 'cancel-3', heading: '3. Automatic end at cycle close' },
+  { id: 'cancel-4', heading: '4. What is not cancelled' },
+  { id: 'cancel-5', heading: '5. Resubscribing' },
+  { id: 'cancel-6', heading: '6. Contact' },
 ];
 
 export function CancellationPolicyPage() {
@@ -57,7 +58,36 @@ export function CancellationPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="cancel-3" heading="3. What is not cancelled" icon={ShieldCheck}>
+      <LegalSection id="cancel-3" heading="3. Automatic end at cycle close" icon={CreditCard}>
+        <p>
+          You do not have to use Cancel subscription for the subscription to end when the current
+          paid cycle finishes. The two cases below keep access through that paid cycle and then
+          withdraw it. Neither is a refund of amounts already charged — see the{' '}
+          <Link to="/refund" className="underline hover:text-text font-medium text-primary">
+            Refund Policy
+          </Link>
+          .
+        </p>
+        <p>
+          Payment method removed. If a payment method was added and is later deleted, expires, or
+          can no longer be debited, you keep access until the end of the cycle already paid. We do
+          not take the next charge. Access is then withdrawn. This applies whether or not DNS
+          verification was completed.
+        </p>
+        <p>
+          DNS still unverified. If you have paid the first cycle but have not completed domain
+          (DNS) verification by the end of that cycle, the subscription does not renew. Access to
+          finish DNS setup remains until that cycle ends; the subscription then ends. Completing
+          DNS verification during the paid cycle unlocks the portal for the remainder of that
+          cycle. A successful payment shows intent to take the first cycle — failing to verify DNS
+          does not cancel that cycle or create a refund.
+        </p>
+        <p>
+          When we schedule this kind of end, we notify the point of contact on file.
+        </p>
+      </LegalSection>
+
+      <LegalSection id="cancel-4" heading="4. What is not cancelled" icon={ShieldCheck}>
         <p>
           Cancelling the subscription does not delete your data on request by itself. Records remain
           subject to the{' '}
@@ -72,7 +102,7 @@ export function CancellationPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="cancel-4" heading="4. Resubscribing" icon={RefreshCw}>
+      <LegalSection id="cancel-5" heading="5. Resubscribing" icon={RefreshCw}>
         <p>
           After a subscription has fully ended, contact your ColabHub account owner or{' '}
           <a href={`mailto:${CONTACT_EMAIL}`} className="underline hover:text-text font-medium text-primary">
@@ -83,7 +113,7 @@ export function CancellationPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="cancel-5" heading="5. Contact" icon={Mail}>
+      <LegalSection id="cancel-6" heading="6. Contact" icon={Mail}>
         <p>
           Questions about cancellation: {' '}
           <a href={`mailto:${CONTACT_EMAIL}`} className="underline hover:text-text font-medium text-primary">

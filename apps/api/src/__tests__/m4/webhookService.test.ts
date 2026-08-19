@@ -14,10 +14,29 @@ import mongoose from 'mongoose';
 import { connectDatabase } from '../../config/database';
 import { Institute } from '../../models/Institute';
 import { PaymentRecord } from '../../models/PaymentRecord';
+import { PromoCode } from '../../models/PromoCode';
 import { RazorpayWebhookEvent } from '../../models/RazorpayWebhookEvent';
+import { User } from '../../models/User';
 import { invalidateInstituteCache, getEffectiveAccessState } from '../../services/instituteService';
 import { processRazorpayWebhook, WebhookVerificationError } from '../../services/paymentGateway/webhookService';
 import { StorageService } from '../../services/storageService';
+
+const mockCancelSubscription = jest.fn(async () => undefined);
+jest.mock('../../services/paymentGateway/razorpayGateway', () => {
+  const actual = jest.requireActual('../../services/paymentGateway/razorpayGateway') as typeof import('../../services/paymentGateway/razorpayGateway');
+  return {
+    ...actual,
+    getRazorpayGateway: () => {
+      const gateway = actual.getRazorpayGateway();
+      return {
+        ...gateway,
+        verifyWebhookSignature: gateway.verifyWebhookSignature.bind(gateway),
+        cancelSubscription: (...args: unknown[]) => mockCancelSubscription(...args),
+        pauseSubscription: jest.fn(async () => undefined),
+      };
+    },
+  };
+});
 
 const WEBHOOK_SECRET = 'dummy_webhook_secret'; // matches __tests__/setup.ts
 
@@ -183,6 +202,7 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     // jest.config's resetMocks:true wipes mock implementations before every test, so this must
     // be re-applied here (a beforeAll-only setup would only survive the first test in the file).
     (StorageService.uploadFile as jest.Mock).mockResolvedValue({ url: 'r2://invoices/test.pdf', path: 'invoices/test.pdf', size: 100 });
+    mockCancelSubscription.mockResolvedValue(undefined);
     const institute = await Institute.create({
       name: 'M4 Webhook Test University',
       status: 'active',
@@ -320,6 +340,27 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     const institute = await Institute.findById(instituteId);
     expect(institute!.billingStatus).toBe('failed');
     expect(institute!.accessState).toBe('overdue'); // still within grace — not force-suspended
+    expect(institute!.cancelAtCycleEnd).toBeFalsy();
+    expect(mockCancelSubscription).not.toHaveBeenCalled();
+  });
+
+  it('subscription.halted on an active institute keeps access and schedules cycle-end cancel', async () => {
+    const subId = `sub_${instituteId}_halt_active`;
+    await Institute.updateOne({ _id: instituteId }, {
+      razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active',
+      nextBillingDate: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000),
+    });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionHaltedPayload(subId));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('halt-active'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBe('active');
+    expect(institute!.billingStatus).toBe('active');
+    expect(institute!.cancelAtCycleEnd).toBe(true);
+    expect(institute!.cancelReason).toBe('payment-method-removed');
+    expect(mockCancelSubscription).toHaveBeenCalledWith(subId, true);
   });
 
   it('a recovered payment (was overdue) restores accessState to active', async () => {
@@ -456,6 +497,22 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     expect(institute!.billingStatus).toBe('cancelled');
   });
 
+  it('subscription.cancelled after unpaid DNS withdraws access (frozen-pending-dns → cancelled)', async () => {
+    const subId = `sub_${instituteId}_dns_end`;
+    await Institute.updateOne({ _id: instituteId }, {
+      razorpaySubscriptionId: subId, accessState: 'frozen-pending-dns', billingStatus: 'active',
+      cancelAtCycleEnd: true, cancelReason: 'dns-unverified',
+    });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionCancelledPayload(subId));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('dns-cancelled'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBe('cancelled');
+    expect(institute!.billingStatus).toBe('cancelled');
+  });
+
   it('zero-charge pending checkout unlocks on subscription.authenticated, not on a ₹0 charge', async () => {
     const subId = `sub_${instituteId}_zero`;
     await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: subId });
@@ -514,5 +571,51 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
 
     const records = await PaymentRecord.find({ instituteId, razorpaySubscriptionId: subId });
     expect(records).toHaveLength(1); // not created twice
+  });
+
+  it('increments promo usedCount on first successful capture only, not on redelivery or later cycles', async () => {
+    const admin = await User.create({
+      email: `m4-webhook-promo-${Date.now()}@srmap.edu.in`, name: 'Admin', role: 'admin', googleId: `g-wh-${Date.now()}`,
+    });
+    const promo = await PromoCode.create({
+      code: `WHSAVE-${Date.now()}`, discountType: 'percent', discountValue: 10, active: true, createdBy: admin._id,
+    });
+
+    const subId = `sub_${instituteId}_promo_count`;
+    await Institute.updateOne({ _id: instituteId }, {
+      razorpaySubscriptionId: subId,
+      appliedPromoCode: promo.code,
+      recurringCycleAmounts: {
+        subtotal: 40_00_000, discountAmount: 4_00_000, cgst: 3_24_000, sgst: 3_24_000, igst: 0, total: 42_48_000,
+      },
+    });
+    invalidateInstituteCache();
+
+    await PaymentRecord.create({
+      instituteId, subtotal: 40_00_000, discountAmount: 4_00_000, promoCodeUsed: promo.code,
+      taxAmount: { cgst: 3_24_000, sgst: 3_24_000, igst: 0 },
+      total: 42_48_000, status: 'pending', razorpaySubscriptionId: subId, timestamp: new Date(),
+      billedTo: 'university',
+      payer: { name: 'Jane POC', email: 'poc@example.com', mobile: '9876543210' },
+      addressee: { legalName: 'Test University Legal', gstin: '27AAAAA0000A1Z5', line1: '1 Campus Rd', city: 'Mumbai', state: 'Maharashtra', pin: '400001' },
+    });
+
+    const cycle1 = JSON.stringify(subscriptionChargedPayload({
+      subscriptionId: subId, paymentId: 'pay_promo_c1', paidCount: 1, amount: 42_48_000, chargeAt: 1789299797,
+    }));
+    await processRazorpayWebhook(Buffer.from(cycle1), sign(cycle1), eventIdFor('promo-c1'));
+    expect((await PromoCode.findById(promo._id))!.usedCount).toBe(1);
+
+    await processRazorpayWebhook(Buffer.from(cycle1), sign(cycle1), eventIdFor('promo-c1-retry'));
+    expect((await PromoCode.findById(promo._id))!.usedCount).toBe(1);
+
+    const cycle2 = JSON.stringify(subscriptionChargedPayload({
+      subscriptionId: subId, paymentId: 'pay_promo_c2', paidCount: 2, amount: 42_48_000, chargeAt: 1791978197,
+    }));
+    await processRazorpayWebhook(Buffer.from(cycle2), sign(cycle2), eventIdFor('promo-c2'));
+    expect((await PromoCode.findById(promo._id))!.usedCount).toBe(1);
+
+    await PromoCode.deleteMany({ _id: promo._id });
+    await User.deleteMany({ _id: admin._id });
   });
 });

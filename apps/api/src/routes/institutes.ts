@@ -1135,6 +1135,8 @@ router.get('/me/dns-status', authenticate, authorize('admin', 'institute-admin')
       dnsVerificationToken: institute.dnsVerificationToken,
       dnsVerificationStatus: getDnsVerificationStatus(institute),
       complete: isDnsVerificationComplete(institute),
+      nextBillingDate: institute.nextBillingDate?.toISOString(),
+      cancelAtCycleEnd: !!institute.cancelAtCycleEnd,
     },
   });
 }));

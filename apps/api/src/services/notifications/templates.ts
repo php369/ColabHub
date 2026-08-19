@@ -352,6 +352,64 @@ registerSimple('billing.subscription-completed',
   () => `Subscription cycle limit reached`,
   () => `Your institute's billing subscription has reached its cycle limit and will not auto-renew further. Contact support to set up continued billing.`);
 
+registerSimple('billing.subscription-cancelled',
+  () => `Your ColabHub subscription has ended`,
+  () => `Your ColabHub subscription has ended and portal access for this institute has been withdrawn. If you would like to subscribe again, write to support@colabhub.in — we would be glad to help you start a new subscription.`);
+
+registerSimple('billing.dns-unverified-ending',
+  () => `Subscription will not renew — domain verification incomplete`,
+  d => `Your first billing cycle was paid and is not refundable. Domain (DNS) verification is still incomplete, so this subscription will not renew. You can finish DNS setup until ${formatDateTime(d.endDate) || 'the end of the paid cycle'}. After that date, access is withdrawn. Completing verification before then unlocks the portal for the rest of this paid cycle.`);
+
+registerSimple('billing.payment-method-removed',
+  () => `Payment method removed — access continues until period end`,
+  d => `The payment method on this subscription is no longer available, so the subscription will not renew. You keep access until ${formatDateTime(d.endDate) || 'the end of the cycle already paid'}. After that date, access is withdrawn. This is not a refund of the current cycle.`);
+
+registerTemplate('billing.access-revoked-dns', (d) => {
+  const name = String(d.pocName || '').trim() || 'there';
+  const institute = String(d.instituteName || 'your institution');
+  const subject = `Access to ColabHub has ended — ${institute}`;
+  const text =
+    `Dear ${name},\n\n`
+    + `Thank you for starting with ColabHub for ${institute}.\n\n`
+    + `Your first billing cycle was paid. Completing domain (DNS) verification was required to unlock the portal. That step was not finished by the end of the paid cycle, so the subscription has now ended and access for this institute has been withdrawn.\n\n`
+    + `The amount already paid is not refundable. A successful payment shows intent to take that first cycle; DNS verification is an onboarding obligation, not a condition that reverses a completed charge. Please see our Refund Policy for the full terms.\n\n`
+    + `If you decide to use ColabHub again, write to support@colabhub.in. We will help you start a new subscription. We hope to work with you in the future.\n\n`
+    + `The ColabHub team`;
+  return {
+    subject,
+    text,
+    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+      + `<p>Dear ${escapeHtml(name)},</p>`
+      + `<p>Thank you for starting with ColabHub for <strong>${escapeHtml(institute)}</strong>.</p>`
+      + `<p>Your first billing cycle was paid. Completing domain (DNS) verification was required to unlock the portal. That step was not finished by the end of the paid cycle, so the subscription has now ended and access for this institute has been withdrawn.</p>`
+      + `<p>The amount already paid is not refundable. A successful payment shows intent to take that first cycle; DNS verification is an onboarding obligation, not a condition that reverses a completed charge. Please see our Refund Policy for the full terms.</p>`
+      + `<p>If you decide to use ColabHub again, write to <a href="mailto:support@colabhub.in">support@colabhub.in</a>. We will help you start a new subscription. We hope to work with you in the future.</p>`
+      + `<p>The ColabHub team</p>`
+      + `</div>`,
+  };
+});
+
+registerTemplate('billing.access-revoked-payment-method', (d) => {
+  const name = String(d.pocName || '').trim() || 'there';
+  const institute = String(d.instituteName || 'your institution');
+  const subject = `Access to ColabHub has ended — ${institute}`;
+  const text =
+    `Dear ${name},\n\n`
+    + `Your ColabHub subscription for ${institute} has ended. The payment method on file was no longer available, so the subscription could not renew. Access for this institute has now been withdrawn.\n\n`
+    + `The cycle already paid is not refunded. If you would like to subscribe again, write to support@colabhub.in — we would be glad to help.\n\n`
+    + `The ColabHub team`;
+  return {
+    subject,
+    text,
+    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+      + `<p>Dear ${escapeHtml(name)},</p>`
+      + `<p>Your ColabHub subscription for <strong>${escapeHtml(institute)}</strong> has ended. The payment method on file was no longer available, so the subscription could not renew. Access for this institute has now been withdrawn.</p>`
+      + `<p>The cycle already paid is not refunded. If you would like to subscribe again, write to <a href="mailto:support@colabhub.in">support@colabhub.in</a> — we would be glad to help.</p>`
+      + `<p>The ColabHub team</p>`
+      + `</div>`,
+  };
+});
+
 // ---------------------------------------------------------------------------
 // M2 — self-serve/admin-mediated enrollment templates.
 // ---------------------------------------------------------------------------

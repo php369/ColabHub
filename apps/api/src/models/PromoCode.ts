@@ -17,6 +17,7 @@ export interface IPromoCode extends Document {
   discountType: PromoDiscountType;
   discountValue: number;
   maxUses?: number;
+  /** Successful captured first-cycle payments only. Abandoned checkouts do not increment this. */
   usedCount: number;
   expiresAt?: Date;
   /** Unset = valid for either tier. */
@@ -27,8 +28,8 @@ export interface IPromoCode extends Document {
   duration: PromoDuration;
   /**
    * `open` — anyone can redeem (subject to maxUses / expiry).
-   * `single-institute` — the first checkout *attempt* locks the code, even if they never pay.
-   * Anyone else sees a generic invalid error so a leak or an abandoned cart cannot become an open discount.
+   * `single-institute` locks on the first checkout *attempt* via `lockedToInstituteId`,
+   * even if that university never pays. There is no release-lock: issue a new code instead.
    */
   redemptionScope: PromoRedemptionScope;
   /** Recurring only. Unset = keep discounting until the code is revoked. Cycle 1 counts. */

@@ -22,8 +22,32 @@ const RAZORPAY_API_BASE = 'https://api.razorpay.com/v1';
 /** Razorpay rejects plan and addon amounts below ₹1. Never send 0 to /plans or addons. */
 export const RAZORPAY_MIN_AMOUNT_PAISE = 100;
 
+/** NPCI UPI Autopay typical ceiling. Checkout's UPI QR 400s above this on the *mandate* amount. */
+export const UPI_AUTOPAY_LIMIT_PAISE = 15_00_000;
+
 export function isRazorpayBillable(amountPaise: number): boolean {
   return amountPaise >= RAZORPAY_MIN_AMOUNT_PAISE;
+}
+
+/**
+ * Whether Standard Checkout can mint a UPI Autopay QR for this subscription.
+ * Uses the amounts Razorpay will actually mandate (addon / plan), not the list price.
+ * Unlimited 100% recurring uses a ₹1 hold plan (Razorpay cannot take a ₹0 plan).
+ */
+export function upiAutopaySupported(args: {
+  cycleOneTotalPaise: number;
+  cycleTwoTotalPaise: number;
+  unlimitedHundredOffHold?: boolean;
+}): boolean {
+  if (args.unlimitedHundredOffHold) return true;
+  const authPaise = isRazorpayBillable(args.cycleOneTotalPaise)
+    ? args.cycleOneTotalPaise
+    : args.cycleTwoTotalPaise;
+  return (
+    isRazorpayBillable(authPaise)
+    && authPaise <= UPI_AUTOPAY_LIMIT_PAISE
+    && args.cycleTwoTotalPaise <= UPI_AUTOPAY_LIMIT_PAISE
+  );
 }
 
 /** Log-only stub plan ids — never valid against the live Razorpay API. */

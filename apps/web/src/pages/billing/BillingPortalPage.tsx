@@ -19,6 +19,7 @@ import {
   type PaymentMethodSnapshot,
 } from '@/components/billing/CardNetworkLogo';
 import { RAZORPAY_PRIVACY_URL, RAZORPAY_TERMS_URL } from '@/utils/razorpayLegal';
+import { razorpayCheckoutMethodOptions, razorpayPrefill, UPI_AUTOPAY_LIMIT_PAISE } from '@/utils/razorpayCheckout';
 
 /**
  * M3.1 — the billing portal. Standalone page, no AppLayout/Sidebar. Sibling of
@@ -61,7 +62,7 @@ interface BillingStatus {
   cardOnFile?: CardOnFile;
   razorpayKeyId?: string;
   recurringCycleAmounts?: { subtotal: number; cgst: number; sgst: number; igst: number; total: number };
-  pointOfContact?: { name?: string };
+  pointOfContact?: { name?: string; email?: string; phone?: string };
 }
 
 interface InvoiceRow {
@@ -78,6 +79,8 @@ interface CheckoutResult {
   razorpaySubscriptionId: string;
   razorpayKeyId?: string;
   cycleOneAmountPaise: number;
+  cycleTwoAmountPaise?: number;
+  upiAutopaySupported?: boolean;
 }
 
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
@@ -187,6 +190,9 @@ export function BillingPortalPage() {
       }
       const ready = await loadRazorpayCheckoutScript();
       if (!ready || !(window as any).Razorpay) throw new Error('Could not load the payment element — check your connection and try again.');
+      const poc = statusQuery.data?.pointOfContact;
+      const method = razorpayCheckoutMethodOptions(res.data.upiAutopaySupported);
+      const prefill = razorpayPrefill({ name: poc?.name, email: poc?.email, phone: poc?.phone });
       const rzp = new (window as any).Razorpay({
         key: res.data.razorpayKeyId,
         subscription_id: res.data.razorpaySubscriptionId,
@@ -194,6 +200,8 @@ export function BillingPortalPage() {
         description: 'Subscription setup',
         image: RAZORPAY_LOGO_URL,
         theme: { color: RAZORPAY_THEME_HEX },
+        ...(prefill ? { prefill } : {}),
+        ...(method ? { method } : {}),
         handler: () => {
           toast.success('Payment received — confirming with your bank now.');
           void statusQuery.refetch();
@@ -225,6 +233,13 @@ export function BillingPortalPage() {
       setChangingCard(false);
       return;
     }
+    const poc = status.pointOfContact;
+    const method = razorpayCheckoutMethodOptions(
+      !!status.recurringCycleAmounts
+      && status.recurringCycleAmounts.total > 0
+      && status.recurringCycleAmounts.total <= UPI_AUTOPAY_LIMIT_PAISE,
+    );
+    const prefill = razorpayPrefill({ name: poc?.name, email: poc?.email, phone: poc?.phone });
     const rzp = new (window as any).Razorpay({
       key: status.razorpayKeyId,
       subscription_id: status.razorpaySubscriptionId,
@@ -233,6 +248,8 @@ export function BillingPortalPage() {
       description: 'Update payment card',
       image: RAZORPAY_LOGO_URL,
       theme: { color: RAZORPAY_THEME_HEX },
+      ...(prefill ? { prefill } : {}),
+      ...(method ? { method } : {}),
       handler: () => {
         setChangingCard(false);
         toast.success('Card updated — this takes effect from your next billing cycle.');

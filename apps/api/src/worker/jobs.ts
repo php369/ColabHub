@@ -3,6 +3,7 @@ import { purgeExpiredNotifications } from '../services/notifications/retentionSe
 import { runDigestJob } from '../services/notifications/digestService';
 import { runDeadlineReminders } from '../services/deadlineReminderService';
 import { runGracePeriodExpiryCheck } from '../services/paymentGateway/gracePeriodJob';
+import { runUnverifiedDnsSubscriptionExpiry } from '../services/paymentGateway/dnsUnverifiedJob';
 import { purgeAbandonedEnrollments } from '../services/enrollmentCleanupService';
 import { acquireJobLock } from './jobLock';
 import { logger } from '../utils/logger';
@@ -85,6 +86,17 @@ const jobs: JobDefinition[] = [
       const result = await runGracePeriodExpiryCheck();
       if (result.suspended > 0) {
         logger.info(`Grace period expiry: suspended ${result.suspended} institute(s) for non-payment`);
+      }
+    },
+  },
+  {
+    name: 'billing-dns-unverified-cycle-end',
+    schedule: '*/15 * * * *',
+    fallbackIntervalMs: 15 * 60 * 1000,
+    run: async () => {
+      const result = await runUnverifiedDnsSubscriptionExpiry();
+      if (result.scheduled > 0) {
+        logger.info(`DNS-unverified cycle end: scheduled cancellation for ${result.scheduled} institute(s)`);
       }
     },
   },

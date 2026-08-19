@@ -18,6 +18,8 @@ interface DnsStatusResponse {
   dnsVerificationToken?: string;
   dnsVerificationStatus: DnsDomainStatus[];
   complete: boolean;
+  nextBillingDate?: string;
+  cancelAtCycleEnd?: boolean;
 }
 
 /**
@@ -75,8 +77,10 @@ export function InstituteFrozenDnsModal({ isOpen }: { isOpen: boolean }) {
           <ShieldAlert className="mx-auto mb-3 h-9 w-9 text-warning" />
           <h2 className="font-heading text-lg font-bold text-text">One step left — prove domain ownership</h2>
           <p className="mt-1 text-sm text-textSecondary">
-            Your payment went through. Add a DNS TXT record for each domain below, then verify — the rest of your
-            portal unlocks the moment you do.
+            Payment for this first billing cycle is complete and is not refundable, even if DNS is
+            never verified. Add a DNS TXT record for each domain below, then verify — the portal
+            unlocks when you do. If verification is not finished by the end of this paid cycle, the
+            subscription does not renew and ends then.
           </p>
         </div>
 
@@ -126,7 +130,10 @@ export function InstituteFrozenDnsModal({ isOpen }: { isOpen: boolean }) {
               {verifyMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
               Verify now
             </button>
-            <p className="text-center text-xs text-textSecondary">DNS changes can take a few minutes to propagate — it's fine to check back later.</p>
+            <p className="text-center text-xs text-textSecondary">
+              DNS changes can take a few minutes to propagate — it&apos;s fine to check back later.
+              {data.nextBillingDate ? ` Verify before ${new Date(data.nextBillingDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} so the subscription can continue.` : ''}
+            </p>
           </div>
         )}
       </motion.div>

@@ -16,6 +16,7 @@ describe('P8 — worker job registry (D25)', () => {
     const status = getJobsStatus();
     expect(status.initialized).toBe(false);
     expect(status.jobs.some((j) => j.name === 'window-status-update')).toBe(true);
+    expect(status.jobs.some((j) => j.name === 'billing-dns-unverified-cycle-end')).toBe(true);
   });
 
   it('initializeJobs() is idempotent and reports mode after starting', () => {

@@ -175,6 +175,11 @@ export async function cancelPendingCheckoutsForCode(code: string): Promise<numbe
   return records.length;
 }
 
+export async function recordSuccessfulPromoRedemption(code: string | undefined): Promise<void> {
+  if (!code) return;
+  await PromoCode.updateOne({ code: code.trim().toUpperCase() }, { $inc: { usedCount: 1 } });
+}
+
 export async function lockSingleInstitutePromoOnPayment(code: string, instituteId: IInstitute['_id']): Promise<void> {
   const normalized = code.trim().toUpperCase();
   await PromoCode.updateOne(
@@ -185,7 +190,6 @@ export async function lockSingleInstitutePromoOnPayment(code: string, instituteI
     },
     {
       $set: { lockedToInstituteId: instituteId },
-      $inc: { usedCount: 1 },
     },
   );
 }

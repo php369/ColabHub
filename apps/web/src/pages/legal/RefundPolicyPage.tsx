@@ -1,16 +1,17 @@
 import { Link } from 'react-router-dom';
 import { LegalPageLayout, LegalSection, TocItem } from './LegalPageLayout';
-import { Receipt, Ban, RefreshCw, CreditCard, Mail } from 'lucide-react';
+import { Receipt, Ban, RefreshCw, CreditCard, Mail, Globe } from 'lucide-react';
 
 const LAST_UPDATED = 'August 19, 2026';
 const CONTACT_EMAIL = 'support@colabhub.in';
 
 const TOC: TocItem[] = [
   { id: 'refund-1', heading: '1. Paid cycles' },
-  { id: 'refund-2', heading: '2. Failed or duplicate charges' },
-  { id: 'refund-3', heading: '3. How refunds are issued' },
-  { id: 'refund-4', heading: '4. GST invoices' },
-  { id: 'refund-5', heading: '5. Contact' },
+  { id: 'refund-2', heading: '2. Domain (DNS) verification' },
+  { id: 'refund-3', heading: '3. Failed or duplicate charges' },
+  { id: 'refund-4', heading: '4. How refunds are issued' },
+  { id: 'refund-5', heading: '5. GST invoices' },
+  { id: 'refund-6', heading: '6. Contact' },
 ];
 
 export function RefundPolicyPage() {
@@ -45,7 +46,35 @@ export function RefundPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="refund-2" heading="2. Failed or duplicate charges" icon={CreditCard}>
+      <LegalSection id="refund-2" heading="2. Domain (DNS) verification" icon={Globe}>
+        <p>
+          A successful payment for the first billing cycle — including a cycle discounted to zero
+          after a promo code, once you have authorised a payment method — is confirmation that you
+          intend to take that cycle of the service. Completing payment creates a binding first
+          cycle. It is not a trial, reservation, or hold that becomes free if you later skip or
+          fail domain (DNS) verification.
+        </p>
+        <p>
+          You must complete DNS verification to unlock the rest of the portal. Until you do, access
+          is limited to the verification steps. That limitation does not mean the paid cycle was
+          unused, unsuccessful, or eligible for a refund. We do not refund a successfully paid
+          first cycle because DNS records were never published, were published incorrectly, were
+          published too late, because verification was left incomplete, or because you paid before
+          you were ready to verify.
+        </p>
+        <p>
+          If DNS is still unverified at the end of that paid cycle, the subscription does not renew
+          and no further charge is taken for a following cycle. The amount already paid remains
+          non-refundable. Verifying DNS during the paid cycle unlocks the portal for the remainder
+          of that cycle; whether a later cycle is billed then follows the ordinary subscription and{' '}
+          <Link to="/cancellation" className="underline hover:text-text font-medium text-primary">
+            Cancellation Policy
+          </Link>
+          .
+        </p>
+      </LegalSection>
+
+      <LegalSection id="refund-3" heading="3. Failed or duplicate charges" icon={CreditCard}>
         <p>
           A failed payment is not a completed charge and does not need a refund. If you were charged
           twice for the same cycle, or charged after a cancellation had already taken effect, write
@@ -54,7 +83,7 @@ export function RefundPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="refund-3" heading="3. How refunds are issued" icon={RefreshCw}>
+      <LegalSection id="refund-4" heading="4. How refunds are issued" icon={RefreshCw}>
         <p>
           Approved refunds are processed back through Razorpay to the original payment method. Bank
           posting times are outside our control. We will confirm by email when a refund has been
@@ -62,7 +91,7 @@ export function RefundPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="refund-4" heading="4. GST invoices" icon={Receipt}>
+      <LegalSection id="refund-5" heading="5. GST invoices" icon={Receipt}>
         <p>
           Each successful payment produces our itemized GST invoice (and Razorpay&apos;s own receipt
           where available). Issued invoices are snapshots and are not edited after the fact. A
@@ -71,7 +100,7 @@ export function RefundPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="refund-5" heading="5. Contact" icon={Mail}>
+      <LegalSection id="refund-6" heading="6. Contact" icon={Mail}>
         <p>
           Refund requests:{' '}
           <a href={`mailto:${CONTACT_EMAIL}`} className="underline hover:text-text font-medium text-primary">

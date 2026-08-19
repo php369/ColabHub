@@ -15,9 +15,9 @@ import { endRecurringPromoForCode, cancelPendingCheckoutsForCode } from '../serv
  * `terms.ts`'s `/project-types` staying admin-only).
  *
  * Redemption "viewing" (M5's own task list) isn't a separate ledger — MD8's `PromoCode.usedCount`
- * is the running total, and `GET /:id/redemptions` below reconstructs the actual per-institute list
- * from `PaymentRecord.promoCodeUsed` (MD11's own invoice ledger), since M4 never built a dedicated
- * redemption record on `Institute` (recorded as a deferred gap in that phase's evidence).
+ * is successful captured payments only (abandoned checkouts do not increment it), and
+ * `GET /:id/redemptions` below reconstructs the actual per-institute list
+ * from `PaymentRecord.promoCodeUsed` (MD11's own invoice ledger).
  */
 
 const router = Router();
@@ -177,8 +177,7 @@ router.delete('/:id', authenticate, authorize('admin'), asyncHandler(async (req:
 
 /**
  * Reconstructs redemptions from `PaymentRecord.promoCodeUsed` rather than trusting `usedCount`
- * alone — `usedCount` (MD8) increments at checkout *creation*, so an abandoned checkout inflates it
- * without a matching successful charge; this list only ever shows real, captured payments.
+ * alone — `usedCount` increments on successful capture, matching this list.
  */
 router.get('/:id/redemptions', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
   const promo = await PromoCode.findById(req.params.id);

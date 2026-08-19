@@ -8,6 +8,7 @@ import { CheckoutPromoField, PROMO_INVALID_MESSAGE, type CheckoutPromoMode } fro
 import { Skeleton } from '../../../components/ui/skeleton';
 import { PRICING_INCLUDED, PRICING_TIERS, formatPlanSeatLabel } from '../../../utils/pricing';
 import { RAZORPAY_PRIVACY_URL, RAZORPAY_TERMS_URL } from '../../../utils/razorpayLegal';
+import { razorpayCheckoutMethodOptions, razorpayPrefill } from '../../../utils/razorpayCheckout';
 
 /**
  * M2: the real payment handoff into M4's checkout core — shared by both tiers. Standard tier
@@ -39,6 +40,7 @@ interface PreviewResult {
   promoRecurring?: boolean;
   promoRecurringCycleLimit?: number;
   cycleTwoAmountPaise?: number;
+  upiAutopaySupported?: boolean;
 }
 
 interface CheckoutResult {
@@ -51,6 +53,7 @@ interface CheckoutResult {
   discountAmountPaise: number;
   taxPaise: number;
   promoCode?: string;
+  upiAutopaySupported?: boolean;
 }
 
 interface BillingSummary {
@@ -212,6 +215,8 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
       return;
     }
     setPaymentState('processing');
+    const method = razorpayCheckoutMethodOptions(checkoutResult.upiAutopaySupported);
+    const prefill = razorpayPrefill({ name: contactName, email: contactEmail, phone: contactPhone });
     const rzp = new (window as any).Razorpay({
       key: checkoutResult.razorpayKeyId,
       subscription_id: checkoutResult.razorpaySubscriptionId,
@@ -219,6 +224,8 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
       description: name ? `${name} — subscription setup` : 'Subscription setup',
       image: RAZORPAY_LOGO_URL,
       theme: { color: RAZORPAY_THEME_HEX },
+      ...(prefill ? { prefill } : {}),
+      ...(method ? { method } : {}),
       handler: () => {
         setPaymentState('captured');
         toast.success(
@@ -232,7 +239,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
     });
     rzp.on('payment.failed', () => setPaymentState('dismissed'));
     rzp.open();
-  }, [name, onPaid]);
+  }, [name, onPaid, contactName, contactEmail, contactPhone]);
 
   // Single click does both steps: create the (idempotent, promo-locked) checkout, then hand
   // straight off to Razorpay's modal — no second click needed. Once `result` exists (e.g. the
@@ -444,9 +451,13 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
 
               <h2 className="mt-7 text-base font-semibold text-[#2E2A26]">Payment</h2>
               <p className="mt-1.5 text-sm leading-relaxed text-[#7A736A]">
-                {totalPaise === 0
-                  ? 'Today is ₹0. Razorpay still needs a card or UPI so billing can start later if this offer ends.'
-                  : "You'll securely enter your card, UPI, or netbanking details in Razorpay's window."}
+                {(result?.upiAutopaySupported ?? preview?.upiAutopaySupported)
+                  ? (totalPaise === 0
+                    ? 'Today is ₹0. Razorpay will save a card or UPI mandate so billing can start later if this offer ends. They may show ₹1 — that is their minimum to register Autopay, not your plan price.'
+                    : "You'll securely enter your card, UPI, or netbanking details in Razorpay's window.")
+                  : (totalPaise === 0
+                    ? 'Today is ₹0, but later cycles are above ₹15,000, so UPI Autopay (including the QR) cannot cover this subscription. Use card or net banking.'
+                    : "You'll securely enter card or net banking details in Razorpay's window. UPI Autopay (including the QR) is not available when the recurring mandate is above ₹15,000 — that is an NPCI limit, not a ColabHub restriction.")}
               </p>
 
               <button

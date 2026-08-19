@@ -7,7 +7,8 @@ import { sendNotification } from '../notifications/notificationService';
 import { audit } from '../auditService';
 import { invalidateInstituteCache } from '../instituteService';
 import { provisionInstituteOnFirstPayment } from '../instituteProvisioningService';
-import { lockSingleInstitutePromoOnPayment, endRecurringPromoOnInstitute, computeRecurringSnapshot } from './promoRecurring';
+import { lockSingleInstitutePromoOnPayment, endRecurringPromoOnInstitute, computeRecurringSnapshot, recordSuccessfulPromoRedemption } from './promoRecurring';
+import { scheduleCancelAtCycleEnd } from './dnsUnverifiedJob';
 import { STANDARD_TIER_MONTHLY_PRICE_PAISE } from './pricingService';
 import { config } from '../../config/environment';
 import { logger } from '../../utils/logger';
@@ -176,6 +177,11 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
     record.ourInvoiceNumber = invoice.invoiceNumber;
     record.ourInvoiceUrl = invoice.url;
     await record.save();
+    // usedCount is successful first-cycle redemptions only — later cycles reuse the same code
+    // on the invoice but must not burn another maxUses slot.
+    if (isCycleOne) {
+      await recordSuccessfulPromoRedemption(record.promoCodeUsed);
+    }
   } else {
     invoice = { invoiceNumber: record.ourInvoiceNumber ?? '', url: record.ourInvoiceUrl ?? '' };
   }
@@ -275,9 +281,16 @@ async function handleSubscriptionHalted(payload: any): Promise<void> {
   const institute = await findInstituteBySubscription(sub.id);
   if (!institute) return;
 
-  // Razorpay's own retry schedule is exhausted. Our 2-day grace period (started on the first
-  // subscription.pending) is the enforcement authority for the actual lockout — handled lazily by
-  // middleware/auth.ts's per-request re-derivation and the grace-expiry worker job, not here.
+  // Mandate gone / retries exhausted. Keep the paid cycle: schedule cancel at cycle end
+  // rather than mid-cycle lockout. Failed-charge grace (subscription.pending → overdue)
+  // still applies when a method is on file but a debit failed.
+  const keepThroughPaidCycle = institute.accessState === 'active'
+    || institute.accessState === 'frozen-pending-dns';
+  if (keepThroughPaidCycle) {
+    await scheduleCancelAtCycleEnd(institute, 'payment-method-removed');
+    return;
+  }
+
   institute.billingStatus = 'failed';
   await institute.save();
   invalidateInstituteCache();
@@ -335,6 +348,7 @@ async function handleSubscriptionCancelled(payload: any): Promise<void> {
   // *request*, matching the plan's "full access through the paid cycle" decision.
   institute.billingStatus = 'cancelled';
   institute.accessState = 'cancelled';
+  const cancelReason = institute.cancelReason;
   await institute.save();
   invalidateInstituteCache();
 
@@ -342,10 +356,17 @@ async function handleSubscriptionCancelled(payload: any): Promise<void> {
     action: 'billing.subscription-cancelled',
     entity: 'Institute',
     entityId: institute._id,
-    after: { subscriptionId: sub.id, wasScheduled: !!institute.cancelAtCycleEnd },
+    after: { subscriptionId: sub.id, wasScheduled: !!institute.cancelAtCycleEnd, reason: cancelReason },
   });
 
-  await notifyInstituteAdmins(institute, 'billing.subscription-cancelled', {});
+  const endedTemplate =
+    cancelReason === 'dns-unverified' ? 'billing.access-revoked-dns'
+    : cancelReason === 'payment-method-removed' ? 'billing.access-revoked-payment-method'
+    : 'billing.subscription-cancelled';
+  await notifyInstituteAdmins(institute, endedTemplate, {
+    instituteName: institute.name,
+    pocName: institute.pointOfContact?.name ?? '',
+  });
 }
 
 /**
@@ -374,6 +395,7 @@ async function handleZeroChargeMandate(payload: any): Promise<void> {
   }
   record.status = 'success';
   await record.save();
+  await recordSuccessfulPromoRedemption(record.promoCodeUsed);
 
   await provisionInstituteOnFirstPayment(institute);
   institute.billingStatus = 'active';

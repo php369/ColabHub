@@ -179,6 +179,8 @@ export interface IInstitute extends Document {
    * `subscription.cancelled` webhook flips accessState/billingStatus to 'cancelled' once Razorpay
    * actually ends it. Never set back to false — 'cancelled' state supersedes it. */
   cancelAtCycleEnd?: boolean;
+  /** Why cycle-end cancel was scheduled — selects the access-ended email when Razorpay fires cancelled. */
+  cancelReason?: 'dns-unverified' | 'payment-method-removed' | 'user-requested';
   cardOnFile?: ICardOnFile;
 
   createdAt: Date;
@@ -373,6 +375,10 @@ const InstituteSchema = new Schema<IInstitute>({
   billingAddress: { type: BillingAddressSchema },
   payerAddress: { type: BillingAddressSchema },
   cancelAtCycleEnd: { type: Boolean },
+  cancelReason: {
+    type: String,
+    enum: ['dns-unverified', 'payment-method-removed', 'user-requested'],
+  },
   cardOnFile: {
     method: { type: String, trim: true, maxlength: 20 },
     last4: { type: String, trim: true, maxlength: 4 },

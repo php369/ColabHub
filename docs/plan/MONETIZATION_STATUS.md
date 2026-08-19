@@ -253,8 +253,10 @@ all unchanged. See below for why and what else moved.
   a stale tax split on recurring invoices until M3's billing-edit UI exists to address it.
   Generated invoices aren't yet attached to the payment-receipt email (`OutboundEmail` has no
   attachment field) — MD11 calls for this; recorded as a gap, not implemented this phase.
-  `promo.usedCount` increments at checkout creation, not at capture, so an abandoned checkout
-  burns a redemption; MD8's "redemption recorded on `Institute`" also isn't implemented.
+  `promo.usedCount` now increments only on a successful first-cycle capture (abandoned checkouts
+  do not burn `maxUses`); a one-institute code still *locks* at checkout, with no release-lock
+  (issue a new code for the next university). MD8's "redemption recorded on `Institute`" still
+  isn't a dedicated ledger — viewing uses `PaymentRecord.promoCodeUsed`.
 - **Open items blocking live (not test-mode) cutover only** — see MONETIZATION_PLAN.md M4's
   "Resolved design" section: whether an eNACH-authorized subscription's addon-funded
   authentication transaction captures synchronously (ask Razorpay's Relationship Manager); whether
@@ -423,10 +425,9 @@ retroactively into this entry.
   (create), `PATCH /:id` (active toggle), `GET /:id/redemptions`. Deliberately **admin-only**, not
   MD7-widened to institute-admin — same reasoning as `terms.ts`'s `/project-types`: promo codes are
   a platform-wide pricing lever, not per-institute data.
-- **Redemptions are reconstructed from `PaymentRecord.promoCodeUsed` (`status: 'success'` only),
-  not `PromoCode.usedCount`** — `usedCount` increments at checkout *creation* (M4's own recorded
-  gap), so an abandoned checkout would otherwise inflate the redemption list with payments that
-  never happened. Joined against `Institute` for a display name.
+- **Redemptions are reconstructed from `PaymentRecord.promoCodeUsed` (`status: 'success'` only).**
+  `usedCount` is the same definition (successful first-cycle payments), so the admin "redeemed"
+  figure matches this list. Joined against `Institute` for a display name.
 - **Flat discounts accept rupees client-side, stored as integer paise** (`Math.round(value * 100)`
   server-side) — same convention as `institutes.ts`'s `adminSetPriceRupees`. Percent discounts
   validated `<= 100` at creation (zod `.refine`); duplicate codes (case-insensitive, via
