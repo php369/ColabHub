@@ -227,7 +227,7 @@ export function CheckoutPromoField({
                     transition={{ duration: 0.2, ease: FIELD_EASE }}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={onApply}
-                    className="overflow-hidden whitespace-nowrap px-4 text-[13px] font-semibold text-[#B85C38] transition-colors hover:bg-[#B85C38]/5"
+                    className="overflow-hidden whitespace-nowrap px-4 text-[13px] font-semibold text-[#B85C38]"
                   >
                     Apply
                   </motion.button>
