@@ -25,6 +25,8 @@ const mockCreateSubscription = jest.fn(async (params: any) => ({
   paidCount: 0,
   remainingCount: params.totalCount,
 }));
+const mockFetchSubscription = jest.fn();
+const mockCancelSubscription = jest.fn(async () => undefined);
 
 jest.mock('../../services/paymentGateway/razorpayGateway', () => {
   const actual = jest.requireActual('../../services/paymentGateway/razorpayGateway') as typeof import('../../services/paymentGateway/razorpayGateway');
@@ -34,8 +36,8 @@ jest.mock('../../services/paymentGateway/razorpayGateway', () => {
       mode: 'razorpay',
       createPlan: (...args: unknown[]) => mockCreatePlan(...args),
       createSubscription: (...args: unknown[]) => mockCreateSubscription(...args),
-      fetchSubscription: jest.fn(),
-      cancelSubscription: jest.fn(),
+      fetchSubscription: (...args: unknown[]) => mockFetchSubscription(...args),
+      cancelSubscription: (...args: unknown[]) => mockCancelSubscription(...args),
       updateSubscriptionPlan: jest.fn(),
       pauseSubscription: jest.fn(),
       resumeSubscription: jest.fn(),
@@ -63,6 +65,8 @@ describe('M4 — checkoutService', () => {
   beforeEach(async () => {
     mockCreatePlan.mockReset();
     mockCreateSubscription.mockReset();
+    mockFetchSubscription.mockReset();
+    mockCancelSubscription.mockReset();
     mockCreatePlan.mockImplementation(async () => ({ id: `plan_mock_${Math.random().toString(36).slice(2)}` }));
     mockCreateSubscription.mockImplementation(async (params: any) => ({
       id: `sub_mock_${Math.random().toString(36).slice(2)}`,
@@ -114,6 +118,7 @@ describe('M4 — checkoutService', () => {
     expect(record!.subtotal - record!.discountAmount + record!.taxAmount.cgst + record!.taxAmount.sgst + record!.taxAmount.igst).toBe(record!.total);
     expect(result.cycleOneAmountPaise).toBe(result.cycleTwoAmountPaise); // no promo -> identical
     expect(result.upiAutopaySupported).toBe(false);
+    expect(mockCreateSubscription.mock.calls[0][0].totalCount).toBe(360);
   });
 
   it('applies a valid percent promo code to cycle 1 only, never cycle 2', async () => {
@@ -242,6 +247,27 @@ describe('M4 — checkoutService', () => {
     const record = await PaymentRecord.findById(result.paymentRecordId);
     expect(record!.status).toBe('pending');
     expect(record!.total).toBe(0);
+
+    mockFetchSubscription.mockResolvedValue({
+      id: result.razorpaySubscriptionId, status: 'created', remainingCount: 360, paidCount: 0,
+    });
+    const reused = await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
+    expect(reused.razorpaySubscriptionId).toBe(result.razorpaySubscriptionId);
+    expect(reused.upiAutopaySupported).toBe(true);
+    expect(reused.cycleTwoAmountPaise).toBe(0);
+  });
+
+  it('replaces a pending Razorpay subscription whose remaining cycles exceed NPCI eNACH tenure', async () => {
+    const first = await createCheckout({ instituteId: String(instituteId) });
+    mockFetchSubscription.mockResolvedValue({
+      id: first.razorpaySubscriptionId, status: 'created', remainingCount: 1200, paidCount: 0,
+    });
+    const second = await createCheckout({ instituteId: String(instituteId) });
+    expect(mockCancelSubscription).toHaveBeenCalledWith(first.razorpaySubscriptionId, false);
+    expect(second.razorpaySubscriptionId).not.toBe(first.razorpaySubscriptionId);
+    expect(mockCreateSubscription.mock.calls.at(-1)[0].totalCount).toBe(360);
+    const old = await PaymentRecord.findById(first.paymentRecordId);
+    expect(old!.status).toBe('failed');
   });
 
   it('delays Razorpay start_at for a 100% recurring promo with a cycle limit, still on the full-price plan', async () => {

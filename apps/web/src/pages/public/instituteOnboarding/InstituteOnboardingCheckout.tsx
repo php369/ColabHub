@@ -215,7 +215,11 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
       return;
     }
     setPaymentState('processing');
-    const method = razorpayCheckoutMethodOptions(checkoutResult.upiAutopaySupported);
+    const method = razorpayCheckoutMethodOptions({
+      upiAutopaySupported: checkoutResult.upiAutopaySupported,
+      cycleOnePaise: checkoutResult.cycleOneAmountPaise,
+      cycleTwoPaise: checkoutResult.cycleTwoAmountPaise,
+    });
     const prefill = razorpayPrefill({ name: contactName, email: contactEmail, phone: contactPhone });
     const rzp = new (window as any).Razorpay({
       key: checkoutResult.razorpayKeyId,

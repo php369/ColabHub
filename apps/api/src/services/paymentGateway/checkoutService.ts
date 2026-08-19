@@ -29,10 +29,13 @@ export class CheckoutError extends Error {
 // MD4: rolling anniversary billing from the subscription's own start date, not calendar-month
 // anchored. 30 days is the deliberate choice within MD4's "30/31-day" allowance.
 const BILLING_PERIOD_SECONDS = 30 * 24 * 60 * 60;
-// Razorpay's own ceiling for a monthly-interval subscription (100 years) — see MONETIZATION_PLAN
-// M4 "subscription.completed needs an explicit arm"; picking the max just keeps it a non-event
-// for any realistic institute lifetime.
-const MAX_TOTAL_COUNT = 1200;
+/**
+ * NPCI eNACH / UPI Autopay mandate tenure is capped per category (typically 30 years).
+ * Razorpay allows total_count 1200 (100 years) on the Subscription API, but NPCI then
+ * rejects the mandate with reason 924 ("Range between Start-date and End-date exceeds
+ * tenure months defined in the category of mandate"). 360 monthly cycles = 30 years.
+ */
+export const MAX_TOTAL_COUNT = 360;
 /** Must match razorpayGateway.ts log-only createPlan ids. */
 const LOG_ONLY_PLAN_ID_PREFIX = 'plan_logonly_';
 
@@ -318,24 +321,52 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
         if (!live?.active) reusable = false;
       }
       if (reusable) {
-        return {
-          paymentRecordId: String(pendingRecord._id),
-          razorpaySubscriptionId: institute.razorpaySubscriptionId,
-          razorpayKeyId: config.RAZORPAY_KEY_ID,
-          cycleOneAmountPaise: pendingRecord.total,
-          cycleTwoAmountPaise: institute.recurringCycleAmounts?.total ?? pendingRecord.total,
-          subtotalPaise: pendingRecord.subtotal,
-          discountAmountPaise: pendingRecord.discountAmount,
-          taxPaise: pendingRecord.taxAmount.cgst + pendingRecord.taxAmount.sgst + pendingRecord.taxAmount.igst,
-          promoCode: pendingRecord.promoCodeUsed,
-          upiAutopaySupported: upiAutopaySupported({
-            cycleOneTotalPaise: pendingRecord.total,
-            cycleTwoTotalPaise: institute.recurringCycleAmounts?.total ?? pendingRecord.total,
-            unlimitedHundredOffHold: pendingRecord.total === 0
-              && (institute.recurringCycleAmounts?.total ?? 0) === 0
-              && !!institute.appliedPromoCode,
-          }),
-        };
+        let liveSub: { status: string; remainingCount: number } | null = null;
+        try {
+          liveSub = await getRazorpayGateway().fetchSubscription(institute.razorpaySubscriptionId);
+        } catch {
+          liveSub = null;
+        }
+        const staleTenure = !!liveSub && liveSub.remainingCount > MAX_TOTAL_COUNT;
+        const unusableStatus = !!liveSub && ['cancelled', 'completed', 'expired', 'halted'].includes(liveSub.status);
+        if (staleTenure || unusableStatus) {
+          try {
+            await getRazorpayGateway().cancelSubscription(institute.razorpaySubscriptionId, false);
+          } catch (error) {
+            logger.warn('Could not cancel stale unpaid Razorpay subscription before recreating checkout', {
+              subscriptionId: institute.razorpaySubscriptionId,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+          pendingRecord.status = 'failed';
+          await pendingRecord.save();
+          institute.razorpaySubscriptionId = undefined;
+          await institute.save();
+          invalidateInstituteCache();
+        } else {
+          // Unlimited 100% stores full-price cycleFull on recurringCycleAmounts (invoice after revoke),
+          // which must not be treated as the Autopay mandate amount — that is the ₹1 hold plan.
+          const unlimitedHundredOffHold = pendingRecord.total === 0
+            && !!institute.appliedPromoCode
+            && institute.promoEndsAfterPaidCount == null;
+          const cycleTwoForMandate = unlimitedHundredOffHold ? 0 : (institute.recurringCycleAmounts?.total ?? pendingRecord.total);
+          return {
+            paymentRecordId: String(pendingRecord._id),
+            razorpaySubscriptionId: institute.razorpaySubscriptionId,
+            razorpayKeyId: config.RAZORPAY_KEY_ID,
+            cycleOneAmountPaise: pendingRecord.total,
+            cycleTwoAmountPaise: cycleTwoForMandate,
+            subtotalPaise: pendingRecord.subtotal,
+            discountAmountPaise: pendingRecord.discountAmount,
+            taxPaise: pendingRecord.taxAmount.cgst + pendingRecord.taxAmount.sgst + pendingRecord.taxAmount.igst,
+            promoCode: pendingRecord.promoCodeUsed,
+            upiAutopaySupported: upiAutopaySupported({
+              cycleOneTotalPaise: pendingRecord.total,
+              cycleTwoTotalPaise: cycleTwoForMandate,
+              unlimitedHundredOffHold,
+            }),
+          };
+        }
       }
     }
   }

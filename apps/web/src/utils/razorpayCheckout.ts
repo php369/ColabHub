@@ -1,9 +1,9 @@
 /**
  * Razorpay Standard Checkout helpers for subscription setup.
  *
- * UPI QR on a *subscription* checkout is UPI Autopay. Eligibility is decided
- * server-side from the mandate Razorpay will actually create (discounted plan /
- * ₹1 hold), not the list price — see `upiAutopaySupported` on checkout/preview.
+ * UPI QR on a *subscription* checkout is UPI Autopay. Prefer the server flag
+ * (`upiAutopaySupported`); fall back to the two cycle totals when the flag is
+ * missing. Do not use list price — unlimited 100% off uses a ₹1 hold plan.
  */
 
 export const UPI_AUTOPAY_LIMIT_PAISE = 15_00_000;
@@ -27,8 +27,22 @@ export function razorpayPrefill(opts: { name?: string; email?: string; phone?: s
   return Object.keys(prefill).length ? prefill : undefined;
 }
 
-/** Hide UPI in Checkout when the server says Autopay/QR cannot be minted for this mandate. */
-export function razorpayCheckoutMethodOptions(upiAutopaySupported: boolean | undefined) {
-  if (upiAutopaySupported) return undefined;
+function inferUpiFromCycles(cycleOnePaise?: number, cycleTwoPaise?: number): boolean {
+  if (cycleOnePaise == null || cycleTwoPaise == null) return false;
+  if (cycleOnePaise === 0 && cycleTwoPaise === 0) return true;
+  const authPaise = cycleOnePaise > 0 ? cycleOnePaise : cycleTwoPaise;
+  return authPaise > 0 && authPaise <= UPI_AUTOPAY_LIMIT_PAISE && cycleTwoPaise <= UPI_AUTOPAY_LIMIT_PAISE;
+}
+
+/** Hide UPI when this mandate cannot be registered on Autopay (typically > ₹15,000/cycle). */
+export function razorpayCheckoutMethodOptions(opts: {
+  upiAutopaySupported?: boolean;
+  cycleOnePaise?: number;
+  cycleTwoPaise?: number;
+}) {
+  const offerUpi = opts.upiAutopaySupported === true
+    || (opts.upiAutopaySupported !== false && inferUpiFromCycles(opts.cycleOnePaise, opts.cycleTwoPaise))
+    || (opts.cycleOnePaise === 0 && opts.cycleTwoPaise === 0);
+  if (offerUpi) return undefined;
   return { upi: false, card: true, netbanking: true };
 }

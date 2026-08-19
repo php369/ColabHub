@@ -191,7 +191,11 @@ export function BillingPortalPage() {
       const ready = await loadRazorpayCheckoutScript();
       if (!ready || !(window as any).Razorpay) throw new Error('Could not load the payment element — check your connection and try again.');
       const poc = statusQuery.data?.pointOfContact;
-      const method = razorpayCheckoutMethodOptions(res.data.upiAutopaySupported);
+      const method = razorpayCheckoutMethodOptions({
+        upiAutopaySupported: res.data.upiAutopaySupported,
+        cycleOnePaise: res.data.cycleOneAmountPaise,
+        cycleTwoPaise: res.data.cycleTwoAmountPaise,
+      });
       const prefill = razorpayPrefill({ name: poc?.name, email: poc?.email, phone: poc?.phone });
       const rzp = new (window as any).Razorpay({
         key: res.data.razorpayKeyId,
@@ -234,11 +238,12 @@ export function BillingPortalPage() {
       return;
     }
     const poc = status.pointOfContact;
-    const method = razorpayCheckoutMethodOptions(
-      !!status.recurringCycleAmounts
-      && status.recurringCycleAmounts.total > 0
-      && status.recurringCycleAmounts.total <= UPI_AUTOPAY_LIMIT_PAISE,
-    );
+    const method = razorpayCheckoutMethodOptions({
+      upiAutopaySupported: !!status.recurringCycleAmounts
+        && status.recurringCycleAmounts.total > 0
+        && status.recurringCycleAmounts.total <= UPI_AUTOPAY_LIMIT_PAISE,
+      cycleTwoPaise: status.recurringCycleAmounts?.total,
+    });
     const prefill = razorpayPrefill({ name: poc?.name, email: poc?.email, phone: poc?.phone });
     const rzp = new (window as any).Razorpay({
       key: status.razorpayKeyId,

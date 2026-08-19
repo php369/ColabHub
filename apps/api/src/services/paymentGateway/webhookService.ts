@@ -308,7 +308,7 @@ async function handleSubscriptionCompleted(payload: any): Promise<void> {
   const institute = await findInstituteBySubscription(sub.id);
   if (!institute) return;
 
-  logger.error(`Razorpay subscription ${sub.id} (institute ${institute._id}) reached its cycle limit and will not auto-renew — this should not happen under normal operation (MAX_TOTAL_COUNT is 100 years)`);
+  logger.error(`Razorpay subscription ${sub.id} (institute ${institute._id}) reached its cycle limit and will not auto-renew — this should not happen under normal operation (MAX_TOTAL_COUNT is 30 years / NPCI eNACH tenure)`);
 
   institute.billingStatus = 'suspended';
   institute.accessState = 'suspended-non-payment';
