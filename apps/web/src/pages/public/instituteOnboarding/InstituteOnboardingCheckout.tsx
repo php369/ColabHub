@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { Check, Loader2, Mail, Phone, ShieldCheck, XCircle } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { Wordmark } from '../../../components/common/Wordmark';
+import { CheckoutPromoField, PROMO_INVALID_MESSAGE, type CheckoutPromoMode } from '../../../components/billing/CheckoutPromoField';
 import { Skeleton } from '../../../components/ui/skeleton';
 import { PRICING_INCLUDED, PRICING_TIERS, formatPlanSeatLabel } from '../../../utils/pricing';
 import { RAZORPAY_PRIVACY_URL, RAZORPAY_TERMS_URL } from '../../../utils/razorpayLegal';
@@ -103,9 +104,11 @@ function loadRazorpayCheckoutScript(): Promise<boolean> {
 export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, contactPhone, contactName, amountRupees, seatLimit, expectedStudentCount, billing, onPaid }: InstituteOnboardingCheckoutProps) {
   const [promoInput, setPromoInput] = useState('');
   const [appliedPromoCode, setAppliedPromoCode] = useState('');
-  const [promoOpen, setPromoOpen] = useState(false);
+  const [promoMode, setPromoMode] = useState<CheckoutPromoMode>('idle');
+  const [promoBusy, setPromoBusy] = useState(false);
+  const [promoRemoving, setPromoRemoving] = useState(false);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(true);
+  const [initialPreviewLoading, setInitialPreviewLoading] = useState(true);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,9 +119,13 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
     void loadRazorpayCheckoutScript();
   }, []);
 
-  const fetchPreview = useCallback(async (code: string): Promise<boolean> => {
-    setPreviewError(null);
-    setPreviewLoading(true);
+  const fetchPreview = useCallback(async (code: string, { promoAction = false }: { promoAction?: boolean } = {}): Promise<boolean> => {
+    if (promoAction) {
+      setPromoBusy(true);
+      setPreviewError(null);
+    } else {
+      setInitialPreviewLoading(true);
+    }
     try {
       const res = await api.post<PreviewResult>(`/institutes/onboarding/${token}/checkout/preview`, {
         promoCode: code.trim() || undefined,
@@ -127,10 +134,11 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
       setPreview(res.data);
       return true;
     } catch (e: any) {
-      setPreviewError(e.message ?? 'This promo code is not valid.');
+      if (promoAction) setPreviewError(PROMO_INVALID_MESSAGE);
       return false;
     } finally {
-      setPreviewLoading(false);
+      if (promoAction) setPromoBusy(false);
+      else setInitialPreviewLoading(false);
     }
   }, [token]);
 
@@ -141,14 +149,33 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
   }, [token]);
 
   const handleApplyPromo = useCallback(async () => {
-    if (result) return;
+    if (result || promoBusy) return;
     const code = promoInput.trim();
-    const ok = await fetchPreview(code);
-    if (ok) setAppliedPromoCode(code);
-  }, [promoInput, result, fetchPreview]);
+    if (!code) return;
+    const ok = await fetchPreview(code, { promoAction: true });
+    if (ok) {
+      setAppliedPromoCode(code);
+      setPromoMode('applied');
+      setPreviewError(null);
+    }
+  }, [promoInput, result, promoBusy, fetchPreview]);
+
+  const handleRemovePromo = useCallback(async () => {
+    if (result || promoBusy) return;
+    setPromoRemoving(true);
+    const ok = await fetchPreview('', { promoAction: true });
+    if (ok) {
+      setAppliedPromoCode('');
+      setPromoInput('');
+      setPromoMode('idle');
+      setPreviewError(null);
+    }
+    setPromoRemoving(false);
+  }, [result, promoBusy, fetchPreview]);
 
   const openPromoField = useCallback(() => {
-    setPromoOpen(true);
+    setPromoMode('input');
+    setPreviewError(null);
     if (appliedPromoCode) setPromoInput(appliedPromoCode);
   }, [appliedPromoCode]);
 
@@ -257,7 +284,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
 
           <div className="mt-8 border-t border-[#E7E0D4] pt-6">
             {/* Skeleton only on the first quote — re-quotes while typing must not unmount the promo field. */}
-            {previewLoading && !preview && !result ? (
+            {initialPreviewLoading && !preview && !result ? (
               <div className="space-y-2.5" aria-hidden>
                 <Skeleton className="h-4 w-full rounded-md bg-[#E7E0D4]/60" />
                 <Skeleton className="h-4 w-full rounded-md bg-[#E7E0D4]/45" />
@@ -265,63 +292,42 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
               </div>
             ) : (
               <>
-            <div className={`space-y-2 transition-opacity duration-150 ${previewLoading && preview && !result ? 'opacity-60' : ''}`}>
+            <div className={`space-y-2 transition-opacity duration-150 ${promoBusy && !promoRemoving ? 'opacity-70' : ''}`}>
               <div className="flex items-center justify-between text-[13px]">
                 <span className="text-[#7A736A]">Subtotal</span>
                 <span className="font-medium text-[#2E2A26]">{formatPaise(subtotalPaise)}</span>
               </div>
 
               {!result && (
-                <div className="pt-1">
-                  {promoOpen ? (
-                    <div>
-                      <div className={`flex items-stretch overflow-hidden rounded-lg border bg-white ${previewError ? 'border-[#BE4D3A]' : 'border-[#E7E0D4]'}`}>
-                        <input
-                          autoFocus
-                          value={promoInput}
-                          onChange={(e) => {
-                            setPromoInput(e.target.value.toUpperCase());
-                            if (previewError) setPreviewError(null);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              void handleApplyPromo();
-                            }
-                          }}
-                          placeholder="Promotion code"
-                          aria-invalid={previewError ? true : undefined}
-                          aria-describedby={previewError ? 'promo-error' : undefined}
-                          className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-[13px] text-[#2E2A26] placeholder:text-[#A8A094] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => void handleApplyPromo()}
-                          disabled={previewLoading && !!preview}
-                          className="shrink-0 border-l border-[#E7E0D4] px-4 text-[13px] font-semibold text-[#B85C38] transition-colors hover:bg-[#B85C38]/5 disabled:opacity-50"
-                        >
-                          {previewLoading && preview ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Apply'}
-                        </button>
-                      </div>
-                      {previewError && (
-                        <p id="promo-error" className="mt-1.5 text-[11px] text-[#BE4D3A]" role="alert">
-                          {previewError}
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={openPromoField}
-                      className="w-full rounded-lg border border-[#E7E0D4] bg-[#E7E0D4]/35 py-2.5 text-center text-[13px] text-[#7A736A] transition-colors hover:bg-[#E7E0D4]/55"
-                    >
-                      Add promotion code
-                    </button>
-                  )}
-                </div>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={promoMode === 'applied' ? `applied-${appliedPromoCode}` : promoMode}
+                    initial={{ opacity: 0, y: promoMode === 'applied' ? 6 : 0 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: promoMode === 'applied' ? -4 : 0 }}
+                    transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
+                  >
+                    <CheckoutPromoField
+                      mode={promoMode}
+                      inputValue={promoInput}
+                      appliedCode={appliedPromoCode}
+                      discountAmountPaise={discountAmountPaise}
+                      subtotalPaise={subtotalPaise}
+                      busy={promoBusy}
+                      removing={promoRemoving}
+                      error={previewError}
+                      formatAmount={formatPaise}
+                      onOpen={openPromoField}
+                      onInputChange={setPromoInput}
+                      onApply={() => void handleApplyPromo()}
+                      onRemove={() => void handleRemovePromo()}
+                      onClearError={() => setPreviewError(null)}
+                    />
+                  </motion.div>
+                </AnimatePresence>
               )}
 
-              {discountAmountPaise > 0 && (
+              {result && discountAmountPaise > 0 && (
                 <div className="flex items-center justify-between text-[13px]">
                   <span className="text-[#7A736A]">Promotion {promoCodeApplied ? `(${promoCodeApplied})` : ''}</span>
                   <span className="font-medium text-emerald-700">−{formatPaise(discountAmountPaise)}</span>
@@ -336,9 +342,13 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
               )}
             </div>
 
-            <div className={`mt-4 flex items-center justify-between border-t border-[#E7E0D4] pt-4 transition-opacity duration-150 ${previewLoading && preview && !result ? 'opacity-60' : ''}`}>
+            <div className={`mt-4 flex items-center justify-between border-t border-[#E7E0D4] pt-4 transition-opacity duration-150 ${promoRemoving ? 'opacity-70' : ''}`}>
               <span className="text-[13px] font-semibold text-[#2E2A26]">Total due today</span>
-              <span className="font-heading text-lg font-bold text-[#2E2A26]">{formatPaise(totalPaise)}</span>
+              {promoRemoving ? (
+                <Skeleton className="h-5 w-[5.5rem] rounded bg-[#E7E0D4]/60" aria-hidden />
+              ) : (
+                <span className="font-heading text-lg font-bold text-[#2E2A26]">{formatPaise(totalPaise)}</span>
+              )}
             </div>
             {result && result.cycleOneAmountPaise !== result.cycleTwoAmountPaise && (
               <p className="mt-1 text-right text-[11px] text-[#A8A094]">Then {formatPaise(result.cycleTwoAmountPaise)} every month after</p>
