@@ -138,5 +138,33 @@ describe('M5 — promo code management', () => {
     expect(toggle.status).toBe(404);
     const redemptions = await request(app).get(`/api/v1/promo-codes/${fakeId}/redemptions`).set('Authorization', `Bearer ${adminToken}`);
     expect(redemptions.status).toBe(404);
+    const del = await request(app).delete(`/api/v1/promo-codes/${fakeId}`).set('Authorization', `Bearer ${adminToken}`);
+    expect(del.status).toBe(404);
+  });
+
+  it('deletes an unused promo code but blocks deletion after a successful redemption', async () => {
+    const unused = await request(app).post('/api/v1/promo-codes').set('Authorization', `Bearer ${adminToken}`)
+      .send({ code: `M5TEST-DELETE-${suffix()}`, discountType: 'flat', discountValue: 100 });
+    const unusedId = unused.body.data.promoCode._id;
+
+    const deleted = await request(app).delete(`/api/v1/promo-codes/${unusedId}`).set('Authorization', `Bearer ${adminToken}`);
+    expect(deleted.status).toBe(200);
+    expect(deleted.body.data.deleted).toBe(true);
+    expect(await PromoCode.findById(unusedId)).toBeNull();
+
+    const created = await request(app).post('/api/v1/promo-codes').set('Authorization', `Bearer ${adminToken}`)
+      .send({ code: `M5TEST-DELETE-BLOCK-${suffix()}`, discountType: 'flat', discountValue: 100 });
+    const promo = created.body.data.promoCode;
+
+    await PaymentRecord.create({
+      instituteId, subtotal: 4000000, discountAmount: 10000, taxAmount: { cgst: 0, sgst: 0, igst: 720000 },
+      total: 4710000, promoCodeUsed: promo.code, billedTo: 'individual' as const, status: 'success',
+      payer: { name: 'Test Payer', email: 'payer@example.com', mobile: '9999999999' },
+      addressee: { line1: 'Addr', city: 'City', state: 'State', pin: '000000' },
+    });
+
+    const blocked = await request(app).delete(`/api/v1/promo-codes/${promo._id}`).set('Authorization', `Bearer ${adminToken}`);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.code).toBe('PROMO_CODE_REDEEMED');
   });
 });

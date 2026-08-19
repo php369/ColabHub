@@ -105,6 +105,28 @@ router.patch('/:id', authenticate, authorize('admin'), asyncHandler(async (req: 
   res.json({ success: true, data: { promoCode: promo } });
 }));
 
+router.delete('/:id', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const promo = await PromoCode.findById(req.params.id);
+  if (!promo) {
+    return res.status(404).json({ success: false, error: { code: 'PROMO_CODE_NOT_FOUND', message: 'Promo code not found' } });
+  }
+
+  const redeemed = await PaymentRecord.exists({ promoCodeUsed: promo.code, status: 'success' });
+  if (redeemed) {
+    return res.status(409).json({
+      success: false,
+      error: { code: 'PROMO_CODE_REDEEMED', message: 'This promo code has been redeemed and cannot be deleted.' },
+    });
+  }
+
+  const before = promo.toJSON();
+  await promo.deleteOne();
+
+  await audit({ req, action: 'promo-code.delete', entity: 'PromoCode', entityId: promo._id, before });
+
+  res.json({ success: true, data: { deleted: true } });
+}));
+
 /**
  * Reconstructs redemptions from `PaymentRecord.promoCodeUsed` rather than trusting `usedCount`
  * alone — `usedCount` (MD8) increments at checkout *creation*, so an abandoned checkout inflates it

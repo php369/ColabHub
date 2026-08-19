@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Percent, Plus, Loader2, Tag, IndianRupee, Users, Clock, Ticket } from 'lucide-react';
+import { Percent, Plus, Loader2, Tag, IndianRupee, Users, Clock, Ticket, Copy, Check, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys } from '../../lib/queryKeys';
@@ -12,6 +13,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 
 /**
  * M5 (MONETIZATION_PLAN.md): global-admin-only promo-code management panel. `discountValue` here
@@ -57,11 +59,33 @@ export function PromoCodesPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [redemptionsTarget, setRedemptionsTarget] = useState<PromoCodeRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PromoCodeRow | null>(null);
+  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
 
   const toggleMutation = useApiMutation<{ promoCode: PromoCodeRow }, { id: string; active: boolean }>(
     ({ id, active }) => api.patch(`/promo-codes/${id}`, { active }),
     { invalidates: [queryKeys.admin.promoCodes()] }
   );
+
+  const deleteMutation = useApiMutation<{ deleted: boolean }, string>(
+    (id) => api.delete(`/promo-codes/${id}`),
+    {
+      successMessage: 'Promo code deleted',
+      invalidates: [queryKeys.admin.promoCodes()],
+      onSuccess: () => setDeleteTarget(null),
+    }
+  );
+
+  const copyCode = (code: PromoCodeRow) => {
+    navigator.clipboard.writeText(code.code).then(
+      () => {
+        setCopiedCodeId(code._id);
+        toast.success('Code copied');
+        window.setTimeout(() => setCopiedCodeId((current) => (current === code._id ? null : current)), 1500);
+      },
+      () => toast.error('Could not copy — copy it manually'),
+    );
+  };
 
   return (
     <>
@@ -106,6 +130,14 @@ export function PromoCodesPage() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-mono font-bold text-text">{code.code}</span>
+                      <button
+                        type="button"
+                        onClick={() => copyCode(code)}
+                        className="rounded p-1 text-textSecondary transition-colors hover:text-text"
+                        aria-label={`Copy ${code.code}`}
+                      >
+                        {copiedCodeId === code._id ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
+                      </button>
                       <Badge variant={code.active ? 'success' : 'default'} size="sm">{code.active ? 'Active' : 'Inactive'}</Badge>
                       {code.tierRestriction && (
                         <Badge variant="secondary" size="sm">{code.tierRestriction === 'standard' ? 'Standard only' : 'Institution only'}</Badge>
@@ -121,9 +153,19 @@ export function PromoCodesPage() {
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0">
                     <Button size="sm" variant="ghost" onClick={() => setRedemptionsTarget(code)}>
                       View redemptions
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => setDeleteTarget(code)}
+                      disabled={deleteMutation.isPending}
+                      className="text-textSecondary hover:text-error"
+                      aria-label={`Delete ${code.code}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
                     </Button>
                     <Switch
                       checked={code.active}
@@ -141,6 +183,15 @@ export function PromoCodesPage() {
 
       <CreatePromoCodeModal open={createOpen} onClose={() => setCreateOpen(false)} />
       <RedemptionsModal code={redemptionsTarget} onClose={() => setRedemptionsTarget(null)} />
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        title="Delete promo code"
+        description={deleteTarget ? `Delete "${deleteTarget.code}"? This cannot be undone. Codes with successful redemptions cannot be deleted.` : ''}
+        confirmText="Delete"
+        destructive
+        onConfirm={() => { if (deleteTarget) deleteMutation.mutate(deleteTarget._id); }}
+      />
     </>
   );
 }
