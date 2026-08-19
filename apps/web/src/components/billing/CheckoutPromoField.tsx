@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Loader2, Tag, X } from 'lucide-react';
 import { Skeleton } from '../ui/skeleton';
@@ -6,6 +6,8 @@ import { Skeleton } from '../ui/skeleton';
 export const PROMO_INVALID_MESSAGE = 'This promo code is not valid.';
 
 const FIELD_EASE = [0.4, 0, 0.2, 1] as const;
+const PROMO_LABEL = 'Add promotion code';
+const FIELD_TRANSITION = { duration: 0.28, ease: FIELD_EASE } as const;
 
 function formatDiscountLabel(subtotalPaise: number, discountAmountPaise: number): string | null {
   if (discountAmountPaise <= 0 || subtotalPaise <= 0) return null;
@@ -51,19 +53,28 @@ export function CheckoutPromoField({
   onRemove,
   onClearError,
 }: CheckoutPromoFieldProps) {
+  const shellRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
+  const [compactWidth, setCompactWidth] = useState<number | null>(null);
   const showApply = mode === 'input' && inputValue.trim().length > 0;
   const discountLabel = formatDiscountLabel(subtotalPaise, discountAmountPaise);
   const isExpanded = mode === 'input';
+  const showPromoLabel = !inputValue.trim();
+
+  const measureCompactWidth = useCallback(() => {
+    if (shellRef.current) setCompactWidth(shellRef.current.scrollWidth);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!isExpanded) measureCompactWidth();
+  }, [isExpanded, measureCompactWidth]);
 
   useEffect(() => {
-    if (mode === 'input') {
-      const t = window.setTimeout(() => inputRef.current?.focus(), 120);
-      return () => window.clearTimeout(t);
-    }
-    return undefined;
-  }, [mode]);
+    if (!isExpanded) return undefined;
+    const t = window.setTimeout(() => inputRef.current?.focus(), 80);
+    return () => window.clearTimeout(t);
+  }, [isExpanded]);
 
   const handleInputChange = useCallback((value: string) => {
     onInputChange(value.toUpperCase());
@@ -130,94 +141,100 @@ export function CheckoutPromoField({
   return (
     <div className="pt-1">
       <motion.div
-        layout
         initial={false}
-        transition={{ layout: { duration: 0.28, ease: FIELD_EASE } }}
+        animate={{ width: isExpanded ? '100%' : (compactWidth ?? 'auto') }}
+        transition={FIELD_TRANSITION}
         style={{ originX: 0 }}
-        className={isExpanded ? 'block w-full max-w-full' : 'inline-block max-w-full'}
+        className="inline-block max-w-full align-top"
       >
-        <motion.div
-          layout
-          initial={false}
-          transition={{ layout: { duration: 0.28, ease: FIELD_EASE } }}
-          className={
+        <div
+          ref={shellRef}
+          className={`flex items-stretch overflow-hidden transition-[border-radius,background-color,box-shadow,border-color] duration-200 ${
             isExpanded
-              ? `flex items-stretch overflow-hidden rounded-lg border bg-white shadow-[0_1px_2px_rgba(46,42,38,0.04)] transition-[border-color,box-shadow] duration-200 ${
+              ? `w-full shadow-[0_1px_2px_rgba(46,42,38,0.04)] ${
                   error
-                    ? 'border-[#BE4D3A]'
+                    ? 'rounded-lg border border-[#BE4D3A] bg-white'
                     : focused
-                      ? 'border-[#B85C38]/45 ring-2 ring-[#B85C38]/15'
-                      : 'border-[#E7E0D4]'
+                      ? 'rounded-lg border border-[#B85C38]/45 bg-white ring-2 ring-[#B85C38]/15'
+                      : 'rounded-lg border border-[#E7E0D4] bg-white'
                 }`
-              : 'inline-flex overflow-hidden rounded-full bg-[#E7E0D4]/55 transition-colors hover:bg-[#E7E0D4]/70'
-          }
+              : 'inline-flex w-max max-w-full rounded-full bg-[#E7E0D4]/55 hover:bg-[#E7E0D4]/70'
+          }`}
         >
-          {isExpanded ? (
-            <>
-              <input
-                ref={inputRef}
-                value={inputValue}
-                onChange={(e) => handleInputChange(e.target.value)}
-                onFocus={() => setFocused(true)}
-                onBlur={handleInputBlur}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && showApply && !busy) {
-                    e.preventDefault();
-                    onApply();
-                  }
-                  if (e.key === 'Escape' && !inputValue.trim() && !busy) {
-                    e.preventDefault();
-                    onClose();
-                  }
-                }}
-                placeholder="Add promotion code"
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? 'checkout-promo-error' : undefined}
-                className={`min-w-0 flex-1 bg-transparent px-3 py-2.5 text-[13px] placeholder:text-[#A8A094] focus:outline-none ${
-                  error ? 'text-[#BE4D3A]' : 'text-[#2E2A26]'
-                }`}
-              />
-              <div className="flex shrink-0 items-center">
-                <AnimatePresence initial={false}>
-                  {busy ? (
-                    <motion.div
-                      key="spinner"
-                      initial={{ opacity: 0, width: 0 }}
-                      animate={{ opacity: 1, width: 'auto' }}
-                      exit={{ opacity: 0, width: 0 }}
-                      transition={{ duration: 0.18, ease: FIELD_EASE }}
-                      className="flex items-center overflow-hidden px-3.5"
-                    >
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#7A736A]" aria-label="Applying promotion code" />
-                    </motion.div>
-                  ) : showApply ? (
-                    <motion.button
-                      key="apply"
-                      type="button"
-                      initial={{ opacity: 0, width: 0 }}
-                      animate={{ opacity: 1, width: 'auto' }}
-                      exit={{ opacity: 0, width: 0 }}
-                      transition={{ duration: 0.2, ease: FIELD_EASE }}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={onApply}
-                      className="overflow-hidden whitespace-nowrap px-4 text-[13px] font-semibold text-[#B85C38] transition-colors hover:bg-[#B85C38]/5"
-                    >
-                      Apply
-                    </motion.button>
-                  ) : null}
-                </AnimatePresence>
-              </div>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpen}
-              className="whitespace-nowrap px-3.5 py-2 text-[13px] font-semibold text-[#2E2A26]"
-            >
-              Add promotion code
-            </button>
+          <div className={`relative ${isExpanded ? 'min-h-[42px] min-w-0 flex-1' : 'shrink-0'}`}>
+            {showPromoLabel && (
+              <span
+                aria-hidden
+                className="pointer-events-none block whitespace-nowrap px-3.5 py-2 text-[13px] font-semibold leading-none text-[#2E2A26]"
+              >
+                {PROMO_LABEL}
+              </span>
+            )}
+            <input
+              ref={inputRef}
+              value={inputValue}
+              readOnly={!isExpanded}
+              tabIndex={isExpanded ? 0 : -1}
+              onClick={() => { if (!isExpanded) onOpen(); }}
+              onChange={(e) => handleInputChange(e.target.value)}
+              onFocus={() => {
+                if (!isExpanded) onOpen();
+                setFocused(true);
+              }}
+              onBlur={handleInputBlur}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && showApply && !busy) {
+                  e.preventDefault();
+                  onApply();
+                }
+                if (e.key === 'Escape' && !inputValue.trim() && !busy) {
+                  e.preventDefault();
+                  onClose();
+                }
+              }}
+              aria-label={PROMO_LABEL}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'checkout-promo-error' : undefined}
+              className={`absolute inset-0 bg-transparent text-[13px] leading-none focus:outline-none ${
+                isExpanded
+                  ? `px-3.5 py-2.5 ${error ? 'text-[#BE4D3A]' : 'text-[#2E2A26]'}`
+                  : 'cursor-pointer text-transparent caret-transparent'
+              }`}
+            />
+          </div>
+          {isExpanded && (
+            <div className="flex shrink-0 items-center">
+              <AnimatePresence initial={false}>
+                {busy ? (
+                  <motion.div
+                    key="spinner"
+                    initial={{ opacity: 0, width: 0 }}
+                    animate={{ opacity: 1, width: 'auto' }}
+                    exit={{ opacity: 0, width: 0 }}
+                    transition={{ duration: 0.18, ease: FIELD_EASE }}
+                    className="flex items-center overflow-hidden px-3.5"
+                  >
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#7A736A]" aria-label="Applying promotion code" />
+                  </motion.div>
+                ) : showApply ? (
+                  <motion.button
+                    key="apply"
+                    type="button"
+                    initial={{ opacity: 0, width: 0 }}
+                    animate={{ opacity: 1, width: 'auto' }}
+                    exit={{ opacity: 0, width: 0 }}
+                    transition={{ duration: 0.2, ease: FIELD_EASE }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={onApply}
+                    className="overflow-hidden whitespace-nowrap px-4 text-[13px] font-semibold text-[#B85C38] transition-colors hover:bg-[#B85C38]/5"
+                  >
+                    Apply
+                  </motion.button>
+                ) : null}
+              </AnimatePresence>
+            </div>
           )}
-        </motion.div>
+        </div>
       </motion.div>
 
       <AnimatePresence initial={false}>
