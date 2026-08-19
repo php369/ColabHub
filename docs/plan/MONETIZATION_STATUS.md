@@ -21,7 +21,7 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M4 | Razorpay integration: checkout UI + recurring subscriptions + webhooks | DONE | 2026-08-16 | 8afc82a |
 | M5 | Global-admin promo-code management panel | DONE | 2026-08-19 | 99e34db |
 | M6 | Landing page pricing + FAQ section | DONE | 2026-08-18 | 378bb95 |
-| M7 | Platform hygiene (AuditLog retention + MoM streaming) | TODO | | |
+| M7 | Platform hygiene (AuditLog retention + MoM streaming) | DONE | 2026-08-19 | be40741 |
 | M8 | Security hardening & review pass | TODO | | |
 | M3.1 | Billing portal redesign (not in original plan — see below) | DONE | 2026-08-18 | d979d42 |
 | M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | 16e6503 |
@@ -456,6 +456,83 @@ retroactively into this entry.
   card layout stacks cleanly (icon-only "+ New Code" in the header, "View redemptions" + toggle
   below the code/badge row). Throwaway promo code deleted from the production DB afterward (0
   leftover `PromoCode` docs confirmed) via a one-off script, itself deleted post-run.
+
+### M7 — Platform hygiene: AuditLog retention + MoM file streaming (2026-08-19)
+
+- **AuditLog indexes consolidated 5 → 4**, checked against `auditService.ts`'s `buildAuditQuery` /
+  `routes/audit.ts`'s `parseFilters` (the audit viewer's real query shapes) rather than reviewed in
+  isolation. Dropped `{entity,entityId,createdAt}` (`entityId` is never a query filter anywhere in
+  the app, and the index couldn't have served an `entity`-filtered `createdAt`-sorted query anyway
+  once `entityId` was left unconstrained) and `{termId,createdAt}` (`termId` is parsed by the API
+  but no frontend caller — `SystemAuditLogsModule.tsx` — ever sends it). Kept
+  `{instituteId,createdAt}` (the default per-institute Master Control view) and
+  `{'actor.userId',createdAt}` (an exact-match field, unlike the unindexable free-text `actorEmail`
+  regex). Added a slim `{entity:1}` so `getAuditFacets()`'s `distinct('entity')` stays a
+  DISTINCT_SCAN instead of degrading to a collection scan once the 3-field index was gone — an
+  advisor catch mid-implementation (see below).
+- **3-year TTL added to the existing `{createdAt:-1}` index** (`AUDIT_LOG_RETENTION_SECONDS`,
+  `models/AuditLog.ts`) — a native Mongo TTL rather than a scheduled purge job, since audit rows
+  need no per-institute-configurable window the way `Notification`'s D23 retention does. Verified
+  live against production before pushing: oldest row was 31 days old (627 total rows), nowhere
+  near 3 years — confirmed via a one-off script, deleted post-run.
+- **`audit()` gained a 20KB size guard** on `before`/`after` (`capAuditDiff`,
+  `services/auditService.ts`) — oversized payloads are replaced with
+  `{truncated:true, originalBytes, preview}` rather than stored whole. 20KB is generous headroom
+  over the ~1KB/write baseline `docs/FUTURE_PLANS.md`'s now-removed entry measured, comfortably
+  covering every real `.toJSON()` snapshot call site (SystemConfig, ProjectType, Term/TermTrack,
+  Window).
+- **Index changes don't self-apply in production — Mongoose's `autoIndex` only ever creates
+  missing indexes, never drops or alters one** (an advisor catch before this was pushed).
+  `config/ensureIndexes.ts` (pre-existing mechanism, built for the Institute `emailDomains` fix)
+  extended with two new managed entries: `auditlogs.createdAt_-1` gets `expireAfterSeconds` added
+  via drop+recreate under the same name (kept as descending, not flipped to ascending, specifically
+  so the name doesn't change and collide-free reconciliation stays possible), and a
+  `STALE_INDEXES` list drops the two removed indexes by name if still present. Deployed and
+  verified against the live collection: `db.auditlogs.getIndexes()` showed the new
+  `createdAt_-1` (TTL, 94608000s) present and both stale indexes gone.
+- **Post-deploy anomaly found and fixed same-day**: the live collection also carried a
+  `createdAt_1` (ascending) TTL index untraceable to any schema declaration in this codebase's
+  history — a faithful local reproduction of the real autoIndex/reconciliation race (mongoose's
+  fire-and-forget `model.init()` per `connection.js`, racing the explicit `ensureManagedIndexes()`
+  call) converges correctly with no phantom index, ruling out this deploy's own code as the cause;
+  most likely an untracked manual/exploratory leftover from earlier development. Harmless either
+  way (redundant with the real TTL index, same retention value) but dropped via the same
+  `STALE_INDEXES` mechanism rather than left unexplained — re-verified live post-redeploy:
+  exactly the 4 intended indexes plus `_id_` remain.
+- **`GET /meetings/:id/mom/file` now streams from R2 instead of buffering the full PDF into
+  memory.** `StorageService.getObjectStream()` (new) returns the R2 SDK's `Body` directly as a
+  `Readable` rather than calling `.transformToByteArray()`; `meetingService.ts`'s
+  `getMomFileForUser` returns `{stream, contentType, contentLength, filename}`. Every
+  auth/participant/existence check still runs to completion before any byte is read (no relaxation
+  of D28/Phase 10's server-authenticated-pipeline design — no presigned-URL bypass introduced).
+  Route piped via `stream/promises`' `pipeline` (not a manual `.pipe()` + one-sided error
+  listener, an advisor catch) so a failure on either end — an R2 hiccup mid-transfer or a client
+  disconnect — destroys both streams instead of leaking the R2 connection; a post-headers-sent
+  failure destroys the connection rather than attempting a second JSON response.
+- New test suites: `__tests__/m7/auditRetention.test.ts` (4 tests — schema-level index shape +
+  size-guard behavior), `__tests__/m7/auditIndexReconciliation.test.ts` (4 tests — proves the
+  *live* collection reconciles correctly, including the phantom-index cleanup, mirroring
+  `__tests__/config/ensureIndexes.test.ts`'s existing pattern for the Institute fix),
+  `__tests__/m7/momFileStream.test.ts` (4 tests — service-level stream behavior + a route-level
+  supertest proving real bytes pipe through correctly). Both items removed from
+  `docs/FUTURE_PLANS.md`.
+- `tsc -p apps/api/tsconfig.build.json` green; `pnpm --filter web build:check` green (backend-only
+  phase, no web changes). Full API suite: **55 suites / 427 tests, all passing** — zero
+  regressions.
+- **Advisor consulted once**, before pushing (not one of the plan's mandatory M0/M4/M8
+  checkpoints, but warranted given the storage-streaming and production-index-mutation surface) —
+  caught three real issues before they shipped: index changes don't self-apply (the
+  `ensureIndexes.ts` extension above), the entity-filter regression from dropping the 3-field
+  index (the new `{entity:1}` index above), and the stream-cleanup gap (the `pipeline()` fix
+  above). Also flagged the TTL's destructive-by-design nature for explicit user confirmation
+  before pushing, done via `AskUserQuestion` — approved.
+- **Live-verified via direct DB queries** (no UI surface — backend-only phase): production
+  `auditlogs` index state confirmed twice (post-first-deploy, then again post-phantom-index-fix
+  redeploy) via a one-off script reading `db.auditlogs.getIndexes()`, each deleted after use;
+  MoM streaming's correctness rests on the route-level supertest (real bytes piped through a real
+  HTTP response) rather than a live production download, since exercising that would require
+  throwaway meeting/group/project fixtures disproportionate to a change already covered end-to-end
+  by an automated test.
 
 ### M3.2 — Post-payment DNS verification moves into the dashboard (2026-08-19)
 
