@@ -6,6 +6,7 @@ import { PromoCode } from '../models/PromoCode';
 import { PaymentRecord } from '../models/PaymentRecord';
 import { Institute } from '../models/Institute';
 import { audit } from '../services/auditService';
+import { endRecurringPromoForCode } from '../services/paymentGateway/promoRecurring';
 
 /**
  * M5 (MONETIZATION_PLAN.md): global-admin-only promo-code management panel. Deliberately
@@ -30,9 +31,18 @@ const createPromoCodeSchema = z.object({
   maxUses: z.number().int().positive().optional(),
   expiresAt: z.string().trim().min(1).optional(),
   tierRestriction: z.enum(['standard', 'institution']).optional(),
+  duration: z.enum(['first-cycle', 'recurring']).optional(),
+  redemptionScope: z.enum(['open', 'single-institute']).optional(),
+  recurringCycleLimit: z.number().int().min(1).max(1200).optional(),
 }).refine((data) => data.discountType !== 'percent' || data.discountValue <= 100, {
   message: 'A percent discount cannot exceed 100',
   path: ['discountValue'],
+}).refine((data) => data.duration !== 'recurring' || data.recurringCycleLimit === undefined || data.recurringCycleLimit >= 1, {
+  message: 'Recurring cycle limit must be at least 1',
+  path: ['recurringCycleLimit'],
+}).refine((data) => data.duration === 'recurring' || data.recurringCycleLimit === undefined, {
+  message: 'A cycle limit only applies to recurring promo codes',
+  path: ['recurringCycleLimit'],
 });
 
 router.get('/', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
@@ -55,15 +65,22 @@ router.post('/', authenticate, authorize('admin'), asyncHandler(async (req: Requ
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid expiry date' } });
   }
 
+  const duration = data.duration ?? 'first-cycle';
+  const redemptionScope = data.redemptionScope ?? 'open';
+  const maxUses = redemptionScope === 'single-institute' ? 1 : data.maxUses;
+
   let promo;
   try {
     promo = await PromoCode.create({
       code: data.code,
       discountType: data.discountType,
       discountValue: data.discountType === 'flat' ? Math.round(data.discountValue * 100) : data.discountValue,
-      maxUses: data.maxUses,
+      maxUses,
       expiresAt,
       tierRestriction: data.tierRestriction,
+      duration,
+      redemptionScope,
+      recurringCycleLimit: duration === 'recurring' ? data.recurringCycleLimit : undefined,
       createdBy: req.user!.id,
     });
   } catch (err: any) {
@@ -99,6 +116,14 @@ router.patch('/:id', authenticate, authorize('admin'), asyncHandler(async (req: 
   const before = { active: promo.active };
   promo.active = parsed.data.active;
   await promo.save();
+
+  if (before.active && !promo.active) {
+    try {
+      await endRecurringPromoForCode(promo.code, 'promo-deactivated');
+    } catch (err) {
+      // Deactivate must still succeed — Razorpay plan-swap is best-effort and already logged.
+    }
+  }
 
   await audit({ req, action: 'promo-code.toggle-active', entity: 'PromoCode', entityId: promo._id, before, after: { active: promo.active } });
 

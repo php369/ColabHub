@@ -143,13 +143,19 @@ export interface IInstitute extends Document {
   adminSetPrice?: number;
   /** M4: Institution-tier only — the Razorpay Plan created server-side (POST /v1/plans) at
    * `adminSetPrice`, once, at approve-for-payment time. Standard tier shares one reusable
-   * fixed-price Plan instead (not stored per-institute). */
+   * fixed-price Plan instead (not stored per-institute). When a recurring promo is applied this
+   * may point at a discounted Plan; `razorpayFullPricePlanId` keeps the undiscounted id to revert to. */
   razorpayPlanId?: string;
-  /** M4: the full-price (never-discounted) cycle-2-onward tax breakdown, computed once at
-   * checkout time and reused verbatim by every later `subscription.charged` webhook — recurring
-   * cycles must produce byte-identical invoice math without re-deriving GST/promo logic from a
-   * bare Razorpay payment amount. Integer paise. */
-  recurringCycleAmounts?: { subtotal: number; cgst: number; sgst: number; igst: number; total: number };
+  /** Undiscounted Plan id to restore when a recurring promo ends or is deactivated. */
+  razorpayFullPricePlanId?: string;
+  /** Recurring promo currently baked into the subscription Plan / cycle-2+ invoices. */
+  appliedPromoCode?: string;
+  /** Inclusive paid_count after which the recurring promo must stop (unset = until deactivated). */
+  promoEndsAfterPaidCount?: number;
+  /** M4: the cycle-2-onward tax breakdown, computed at checkout (and recomputed if billing
+   * address or an applied recurring promo changes). Integer paise. `discountAmount` is 0 when
+   * no recurring promo applies — older documents omit it and readers treat that as 0. */
+  recurringCycleAmounts?: { subtotal: number; discountAmount?: number; cgst: number; sgst: number; igst: number; total: number };
   /** MD2 state-machine field. No default — see IInstituteAccessState doc above. */
   accessState?: InstituteAccessState;
   /** M4-owned billing status; no default, mirrors accessState's no-default reasoning. */
@@ -333,8 +339,12 @@ const InstituteSchema = new Schema<IInstitute>({
     validate: { validator: Number.isInteger, message: 'adminSetPrice must be an integer (paise)' },
   },
   razorpayPlanId: { type: String, trim: true, maxlength: 200 },
+  razorpayFullPricePlanId: { type: String, trim: true, maxlength: 200 },
+  appliedPromoCode: { type: String, trim: true, uppercase: true, maxlength: 40 },
+  promoEndsAfterPaidCount: { type: Number, min: 1, max: 1200 },
   recurringCycleAmounts: {
     subtotal: { type: Number, min: 0 },
+    discountAmount: { type: Number, min: 0 },
     cgst: { type: Number, min: 0 },
     sgst: { type: Number, min: 0 },
     igst: { type: Number, min: 0 },

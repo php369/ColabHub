@@ -68,7 +68,7 @@ export type { IInstitute, InstituteStatus, IIdFormat, IBillingAddress, Institute
 export type { IMobileOtpVerification } from './MobileOtpVerification';
 export type { IInstitutePocOtpVerification } from './InstitutePocOtpVerification';
 export type { IInstitutePocEmailOtpVerification } from './InstitutePocEmailOtpVerification';
-export type { IPromoCode, PromoDiscountType } from './PromoCode';
+export type { IPromoCode, PromoDiscountType, PromoDuration, PromoRedemptionScope } from './PromoCode';
 export type { IPaymentRecord, PaymentRecordStatus, BilledTo, IInvoiceAddressee, IInvoicePayer } from './PaymentRecord';
 export type { IRazorpayWebhookEvent } from './RazorpayWebhookEvent';
 export type { IPlatformBillingConfig } from './PlatformBillingConfig';

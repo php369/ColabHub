@@ -7,7 +7,9 @@ import { Institute } from '../models/Institute';
 import { createCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
 import { processRazorpayWebhook, WebhookVerificationError } from '../services/paymentGateway/webhookService';
 import { getRazorpayGateway } from '../services/paymentGateway/razorpayGateway';
-import { computeCycleAmounts, gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE } from '../services/paymentGateway/pricingService';
+import { gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE } from '../services/paymentGateway/pricingService';
+import { computeRecurringSnapshot } from '../services/paymentGateway/promoRecurring';
+import { PromoCode } from '../models/PromoCode';
 import { config } from '../config/environment';
 import { audit } from '../services/auditService';
 import { invalidateInstituteCache } from '../services/instituteService';
@@ -217,14 +219,12 @@ router.patch('/details', authenticate, authorize('admin', 'institute-admin'), as
     const providerState = config.PROVIDER_ADDRESS_STATE;
     const addresseeState = institute.billToUniversity ? institute.billingAddress!.state : institute.payerAddress!.state;
     const sameState = !!providerState && addresseeState.trim().toLowerCase() === providerState.trim().toLowerCase();
-    const cycleTwo = computeCycleAmounts(monthlyAmountPaise, sameState, undefined);
-    institute.recurringCycleAmounts = {
-      subtotal: cycleTwo.subtotal,
-      cgst: cycleTwo.taxAmount.cgst,
-      sgst: cycleTwo.taxAmount.sgst,
-      igst: cycleTwo.taxAmount.igst,
-      total: cycleTwo.total,
-    };
+    let recurringPromo: { discountType: 'percent' | 'flat'; discountValue: number } | undefined;
+    if (institute.appliedPromoCode) {
+      const applied = await PromoCode.findOne({ code: institute.appliedPromoCode, active: true, duration: 'recurring' });
+      if (applied) recurringPromo = { discountType: applied.discountType, discountValue: applied.discountValue };
+    }
+    institute.recurringCycleAmounts = computeRecurringSnapshot(monthlyAmountPaise, sameState, recurringPromo);
   }
 
   await institute.save();

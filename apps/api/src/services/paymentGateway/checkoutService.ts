@@ -1,10 +1,15 @@
 import mongoose from 'mongoose';
 import { Institute, IInstitute } from '../../models/Institute';
-import { PromoCode } from '../../models/PromoCode';
+import { PromoCode, IPromoCode } from '../../models/PromoCode';
 import { PaymentRecord } from '../../models/PaymentRecord';
 import { PlatformBillingConfig } from '../../models/PlatformBillingConfig';
 import { getRazorpayGateway } from './razorpayGateway';
 import { computeCycleAmounts, gstinMatchesStateName, CycleAmounts, DiscountInput, STANDARD_TIER_MONTHLY_PRICE_PAISE } from './pricingService';
+import {
+  SINGLE_INSTITUTE_RESERVE_MS,
+  freezeRecurringCycleAmounts,
+  planAmountPaise,
+} from './promoRecurring';
 import { config } from '../../config/environment';
 import { audit } from '../auditService';
 import { invalidateInstituteCache } from '../instituteService';
@@ -124,23 +129,73 @@ export interface CreateCheckoutResult {
 
 interface ResolvedPromo extends DiscountInput {
   code: string;
+  duration: 'first-cycle' | 'recurring';
+  recurringCycleLimit?: number;
 }
 
-/** Validates a promo code against active/expiry/maxUses/tierRestriction (MD8) — throws
- * CheckoutError on any rejection. One generic message only (no hints about expiry/tier/usage). */
-async function resolvePromoDiscount(code: string | undefined, tier: 'standard' | 'institution'): Promise<ResolvedPromo | undefined> {
+const PROMO_INVALID = () => new CheckoutError('PROMO_INVALID', 'This promo code is not valid.');
+
+function isSingleInstituteHeldByOther(promo: IPromoCode, instituteId: string, now: Date): boolean {
+  if (promo.redemptionScope !== 'single-institute') return false;
+  if (promo.lockedToInstituteId && String(promo.lockedToInstituteId) !== instituteId) return true;
+  if (
+    promo.reservedByInstituteId
+    && String(promo.reservedByInstituteId) !== instituteId
+    && promo.reservedUntil
+    && promo.reservedUntil.getTime() > now.getTime()
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Validates a promo code against active/expiry/maxUses/tier/lock (MD8 + recurring opt-in).
+ * One generic message only (no hints about expiry/tier/usage/lock). */
+async function resolvePromoDiscount(
+  code: string | undefined,
+  tier: 'standard' | 'institution',
+  instituteId: string,
+): Promise<ResolvedPromo | undefined> {
   if (!code) return undefined;
   const promo = await PromoCode.findOne({ code: code.trim().toUpperCase() });
+  const now = new Date();
   const valid =
     promo &&
     promo.active &&
-    !(promo.expiresAt && promo.expiresAt.getTime() < Date.now()) &&
+    !(promo.expiresAt && promo.expiresAt.getTime() < now.getTime()) &&
     !(promo.maxUses !== undefined && promo.usedCount >= promo.maxUses) &&
-    !(promo.tierRestriction && promo.tierRestriction !== tier);
-  if (!valid) {
-    throw new CheckoutError('PROMO_INVALID', 'This promo code is not valid.');
-  }
-  return { code: promo.code, discountType: promo.discountType, discountValue: promo.discountValue };
+    !(promo.tierRestriction && promo.tierRestriction !== tier) &&
+    !isSingleInstituteHeldByOther(promo, instituteId, now);
+  if (!valid) throw PROMO_INVALID();
+  return {
+    code: promo.code,
+    discountType: promo.discountType,
+    discountValue: promo.discountValue,
+    duration: promo.duration === 'recurring' ? 'recurring' : 'first-cycle',
+    recurringCycleLimit: promo.recurringCycleLimit,
+  };
+}
+
+async function reserveSingleInstitutePromo(promoCode: string, instituteId: string): Promise<void> {
+  const now = new Date();
+  const reservedUntil = new Date(now.getTime() + SINGLE_INSTITUTE_RESERVE_MS);
+  const result = await PromoCode.updateOne(
+    {
+      code: promoCode,
+      redemptionScope: 'single-institute',
+      $and: [
+        { $or: [{ lockedToInstituteId: { $exists: false } }, { lockedToInstituteId: null }, { lockedToInstituteId: instituteId }] },
+        { $or: [
+          { reservedByInstituteId: { $exists: false } },
+          { reservedByInstituteId: null },
+          { reservedByInstituteId: instituteId },
+          { reservedUntil: { $lte: now } },
+        ] },
+      ],
+    },
+    { $set: { reservedByInstituteId: instituteId, reservedUntil } },
+  );
+  if (result.matchedCount === 0) throw PROMO_INVALID();
 }
 
 interface ResolvedCheckoutPricing {
@@ -192,9 +247,10 @@ async function resolveCheckoutPricing(institute: IInstitute, promoCodeInput: str
   const sameState = addresseeState.trim().toLowerCase() === providerState.trim().toLowerCase();
 
   const monthlyAmountPaise = tier === 'standard' ? STANDARD_TIER_MONTHLY_PRICE_PAISE : institute.adminSetPrice!;
-  const promo = await resolvePromoDiscount(promoCodeInput, tier);
+  const promo = await resolvePromoDiscount(promoCodeInput, tier, String(institute._id));
   const cycleOne = computeCycleAmounts(monthlyAmountPaise, sameState, promo);
-  const cycleTwo = computeCycleAmounts(monthlyAmountPaise, sameState, undefined);
+  const recurringPromo = promo?.duration === 'recurring' ? promo : undefined;
+  const cycleTwo = computeCycleAmounts(monthlyAmountPaise, sameState, recurringPromo);
 
   return { tier, monthlyAmountPaise, promo, cycleOne, cycleTwo };
 }
@@ -205,6 +261,9 @@ export interface PreviewCheckoutResult {
   taxPaise: number;
   totalPaise: number;
   promoCode?: string;
+  promoRecurring?: boolean;
+  promoRecurringCycleLimit?: number;
+  cycleTwoAmountPaise?: number;
 }
 
 /**
@@ -218,13 +277,16 @@ export async function previewCheckout(input: CreateCheckoutInput): Promise<Previ
   const institute = await Institute.findById(input.instituteId);
   if (!institute) throw new CheckoutError('INSTITUTE_NOT_FOUND', 'Institute not found.');
 
-  const { cycleOne, promo } = await resolveCheckoutPricing(institute, input.promoCode);
+  const { cycleOne, cycleTwo, promo } = await resolveCheckoutPricing(institute, input.promoCode);
   return {
     subtotalPaise: cycleOne.subtotal,
     discountAmountPaise: cycleOne.discountAmount,
     taxPaise: cycleOne.taxAmount.cgst + cycleOne.taxAmount.sgst + cycleOne.taxAmount.igst,
     totalPaise: cycleOne.total,
     promoCode: promo?.code,
+    promoRecurring: promo?.duration === 'recurring' || undefined,
+    promoRecurringCycleLimit: promo?.recurringCycleLimit,
+    cycleTwoAmountPaise: cycleTwo.total,
   };
 }
 
@@ -270,13 +332,33 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
     startAt,
     totalCount: MAX_TOTAL_COUNT,
     cycleOneAmountPaise: cycleOne.total,
-    cycleOneDescription: promo ? `First cycle (promo ${promo.code})` : 'First cycle',
+    cycleOneDescription: promo
+      ? (promo.duration === 'recurring' ? `Recurring promo ${promo.code}` : `First cycle (promo ${promo.code})`)
+      : 'First cycle',
     notes: { instituteId: String(institute._id) },
   };
 
+  const useRecurringDiscountedPlan = promo?.duration === 'recurring' && cycleTwo.discountAmount > 0;
+
+  async function resolveCheckoutPlanId(forceRecreateFullPrice: boolean): Promise<string> {
+    const fullPricePlanId = tier === 'standard'
+      ? await resolveStandardPlanId(forceRecreateFullPrice)
+      : await resolveInstitutionPlanId(institute, forceRecreateFullPrice);
+    if (!useRecurringDiscountedPlan) return fullPricePlanId;
+    const discountedPlan = await gateway.createPlan({
+      amountPaise: planAmountPaise(cycleTwo),
+      name: `${institute.name} — recurring promo ${promo!.code}`,
+    });
+    if (!institute.razorpayFullPricePlanId) {
+      institute.razorpayFullPricePlanId = fullPricePlanId;
+    }
+    institute.razorpayPlanId = discountedPlan.id;
+    return discountedPlan.id;
+  }
+
   let planId: string;
   try {
-    planId = tier === 'standard' ? await resolveStandardPlanId() : await resolveInstitutionPlanId(institute);
+    planId = await resolveCheckoutPlanId(false);
   } catch (error) {
     throw mapGatewayError(error);
   }
@@ -292,9 +374,7 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
       tier,
     });
     try {
-      planId = tier === 'standard'
-        ? await resolveStandardPlanId(true)
-        : await resolveInstitutionPlanId(institute, true);
+      planId = await resolveCheckoutPlanId(true);
       subscription = await gateway.createSubscription({ planId, ...subscriptionParams });
     } catch (retryError) {
       throw mapGatewayError(retryError);
@@ -337,18 +417,24 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
   });
 
   institute.razorpaySubscriptionId = subscription.id;
-  institute.recurringCycleAmounts = {
-    subtotal: cycleTwo.subtotal,
-    cgst: cycleTwo.taxAmount.cgst,
-    sgst: cycleTwo.taxAmount.sgst,
-    igst: cycleTwo.taxAmount.igst,
-    total: cycleTwo.total,
-  };
+  institute.recurringCycleAmounts = freezeRecurringCycleAmounts(cycleTwo);
+  if (useRecurringDiscountedPlan && promo) {
+    institute.appliedPromoCode = promo.code;
+    institute.promoEndsAfterPaidCount = promo.recurringCycleLimit;
+  } else {
+    institute.appliedPromoCode = undefined;
+    institute.promoEndsAfterPaidCount = undefined;
+  }
   await institute.save();
   invalidateInstituteCache();
 
   if (promo) {
-    await PromoCode.updateOne({ code: promo.code }, { $inc: { usedCount: 1 } });
+    const live = await PromoCode.findOne({ code: promo.code });
+    if (live?.redemptionScope === 'single-institute') {
+      await reserveSingleInstitutePromo(promo.code, String(institute._id));
+    } else {
+      await PromoCode.updateOne({ code: promo.code }, { $inc: { usedCount: 1 } });
+    }
   }
 
   await audit({

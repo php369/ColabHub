@@ -35,6 +35,7 @@ jest.mock('../../services/paymentGateway/razorpayGateway', () => {
       createSubscription: (...args: unknown[]) => mockCreateSubscription(...args),
       fetchSubscription: jest.fn(),
       cancelSubscription: jest.fn(),
+      updateSubscriptionPlan: jest.fn(),
       verifyWebhookSignature: jest.fn(),
     }),
   };
@@ -117,6 +118,41 @@ describe('M4 — checkoutService', () => {
 
     const updated = await PromoCode.findById(promo._id);
     expect(updated!.usedCount).toBe(1);
+  });
+
+  it('applies a recurring promo to cycle 1 and cycle 2, and mints a dedicated discounted plan', async () => {
+    const promo = await PromoCode.create({
+      code: 'RECUR10', discountType: 'percent', discountValue: 10, active: true, createdBy: adminId,
+      duration: 'recurring', recurringCycleLimit: 12,
+    });
+    const result = await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
+    expect(result.cycleOneAmountPaise).toBe(result.cycleTwoAmountPaise);
+    expect(mockCreatePlan).toHaveBeenCalled();
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.appliedPromoCode).toBe('RECUR10');
+    expect(institute!.promoEndsAfterPaidCount).toBe(12);
+    expect(institute!.recurringCycleAmounts?.discountAmount).toBeGreaterThan(0);
+  });
+
+  it('locks a single-institute promo to the first checkout and rejects a second institute', async () => {
+    const promo = await PromoCode.create({
+      code: 'PRIVATE10', discountType: 'percent', discountValue: 10, active: true, createdBy: adminId,
+      redemptionScope: 'single-institute', maxUses: 1,
+    });
+    await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
+    const reserved = await PromoCode.findById(promo._id);
+    expect(reserved!.reservedByInstituteId?.toString()).toBe(String(instituteId));
+    expect(reserved!.usedCount).toBe(0);
+
+    const other = await Institute.create({
+      name: 'Other Uni', status: 'active', emailDomains: [domain()], timezone: 'Asia/Kolkata',
+      plan: 'standard', billToUniversity: true, legalName: 'Other Legal', gstin: '27CCCCC0000C1Z5',
+      billingAddress: { line1: '9 Other Rd', city: 'Mumbai', state: 'Maharashtra', pin: '400009' },
+      pointOfContact: { name: 'Other POC', email: 'other@example.com', phone: '9876543299' },
+    });
+    invalidateInstituteCache();
+    await expect(createCheckout({ instituteId: String(other._id), promoCode: promo.code })).rejects.toThrow(CheckoutError);
+    await Institute.deleteMany({ _id: other._id });
   });
 
   it('rejects an inactive promo code', async () => {

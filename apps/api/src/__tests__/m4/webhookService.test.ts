@@ -245,6 +245,25 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     expect(records[0].status).toBe('success');
   });
 
+  it('recurring charge (paid_count>1) with an applied promo snapshots the discount onto the invoice', async () => {
+    const subId = `sub_${instituteId}_promo_recur`;
+    await Institute.updateOne({ _id: instituteId }, {
+      razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active',
+      appliedPromoCode: 'RECUR10',
+      recurringCycleAmounts: { subtotal: 40_00_000, discountAmount: 4_00_000, cgst: 3_24_000, sgst: 3_24_000, igst: 0, total: 42_48_000 },
+    });
+    invalidateInstituteCache();
+
+    const body = JSON.stringify(subscriptionChargedPayload({ subscriptionId: subId, paymentId: 'pay_cycle2_promo', paidCount: 2, amount: 42_48_000, chargeAt: 2 }));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('cycle2promo'));
+
+    const records = await PaymentRecord.find({ instituteId, razorpaySubscriptionId: subId });
+    expect(records).toHaveLength(1);
+    expect(records[0].discountAmount).toBe(4_00_000);
+    expect(records[0].promoCodeUsed).toBe('RECUR10');
+    expect(records[0].total).toBe(42_48_000);
+  });
+
   it('a failed charge (subscription.pending) starts the 2-day grace period without blocking access (overdue)', async () => {
     const subId = `sub_${instituteId}_fail`;
     await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active' });

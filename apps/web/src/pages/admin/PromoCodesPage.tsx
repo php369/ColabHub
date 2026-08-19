@@ -31,6 +31,9 @@ interface PromoCodeRow {
   expiresAt?: string;
   tierRestriction?: 'standard' | 'institution';
   active: boolean;
+  duration?: 'first-cycle' | 'recurring';
+  redemptionScope?: 'open' | 'single-institute';
+  recurringCycleLimit?: number;
   createdAt: string;
 }
 
@@ -142,6 +145,16 @@ export function PromoCodesPage() {
                       {code.tierRestriction && (
                         <Badge variant="secondary" size="sm">{code.tierRestriction === 'standard' ? 'Standard only' : 'Institution only'}</Badge>
                       )}
+                      {code.duration === 'recurring' ? (
+                        <Badge variant="secondary" size="sm">
+                          {code.recurringCycleLimit ? `Recurring · ${code.recurringCycleLimit} cycles` : 'Recurring'}
+                        </Badge>
+                      ) : (
+                        <Badge variant="default" size="sm">First cycle</Badge>
+                      )}
+                      {code.redemptionScope === 'single-institute' && (
+                        <Badge variant="secondary" size="sm">One institute</Badge>
+                      )}
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-textSecondary">
                       <span className="flex items-center gap-1"><Tag className="w-3 h-3" /> {formatDiscount(code)}</span>
@@ -203,9 +216,13 @@ function CreatePromoCodeModal({ open, onClose }: { open: boolean; onClose: () =>
   const [maxUses, setMaxUses] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
   const [tierRestriction, setTierRestriction] = useState<'any' | 'standard' | 'institution'>('any');
+  const [duration, setDuration] = useState<'first-cycle' | 'recurring'>('first-cycle');
+  const [redemptionScope, setRedemptionScope] = useState<'open' | 'single-institute'>('open');
+  const [recurringCycleLimit, setRecurringCycleLimit] = useState('');
 
   const reset = () => {
     setCode(''); setDiscountType('percent'); setDiscountValue(''); setMaxUses(''); setExpiresAt(''); setTierRestriction('any');
+    setDuration('first-cycle'); setRedemptionScope('open'); setRecurringCycleLimit('');
   };
 
   const createMutation = useApiMutation<{ promoCode: PromoCodeRow }, Record<string, unknown>>(
@@ -225,14 +242,17 @@ function CreatePromoCodeModal({ open, onClose }: { open: boolean; onClose: () =>
       code: code.trim(),
       discountType,
       discountValue: value,
-      maxUses: maxUses ? Number(maxUses) : undefined,
+      maxUses: redemptionScope === 'single-institute' ? undefined : (maxUses ? Number(maxUses) : undefined),
       expiresAt: expiresAt || undefined,
       tierRestriction: tierRestriction === 'any' ? undefined : tierRestriction,
+      duration,
+      redemptionScope,
+      recurringCycleLimit: duration === 'recurring' && recurringCycleLimit ? Number(recurringCycleLimit) : undefined,
     });
   };
 
   return (
-    <Modal isOpen={open} onClose={() => { reset(); onClose(); }} title="New promo code" size="sm">
+    <Modal isOpen={open} onClose={() => { reset(); onClose(); }} title="New promo code" size="md">
       <div className="space-y-4">
         <div>
           <Label className="mb-1 block">Code</Label>
@@ -267,12 +287,64 @@ function CreatePromoCodeModal({ open, onClose }: { open: boolean; onClose: () =>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <Label className="mb-1 block">Max uses <span className="text-textSecondary font-normal">(optional)</span></Label>
-            <Input type="number" min="1" value={maxUses} onChange={(e) => setMaxUses(e.target.value)} placeholder="Unlimited" />
+            <Input
+              type="number"
+              min="1"
+              value={redemptionScope === 'single-institute' ? '1' : maxUses}
+              onChange={(e) => setMaxUses(e.target.value)}
+              placeholder="Unlimited"
+              disabled={redemptionScope === 'single-institute'}
+            />
           </div>
           <div>
-            <Label className="mb-1 block">Expires <span className="text-textSecondary font-normal">(optional)</span></Label>
+            <Label className="mb-1 block">Redeem by <span className="text-textSecondary font-normal">(optional)</span></Label>
             <Input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
           </div>
+        </div>
+
+        <div>
+          <Label className="mb-1 block">Who can redeem</Label>
+          <Select value={redemptionScope} onValueChange={(v) => setRedemptionScope(v as typeof redemptionScope)}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="open">Anyone with the code</SelectItem>
+              <SelectItem value="single-institute">One institute only</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="mt-1.5 text-xs text-textSecondary">
+            {redemptionScope === 'single-institute'
+              ? 'The first institute that successfully pays with this code locks it. Anyone else who types it will see an invalid-code error — a leak cannot become an open discount.'
+              : 'Anyone can apply it until max uses or the redeem-by date. Use this for a public onboarding offer.'}
+          </p>
+        </div>
+
+        <div>
+          <Label className="mb-1 block">Applies to</Label>
+          <Select value={duration} onValueChange={(v) => setDuration(v as typeof duration)}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="first-cycle">First billing cycle only</SelectItem>
+              <SelectItem value="recurring">Every billing cycle</SelectItem>
+            </SelectContent>
+          </Select>
+          {duration === 'recurring' ? (
+            <div className="mt-3">
+              <Label className="mb-1 block">Discounted cycles <span className="text-textSecondary font-normal">(optional)</span></Label>
+              <Input
+                type="number"
+                min="1"
+                max="1200"
+                value={recurringCycleLimit}
+                onChange={(e) => setRecurringCycleLimit(e.target.value)}
+                placeholder="No limit — until you deactivate"
+              />
+              <p className="mt-1.5 text-xs text-textSecondary">
+                Example: 12 = one year of monthly discount after they subscribe. Leave empty to keep discounting until you turn the code off. Turning a code off also ends the discount for institutes already using it, from their next cycle.
+              </p>
+            </div>
+          ) : (
+            <p className="mt-1.5 text-xs text-textSecondary">Cycle 2 onward is billed at full price. This is the safe default.</p>
+          )}
         </div>
 
         <div>
@@ -287,7 +359,9 @@ function CreatePromoCodeModal({ open, onClose }: { open: boolean; onClose: () =>
           </Select>
         </div>
 
-        <p className="text-xs text-textSecondary">Applies to the first billing cycle only — never a recurring discount.</p>
+        <p className="text-xs text-textSecondary">
+          The redeem-by date only stops new checkouts. It does not by itself cut off a recurring discount already on a subscription — use discounted-cycle limit or deactivate for that.
+        </p>
 
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => { reset(); onClose(); }}>Cancel</Button>

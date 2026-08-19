@@ -36,6 +36,9 @@ interface PreviewResult {
   taxPaise: number;
   totalPaise: number;
   promoCode?: string;
+  promoRecurring?: boolean;
+  promoRecurringCycleLimit?: number;
+  cycleTwoAmountPaise?: number;
 }
 
 interface CheckoutResult {
@@ -349,6 +352,16 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
             </div>
             {result && result.cycleOneAmountPaise !== result.cycleTwoAmountPaise && (
               <p className="mt-1 text-right text-[11px] text-[#A8A094]">Then {formatPaise(result.cycleTwoAmountPaise)} every month after</p>
+            )}
+            {!result && preview?.promoCode && preview.promoRecurring && (
+              <p className="mt-1 text-right text-[11px] text-[#A8A094]">
+                {preview.promoRecurringCycleLimit
+                  ? `Promotion applies for ${preview.promoRecurringCycleLimit} billing cycles`
+                  : 'Promotion applies every month until withdrawn'}
+              </p>
+            )}
+            {!result && preview?.promoCode && !preview.promoRecurring && preview.cycleTwoAmountPaise != null && preview.cycleTwoAmountPaise !== preview.totalPaise && (
+              <p className="mt-1 text-right text-[11px] text-[#A8A094]">Then {formatPaise(preview.cycleTwoAmountPaise)} every month after</p>
             )}
               </>
             )}

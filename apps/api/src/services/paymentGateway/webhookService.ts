@@ -7,6 +7,9 @@ import { sendNotification } from '../notifications/notificationService';
 import { audit } from '../auditService';
 import { invalidateInstituteCache } from '../instituteService';
 import { provisionInstituteOnFirstPayment } from '../instituteProvisioningService';
+import { lockSingleInstitutePromoOnPayment, endRecurringPromoOnInstitute, computeRecurringSnapshot } from './promoRecurring';
+import { STANDARD_TIER_MONTHLY_PRICE_PAISE } from './pricingService';
+import { config } from '../../config/environment';
 import { logger } from '../../utils/logger';
 
 /**
@@ -130,7 +133,8 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
     record = new PaymentRecord({
       instituteId: institute._id,
       subtotal: cycle.subtotal,
-      discountAmount: 0,
+      discountAmount: cycle.discountAmount ?? 0,
+      promoCodeUsed: (cycle.discountAmount ?? 0) > 0 ? institute.appliedPromoCode : undefined,
       taxAmount: { cgst: cycle.cgst, sgst: cycle.sgst, igst: cycle.igst },
       total: cycle.total,
       status: 'pending',
@@ -195,9 +199,30 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
     // MD3: Standard/Institution lands in frozen-pending-dns right after payment — the very
     // first capture, not the subscription authorization.
     institute.accessState = 'frozen-pending-dns';
+    if (record.promoCodeUsed) {
+      await lockSingleInstitutePromoOnPayment(record.promoCodeUsed, institute._id);
+    }
   } else if (wasOverdue) {
     institute.accessState = 'active';
   }
+
+  if (
+    institute.appliedPromoCode
+    && institute.promoEndsAfterPaidCount
+    && typeof sub.paid_count === 'number'
+    && sub.paid_count >= institute.promoEndsAfterPaidCount
+  ) {
+    const monthly = institute.plan === 'standard' ? STANDARD_TIER_MONTHLY_PRICE_PAISE : institute.adminSetPrice;
+    if (monthly) {
+      const addresseeState = institute.billToUniversity ? institute.billingAddress?.state : institute.payerAddress?.state;
+      const providerState = config.PROVIDER_ADDRESS_STATE;
+      const sameState = !!providerState && !!addresseeState
+        && addresseeState.trim().toLowerCase() === providerState.trim().toLowerCase();
+      institute.recurringCycleAmounts = computeRecurringSnapshot(monthly, sameState, undefined);
+    }
+    await endRecurringPromoOnInstitute(institute, 'recurring-cycle-limit-reached');
+  }
+
   await institute.save();
   invalidateInstituteCache();
 

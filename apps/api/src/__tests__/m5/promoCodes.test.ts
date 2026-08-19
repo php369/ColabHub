@@ -63,10 +63,44 @@ describe('M5 — promo code management', () => {
     const res = await request(app).post('/api/v1/promo-codes').set('Authorization', `Bearer ${adminToken}`)
       .send({ code: `m5test-${suffix()}`, discountType: 'percent', discountValue: 20 });
     expect(res.status).toBe(201);
-    // Uppercase-normalized (PromoCode.ts's setter) regardless of input casing.
     expect(res.body.data.promoCode.code).toBe(res.body.data.promoCode.code.toUpperCase());
     expect(res.body.data.promoCode.discountValue).toBe(20);
     expect(res.body.data.promoCode.active).toBe(true);
+    expect(res.body.data.promoCode.duration).toBe('first-cycle');
+    expect(res.body.data.promoCode.redemptionScope).toBe('open');
+  });
+
+  it('creates a recurring single-institute promo, forcing maxUses to 1', async () => {
+    const bad = await request(app).post('/api/v1/promo-codes').set('Authorization', `Bearer ${adminToken}`)
+      .send({ code: `M5TEST-${suffix()}`, discountType: 'percent', discountValue: 150 });
+    expect(bad.status).toBe(400);
+
+    const res = await request(app).post('/api/v1/promo-codes').set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        code: `M5TEST-RECUR-${suffix()}`,
+        discountType: 'percent',
+        discountValue: 20,
+        duration: 'recurring',
+        redemptionScope: 'single-institute',
+        recurringCycleLimit: 12,
+      });
+    expect(res.status).toBe(201);
+    expect(res.body.data.promoCode.duration).toBe('recurring');
+    expect(res.body.data.promoCode.redemptionScope).toBe('single-institute');
+    expect(res.body.data.promoCode.maxUses).toBe(1);
+    expect(res.body.data.promoCode.recurringCycleLimit).toBe(12);
+  });
+
+  it('rejects a cycle limit on a first-cycle-only code', async () => {
+    const res = await request(app).post('/api/v1/promo-codes').set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        code: `M5TEST-LIMIT-${suffix()}`,
+        discountType: 'percent',
+        discountValue: 10,
+        duration: 'first-cycle',
+        recurringCycleLimit: 12,
+      });
+    expect(res.status).toBe(400);
   });
 
   it('creates a flat promo code, converting rupees to integer paise', async () => {

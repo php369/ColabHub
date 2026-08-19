@@ -86,6 +86,8 @@ export interface RazorpayGateway {
    * cycle — the institute-facing cancel action always uses this; `false` is immediate and is
    * currently unused by any route but kept available for support/admin tooling. */
   cancelSubscription(subscriptionId: string, cancelAtCycleEnd: boolean): Promise<void>;
+  /** Swap the subscription onto a different Plan (`now` or at `cycle_end`). Used to end a recurring promo. */
+  updateSubscriptionPlan(subscriptionId: string, planId: string, scheduleChangeAt: 'now' | 'cycle_end'): Promise<void>;
   fetchSubscriptionInvoices(subscriptionId: string): Promise<RazorpaySubscriptionInvoice[]>;
   /** HMAC-SHA256 of the exact raw request body, hex-compared against X-Razorpay-Signature. */
   verifyWebhookSignature(rawBody: string | Buffer, signature: string | undefined): boolean;
@@ -181,6 +183,13 @@ class LiveRazorpayGateway implements RazorpayGateway {
     });
   }
 
+  async updateSubscriptionPlan(subscriptionId: string, planId: string, scheduleChangeAt: 'now' | 'cycle_end'): Promise<void> {
+    await this.request(`/subscriptions/${subscriptionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ plan_id: planId, schedule_change_at: scheduleChangeAt }),
+    });
+  }
+
   async fetchSubscriptionInvoices(subscriptionId: string): Promise<RazorpaySubscriptionInvoice[]> {
     const data = await this.request<{ items: any[] }>(`/subscriptions/${subscriptionId}/invoices`, { method: 'GET' });
     return (data.items ?? []).map((raw) => ({
@@ -232,6 +241,10 @@ class LogOnlyRazorpayGateway implements RazorpayGateway {
 
   async cancelSubscription(subscriptionId: string, cancelAtCycleEnd: boolean): Promise<void> {
     logger.info(`💳 [log-only razorpay] cancelSubscription ${subscriptionId} cancelAtCycleEnd=${cancelAtCycleEnd}`);
+  }
+
+  async updateSubscriptionPlan(subscriptionId: string, planId: string, scheduleChangeAt: 'now' | 'cycle_end'): Promise<void> {
+    logger.info(`💳 [log-only razorpay] updateSubscriptionPlan ${subscriptionId} plan=${planId} scheduleChangeAt=${scheduleChangeAt}`);
   }
 
   async fetchSubscriptionInvoices(subscriptionId: string): Promise<RazorpaySubscriptionInvoice[]> {
