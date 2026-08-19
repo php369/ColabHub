@@ -9,8 +9,8 @@ const FIELD_EASE = [0.4, 0, 0.2, 1] as const;
 const PROMO_LABEL = 'Add promotion code';
 const SHELL_HEIGHT = 'h-10';
 const SHELL_RADIUS = 'rounded-lg';
-const WIDTH_TRANSITION = 'transition-[width] duration-[280ms] ease-[cubic-bezier(0.4,0,0.2,1)]';
-const SHELL_SURFACE_TRANSITION = 'transition-[background-color,border-color,box-shadow] duration-[280ms] ease-[cubic-bezier(0.4,0,0.2,1)]';
+const WIDTH_TRANSITION = 'transition-[width] duration-[360ms] ease-[cubic-bezier(0.4,0,0.2,1)]';
+const SHELL_SURFACE_TRANSITION = 'transition-[background-color,border-color,box-shadow] duration-[360ms] ease-[cubic-bezier(0.4,0,0.2,1)]';
 
 function formatDiscountLabel(subtotalPaise: number, discountAmountPaise: number): string | null {
   if (discountAmountPaise <= 0 || subtotalPaise <= 0) return null;
