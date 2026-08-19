@@ -429,11 +429,6 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
                   </div>
                 )}
               </div>
-              {contactEmail && (
-                <p className="mt-2 text-xs text-[#A8A094]">
-                  We've also emailed a link to {contactEmail} so you can pick this up later if you close this tab.
-                </p>
-              )}
 
               {addressee && (
                 <div className="mt-7">
@@ -450,15 +445,6 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
               )}
 
               <h2 className="mt-7 text-base font-semibold text-[#2E2A26]">Payment</h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-[#7A736A]">
-                {(result?.upiAutopaySupported ?? preview?.upiAutopaySupported)
-                  ? (totalPaise === 0
-                    ? 'Today is ₹0. Razorpay will save a card or UPI mandate so billing can start later if this offer ends. They may show ₹1 — that is their minimum to register Autopay, not your plan price.'
-                    : "You'll securely enter your card, UPI, or netbanking details in Razorpay's window.")
-                  : (totalPaise === 0
-                    ? 'Today is ₹0, but later cycles are above ₹15,000, so UPI Autopay (including the QR) cannot cover this subscription. Use card or net banking.'
-                    : "You'll securely enter card or net banking details in Razorpay's window. UPI Autopay (including the QR) is not available when the recurring mandate is above ₹15,000 — that is an NPCI limit, not a ColabHub restriction.")}
-              </p>
 
               <button
                 type="button"
