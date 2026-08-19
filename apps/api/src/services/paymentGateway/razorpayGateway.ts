@@ -106,6 +106,19 @@ export interface RazorpaySubscriptionInvoice {
   amountPaid: number;
   shortUrl: string | null;
   issuedAt: number | null;
+  subscriptionId: string | null;
+}
+
+export interface RazorpayPayment {
+  id: string;
+  amount: number;
+  status: string;
+  invoiceId: string | null;
+  orderId: string | null;
+  fee?: number;
+  tax?: number;
+  method?: string;
+  raw: any;
 }
 
 export interface RazorpayGateway {
@@ -123,6 +136,9 @@ export interface RazorpayGateway {
   /** Swap the subscription onto a different Plan (`now` or at `cycle_end`). Used to end a recurring promo. */
   updateSubscriptionPlan(subscriptionId: string, planId: string, scheduleChangeAt: 'now' | 'cycle_end'): Promise<void>;
   fetchSubscriptionInvoices(subscriptionId: string): Promise<RazorpaySubscriptionInvoice[]>;
+  fetchPayment(paymentId: string): Promise<RazorpayPayment>;
+  fetchInvoice(invoiceId: string): Promise<{ id: string; subscriptionId: string | null }>;
+  refundPayment(paymentId: string, amountPaise?: number): Promise<void>;
   /** HMAC-SHA256 of the exact raw request body, hex-compared against X-Razorpay-Signature. */
   verifyWebhookSignature(rawBody: string | Buffer, signature: string | undefined): boolean;
 }
@@ -253,7 +269,35 @@ class LiveRazorpayGateway implements RazorpayGateway {
       amountPaid: raw.amount_paid ?? 0,
       shortUrl: raw.short_url ?? null,
       issuedAt: raw.issued_at ?? null,
+      subscriptionId: raw.subscription_id ?? null,
     }));
+  }
+
+  async fetchPayment(paymentId: string): Promise<RazorpayPayment> {
+    const data = await this.request<any>(`/payments/${paymentId}`, { method: 'GET' });
+    return {
+      id: data.id,
+      amount: data.amount,
+      status: data.status,
+      invoiceId: data.invoice_id ?? null,
+      orderId: data.order_id ?? null,
+      fee: data.fee,
+      tax: data.tax,
+      method: data.method,
+      raw: data,
+    };
+  }
+
+  async fetchInvoice(invoiceId: string): Promise<{ id: string; subscriptionId: string | null }> {
+    const data = await this.request<any>(`/invoices/${invoiceId}`, { method: 'GET' });
+    return { id: data.id, subscriptionId: data.subscription_id ?? null };
+  }
+
+  async refundPayment(paymentId: string, amountPaise?: number): Promise<void> {
+    await this.request(`/payments/${paymentId}/refund`, {
+      method: 'POST',
+      body: JSON.stringify(amountPaise != null ? { amount: amountPaise } : {}),
+    });
   }
 
   verifyWebhookSignature(rawBody: string | Buffer, signature: string | undefined): boolean {
@@ -311,6 +355,20 @@ class LogOnlyRazorpayGateway implements RazorpayGateway {
   async fetchSubscriptionInvoices(subscriptionId: string): Promise<RazorpaySubscriptionInvoice[]> {
     logger.info(`💳 [log-only razorpay] fetchSubscriptionInvoices ${subscriptionId}`);
     return [];
+  }
+
+  async fetchPayment(paymentId: string): Promise<RazorpayPayment> {
+    logger.info(`💳 [log-only razorpay] fetchPayment ${paymentId}`);
+    return { id: paymentId, amount: 0, status: 'captured', invoiceId: null, orderId: null, raw: {} };
+  }
+
+  async fetchInvoice(invoiceId: string): Promise<{ id: string; subscriptionId: string | null }> {
+    logger.info(`💳 [log-only razorpay] fetchInvoice ${invoiceId}`);
+    return { id: invoiceId, subscriptionId: null };
+  }
+
+  async refundPayment(paymentId: string, amountPaise?: number): Promise<void> {
+    logger.info(`💳 [log-only razorpay] refundPayment ${paymentId} amount=${amountPaise ?? 'full'}`);
   }
 
   verifyWebhookSignature(): boolean {

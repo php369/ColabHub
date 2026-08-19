@@ -54,6 +54,7 @@ interface CheckoutResult {
   taxPaise: number;
   promoCode?: string;
   upiAutopaySupported?: boolean;
+  paymentComplete?: boolean;
 }
 
 interface BillingSummary {
@@ -120,6 +121,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CheckoutResult | null>(null);
   const [paymentState, setPaymentState] = useState<'idle' | 'processing' | 'captured' | 'dismissed'>('idle');
+  const [waitingLong, setWaitingLong] = useState(false);
 
   useEffect(() => {
     void loadRazorpayCheckoutScript();
@@ -191,21 +193,32 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
     setPreviewError(null);
   }, []);
 
-  // M2: the webhook unlocks frozen-pending-dns asynchronously (Razorpay -> our server), so a
-  // client-side "payment authorized" moment doesn't mean the parent's own state has caught up
-  // yet. Poll onPaid (the parent's refetch) until the parent stops rendering this component at
-  // all — it swaps to the DNS-challenge screen the instant accessState appears, which is what
-  // actually ends this interval (unmount), not a fixed try count.
+  // After Razorpay says the mandate is done, ask our server to read Razorpay and unlock.
+  // Parent refetch alone is not enough — accessState only changes once we process the payment.
   useEffect(() => {
     if (paymentState !== 'captured') return;
-    const interval = setInterval(onPaid, 2500);
-    return () => clearInterval(interval);
-  }, [paymentState, onPaid]);
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const res = await api.post<{ paymentComplete?: boolean }>(`/institutes/onboarding/${token}/checkout/confirm`, {});
+        if (!cancelled && res.success && res.data?.paymentComplete) onPaid();
+      } catch {
+        if (!cancelled) onPaid();
+      }
+    };
+    void tick();
+    const interval = setInterval(() => void tick(), 2500);
+    const longWait = setTimeout(() => { if (!cancelled) setWaitingLong(true); }, 20000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      clearTimeout(longWait);
+    };
+  }, [paymentState, token, onPaid]);
 
   const openRazorpay = useCallback(async (checkoutResult: CheckoutResult) => {
-    if (!checkoutResult.razorpaySubscriptionId) {
+    if (!checkoutResult.razorpaySubscriptionId || checkoutResult.paymentComplete) {
       setPaymentState('captured');
-      toast.success('Free access is being set up.');
       onPaid();
       return;
     }
@@ -237,7 +250,6 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
             ? 'Payment method saved — confirming now.'
             : 'Payment received — confirming with your bank now.',
         );
-        onPaid();
       },
       modal: { ondismiss: () => setPaymentState('dismissed') },
     });
@@ -250,6 +262,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
   // visitor dismissed the modal and is retrying), skip straight to reopening it.
   const handlePrimaryAction = useCallback(async () => {
     if (result) {
+      if (paymentState === 'captured') return;
       void openRazorpay(result);
       return;
     }
@@ -262,12 +275,22 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
       if (!res.success || !res.data) throw new Error(res.error?.message ?? 'Checkout could not be created.');
       setResult(res.data);
       setLoading(false);
+      if (res.data.paymentComplete) {
+        setPaymentState('captured');
+        return;
+      }
       void openRazorpay(res.data);
     } catch (e: any) {
+      const code = e?.error?.code ?? e?.code;
+      if (code === 'ALREADY_SUBSCRIBED') {
+        setPaymentState('captured');
+        setLoading(false);
+        return;
+      }
       setError(e.message ?? 'Something went wrong creating the checkout.');
       setLoading(false);
     }
-  }, [result, token, appliedPromoCode, openRazorpay]);
+  }, [result, paymentState, token, appliedPromoCode, openRazorpay]);
 
   const addressee = billing.billToUniversity ? billing.billingAddress : billing.payerAddress;
   const tierInfo = PRICING_TIERS.find((t) => t.id === tier);
@@ -406,8 +429,18 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
           )}
 
           {paymentState === 'captured' ? (
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-base font-semibold text-emerald-700">
-              <Check className="h-5 w-5" /> Payment authorized — confirming and unlocking your portal now.
+            <div className="rounded-2xl border border-[#E7E0D4] bg-[#FFFDF9] px-5 py-8">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+                <Check className="h-6 w-6" />
+              </div>
+              <h2 className="mt-5 font-heading text-xl font-bold text-[#2E2A26]">Payment authorized</h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#7A736A]">
+                Confirming with the bank and unlocking {name ?? 'your'} portal.
+              </p>
+              <div className="mt-6 flex items-center gap-2.5 text-sm font-medium text-[#5B5449]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#B85C38]" />
+                {waitingLong ? 'Still confirming — keep this tab open.' : 'This usually takes a few seconds.'}
+              </div>
             </div>
           ) : (
             <>

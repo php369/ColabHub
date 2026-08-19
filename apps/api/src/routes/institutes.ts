@@ -30,7 +30,8 @@ import { getTurnstileVerifier } from '../services/turnstileService';
 import { isMobileVerificationRouteAvailable } from '../services/smsOtpAdapter';
 import { requestInstitutePocOtp, verifyInstitutePocOtp, toIndianE164, InstitutePocOtpError } from '../services/institutePocOtpService';
 import { requestInstitutePocEmailOtp, verifyInstitutePocEmailOtp, InstitutePocEmailOtpError } from '../services/institutePocEmailOtpService';
-import { createCheckout, previewCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
+import { createCheckout, previewCheckout, confirmCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
+import { finalizeAuthorizedCheckout } from '../services/paymentGateway/webhookService';
 import { gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE, STANDARD_SEAT_CAP, INSTITUTION_SEAT_MAX } from '../services/paymentGateway/pricingService';
 import { sendNotification } from '../services/notifications/notificationService';
 import { matchesAnyDomain } from '../utils/emailDomain';
@@ -42,6 +43,7 @@ import {
   enrollmentStartRateLimiter,
   onboardingCheckoutRateLimiter,
   checkoutPreviewRateLimiter,
+  checkoutConfirmRateLimiter,
 } from '../middleware/userRateLimit';
 
 function pocOtpErrorPayload(error: InstitutePocOtpError | InstitutePocEmailOtpError) {
@@ -556,6 +558,16 @@ router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response
     return res.status(404).json({ success: false, error: { code: 'INVALID_TOKEN', message: 'This enrollment link is invalid or has expired' } });
   }
 
+  // Pause / refund a ₹0 hold capture if Razorpay authorized but webhooks were missed.
+  if (institute.accessState === 'frozen-pending-dns' && institute.razorpaySubscriptionId) {
+    void finalizeAuthorizedCheckout(institute.razorpaySubscriptionId).catch((error) => {
+      logger.warn('Onboarding GET: could not reconcile authorized checkout', {
+        instituteId: String(institute._id),
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }
+
   res.json({
     success: true,
     data: {
@@ -783,6 +795,20 @@ router.post('/onboarding/:token/checkout/preview', checkoutPreviewRateLimiter, a
  * see instituteProvisioningService.ts) — createCheckout() itself is unaware of the caller's auth
  * shape, it only ever needs an instituteId.
  */
+router.post('/onboarding/:token/checkout/confirm', checkoutConfirmRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+  const institute = await resolveInstituteByToken(req.params.token, res);
+  if (!institute) return;
+  try {
+    const result = await confirmCheckout(String(institute._id));
+    res.json({ success: true, data: result });
+  } catch (error) {
+    if (error instanceof CheckoutError) {
+      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+    }
+    throw error;
+  }
+}));
+
 router.post('/onboarding/:token/checkout', onboardingCheckoutRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   const institute = await resolveInstituteByToken(req.params.token, res);
   if (!institute) return;

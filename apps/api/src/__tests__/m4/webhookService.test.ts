@@ -22,6 +22,11 @@ import { processRazorpayWebhook, WebhookVerificationError } from '../../services
 import { StorageService } from '../../services/storageService';
 
 const mockCancelSubscription = jest.fn(async () => undefined);
+const mockPauseSubscription = jest.fn(async () => undefined);
+const mockRefundPayment = jest.fn(async () => undefined);
+const mockFetchInvoice = jest.fn(async (invoiceId: string) => ({ id: invoiceId, subscriptionId: null as string | null }));
+const mockFetchPayment = jest.fn();
+const mockFetchSubscription = jest.fn();
 jest.mock('../../services/paymentGateway/razorpayGateway', () => {
   const actual = jest.requireActual('../../services/paymentGateway/razorpayGateway') as typeof import('../../services/paymentGateway/razorpayGateway');
   return {
@@ -32,7 +37,11 @@ jest.mock('../../services/paymentGateway/razorpayGateway', () => {
         ...gateway,
         verifyWebhookSignature: gateway.verifyWebhookSignature.bind(gateway),
         cancelSubscription: (...args: unknown[]) => mockCancelSubscription(...args),
-        pauseSubscription: jest.fn(async () => undefined),
+        pauseSubscription: (...args: unknown[]) => mockPauseSubscription(...args),
+        refundPayment: (...args: unknown[]) => mockRefundPayment(...args),
+        fetchInvoice: (...args: unknown[]) => mockFetchInvoice(...args as [string]),
+        fetchPayment: (...args: unknown[]) => mockFetchPayment(...args),
+        fetchSubscription: (...args: unknown[]) => mockFetchSubscription(...args),
       };
     },
   };
@@ -203,6 +212,12 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     // be re-applied here (a beforeAll-only setup would only survive the first test in the file).
     (StorageService.uploadFile as jest.Mock).mockResolvedValue({ url: 'r2://invoices/test.pdf', path: 'invoices/test.pdf', size: 100 });
     mockCancelSubscription.mockResolvedValue(undefined);
+    mockPauseSubscription.mockResolvedValue(undefined);
+    mockRefundPayment.mockResolvedValue(undefined);
+    mockFetchInvoice.mockReset();
+    mockFetchInvoice.mockImplementation(async (invoiceId: string) => ({ id: invoiceId, subscriptionId: null }));
+    mockFetchPayment.mockReset();
+    mockFetchSubscription.mockReset();
     const institute = await Institute.create({
       name: 'M4 Webhook Test University',
       status: 'active',
@@ -535,6 +550,51 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
     const record = await PaymentRecord.findOne({ razorpaySubscriptionId: subId });
     expect(record!.status).toBe('success');
     expect(record!.total).toBe(0);
+  });
+
+  it('payment.captured unlocks a ₹0 checkout and refunds a ₹1 hold capture', async () => {
+    const subId = `sub_${instituteId}_captured_zero`;
+    await Institute.updateOne({ _id: instituteId }, {
+      razorpaySubscriptionId: subId,
+      appliedPromoCode: 'HUNDRED',
+      promoEndsAfterPaidCount: undefined,
+    });
+    invalidateInstituteCache();
+
+    await PaymentRecord.create({
+      instituteId, subtotal: 40_00_000, discountAmount: 40_00_000, taxAmount: { cgst: 0, sgst: 0, igst: 0 },
+      total: 0, status: 'pending', razorpaySubscriptionId: subId, timestamp: new Date(),
+      billedTo: 'university',
+      payer: { name: 'Jane POC', email: 'poc@example.com', mobile: '9876543210' },
+      addressee: { legalName: 'Test University Legal', gstin: '27AAAAA0000A1Z5', line1: '1 Campus Rd', city: 'Mumbai', state: 'Maharashtra', pin: '400001' },
+    });
+
+    mockFetchInvoice.mockResolvedValue({ id: 'inv_hold', subscriptionId: subId });
+
+    const payload = {
+      entity: 'event', account_id: 'acc_test', event: 'payment.captured', contains: ['payment'],
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_hold_1', entity: 'payment', amount: 100, currency: 'INR', status: 'captured',
+            order_id: 'order_hold', invoice_id: 'inv_hold', international: false, method: 'netbanking',
+            amount_refunded: 0, bank: 'HDFC', fee: 236, tax: 36, captured: '1',
+            email: 'poc@example.com', contact: '+919876543210', notes: [], created_at: 1567690382,
+          },
+        },
+      },
+    };
+    const body = JSON.stringify(payload);
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('pay-captured-zero'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBe('frozen-pending-dns');
+    expect(institute!.billingStatus).toBe('active');
+    const record = await PaymentRecord.findOne({ razorpaySubscriptionId: subId });
+    expect(record!.status).toBe('success');
+    expect(record!.razorpayPaymentId).toBe('pay_hold_1');
+    expect(mockRefundPayment).toHaveBeenCalledWith('pay_hold_1', 100);
+    expect(mockPauseSubscription).toHaveBeenCalledWith(subId);
   });
 
   it('subscription.authenticated is a no-op for a billable pending checkout (capture-driven)', async () => {

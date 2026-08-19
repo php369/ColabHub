@@ -310,6 +310,30 @@ export const onboardingCheckoutRateLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+/** Poll after Razorpay's success handler — Razorpay fetch + possible provision. */
+export const checkoutConfirmRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 80,
+
+  keyGenerator: (req: Request) => `token:${req.params.token}:ip:${req.ip}`,
+
+  handler: (req, res) => {
+    logger.warn('Checkout confirm rate limit exceeded', { token: req.params.token, ip: req.ip });
+
+    res.status(429).json({
+      success: false,
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'Still confirming this payment. Refresh the page in a minute.',
+        retryAfter: 900,
+      },
+    });
+  },
+
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 /**
  * API-specific rate limiter for expensive operations
  * Use for file uploads, bulk operations, etc.

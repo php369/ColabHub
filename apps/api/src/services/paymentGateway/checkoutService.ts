@@ -4,6 +4,7 @@ import { PromoCode, IPromoCode } from '../../models/PromoCode';
 import { PaymentRecord } from '../../models/PaymentRecord';
 import { PlatformBillingConfig } from '../../models/PlatformBillingConfig';
 import { getRazorpayGateway, isRazorpayBillable, RAZORPAY_MIN_AMOUNT_PAISE, upiAutopaySupported } from './razorpayGateway';
+import { finalizeAuthorizedCheckout, isAuthorizedSubscriptionStatus } from './webhookService';
 import { computeCycleAmounts, gstinMatchesStateName, CycleAmounts, DiscountInput, STANDARD_TIER_MONTHLY_PRICE_PAISE } from './pricingService';
 import {
   freezeRecurringCycleAmounts,
@@ -127,6 +128,8 @@ export interface CreateCheckoutResult {
   discountAmountPaise: number;
   taxPaise: number;
   promoCode?: string;
+  /** True when Razorpay already authorized this checkout — do not reopen Checkout.js. */
+  paymentComplete?: boolean;
   /** True when Razorpay Checkout can offer UPI Autopay/QR for the mandate it will actually create. */
   upiAutopaySupported: boolean;
 }
@@ -327,8 +330,26 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
         } catch {
           liveSub = null;
         }
-        const staleTenure = !!liveSub && liveSub.remainingCount > MAX_TOTAL_COUNT;
+          const staleTenure = !!liveSub && liveSub.remainingCount > MAX_TOTAL_COUNT;
         const unusableStatus = !!liveSub && ['cancelled', 'completed', 'expired', 'halted'].includes(liveSub.status);
+        const alreadyAuthorized = !!liveSub && isAuthorizedSubscriptionStatus(liveSub.status);
+        if (alreadyAuthorized) {
+          await finalizeAuthorizedCheckout(institute.razorpaySubscriptionId);
+          const paid = await PaymentRecord.findOne({ razorpaySubscriptionId: institute.razorpaySubscriptionId, status: 'success' })
+            ?? pendingRecord;
+          return {
+            paymentRecordId: String(paid!._id),
+            razorpayKeyId: config.RAZORPAY_KEY_ID,
+            cycleOneAmountPaise: paid!.total,
+            cycleTwoAmountPaise: institute.recurringCycleAmounts?.total ?? paid!.total,
+            subtotalPaise: paid!.subtotal,
+            discountAmountPaise: paid!.discountAmount,
+            taxPaise: paid!.taxAmount.cgst + paid!.taxAmount.sgst + paid!.taxAmount.igst,
+            promoCode: paid!.promoCodeUsed,
+            paymentComplete: true,
+            upiAutopaySupported: false,
+          };
+        }
         if (staleTenure || unusableStatus) {
           try {
             await getRazorpayGateway().cancelSubscription(institute.razorpaySubscriptionId, false);
@@ -510,6 +531,41 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Create
       unlimitedHundredOffHold: unlimitedHundredOff,
     }),
   };
+}
+
+/**
+ * Client poll after Razorpay Checkout's success handler. Does not trust the browser:
+ * we read the live subscription from Razorpay and only then unlock.
+ */
+export async function confirmCheckout(instituteId: string): Promise<{ paymentComplete: boolean; accessState?: string }> {
+  const institute = await Institute.findById(instituteId);
+  if (!institute) throw new CheckoutError('INSTITUTE_NOT_FOUND', 'Institute not found.');
+  if (institute.accessState && institute.razorpaySubscriptionId) {
+    await finalizeAuthorizedCheckout(institute.razorpaySubscriptionId);
+    return { paymentComplete: true, accessState: institute.accessState };
+  }
+  if (!institute.razorpaySubscriptionId) {
+    return { paymentComplete: !!institute.accessState, accessState: institute.accessState };
+  }
+
+  let live: { status: string; paidCount: number };
+  try {
+    live = await getRazorpayGateway().fetchSubscription(institute.razorpaySubscriptionId);
+  } catch (error) {
+    logger.warn('confirmCheckout: could not fetch Razorpay subscription', {
+      subscriptionId: institute.razorpaySubscriptionId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return { paymentComplete: false };
+  }
+
+  if (!isAuthorizedSubscriptionStatus(live.status) && live.paidCount < 1) {
+    return { paymentComplete: false };
+  }
+
+  await finalizeAuthorizedCheckout(institute.razorpaySubscriptionId);
+  const fresh = await Institute.findById(instituteId);
+  return { paymentComplete: !!fresh?.accessState, accessState: fresh?.accessState ?? undefined };
 }
 
 function invoiceParties(institute: IInstitute) {

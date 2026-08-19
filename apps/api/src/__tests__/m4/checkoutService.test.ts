@@ -270,6 +270,22 @@ describe('M4 — checkoutService', () => {
     expect(old!.status).toBe('failed');
   });
 
+  it('finalizes a pending ₹0 checkout when Razorpay already authorized the subscription', async () => {
+    const promo = await PromoCode.create({
+      code: 'AUTHED100', discountType: 'percent', discountValue: 100, active: true, createdBy: adminId,
+      duration: 'recurring',
+    });
+    const first = await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
+    mockFetchSubscription.mockResolvedValue({
+      id: first.razorpaySubscriptionId, status: 'authenticated', remainingCount: 360, paidCount: 0,
+    });
+    const second = await createCheckout({ instituteId: String(instituteId), promoCode: promo.code });
+    expect(second.paymentComplete).toBe(true);
+    const institute = await Institute.findById(instituteId);
+    expect(institute!.accessState).toBe('frozen-pending-dns');
+    expect(institute!.billingStatus).toBe('active');
+  });
+
   it('delays Razorpay start_at for a 100% recurring promo with a cycle limit, still on the full-price plan', async () => {
     const promo = await PromoCode.create({
       code: 'YEARFREE', discountType: 'percent', discountValue: 100, active: true, createdBy: adminId,
