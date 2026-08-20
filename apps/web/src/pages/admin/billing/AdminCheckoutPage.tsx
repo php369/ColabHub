@@ -5,6 +5,7 @@ import { api } from '../../../utils/api';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '../../../components/ui/Button';
 import { razorpayCheckoutMethodOptions } from '../../../utils/razorpayCheckout';
+import { formatAddressLines } from '../../../utils/addressFormat';
 
 /**
  * M4 — throwaway admin-triggered checkout verification entry point
@@ -31,8 +32,8 @@ interface BillingStatus {
   billingStatus?: string;
   legalName?: string;
   gstin?: string;
-  billingAddress?: { line1: string; city: string; state: string; pin: string };
-  payerAddress?: { line1: string; city: string; state: string; pin: string };
+  billingAddress?: { line1: string; line2?: string; city: string; district?: string; state: string; pin: string; country?: string };
+  payerAddress?: { line1: string; line2?: string; city: string; district?: string; state: string; pin: string; country?: string };
   billToUniversity?: boolean;
 }
 
@@ -251,7 +252,7 @@ export function AdminCheckoutPage() {
                   )}
                   {addressee && (
                     <p className="text-sm text-textSecondary mt-1">
-                      {addressee.line1}, {addressee.city}, {addressee.state} {addressee.pin}
+                      {formatAddressLines(addressee).join(', ')}
                     </p>
                   )}
                 </div>

@@ -20,6 +20,7 @@ export interface IInvoiceAddressee {
   line1: string;
   line2?: string;
   city: string;
+  district?: string;
   state: string;
   pin: string;
   country?: string;
@@ -72,6 +73,7 @@ const InvoiceAddresseeSchema = new Schema<IInvoiceAddressee>({
   line1: { type: String, required: true, trim: true, maxlength: 300 },
   line2: { type: String, trim: true, maxlength: 300 },
   city: { type: String, required: true, trim: true, maxlength: 100 },
+  district: { type: String, trim: true, maxlength: 100 },
   state: { type: String, required: true, trim: true, maxlength: 100 },
   pin: { type: String, required: true, trim: true, maxlength: 12 },
   country: { type: String, trim: true, maxlength: 100 },

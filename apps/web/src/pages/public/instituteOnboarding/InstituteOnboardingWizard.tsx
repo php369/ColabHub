@@ -9,6 +9,7 @@ import { Wordmark } from '../../../components/common/Wordmark';
 import { FieldError, FloatingInput, GroupLabel } from '../../../components/modals/onboarding/fields';
 import { ContextBand } from '../../../components/modals/onboarding/illustrations';
 import { SmartAddressForm, SmartAddress } from '../../../components/address/SmartAddressForm';
+import { formatAddressLines } from '../../../utils/addressFormat';
 import { EnrollmentHero } from './illustrations';
 import { TimezoneCombobox } from './TimezoneCombobox';
 import { CountryCodeCombobox } from './CountryCodeCombobox';
@@ -47,7 +48,7 @@ interface WizardForm {
   payerAddress: SmartAddress;
 }
 
-const EMPTY_ADDRESS: SmartAddress = { line1: '', line2: '', city: '', state: '', pin: '', country: 'India' };
+const EMPTY_ADDRESS: SmartAddress = { line1: '', line2: '', city: '', district: '', state: '', pin: '', country: 'India' };
 
 const EMPTY_FORM: WizardForm = {
   name: '', shortName: '', website: '', timezone: 'Asia/Kolkata', emailDomains: '',
@@ -302,6 +303,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
             line1: form.billingAddress.line1.trim(),
             line2: form.billingAddress.line2?.trim() || undefined,
             city: form.billingAddress.city.trim(),
+            district: form.billingAddress.district?.trim() || undefined,
             state: form.billingAddress.state.trim(),
             pin: form.billingAddress.pin.trim(),
             country: form.billingAddress.country.trim(),
@@ -311,6 +313,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
             line1: form.payerAddress.line1.trim(),
             line2: form.payerAddress.line2?.trim() || undefined,
             city: form.payerAddress.city.trim(),
+            district: form.payerAddress.district?.trim() || undefined,
             state: form.payerAddress.state.trim(),
             pin: form.payerAddress.pin.trim(),
             country: form.payerAddress.country.trim(),
@@ -637,24 +640,46 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
 
                       {currentStep === 'review' && (
                         <div className="space-y-4">
-                          <div className="space-y-2 rounded-xl border border-[#E7E0D4] bg-[#F9F6EF] p-4 text-[13px]">
-                            <ReviewRow label="Institution" value={form.name} />
-                            <ReviewRow label="Domains" value={domainsList.join(', ')} />
-                            <ReviewRow label="Timezone" value={form.timezone} />
-                            {isInstitution && (
+                          <div className="divide-y divide-[#E7E0D4] rounded-xl border border-[#E7E0D4] bg-[#F9F6EF]">
+                            <ReviewSection label="Institution">
+                              <ReviewRow label="Name" value={form.name} />
+                              <ReviewRow label="Domains" value={domainsList.join(', ')} />
+                              <ReviewRow label="Timezone" value={form.timezone} />
+                              {isInstitution && (
+                                <ReviewRow
+                                  label="Seats required"
+                                  value={form.seatsRequired ? Number(form.seatsRequired).toLocaleString('en-IN') : ''}
+                                />
+                              )}
+                            </ReviewSection>
+
+                            <ReviewSection label="Contact">
+                              <ReviewRow label="Point of contact" value={`${form.contactName} · ${form.contactEmail}${emailVerified ? ' ✓' : ''}`} />
+                              <ReviewRow label="Phone" value={`+91 ${form.contactPhone}${phoneVerified ? ' ✓' : ''}`} />
+                            </ReviewSection>
+
+                            <ReviewSection label="ID formats">
+                              <ReviewRow label="Student" value={`${form.studentMask} (e.g. ${form.studentExample})`} />
+                              <ReviewRow label="Faculty" value={`${form.facultyMask} (e.g. ${form.facultyExample})`} />
+                            </ReviewSection>
+
+                            <ReviewSection label="Billing">
                               <ReviewRow
-                                label="Seats required"
-                                value={form.seatsRequired ? Number(form.seatsRequired).toLocaleString('en-IN') : ''}
+                                label="Billed to"
+                                value={form.billToUniversity === 'university' ? (form.legalName || 'the university') : `${form.contactName || 'you'} (individual)`}
                               />
-                            )}
-                            <ReviewRow label="Point of contact" value={`${form.contactName} · ${form.contactEmail}${emailVerified ? ' ✓' : ''}`} />
-                            <ReviewRow label="Phone" value={`+91 ${form.contactPhone}${phoneVerified ? ' ✓' : ''}`} />
-                            <ReviewRow label="Student ID format" value={`${form.studentMask} (e.g. ${form.studentExample})`} />
-                            <ReviewRow label="Faculty ID format" value={`${form.facultyMask} (e.g. ${form.facultyExample})`} />
-                            <ReviewRow
-                              label="Billed to"
-                              value={form.billToUniversity === 'university' ? (form.legalName || 'the university') : `${form.contactName || 'you'} (individual)`}
-                            />
+                              {form.billToUniversity === 'university' && form.gstin && (
+                                <ReviewRow label="GSTIN" value={form.gstin} />
+                              )}
+                              <div className="flex items-start justify-between gap-3">
+                                <span className="shrink-0 text-[#7A736A]">Address</span>
+                                <span className="text-right font-semibold leading-relaxed text-[#2E2A26]">
+                                  {formatAddressLines(
+                                    form.billToUniversity === 'university' ? form.billingAddress : form.payerAddress
+                                  ).map((line, i) => <div key={i}>{line}</div>)}
+                                </span>
+                              </div>
+                            </ReviewSection>
                           </div>
                           <TurnstileWidget onVerify={setTurnstileToken} />
                         </div>
@@ -704,6 +729,15 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
           </div>
         </div>
       </section>
+    </div>
+  );
+}
+
+function ReviewSection({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="p-4">
+      <GroupLabel>{label}</GroupLabel>
+      <div className="space-y-2 text-[13px]">{children}</div>
     </div>
   );
 }

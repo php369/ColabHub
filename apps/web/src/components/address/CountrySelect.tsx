@@ -68,7 +68,12 @@ export function CountrySelect({ label, value, onChange, onBlur, error }: Country
                 className="h-6 w-full bg-transparent text-sm outline-none placeholder:text-[#A8A094]"
               />
             </div>
-            <div data-lenis-prevent className="max-h-64 overflow-y-auto py-1">
+            <div
+              data-lenis-prevent
+              className="max-h-64 overflow-y-auto py-1"
+              onWheel={(e) => e.stopPropagation()}
+              onTouchMove={(e) => e.stopPropagation()}
+            >
               {filtered.length === 0 && (
                 <p className="px-3 py-3 text-sm text-[#A8A094]">No match</p>
               )}

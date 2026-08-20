@@ -235,7 +235,7 @@ async function resolveCheckoutPricing(institute: IInstitute, promoCodeInput: str
       throw new CheckoutError('UNIVERSITY_DETAILS_INCOMPLETE', 'University billing details are incomplete.');
     }
     if (!gstinMatchesStateName(institute.gstin, institute.billingAddress.state)) {
-      throw new CheckoutError('GSTIN_STATE_MISMATCH', "The GSTIN's embedded state code does not match the billing address state.");
+      throw new CheckoutError('GSTIN_STATE_MISMATCH', "The GSTIN's embedded state code does not match the billing address state — since state is derived from the PIN code, double-check the GSTIN.");
     }
   } else if (!institute.payerAddress) {
     throw new CheckoutError('PAYER_ADDRESS_MISSING', 'Your billing address is incomplete.');
@@ -720,6 +720,7 @@ function invoiceParties(institute: IInstitute) {
           line1: institute.billingAddress!.line1,
           line2: institute.billingAddress!.line2,
           city: institute.billingAddress!.city,
+          district: institute.billingAddress!.district,
           state: institute.billingAddress!.state,
           pin: institute.billingAddress!.pin,
           country: institute.billingAddress!.country,
@@ -728,6 +729,7 @@ function invoiceParties(institute: IInstitute) {
           line1: institute.payerAddress!.line1,
           line2: institute.payerAddress!.line2,
           city: institute.payerAddress!.city,
+          district: institute.payerAddress!.district,
           state: institute.payerAddress!.state,
           pin: institute.payerAddress!.pin,
           country: institute.payerAddress!.country,

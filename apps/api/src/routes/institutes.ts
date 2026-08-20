@@ -100,6 +100,7 @@ const billingAddressInputSchema = z.object({
   line1: z.string().trim().min(1).max(300),
   line2: z.string().trim().max(300).optional(),
   city: z.string().trim().min(1).max(100),
+  district: z.string().trim().max(100).optional(),
   state: z.string().trim().min(1).max(100),
   pin: z.string().trim().min(1).max(12),
   country: z.string().trim().max(100).optional(),
@@ -1150,7 +1151,7 @@ router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: 
     if (!gstinMatchesStateName(data.gstin, data.billingAddress.state)) {
       return res.status(400).json({
         success: false,
-        error: { code: 'GSTIN_STATE_MISMATCH', message: "The GSTIN's embedded state code does not match the billing address state" },
+        error: { code: 'GSTIN_STATE_MISMATCH', message: "The GSTIN's embedded state code does not match the billing address state — since state is derived from the PIN code, double-check the GSTIN" },
       });
     }
   } else if (!data.payerAddress) {

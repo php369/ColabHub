@@ -22,6 +22,7 @@ import {
 } from '@/components/billing/CardNetworkLogo';
 import { HostedBillingLegalNav } from '@/components/billing/HostedBillingLegalNav';
 import { razorpayCheckoutMethodOptions, razorpayPrefill, razorpaySubscriptionUpdateOptions } from '@/utils/razorpayCheckout';
+import { formatAddressLines } from '@/utils/addressFormat';
 
 /**
  * M3.1 — the billing portal. Standalone page, no AppLayout/Sidebar. Sibling of
@@ -38,6 +39,7 @@ interface BillingAddress {
   line1: string;
   line2?: string;
   city: string;
+  district?: string;
   state: string;
   pin: string;
   country?: string;
@@ -114,11 +116,9 @@ function formatDate(iso?: string): string {
   return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-function formatAddress(addr?: BillingAddress): string {
-  if (!addr?.line1) return '—';
-  const line = [addr.line1, addr.line2].filter(Boolean).join(', ');
-  const cityLine = [addr.city, addr.state].filter(Boolean).join(', ');
-  return [line, cityLine, [addr.pin, addr.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
+function formatAddress(addr?: BillingAddress): string[] {
+  if (!addr?.line1) return ['—'];
+  return formatAddressLines(addr);
 }
 
 function invoiceStatusLabel(status: string): string {
@@ -695,7 +695,12 @@ export function BillingPortalPage() {
                   {status.billToUniversity && status.gstin && (
                     <InfoRow label="GSTIN" value={status.gstin} />
                   )}
-                  <InfoRow label="Address" value={formatAddress(addressee)} />
+                  <div className="flex items-baseline justify-between gap-6">
+                    <dt className="shrink-0 text-[#7A736A]">Address</dt>
+                    <dd className="text-right text-[#2E2A26]">
+                      {formatAddress(addressee).map((line, i) => <div key={i}>{line}</div>)}
+                    </dd>
+                  </div>
                 </dl>
                 {!isLocked && (
                   <button

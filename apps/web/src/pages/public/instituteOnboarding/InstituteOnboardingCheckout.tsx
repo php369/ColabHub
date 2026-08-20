@@ -9,6 +9,7 @@ import { Skeleton } from '../../../components/ui/skeleton';
 import { PRICING_INCLUDED, PRICING_TIERS, formatPlanSeatLabel } from '../../../utils/pricing';
 import { HostedBillingLegalNav } from '../../../components/billing/HostedBillingLegalNav';
 import { razorpayCheckoutMethodOptions, razorpayPrefill } from '../../../utils/razorpayCheckout';
+import { formatAddressLines } from '../../../utils/addressFormat';
 
 /**
  * M2: the real payment handoff into M4's checkout core — shared by both tiers. Standard tier
@@ -59,8 +60,8 @@ interface BillingSummary {
   billToUniversity?: boolean;
   legalName?: string;
   gstin?: string;
-  billingAddress?: { line1: string; line2?: string; city: string; state: string; pin: string };
-  payerAddress?: { line1: string; line2?: string; city: string; state: string; pin: string };
+  billingAddress?: { line1: string; line2?: string; city: string; district?: string; state: string; pin: string; country?: string };
+  payerAddress?: { line1: string; line2?: string; city: string; district?: string; state: string; pin: string; country?: string };
 }
 
 interface InstituteOnboardingCheckoutProps {
@@ -467,9 +468,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
                   <div className="mt-3 space-y-1 text-sm leading-relaxed text-[#5B5449]">
                     <p className="font-medium text-[#2E2A26]">Billed To:</p>
                     <p>{billedToName}</p>
-                    <p>{addressee.line1}</p>
-                    {addressee.line2 && <p>{addressee.line2}</p>}
-                    <p>{addressee.city}, {addressee.state} - {addressee.pin}</p>
+                    {formatAddressLines(addressee).map((line, i) => <p key={i}>{line}</p>)}
                     {billing.billToUniversity && billing.gstin && <p>GSTIN: {billing.gstin}</p>}
                   </div>
                 </div>

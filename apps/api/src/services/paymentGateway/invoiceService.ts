@@ -126,22 +126,28 @@ function providerSupportEmail(): string {
   return config.INVOICE_EMAIL ?? 'info@colabhub.in';
 }
 
-function formatCityStatePin(city?: string, state?: string, pin?: string): string | undefined {
-  const cityState = [city, state].filter(Boolean).join(', ');
-  if (!cityState && !pin) return undefined;
-  if (pin) return cityState ? `${cityState} - ${pin}` : pin;
-  return cityState;
+/**
+ * Mirrors apps/web/src/utils/addressFormat.ts's line grouping (city+district, then state+PIN) —
+ * kept as a small duplicated pure function rather than a cross-package import since apps/api and
+ * apps/web don't share a common utils package.
+ */
+function formatCityDistrictLine(city?: string, district?: string): string | undefined {
+  const line = [city?.trim(), district?.trim()].filter(Boolean).join(', ');
+  return line || undefined;
+}
+
+function formatStatePinLine(state?: string, pin?: string): string | undefined {
+  const line = [state?.trim(), pin?.trim()].filter(Boolean).join(' - ');
+  return line || undefined;
 }
 
 function providerFromLines(): string[] {
   const lines: string[] = [];
   if (config.PROVIDER_ADDRESS_LINE1) lines.push(config.PROVIDER_ADDRESS_LINE1);
-  const cityLine = formatCityStatePin(
-    config.PROVIDER_ADDRESS_CITY,
-    config.PROVIDER_ADDRESS_STATE,
-    config.PROVIDER_ADDRESS_PIN,
-  );
+  const cityLine = formatCityDistrictLine(config.PROVIDER_ADDRESS_CITY, undefined);
   if (cityLine) lines.push(cityLine);
+  const stateLine = formatStatePinLine(config.PROVIDER_ADDRESS_STATE, config.PROVIDER_ADDRESS_PIN);
+  if (stateLine) lines.push(stateLine);
   lines.push(config.PROVIDER_ADDRESS_COUNTRY || 'India');
   if (config.PROVIDER_GSTIN) lines.push(`GSTIN: ${config.PROVIDER_GSTIN}`);
   lines.push(providerSupportEmail());
@@ -158,8 +164,10 @@ function universityAddressLines(record: IPaymentRecord): string[] {
   if (record.addressee.legalName?.trim()) lines.push(record.addressee.legalName.trim());
   if (record.addressee.line1?.trim()) lines.push(record.addressee.line1.trim());
   if (record.addressee.line2?.trim()) lines.push(record.addressee.line2.trim());
-  const cityLine = formatCityStatePin(record.addressee.city, record.addressee.state, record.addressee.pin);
+  const cityLine = formatCityDistrictLine(record.addressee.city, record.addressee.district);
   if (cityLine) lines.push(cityLine);
+  const stateLine = formatStatePinLine(record.addressee.state, record.addressee.pin);
+  if (stateLine) lines.push(stateLine);
   lines.push(record.addressee.country?.trim() || 'India');
   if (record.addressee.gstin?.trim()) lines.push(`GSTIN: ${record.addressee.gstin.trim()}`);
   return lines;
@@ -184,8 +192,10 @@ function billToSections(record: IPaymentRecord): AddressSection[] {
   lines.push(record.payer.name.trim());
   if (record.addressee.line1?.trim()) lines.push(record.addressee.line1.trim());
   if (record.addressee.line2?.trim()) lines.push(record.addressee.line2.trim());
-  const cityLine = formatCityStatePin(record.addressee.city, record.addressee.state, record.addressee.pin);
+  const cityLine = formatCityDistrictLine(record.addressee.city, record.addressee.district);
   if (cityLine) lines.push(cityLine);
+  const stateLine = formatStatePinLine(record.addressee.state, record.addressee.pin);
+  if (stateLine) lines.push(stateLine);
   lines.push(record.addressee.country?.trim() || 'India');
   if (record.payer.mobile?.trim()) lines.push(record.payer.mobile.trim());
   if (record.payer.email?.trim()) lines.push(record.payer.email.trim());

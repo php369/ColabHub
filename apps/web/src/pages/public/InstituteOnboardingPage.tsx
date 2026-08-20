@@ -37,8 +37,8 @@ interface OnboardingState {
   billToUniversity?: boolean;
   legalName?: string;
   gstin?: string;
-  billingAddress?: { line1: string; line2?: string; city: string; state: string; pin: string };
-  payerAddress?: { line1: string; line2?: string; city: string; state: string; pin: string };
+  billingAddress?: { line1: string; line2?: string; city: string; district?: string; state: string; pin: string; country?: string };
+  payerAddress?: { line1: string; line2?: string; city: string; district?: string; state: string; pin: string; country?: string };
   seatLimit?: number;
   expectedStudentCount?: { min: number; max: number };
 }

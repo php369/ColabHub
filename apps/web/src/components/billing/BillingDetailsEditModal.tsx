@@ -14,6 +14,7 @@ export interface BillingAddress {
   line1: string;
   line2?: string;
   city: string;
+  district?: string;
   state: string;
   pin: string;
   country?: string;
@@ -44,7 +45,7 @@ interface BillingDetailsEditModalProps {
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 
 function emptyAddress(): SmartAddress {
-  return { line1: '', line2: '', city: '', state: '', pin: '', country: 'India' };
+  return { line1: '', line2: '', city: '', district: '', state: '', pin: '', country: 'India' };
 }
 
 /** Backfills any field an older, pre-`country`-field record is missing with the empty defaults —

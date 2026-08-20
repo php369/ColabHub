@@ -35,6 +35,9 @@ export interface IBillingAddress {
   line1: string;
   line2?: string;
   city: string;
+  /** Optional — GST REG-01's own field set separates District from City/Town/Village since they
+   * diverge outside metros (e.g. Unjha town, Mahesana district). Never autofilled. */
+  district?: string;
   state: string;
   pin: string;
   country?: string;
@@ -263,6 +266,7 @@ const DnsVerificationSchema = new Schema<{ domain: string; verifiedAt: Date }>({
 const BillingAddressSchema = new Schema<IBillingAddress>({
   line1: { type: String, required: true, trim: true, maxlength: 300 },
   line2: { type: String, trim: true, maxlength: 300 },
+  district: { type: String, trim: true, maxlength: 100 },
   city: { type: String, required: true, trim: true, maxlength: 100 },
   state: { type: String, required: true, trim: true, maxlength: 100 },
   pin: { type: String, required: true, trim: true, maxlength: 12 },
