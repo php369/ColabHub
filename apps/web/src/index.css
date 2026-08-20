@@ -472,3 +472,47 @@ td[data-selection-end="true"] span,
   -webkit-text-fill-color: currentColor;
 
 }
+
+/* =====================================================
+   Sonner toasts — neutral surface, colored icon only
+   (Creative Tim / shadcn Sonner pattern)
+   ===================================================== */
+
+[data-sonner-toaster].toaster [data-sonner-toast][data-styled='true'] {
+  align-items: center;
+}
+
+[data-sonner-toaster].toaster [data-sonner-toast][data-styled='true'] [data-icon] {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-inline: 0;
+}
+
+[data-sonner-toaster].toaster [data-sonner-toast][data-styled='true'] [data-icon] svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+[data-sonner-toaster].toaster [data-sonner-toast][data-styled='true'] [data-title] {
+  font-weight: 600;
+}
+
+[data-sonner-toaster].toaster [data-sonner-toast][data-styled='true'] [data-description] {
+  color: var(--color-textSecondary);
+}
+
+[data-sonner-toaster].toaster [data-sonner-toast][data-styled='true'] [data-button] {
+  background: transparent !important;
+  color: var(--primary) !important;
+  font-weight: 500;
+  height: auto;
+  padding: 0.25rem 0.5rem;
+}
+
+[data-sonner-toaster].toaster [data-sonner-toast][data-styled='true'] [data-button]:hover {
+  text-decoration: underline;
+}
+
+[data-sonner-toaster].toaster [data-sonner-toast][data-styled='true'] [data-close-button] {
+  display: none;
+}
