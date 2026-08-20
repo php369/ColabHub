@@ -22,7 +22,7 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M5 | Global-admin promo-code management panel | DONE | 2026-08-19 | 99e34db |
 | M6 | Landing page pricing + FAQ section | DONE | 2026-08-18 | 378bb95 |
 | M7 | Platform hygiene (AuditLog retention + MoM streaming) | DONE | 2026-08-19 | be40741 |
-| M8 | Security hardening & review pass | IN PROGRESS | | 6197163 (on top of f521735/dab9979/e0a8ff2/cdbd01b) |
+| M8 | Security hardening & review pass | DONE | 2026-08-20 | cf531b8 (on top of 6197163/f521735/dab9979/e0a8ff2/cdbd01b) |
 | M3.1 | Billing portal redesign (not in original plan — see below) | DONE | 2026-08-18 | d979d42 |
 | M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | 16e6503 |
 | lockout-export | Billing lockout desk, honor-period continuation, Enrolments/exports/notifications | DONE | 2026-08-20 | cdbd01b |
@@ -624,7 +624,7 @@ same pass so the plan and this log match what shipped):
   web `tsc --project tsconfig.build.json` green.
 - **Visual check on 5173:** commit/push API to Render first (Google auth + this backend).
 
-### M8 — Security hardening & review pass (IN PROGRESS, not DONE — 2026-08-20)
+### M8 — Security hardening & review pass (DONE — 2026-08-20)
 
 **Advisor (Opus 5) consulted three times** (pre-pass framing, post-fix review, pre-DONE checkpoint
 per the plan's mandatory M8 gate). All three passes agreed this is a real, useful verification pass;
@@ -841,19 +841,39 @@ recorded here since the fix touches the same files):
 - Full API suite re-run after these fixes: still 57/465 green. `tsc`/`build:check` both green.
 - Commit `6197163`, on top of `f521735`/`dab9979`/`e0a8ff2`.
 
-**Still genuinely open — the items left before this row can flip to DONE:**
-- Visual verification (port 5173) hasn't happened yet. The user has deployed the `f521735`/`dab9979`
-  commit to Render, but `6197163` (the exports/institute-switcher fixes above) is a *new*,
-  not-yet-deployed API change — per `CLAUDE.md`, needs its own Render deploy confirmation before a
-  browser pass can exercise the fixed groups export / institute switcher for real.
-- The one-off `emailDomains_1` dup-key error (above) never recurred across the runs this session did,
-  but "never recurred in ~6 runs" isn't the same as "understood" — worth one more look if it shows up
-  again, not chased further this pass.
+**One more round found during the user's own click-through, after `6197163` was deployed and exports
+confirmed working:** the admin institute picker reset on *every* Control Panel navigation, not just on
+leaving the page — traced to `AppLayout`'s route-transition animation being keyed on the exact
+`location.pathname` (`key={location.pathname}`), which remounts the whole matched subtree (including
+`InstituteScopeProvider`'s in-memory selection) on every click, not only when leaving the page family.
+Fixed by backing the provider's selection with `sessionStorage`, namespaced per page family via a
+`storageKey` prop at all four mount sites (`control`, `term-plan`, `eligibility-upload`,
+`notification-channels`); `useDefaultInstituteSelection` also now re-defaults when the *stored*
+selection no longer appears in the fetched institute list (e.g. suspended/rejected since it was
+picked), closing the "stale id survives forever" gap the persistence change would otherwise have
+opened. Deliberate, disclosed behavior change: an admin's pick now also survives leaving and returning
+to the same page within a tab session (previously written to always re-default) — flagged to the user
+rather than left as a silent side effect. Commit `cf531b8`, web-only (no API changes, no redeploy
+needed) — verified by the user directly against the local dev server on port 5173, confirming the
+picker survives Control Panel sub-navigation, tracks/institute-wide packs resolve correctly once the
+right institute is selected, and the groups export (fixed in `6197163`, already deployed and
+independently confirmed working by the user before this round) downloads correctly.
 
-Every other M8 checklist item — webhook signature/replay, PCI scope, rate limiting, length caps,
-audit coverage, cache-projection safety, frontend shells (including the exports grant-only path),
-legal-page accuracy, the purge path and job scheduling, the `security-review` skill substitution, the
-log-only-logging/dead-code decisions, and the JWT-rotation decision — is now covered, verified, or
-explicitly resolved. Third advisor consult (mandatory pre-DONE checkpoint) is complete. The only thing
-separating this row from `DONE` is the Render redeploy of `6197163` plus the resulting visual
-verification pass — not any remaining engineering work or open decision.
+**Visual verification: done, by the user directly** (browser-automation tooling was unavailable this
+session) — the user confirmed the full click-through against the deployed API + local port-5173
+frontend: groups export works, institute-wide packs work, the admin institute switcher is present and
+now persists across Control Panel navigation.
+
+**The one item left genuinely open, accepted rather than blocking:** the one-off `emailDomains_1`
+dup-key error (above) never recurred across the runs this session did, but "never recurred in ~6 runs"
+isn't the same as "understood" — worth one more look if it shows up again, not chased further this
+pass. Not blocking DONE — it was a test-run-only observation (parallel MongoDB Memory Server workers),
+never something that reached production.
+
+Every other M8 checklist item — webhook signature/replay, PCI scope, rate limiting, length caps, audit
+coverage, cache-projection safety, frontend shells (including the exports grant-only path), legal-page
+accuracy, the purge path and job scheduling, the `security-review` skill substitution, the
+log-only-logging/dead-code decisions, the JWT-rotation decision, the groups-export bug, the
+institute-switcher gap, and the picker-persistence bug found during the user's own verification pass —
+is now covered, fixed, or explicitly resolved with the user's input. Third advisor consult (mandatory
+pre-DONE checkpoint) is complete. Visual verification is done. This row is `DONE`.
