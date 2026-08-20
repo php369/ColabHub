@@ -4,6 +4,7 @@ import { authenticate } from '../middleware/auth';
 import { rbacGuard } from '../middleware/rbac';
 import { asyncHandler } from '../middleware/errorHandler';
 import { requireTrackInInstitute } from '../middleware/instituteScopeGuard';
+import { getInstituteIdForTrack, getInstituteByIdCached } from '../services/instituteService';
 import { PanelService } from '../services/panelService';
 import {
   buildRosterRows, ROSTER_COLUMNS,
@@ -47,26 +48,37 @@ function scopedInstituteId(req: Request): string | undefined {
   return req.user!.role === 'admin' ? (req.query.instituteId as string | undefined) : req.user!.instituteId;
 }
 
+/** Best-effort label for the filename prefix — falls back to a generic name rather than failing the export if the institute lookup comes up empty. */
+async function instituteLabel(instituteId: string | null | undefined): Promise<string> {
+  if (!instituteId) return 'institute';
+  const institute = await getInstituteByIdCached(instituteId);
+  return institute?.shortName || institute?.name || 'institute';
+}
+
 const trackIdFromParams = (req: Request) => req.params.trackId;
+
+async function labelForTrack(trackId: string): Promise<string> {
+  return instituteLabel(await getInstituteIdForTrack(trackId));
+}
 
 router.get('/roster/:trackId/csv', authenticate, rbacGuard(...EXPORT_ROLES), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
-  const rows = await buildRosterRows(req.params.trackId);
-  sendCsv(res, exportFilename('roster', req.params.trackId.slice(-6), 'csv'), rowsToCsv(ROSTER_COLUMNS, rows));
+  const [rows, label] = await Promise.all([buildRosterRows(req.params.trackId), labelForTrack(req.params.trackId)]);
+  sendCsv(res, exportFilename(label, 'roster', req.params.trackId.slice(-6), 'csv'), rowsToCsv(ROSTER_COLUMNS, rows));
 }));
 
 router.get('/roster/:trackId/xlsx', authenticate, rbacGuard(...EXPORT_ROLES), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
-  const rows = await buildRosterRows(req.params.trackId);
+  const [rows, label] = await Promise.all([buildRosterRows(req.params.trackId), labelForTrack(req.params.trackId)]);
   const buffer = await rowsToXlsx('Roster', ROSTER_COLUMNS, rows);
-  sendXlsx(res, exportFilename('roster', req.params.trackId.slice(-6), 'xlsx'), buffer);
+  sendXlsx(res, exportFilename(label, 'roster', req.params.trackId.slice(-6), 'xlsx'), buffer);
 }));
 
 router.get('/marks/:trackId/csv', authenticate, rbacGuard(...EXPORT_ROLES), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   try {
-    const { columns, rows } = await buildMarksExport(req.params.trackId);
-    sendCsv(res, exportFilename('marks', req.params.trackId.slice(-6), 'csv'), rowsToCsv(columns, rows));
+    const [{ columns, rows }, label] = await Promise.all([buildMarksExport(req.params.trackId), labelForTrack(req.params.trackId)]);
+    sendCsv(res, exportFilename(label, 'marks', req.params.trackId.slice(-6), 'csv'), rowsToCsv(columns, rows));
   } catch (error) {
     if (error instanceof ExportServiceError) {
       return res.status(404).json({ success: false, error: { code: error.code, message: error.message } });
@@ -78,9 +90,9 @@ router.get('/marks/:trackId/csv', authenticate, rbacGuard(...EXPORT_ROLES), requ
 router.get('/marks/:trackId/xlsx', authenticate, rbacGuard(...EXPORT_ROLES), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
   try {
-    const { columns, rows } = await buildMarksExport(req.params.trackId);
+    const [{ columns, rows }, label] = await Promise.all([buildMarksExport(req.params.trackId), labelForTrack(req.params.trackId)]);
     const buffer = await rowsToXlsx('Marks', columns, rows);
-    sendXlsx(res, exportFilename('marks', req.params.trackId.slice(-6), 'xlsx'), buffer);
+    sendXlsx(res, exportFilename(label, 'marks', req.params.trackId.slice(-6), 'xlsx'), buffer);
   } catch (error) {
     if (error instanceof ExportServiceError) {
       return res.status(404).json({ success: false, error: { code: error.code, message: error.message } });
@@ -91,8 +103,8 @@ router.get('/marks/:trackId/xlsx', authenticate, rbacGuard(...EXPORT_ROLES), req
 
 router.get('/panels/:trackId/csv', authenticate, rbacGuard(...EXPORT_ROLES), requireTrackInInstitute(trackIdFromParams), asyncHandler(async (req: Request, res: Response) => {
   if (!validTrackId(req, res)) return;
-  const csv = await PanelService.exportCsv(req.params.trackId, 'panels');
-  sendCsv(res, exportFilename('panels', req.params.trackId.slice(-6), 'csv'), csv);
+  const [csv, label] = await Promise.all([PanelService.exportCsv(req.params.trackId, 'panels'), labelForTrack(req.params.trackId)]);
+  sendCsv(res, exportFilename(label, 'panels', req.params.trackId.slice(-6), 'csv'), csv);
 }));
 
 async function sendInstitutePack(
@@ -107,8 +119,8 @@ async function sendInstitutePack(
   if (!instituteId) {
     return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
   }
-  const rows = await builder(instituteId);
-  const filename = exportFilename(kind, undefined, format);
+  const [rows, label] = await Promise.all([builder(instituteId), instituteLabel(instituteId)]);
+  const filename = exportFilename(label, kind, undefined, format);
   if (format === 'csv') {
     sendCsv(res, filename, rowsToCsv(columns, rows));
     return;

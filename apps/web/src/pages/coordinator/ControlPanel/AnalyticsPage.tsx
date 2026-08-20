@@ -8,6 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { useTermTracks } from './hooks/useTermTracks';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
+import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
+import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { DistributionChart, TermComparisonChart, MarkDistribution, TermComparisonRow } from '../../../components/analytics/AnalyticsCharts';
 
@@ -32,10 +34,17 @@ interface StudentRow {
 export function AnalyticsPage() {
   const { basePath, rootLabel } = useControlPanelBase();
   // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
-  const { instituteId } = useInstituteScope();
+  const { instituteId, isAdminScope, setInstituteId } = useInstituteScope();
+  // Admin-only fetch (GET /institutes/admin) — same guard as every other
+  // gated Control Panel surface.
+  const { institutes } = useActiveInstitutes(isAdminScope);
   const { trackOptions } = useTermTracks(instituteId);
   const [selectedTrackId, setSelectedTrackId] = useState('');
   const [selectedComponent, setSelectedComponent] = useState('');
+
+  useEffect(() => {
+    setSelectedTrackId('');
+  }, [instituteId]);
 
   useEffect(() => {
     if (!selectedTrackId && trackOptions.length > 0) setSelectedTrackId(trackOptions[0].track._id);
@@ -268,6 +277,9 @@ export function AnalyticsPage() {
           { label: rootLabel, path: basePath },
           { label: 'Analytics' },
         ]}
+        actions={isAdminScope ? (
+          <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} />
+        ) : undefined}
       />
 
       <div className="lg:px-6 lg:pb-6">

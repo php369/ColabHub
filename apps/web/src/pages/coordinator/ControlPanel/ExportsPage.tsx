@@ -7,6 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { useTermTracks } from './hooks/useTermTracks';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
+import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
+import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { useAuth } from '../../../contexts/AuthContext';
 
@@ -32,7 +34,10 @@ const INSTITUTE_PACKS: Array<{ kind: InstituteKind; title: string; description: 
 export function ExportsPage() {
   const { user } = useAuth();
   const { basePath, rootLabel } = useControlPanelBase();
-  const { instituteId } = useInstituteScope();
+  const { instituteId, isAdminScope, setInstituteId } = useInstituteScope();
+  // Admin-only fetch (GET /institutes/admin) — same guard as every other
+  // gated Control Panel surface (ControlPanelHome, TermPlan).
+  const { institutes } = useActiveInstitutes(isAdminScope);
   const { trackOptions, loading: tracksLoading } = useTermTracks(instituteId);
   const [selectedTrackId, setSelectedTrackId] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -42,6 +47,17 @@ export function ExportsPage() {
   const grantUntil = user?.exportGrantExpiresAt
     ? new Date(user.exportGrantExpiresAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
     : null;
+
+  // Admin has no institute of its own (GD8) — needs the same header switcher
+  // ControlPanelHome shows, or this page silently scopes to whichever
+  // institute auto-picked first with no way to see or change it.
+  const switchInstituteAction = isAdminScope ? (
+    <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} />
+  ) : undefined;
+
+  useEffect(() => {
+    setSelectedTrackId('');
+  }, [instituteId]);
 
   useEffect(() => {
     if (!selectedTrackId && trackOptions.length > 0) {
@@ -90,6 +106,7 @@ export function ExportsPage() {
           { label: rootLabel, path: basePath },
           { label: 'Exports' },
         ]}
+        actions={switchInstituteAction}
       />
 
       <div className="lg:px-6 lg:pb-6">

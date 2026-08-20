@@ -4,6 +4,8 @@ import { useControlPanelBase } from './useControlPanelBase';
 import { useTermTracks } from './hooks/useTermTracks';
 import { useGradeRelease, ComponentEligibility, WindowStatus } from './hooks/useGradeRelease';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
+import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
+import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Badge } from '../../../components/ui/Badge';
@@ -70,7 +72,10 @@ function ComponentRow({ component }: { component: ComponentEligibility }) {
  */
 export function GradeReleasePage() {
   const { basePath, rootLabel } = useControlPanelBase();
-  const { instituteId } = useInstituteScope();
+  const { instituteId, isAdminScope, setInstituteId } = useInstituteScope();
+  // Admin-only fetch (GET /institutes/admin) — same guard as every other
+  // gated Control Panel surface.
+  const { institutes } = useActiveInstitutes(isAdminScope);
   const { trackOptions, loading: tracksLoading } = useTermTracks(instituteId);
   const { releasedGrades, eligibility, eligibilityLoading, releaseGrades } = useGradeRelease(trackOptions);
 
@@ -105,6 +110,9 @@ export function GradeReleasePage() {
           { label: rootLabel, path: basePath },
           { label: 'Grade Release' },
         ]}
+        actions={isAdminScope ? (
+          <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} />
+        ) : undefined}
       />
 
       <div className="lg:px-6 lg:pb-6">

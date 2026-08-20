@@ -181,10 +181,15 @@ export async function buildFacultyRows(instituteId: string): Promise<Record<stri
 
 export async function buildGroupRows(instituteId: string): Promise<Record<string, unknown>[]> {
   const { Group } = await import('../models/Group');
+  // `projectId`/`facultyId` are plain (non-populatable) virtual aliases for
+  // `assignedProjectId`/`assignedFacultyId` — populating them by name throws
+  // a StrictPopulateError (500) since they're not real schema paths. Only the
+  // real paths are populated; the virtuals still resolve correctly off the
+  // populated `assigned*` fields for the `?? ` fallback below.
   const groups = await Group.find({ instituteId })
     .populate('members', 'name studentId')
-    .populate('assignedProjectId projectId', 'title projectId')
-    .populate('assignedFacultyId facultyId', 'name')
+    .populate('assignedProjectId', 'title projectId')
+    .populate('assignedFacultyId', 'name')
     .lean();
   return groups.map((g: any) => {
     const members = (g.members ?? []).map((m: any) => `${m.name ?? ''} (${m.studentId ?? ''})`.trim()).join('; ');
@@ -247,10 +252,16 @@ export async function buildWindowRows(instituteId: string): Promise<Record<strin
   }));
 }
 
-export function exportFilename(kind: string, extra: string | undefined, format: 'csv' | 'xlsx'): string {
+function slugifyForFilename(value: string): string {
+  const slug = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '');
+  return slug || 'institute';
+}
+
+/** File name order per product convention: university, then export name, then an optional code (e.g. a track's short id), then date. */
+export function exportFilename(instituteLabel: string, kind: string, extra: string | undefined, format: 'csv' | 'xlsx'): string {
   const date = new Date().toISOString().slice(0, 10);
-  const mid = extra ? `${kind}-${extra}` : kind;
-  return `${mid}-${date}.${format}`;
+  const parts = [slugifyForFilename(instituteLabel), kind, extra, date].filter((p): p is string => !!p);
+  return `${parts.join('-')}.${format}`;
 }
 
 export function rowsToCsv(columns: ExportColumn[], rows: Record<string, unknown>[]): string {

@@ -15,6 +15,8 @@ import { useWindowForm } from './hooks/useWindowForm';
 import { useTermTracks } from './hooks/useTermTracks';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
+import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
+import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 
 import { useNavigate } from 'react-router-dom';
 
@@ -35,7 +37,13 @@ export function ManageWindowsPage() {
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [selectedWindowIds, setSelectedWindowIds] = useState<string[]>([]);
 
-    const { instituteId } = useInstituteScope();
+    const { instituteId, isAdminScope, setInstituteId } = useInstituteScope();
+    // Admin-only fetch (GET /institutes/admin) — same guard as every other
+    // gated Control Panel surface.
+    const { institutes } = useActiveInstitutes(isAdminScope);
+    const switchInstituteAction = isAdminScope ? (
+        <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} className="w-[180px] h-9 bg-surface" />
+    ) : null;
 
     // Hooks — P9A.1: both are cache-backed queries that fetch themselves; no
     // fetch-on-mount effect, so revisiting this tab renders instantly from cache.
@@ -222,6 +230,8 @@ export function ManageWindowsPage() {
                                 </button>
                             </motion.div>
                         )}
+
+                        {switchInstituteAction}
 
                         {/* Split CTA */}
                         <div className="relative group flex items-stretch rounded-lg shadow-sm">

@@ -6,6 +6,8 @@ import { useApiQuery, useApiMutation } from '../../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../../lib/queryKeys';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
+import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
+import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { Badge } from '../../../components/ui/Badge';
@@ -39,7 +41,10 @@ interface ExtensionRequest {
  */
 export function ExtensionApprovalsPage() {
   const { basePath, rootLabel } = useControlPanelBase();
-  const { instituteId } = useInstituteScope();
+  const { instituteId, isAdminScope, setInstituteId } = useInstituteScope();
+  // Admin-only fetch (GET /institutes/admin) — same guard as every other
+  // gated Control Panel surface.
+  const { institutes } = useActiveInstitutes(isAdminScope);
   const [statusFilter, setStatusFilter] = useState('pending');
   const [deciding, setDeciding] = useState<{ request: ExtensionRequest; action: 'approve' | 'reject' } | null>(null);
   const [note, setNote] = useState('');
@@ -84,17 +89,22 @@ export function ExtensionApprovalsPage() {
           { label: 'Size Extensions' },
         ]}
         actions={
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[140px] h-9 bg-background">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="approved">Approved</SelectItem>
-              <SelectItem value="rejected">Rejected</SelectItem>
-              <SelectItem value="all">All</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex items-center gap-2 flex-wrap">
+            {isAdminScope && (
+              <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} className="w-[180px] h-9 bg-surface" />
+            )}
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-[140px] h-9 bg-background">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="approved">Approved</SelectItem>
+                <SelectItem value="rejected">Rejected</SelectItem>
+                <SelectItem value="all">All</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         }
       />
 

@@ -16,6 +16,8 @@ import { PanelsSkeleton } from './components/LoadingSkeletons';
 import { useTermTracks } from './hooks/useTermTracks';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
+import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
+import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { TrackOption } from './types';
 import { PageHeader } from '../../../components/layout/PageHeader';
 
@@ -72,11 +74,18 @@ function formatDate(iso: string): string {
 
 export function PanelsPage() {
   const { basePath, rootLabel } = useControlPanelBase();
-  const { instituteId } = useInstituteScope();
+  const { instituteId, isAdminScope, setInstituteId } = useInstituteScope();
+  // Admin-only fetch (GET /institutes/admin) — same guard as every other
+  // gated Control Panel surface.
+  const { institutes } = useActiveInstitutes(isAdminScope);
   // P9A.1: cache-backed query fetches itself — no fetch-on-mount effect.
   const { trackOptions, loading: tracksLoading } = useTermTracks(instituteId);
   const queryClient = useQueryClient();
   const [selectedTrackId, setSelectedTrackId] = useState<string>('');
+
+  useEffect(() => {
+    setSelectedTrackId('');
+  }, [instituteId]);
 
   // Modals
   const [showFormConfirm, setShowFormConfirm] = useState(false);
@@ -175,16 +184,21 @@ export function PanelsPage() {
           { label: 'Evaluation Panels' },
         ]}
         actions={
-          <Select value={selectedTrackId} onValueChange={setSelectedTrackId}>
-            <SelectTrigger className="min-w-[240px] h-10 border-border bg-surface text-text">
-              <SelectValue placeholder={externalTracks.length === 0 ? "No external-evaluation tracks" : "Select track"} />
-            </SelectTrigger>
-            <SelectContent>
-              {externalTracks.map(o => (
-                <SelectItem key={o.track._id} value={o.track._id}>{o.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex items-center gap-2 flex-wrap">
+            {isAdminScope && (
+              <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} className="w-[180px] h-10 bg-surface" />
+            )}
+            <Select value={selectedTrackId} onValueChange={setSelectedTrackId}>
+              <SelectTrigger className="min-w-[240px] h-10 border-border bg-surface text-text">
+                <SelectValue placeholder={externalTracks.length === 0 ? "No external-evaluation tracks" : "Select track"} />
+              </SelectTrigger>
+              <SelectContent>
+                {externalTracks.map(o => (
+                  <SelectItem key={o.track._id} value={o.track._id}>{o.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         }
       />
 
