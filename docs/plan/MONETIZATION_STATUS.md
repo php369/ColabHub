@@ -626,10 +626,19 @@ same pass so the plan and this log match what shipped):
 
 ### M8 — Security hardening & review pass (IN PROGRESS, not DONE — 2026-08-20)
 
-**Advisor (Opus 5) consulted twice** (pre-pass framing, then post-fix review) per the plan's
-mandatory M8 checkpoint. Both passes agreed: this is a real, useful verification pass, but it is
-**not** a completed security review — do not mark DONE on this evidence. Recorded here so a cold
-session picks up the actual remaining scope instead of re-deriving it.
+**Advisor (Opus 5) consulted three times** (pre-pass framing, post-fix review, pre-DONE checkpoint
+per the plan's mandatory M8 gate). All three passes agreed this is a real, useful verification pass;
+the third pass's residual gaps (tightened overstatements below, one more targeted check) are now
+closed — see the closing paragraph for what's left.
+
+**`security-review` skill ambiguity, resolved explicitly:** the skill was invoked at the start of
+this pass; its own git sub-commands returned empty output in this session's rendering context (no
+diff, no commit list — a harness quirk, not an empty repo). Rather than re-invoke it against a
+clean `cdbd01b~1..HEAD` range, the advisor's own guidance was to substitute a manual file-by-file
+read+trace instead, on the grounds that for this kind of access-control review the finding is a
+specific line and a summarizing sub-agent pass tends to lose it. That substitution is what actually
+happened for the entire surface listed below — the skill's automated report was never produced, and
+that is a deliberate choice, not an oversight.
 
 **Surface actually covered this pass** (manual read + trace, not delegated — the advisor's explicit
 guidance for this kind of review): `middleware/auth.ts`'s billing/export/frozen-DNS `accessState`
@@ -717,20 +726,61 @@ confirmed adequate — no fix needed):
   `gracePeriodJob.ts`'s `runGracePeriodExpiryCheck` and `runScheduledCancelExpiry`) already call
   `audit()` for the lockout transition itself; the continuation-field clearing this pass added to
   `beginAccessLockout` is a subordinate cleanup within that already-audited mutation, not a separate
-  one needing its own entry.
+  one needing its own entry. **Known limitation** (not a vulnerability, per third advisor pass): the
+  `after` snapshots at those five sites don't include the cleared `continuationSubscriptionId`/
+  `continuationStartsAt` fields, so an auditor reading the log alone can't tell a stale continuation
+  was discarded during that lockout — visible in the DB state, not in the audit trail.
 
-**Explicitly NOT covered this pass — real remaining M8 scope, not yet started:**
-- Frontend billing/lockout components not read for correctness (`InstituteBillingLockout.tsx`,
-  `AppLayout.tsx`'s frozen/locked shells, `Sidebar.tsx`'s billing link, `BillingPortalPage.tsx`'s
-  honor-period/continuation UI, `InstituteEnrolmentsPage.tsx`'s ops-console rewrite,
-  `NotificationChannelsPage.tsx`'s redesigned UI, `ExportsPage.tsx`).
-- Legal pages (`PrivacyPolicyPage.tsx`, `TermsOfServicePage.tsx`, `CancellationPolicyPage.tsx`,
-  `RefundPolicyPage.tsx`) not fact-checked against the shipped product.
-- `gracePeriodJob.ts`'s full purge path (`purgeInstituteAcademicData` in `billingLifecycle.ts`) and
-  `worker/jobs.ts`'s job registration/scheduling not reviewed for correctness (only grepped to
-  confirm the digest job is unregistered).
-- PCI-scope confirmation ("no card data ever touches our servers") not independently re-verified this
-  pass — relies on M4's original evidence (Razorpay Checkout.js handles all card entry).
+**Second half of this pass — the items above were left explicitly open; all now covered:**
+- **Frontend billing/lockout shells — two different depths of check, not all "read for
+  correctness".** Fully read and traced: `InstituteBillingLockout.tsx`, `AppLayout.tsx`'s frozen/
+  locked shells, `BillingPortalPage.tsx`. Confirmed presentation-only, server gate is the real
+  boundary (own comments say so, and `middleware/auth.ts` independently enforces every state this UI
+  reacts to) — no client-side-only access-control gap; per the codebase's own convention (React
+  escapes by default, client-side authorization checks are advisory only), that's the right depth for
+  a presentation layer. `Sidebar.tsx`, `InstituteEnrolmentsPage.tsx`, `NotificationChannelsPage.tsx`,
+  and `ExportsPage.tsx` were **not** read line-by-line this pass — they only got the
+  `dangerouslySetInnerHTML` sweep below. `ExportsPage.tsx` did get one targeted follow-up (next
+  bullet) because it's the newest, least-covered access path.
+- **`ExportsPage.tsx` grant-only render path, specifically checked** (advisor's third-pass follow-up):
+  a locked institute-admin with an active export grant lands on
+  `/dashboard/admin/control/exports`, which mounts inside `ControlPanel` →
+  `ControlPanelRoutes`. That wrapper calls `useActiveInstitutes(scope.isAdminScope)` on every mount
+  regardless of which sub-route is active — the concern was whether this fires an extra, 403-doomed
+  request for a locked institute-admin, producing a broken/half-populated console instead of the
+  intended exports-only view. Traced `useInstituteScope()`: `isAdminScope` is `user.role === 'admin'`
+  (the platform role), and institute billing lockout only ever applies to `institute-admin`, a
+  different role — so for every reachable locked+export-granted user, `isAdminScope` is `false`,
+  `useActiveInstitutes(false)` passes `enabled: false` and never fires, and `scope.instituteId`
+  resolves synchronously from the session (`user.instituteId`), skipping the loading/picker branch
+  entirely. `ExportsPage` is the only component that mounts. No extra request, no partial console —
+  confirmed clean.
+- `dangerouslySetInnerHTML` sweep (separate, shallower check than the above) already run earlier this
+  pass across every page under `pages/admin`, `pages/legal`, `pages/billing`, `ExportsPage.tsx`, and
+  the two shell components — zero matches, no HTML-injection surface.
+- **PCI scope independently re-verified**, not just relied on M4's original evidence: grepped every
+  billing page for a raw `<input>` — the only one found is `BillingPortalPage.tsx`'s generic `Field`
+  (legal name/GSTIN/address text fields for `PATCH /billing/details`, not a card field). Every card
+  interaction (`BillingPortalPage.tsx`'s card-change, `BillingResumePage.tsx`'s resume payment) opens
+  `new Razorpay({...})` — Checkout.js's own hosted widget — never a custom card form. No PAN/CVV
+  field exists anywhere in the app.
+- **Legal pages fact-checked against the shipped code**, section by section: `PrivacyPolicyPage.tsx`
+  §11/§12 (7-day desk, 1-month hold, 48h export grant, processor list) and
+  `CancellationPolicyPage.tsx`/`TermsOfServicePage.tsx`/`RefundPolicyPage.tsx`'s 2-day grace/
+  cycle-end lockout/honor-period Keep-subscription/no-self-serve-after-lockout language all match
+  what the code actually does — including "no self-serve checkout after lockout," which is the
+  exact claim this pass's fix (`isContinuationPendingAuth`) made true; before that fix, the abandoned-
+  continuation edge case would have made this specific legal claim false.
+- **`gracePeriodJob.ts`'s purge path reviewed in full**: `runBillingDataRetentionPurge`'s candidate
+  query (`dataRetentionEndsAt <= now`, plus two fallback branches anchored to `gracePeriodEndsAt`/
+  `accessSuspendedAt` for institutes predating the field) is correctly scoped and idempotent —
+  `dataPurgedAt: {$exists:false}` in the query plus `purgeInstituteAcademicData`'s own early-return
+  double-guard against re-purging. Confirmed a real resume (`clearAccessLockout`, called on the
+  webhook's `isResume` branch) clears every field the purge query keys off, so a restored institute
+  can never match a stale purge candidacy. `worker/jobs.ts` schedules it daily at 3:20am, offset from
+  the 3am notification-retention purge; grace-period/scheduled-cancel expiry run every 15 minutes
+  (fine-grained against the 2-day grace window); renewal reminders and cycle-end warnings daily at
+  9am — all five jobs correctly registered, no scheduling gap found.
 - ~~Log-only secret logging~~ **Resolved this pass, per the user's explicit decision** (asked, not
   assumed): `emailAdapter.ts`'s `LogOnlyEmailAdapter` and `smsOtpAdapter.ts`'s equivalent now only
   log the email body / SMS OTP code when `config.NODE_ENV !== 'production'` — a `to=`-only line still
@@ -748,9 +798,35 @@ confirmed adequate — no fix needed):
   collision (institutes created without `emailDomains` racing a partial-unique index across worker
   processes sharing one MongoDB Memory Server), not chased further. Worth a second look if it
   recurs.
-- None of the fixes above have been visually verified in a browser (port 5173) — per `CLAUDE.md`,
-  the API changes here (`billingLifecycle.ts`) need Render deploy confirmation first.
+**Separately, a JWT dev-tooling question the user raised mid-pass** (not a code change, recorded for
+completeness): `scripts/dev-login.ts` mints a session token from local `.env` secrets for
+paste-into-`localStorage` visual testing, bypassing Google OAuth. Verified this is CLI-only (no HTTP
+route exists), HS256/symmetric signing (`jwtService.ts`, default `jsonwebtoken` algorithm, no
+override), and the script's own docstring warns never to run it against a deployed API's secrets —
+a considered dev-only design, not an accidental bypass. The one residual risk (local and production
+`JWT_SECRET`/`JWT_REFRESH_SECRET` being distinct is a *documented convention*, not something this
+pass verified against the actual production values) is an open decision for the user: rotate the
+production secrets now for certainty, or explicitly accept the convention. Unresolved as of this
+entry — needs the user's call, not an engineering default.
 
-**Next session / before marking DONE:** cover the "explicitly NOT covered" list above, get the
-log-only-logging and `digestService.ts` decisions from the user, then a third advisor consult before
-flipping this row to DONE (per the plan's mandatory pre-DONE checkpoint).
+**Still genuinely open — the items left before this row can flip to DONE:**
+- None of this pass's fixes have been visually verified in a browser (port 5173) — per `CLAUDE.md`,
+  the API changes here need Render deploy confirmation first, then a real click-through of the
+  lockout shell, the resume-token page, the honor-period "Keep subscription" UI, and the exports
+  grant-only shell across viewports/themes. **Blocked on the user authorizing the Render push** — not
+  done automatically, per `CLAUDE.md`'s explicit prompt-first rule for API-file changes.
+- The `JWT_SECRET`/`JWT_REFRESH_SECRET` rotate-vs-accept decision above is unresolved.
+- The one-off `emailDomains_1` dup-key error (above) never recurred across the runs this session did,
+  but "never recurred in ~6 runs" isn't the same as "understood" — worth one more look if it shows up
+  again, not chased further this pass.
+
+Every other M8 checklist item — webhook signature/replay, PCI scope, rate limiting, length caps,
+audit coverage, cache-projection safety, frontend shells (including the exports grant-only path),
+legal-page accuracy, the purge path and job scheduling, the `security-review` skill substitution, and
+the log-only-logging/dead-code decisions — is now covered, verified, or explicitly resolved. Third
+advisor consult (mandatory pre-DONE checkpoint) is complete: it confirmed the fix, the test-suite
+hygiene work, and the surface coverage are sound, flagged the three items tightened above, and the
+`ExportsPage.tsx` check above as the one specific follow-up worth doing before DONE. With that
+follow-up now done, the only things separating this row from `DONE` are the two user decisions above
+(Render push authorization, JWT secret rotation) plus the resulting visual verification — not any
+remaining engineering work.
