@@ -722,6 +722,7 @@ function invoiceParties(institute: IInstitute) {
           city: institute.billingAddress!.city,
           state: institute.billingAddress!.state,
           pin: institute.billingAddress!.pin,
+          country: institute.billingAddress!.country,
         }
       : {
           line1: institute.payerAddress!.line1,
@@ -729,6 +730,7 @@ function invoiceParties(institute: IInstitute) {
           city: institute.payerAddress!.city,
           state: institute.payerAddress!.state,
           pin: institute.payerAddress!.pin,
+          country: institute.payerAddress!.country,
         },
   };
 }

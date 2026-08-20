@@ -296,6 +296,7 @@ const billingAddressSchema = z.object({
   city: z.string().trim().min(1).max(100),
   state: z.string().trim().min(1).max(100),
   pin: z.string().trim().min(1).max(12),
+  country: z.string().trim().max(100).optional(),
 });
 
 const billingDetailsSchema = z.object({
@@ -375,8 +376,8 @@ router.patch('/details', authenticate, authorize('admin', 'institute-admin'), as
   // Cast: same zod-refine-vs-strictNullChecks-off quirk as institutes.ts's onboarding submit —
   // the UNIVERSITY_DETAILS_INCOMPLETE/PAYER_ADDRESS_MISSING check above already guarantees
   // whichever address is kept here is fully present.
-  institute.billingAddress = data.billToUniversity ? (data.billingAddress as { line1: string; city: string; state: string; pin: string; line2?: string }) : undefined;
-  institute.payerAddress = data.billToUniversity ? undefined : (data.payerAddress as { line1: string; city: string; state: string; pin: string; line2?: string });
+  institute.billingAddress = data.billToUniversity ? (data.billingAddress as { line1: string; city: string; state: string; pin: string; line2?: string; country?: string }) : undefined;
+  institute.payerAddress = data.billToUniversity ? undefined : (data.payerAddress as { line1: string; city: string; state: string; pin: string; line2?: string; country?: string });
 
   // Recompute the frozen cycle-2+ split only when there's a live recurring subscription and a
   // known monthly amount to recompute it from — a not-yet-subscribed or comped/waived institute

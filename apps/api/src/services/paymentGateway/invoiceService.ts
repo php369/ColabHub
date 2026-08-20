@@ -150,7 +150,7 @@ function providerFromLines(): string[] {
     config.PROVIDER_ADDRESS_PIN,
   );
   if (cityLine) lines.push(cityLine);
-  lines.push('India');
+  lines.push(config.PROVIDER_ADDRESS_COUNTRY || 'India');
   if (config.PROVIDER_GSTIN) lines.push(`GSTIN: ${config.PROVIDER_GSTIN}`);
   lines.push(providerSupportEmail());
   return lines;
@@ -168,7 +168,7 @@ function universityAddressLines(record: IPaymentRecord): string[] {
   if (record.addressee.line2?.trim()) lines.push(record.addressee.line2.trim());
   const cityLine = formatCityStatePin(record.addressee.city, record.addressee.state, record.addressee.pin);
   if (cityLine) lines.push(cityLine);
-  lines.push('India');
+  lines.push(record.addressee.country?.trim() || 'India');
   if (record.addressee.gstin?.trim()) lines.push(`GSTIN: ${record.addressee.gstin.trim()}`);
   return lines;
 }
@@ -194,7 +194,7 @@ function billToSections(record: IPaymentRecord): AddressSection[] {
   if (record.addressee.line2?.trim()) lines.push(record.addressee.line2.trim());
   const cityLine = formatCityStatePin(record.addressee.city, record.addressee.state, record.addressee.pin);
   if (cityLine) lines.push(cityLine);
-  lines.push('India');
+  lines.push(record.addressee.country?.trim() || 'India');
   if (record.payer.mobile?.trim()) lines.push(record.payer.mobile.trim());
   if (record.payer.email?.trim()) lines.push(record.payer.email.trim());
   return [{ lines }];

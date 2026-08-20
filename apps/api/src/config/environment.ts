@@ -109,6 +109,7 @@ const envSchema = z.object({
   PROVIDER_ADDRESS_CITY: z.string().optional().transform(v => v || undefined),
   PROVIDER_ADDRESS_STATE: z.string().optional().transform(v => v || undefined),
   PROVIDER_ADDRESS_PIN: z.string().optional().transform(v => v || undefined),
+  PROVIDER_ADDRESS_COUNTRY: z.string().optional().transform(v => v || undefined),
 });
 
 // Validate environment variables
@@ -191,4 +192,5 @@ export const {
   PROVIDER_ADDRESS_CITY,
   PROVIDER_ADDRESS_STATE,
   PROVIDER_ADDRESS_PIN,
+  PROVIDER_ADDRESS_COUNTRY,
 } = config;

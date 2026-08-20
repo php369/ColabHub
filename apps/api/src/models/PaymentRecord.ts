@@ -22,6 +22,7 @@ export interface IInvoiceAddressee {
   city: string;
   state: string;
   pin: string;
+  country?: string;
 }
 
 /** MD12: the payer's own details, shown alongside the addressee to prove who actually paid. */
@@ -73,6 +74,7 @@ const InvoiceAddresseeSchema = new Schema<IInvoiceAddressee>({
   city: { type: String, required: true, trim: true, maxlength: 100 },
   state: { type: String, required: true, trim: true, maxlength: 100 },
   pin: { type: String, required: true, trim: true, maxlength: 12 },
+  country: { type: String, trim: true, maxlength: 100 },
 }, { _id: false });
 
 const InvoicePayerSchema = new Schema<IInvoicePayer>({

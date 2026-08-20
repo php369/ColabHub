@@ -27,13 +27,17 @@ export interface IIdFormat {
   example: string;
 }
 
-/** MD12: structured postal address — `state` is required because it drives CGST/SGST vs. IGST. */
+/** MD12: structured postal address — `state` is required because it drives CGST/SGST vs. IGST.
+ * `country` is optional at the schema level (added after real documents/invoices already existed
+ * without it — see the `IdFormatSchema` precedent below); the onboarding/billing forms send it and
+ * readers fall back to 'India' for un-backfilled records (GST logic is India-only regardless). */
 export interface IBillingAddress {
   line1: string;
   line2?: string;
   city: string;
   state: string;
   pin: string;
+  country?: string;
 }
 
 /** M0/MD5: Standard is the fixed self-serve tier; Institution is custom-priced, admin-mediated. */
@@ -262,6 +266,7 @@ const BillingAddressSchema = new Schema<IBillingAddress>({
   city: { type: String, required: true, trim: true, maxlength: 100 },
   state: { type: String, required: true, trim: true, maxlength: 100 },
   pin: { type: String, required: true, trim: true, maxlength: 12 },
+  country: { type: String, trim: true, maxlength: 100 },
 }, { _id: false });
 
 const InstituteSchema = new Schema<IInstitute>({

@@ -39,6 +39,7 @@ interface BillingAddress {
   city: string;
   state: string;
   pin: string;
+  country?: string;
 }
 
 interface CardOnFile extends PaymentMethodSnapshot {}
@@ -114,14 +115,14 @@ function formatDate(iso?: string): string {
 }
 
 function emptyAddress(): BillingAddress {
-  return { line1: '', line2: '', city: '', state: '', pin: '' };
+  return { line1: '', line2: '', city: '', state: '', pin: '', country: 'India' };
 }
 
 function formatAddress(addr?: BillingAddress): string {
   if (!addr?.line1) return '—';
   const line = [addr.line1, addr.line2].filter(Boolean).join(', ');
   const cityLine = [addr.city, addr.state].filter(Boolean).join(', ');
-  return [line, cityLine, addr.pin].filter(Boolean).join(' · ');
+  return [line, cityLine, [addr.pin, addr.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
 }
 
 function invoiceStatusLabel(status: string): string {
@@ -349,11 +350,13 @@ export function BillingPortalPage() {
       if (!billingAddress.city.trim()) errors.city = 'Required';
       if (!billingAddress.state.trim()) errors.state = 'Required';
       if (!billingAddress.pin.trim()) errors.pin = 'Required';
+      if (!billingAddress.country?.trim()) errors.country = 'Required';
     } else {
       if (!payerAddress.line1.trim()) errors.pLine1 = 'Required';
       if (!payerAddress.city.trim()) errors.pCity = 'Required';
       if (!payerAddress.state.trim()) errors.pState = 'Required';
       if (!payerAddress.pin.trim()) errors.pPin = 'Required';
+      if (!payerAddress.country?.trim()) errors.pCountry = 'Required';
     }
     setFormErrors(errors);
     if (Object.keys(errors).length > 0) return;
@@ -920,8 +923,9 @@ function AddressFields({
         <Field label="City" value={address.city} onChange={(v) => onChange({ ...address, city: v })} error={errors[`${prefix}City`] ?? errors.city} />
         <Field label="State" value={address.state} onChange={(v) => onChange({ ...address, state: v })} error={errors[`${prefix}State`] ?? errors.state} />
       </div>
-      <div className="max-w-[160px]">
+      <div className="grid grid-cols-2 gap-3 max-w-[340px]">
         <Field label="PIN code" value={address.pin} onChange={(v) => onChange({ ...address, pin: v })} error={errors[`${prefix}Pin`] ?? errors.pin} />
+        <Field label="Country" value={address.country ?? ''} onChange={(v) => onChange({ ...address, country: v })} error={errors[`${prefix}Country`] ?? errors.country} />
       </div>
     </div>
   );
