@@ -50,7 +50,7 @@ export function PrivacyPolicyPage() {
           clashing with the hairline-divided sections below. */}
       <div className="border-l-2 border-primary pb-8 pl-4 sm:pl-5">
         <p className="text-textSecondary leading-relaxed text-sm sm:text-[15px]">
-          This portal is operated and maintained by Patel Poojan Hareshkumar for participating educational
+          This portal is operated and maintained by Poojan Hareshkumar Patel for participating educational
           institutions, including <strong className="text-text font-semibold">{instituteName}</strong>. This Privacy Policy explains what information we
           collect, how we use it, where it is stored, and the choices available to users.
         </p>
