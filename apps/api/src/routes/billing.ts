@@ -443,9 +443,6 @@ router.get('/invoices', authenticate, authorize('admin', 'institute-admin'), asy
 }));
 
 function providerFromConfig() {
-  const from = config.EMAIL_FROM;
-  const angled = from?.match(/<([^>]+)>/);
-  const email = angled?.[1] ?? (from?.includes('@') ? from : undefined);
   return {
     legalName: config.PROVIDER_LEGAL_NAME ?? 'ColabHub',
     gstin: config.PROVIDER_GSTIN,
@@ -453,7 +450,8 @@ function providerFromConfig() {
     city: config.PROVIDER_ADDRESS_CITY,
     state: config.PROVIDER_ADDRESS_STATE,
     pin: config.PROVIDER_ADDRESS_PIN,
-    email,
+    country: config.PROVIDER_ADDRESS_COUNTRY ?? 'India',
+    email: config.INVOICE_EMAIL ?? 'info@colabhub.in',
   };
 }
 

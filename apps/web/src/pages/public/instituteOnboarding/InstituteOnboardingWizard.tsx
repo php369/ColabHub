@@ -8,6 +8,7 @@ import { TurnstileWidget } from '../../../components/common/TurnstileWidget';
 import { Wordmark } from '../../../components/common/Wordmark';
 import { FieldError, FloatingInput, GroupLabel } from '../../../components/modals/onboarding/fields';
 import { ContextBand } from '../../../components/modals/onboarding/illustrations';
+import { SmartAddressForm, SmartAddress } from '../../../components/address/SmartAddressForm';
 import { EnrollmentHero } from './illustrations';
 import { TimezoneCombobox } from './TimezoneCombobox';
 import { CountryCodeCombobox } from './CountryCodeCombobox';
@@ -42,19 +43,11 @@ interface WizardForm {
   billToUniversity: 'university' | 'individual' | '';
   legalName: string;
   gstin: string;
-  billingLine1: string;
-  billingLine2: string;
-  billingCity: string;
-  billingState: string;
-  billingPin: string;
-  billingCountry: string;
-  payerLine1: string;
-  payerLine2: string;
-  payerCity: string;
-  payerState: string;
-  payerPin: string;
-  payerCountry: string;
+  billingAddress: SmartAddress;
+  payerAddress: SmartAddress;
 }
+
+const EMPTY_ADDRESS: SmartAddress = { line1: '', line2: '', city: '', state: '', pin: '', country: 'India' };
 
 const EMPTY_FORM: WizardForm = {
   name: '', shortName: '', website: '', timezone: 'Asia/Kolkata', emailDomains: '',
@@ -63,8 +56,8 @@ const EMPTY_FORM: WizardForm = {
   contactName: '', contactEmail: '', contactPhone: '',
   studentMask: '', studentExample: '', facultyMask: '', facultyExample: '',
   billToUniversity: '', legalName: '', gstin: '',
-  billingLine1: '', billingLine2: '', billingCity: '', billingState: '', billingPin: '', billingCountry: 'India',
-  payerLine1: '', payerLine2: '', payerCity: '', payerState: '', payerPin: '', payerCountry: 'India',
+  billingAddress: EMPTY_ADDRESS,
+  payerAddress: EMPTY_ADDRESS,
 };
 
 function parseSeatsRequired(raw: string): { n?: number; error?: string } {
@@ -197,17 +190,17 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
     if (form.billToUniversity === 'university') {
       if (!form.legalName.trim()) e.legalName = 'Required';
       if (!GSTIN_REGEX.test(form.gstin.trim())) e.gstin = 'Enter a valid 15-character GSTIN';
-      if (!form.billingLine1.trim()) e.billingLine1 = 'Required';
-      if (!form.billingCity.trim()) e.billingCity = 'Required';
-      if (!form.billingState.trim()) e.billingState = 'Required';
-      if (!form.billingPin.trim()) e.billingPin = 'Required';
-      if (!form.billingCountry.trim()) e.billingCountry = 'Required';
+      if (!form.billingAddress.line1.trim()) e.billingLine1 = 'Required';
+      if (!form.billingAddress.city.trim()) e.billingCity = 'Required';
+      if (!form.billingAddress.state.trim()) e.billingState = 'Required';
+      if (!form.billingAddress.pin.trim()) e.billingPin = 'Required';
+      if (!form.billingAddress.country.trim()) e.billingCountry = 'Required';
     } else {
-      if (!form.payerLine1.trim()) e.payerLine1 = 'Required';
-      if (!form.payerCity.trim()) e.payerCity = 'Required';
-      if (!form.payerState.trim()) e.payerState = 'Required';
-      if (!form.payerPin.trim()) e.payerPin = 'Required';
-      if (!form.payerCountry.trim()) e.payerCountry = 'Required';
+      if (!form.payerAddress.line1.trim()) e.payerLine1 = 'Required';
+      if (!form.payerAddress.city.trim()) e.payerCity = 'Required';
+      if (!form.payerAddress.state.trim()) e.payerState = 'Required';
+      if (!form.payerAddress.pin.trim()) e.payerPin = 'Required';
+      if (!form.payerAddress.country.trim()) e.payerCountry = 'Required';
     }
     return e;
   };
@@ -215,6 +208,22 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
   const allErrors: Record<string, string> = { ...getBasicsErrors(), ...getContactErrors(), ...getIdFormatErrors(), ...getBillingErrors() };
   const shown = (field: string): string | undefined =>
     (touched[field] || attemptedSteps[currentStep]) ? allErrors[field] : undefined;
+
+  /** Adapts SmartAddressForm's flat field names (line1/city/state/pin/country) onto this
+   * wizard's existing `billing*`/`payer*` error-key + touch-tracking convention. */
+  const addressFieldAdapter = (prefix: 'billing' | 'payer') => {
+    const key = (f: string) => `${prefix}${f.charAt(0).toUpperCase()}${f.slice(1)}`;
+    return {
+      errors: {
+        line1: shown(key('line1')),
+        city: shown(key('city')),
+        state: shown(key('state')),
+        pin: shown(key('pin')),
+        country: shown(key('country')),
+      },
+      onBlurField: (f: string) => touch(key(f)),
+    };
+  };
 
   const handleNext = () => {
     if (currentStep === 'welcome') { goToStep('basics', 1); return; }
@@ -290,21 +299,21 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
           legalName: form.legalName.trim(),
           gstin: form.gstin.trim().toUpperCase(),
           billingAddress: {
-            line1: form.billingLine1.trim(),
-            line2: form.billingLine2.trim() || undefined,
-            city: form.billingCity.trim(),
-            state: form.billingState.trim(),
-            pin: form.billingPin.trim(),
-            country: form.billingCountry.trim(),
+            line1: form.billingAddress.line1.trim(),
+            line2: form.billingAddress.line2?.trim() || undefined,
+            city: form.billingAddress.city.trim(),
+            state: form.billingAddress.state.trim(),
+            pin: form.billingAddress.pin.trim(),
+            country: form.billingAddress.country.trim(),
           },
         } : {
           payerAddress: {
-            line1: form.payerLine1.trim(),
-            line2: form.payerLine2.trim() || undefined,
-            city: form.payerCity.trim(),
-            state: form.payerState.trim(),
-            pin: form.payerPin.trim(),
-            country: form.payerCountry.trim(),
+            line1: form.payerAddress.line1.trim(),
+            line2: form.payerAddress.line2?.trim() || undefined,
+            city: form.payerAddress.city.trim(),
+            state: form.payerAddress.state.trim(),
+            pin: form.payerAddress.pin.trim(),
+            country: form.payerAddress.country.trim(),
           },
         }),
         turnstileToken,
@@ -606,31 +615,21 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                             <div className="space-y-3">
                               <FloatingInput label="University legal name" value={form.legalName} onChange={(e) => set('legalName', e.target.value)} onBlur={() => touch('legalName')} error={shown('legalName')} />
                               <FloatingInput label="GSTIN" value={form.gstin} onChange={(e) => set('gstin', e.target.value.toUpperCase())} onBlur={() => touch('gstin')} error={shown('gstin')} />
-                              <FloatingInput label="Address line 1" value={form.billingLine1} onChange={(e) => set('billingLine1', e.target.value)} onBlur={() => touch('billingLine1')} error={shown('billingLine1')} />
-                              <FloatingInput label="Address line 2 (optional)" value={form.billingLine2} onChange={(e) => set('billingLine2', e.target.value)} />
-                              <div className="grid grid-cols-2 gap-3">
-                                <FloatingInput label="City" value={form.billingCity} onChange={(e) => set('billingCity', e.target.value)} onBlur={() => touch('billingCity')} error={shown('billingCity')} />
-                                <FloatingInput label="State" value={form.billingState} onChange={(e) => set('billingState', e.target.value)} onBlur={() => touch('billingState')} error={shown('billingState')} />
-                              </div>
-                              <div className="grid grid-cols-2 gap-3">
-                                <FloatingInput label="PIN code" value={form.billingPin} onChange={(e) => set('billingPin', e.target.value)} onBlur={() => touch('billingPin')} error={shown('billingPin')} />
-                                <FloatingInput label="Country" value={form.billingCountry} onChange={(e) => set('billingCountry', e.target.value)} onBlur={() => touch('billingCountry')} error={shown('billingCountry')} />
-                              </div>
+                              <SmartAddressForm
+                                value={form.billingAddress}
+                                onChange={(next) => set('billingAddress', next)}
+                                {...addressFieldAdapter('billing')}
+                              />
                               <p className="pl-1 text-[11px] text-[#A8A094]">The GSTIN's state must match the address above — we check this before payment.</p>
                             </div>
                           )}
                           {form.billToUniversity === 'individual' && (
                             <div className="space-y-3">
-                              <FloatingInput label="Address line 1" value={form.payerLine1} onChange={(e) => set('payerLine1', e.target.value)} onBlur={() => touch('payerLine1')} error={shown('payerLine1')} />
-                              <FloatingInput label="Address line 2 (optional)" value={form.payerLine2} onChange={(e) => set('payerLine2', e.target.value)} />
-                              <div className="grid grid-cols-2 gap-3">
-                                <FloatingInput label="City" value={form.payerCity} onChange={(e) => set('payerCity', e.target.value)} onBlur={() => touch('payerCity')} error={shown('payerCity')} />
-                                <FloatingInput label="State" value={form.payerState} onChange={(e) => set('payerState', e.target.value)} onBlur={() => touch('payerState')} error={shown('payerState')} />
-                              </div>
-                              <div className="grid grid-cols-2 gap-3">
-                                <FloatingInput label="PIN code" value={form.payerPin} onChange={(e) => set('payerPin', e.target.value)} onBlur={() => touch('payerPin')} error={shown('payerPin')} />
-                                <FloatingInput label="Country" value={form.payerCountry} onChange={(e) => set('payerCountry', e.target.value)} onBlur={() => touch('payerCountry')} error={shown('payerCountry')} />
-                              </div>
+                              <SmartAddressForm
+                                value={form.payerAddress}
+                                onChange={(next) => set('payerAddress', next)}
+                                {...addressFieldAdapter('payer')}
+                              />
                             </div>
                           )}
                         </div>

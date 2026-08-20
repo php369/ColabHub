@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Bell, Save, Loader2, Mail, Lock } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Bell, Save, Loader2, Mail, Lock, ChevronDown, Maximize2, Minimize2 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
@@ -30,7 +31,17 @@ interface EventGroup {
   title: string;
   blurb: string;
   events: EventMeta[];
+  /** These events only ever fire during the pre-account enrollment funnel that global admin
+   * runs (link generation, pricing, DNS review) — an institute-admin has nothing to configure
+   * here, so the group is only shown when a global admin is viewing this institute. */
+  hiddenForInstituteAdmin?: boolean;
 }
+
+/** Never shown on this per-institute page, for either role: 'generic'/'system.test' are internal
+ * fallbacks with no meaningful end-user setting, and the two resume/export-request keys notify
+ * ColabHub's own global admins via a no-institute channel lookup (notificationService.ts) — toggling
+ * them from a specific institute's page has no effect on delivery, so showing them here is misleading. */
+const HIDDEN_ALWAYS = new Set(['generic', 'system.test', 'billing.resume-requested', 'billing.export-requested']);
 
 const EVENT_GROUPS: EventGroup[] = [
   {
@@ -59,9 +70,18 @@ const EVENT_GROUPS: EventGroup[] = [
       { key: 'meeting.scheduled', title: 'Meeting scheduled', when: 'A meeting is placed on the calendar.' },
       { key: 'meeting.edited', title: 'Meeting updated', when: 'Time or details change.' },
       { key: 'meeting.cancelled', title: 'Meeting cancelled', when: 'A meeting is cancelled.' },
+      { key: 'meeting.scheduled-internal', title: 'Internal meeting scheduled', when: 'A group schedules its own internal meeting.' },
+      { key: 'meeting.edited-internal', title: 'Internal meeting updated', when: 'An internal group meeting is rescheduled.' },
+      { key: 'meeting.ended-internal', title: 'Internal meeting ended', when: 'A group member marks an internal meeting as ended.' },
       { key: 'meeting-request.received', title: 'Meeting request received', when: 'A student asks for a meeting.' },
       { key: 'meeting-request.confirmed', title: 'Meeting request confirmed', when: 'Faculty confirms a request.' },
       { key: 'meeting-request.declined', title: 'Meeting request declined', when: 'A request is declined.' },
+      { key: 'meeting-request.counter-proposed', title: 'Meeting time proposed', when: 'Faculty proposes a different time.' },
+      { key: 'meeting-request.counter-accepted', title: 'Proposed time accepted', when: 'A student accepts the proposed time.' },
+      { key: 'meeting-request.counter-declined', title: 'Proposed time declined', when: 'A student declines the proposed time.' },
+      { key: 'meeting.reschedule-requested', title: 'Reschedule requested', when: 'A reschedule is requested for a confirmed meeting.' },
+      { key: 'meeting.reschedule-approved', title: 'Reschedule approved', when: 'A reschedule request is approved.' },
+      { key: 'meeting.reschedule-declined', title: 'Reschedule declined', when: 'A reschedule request is declined.' },
       { key: 'meeting.attendance-marked', title: 'Attendance marked', when: 'Attendance is recorded.' },
       { key: 'meeting.mom-submitted', title: 'Minutes submitted', when: 'Minutes of meeting are submitted.' },
       { key: 'meeting.mom-approved', title: 'Minutes approved', when: 'Minutes are signed off.' },
@@ -84,23 +104,28 @@ const EVENT_GROUPS: EventGroup[] = [
     title: 'Billing',
     blurb: 'Payment failures stay on email and in the portal. Receipts are in-app unless you turn email on.',
     events: [
+      { key: 'billing.payment-succeeded', title: 'Payment received', when: 'A charge succeeded. Invoice is already on Billing.' },
       { key: 'billing.payment-failed', title: 'Payment failed', when: 'A scheduled charge fails. Locked on.' },
+      { key: 'billing.upcoming-renewal', title: 'Upcoming renewal', when: 'Reminder before the next charge.' },
+      { key: 'billing.reactivated', title: 'Access restored', when: 'A payment succeeds after being overdue or locked.' },
       { key: 'billing.suspended', title: 'Access locked', when: 'Grace ends and the institute is locked. Locked on.' },
       { key: 'billing.access-ending-soon', title: 'Access ending soon', when: 'Last seven days of a scheduled cancel. Locked on.' },
+      { key: 'billing.subscription-continued', title: 'Subscription continued', when: 'They authorized Autopay during a scheduled cancel.' },
+      { key: 'billing.subscription-cancelled', title: 'Subscription ended', when: 'The paid cycle finished after a cancel.' },
+      { key: 'billing.subscription-completed', title: 'Cycle limit reached', when: 'The subscription hit its maximum renewal count.' },
+      { key: 'billing.dns-unverified-ending', title: 'Ending — DNS unverified', when: 'The paid cycle is ending with domain verification still incomplete.' },
       { key: 'billing.access-revoked-dns', title: 'Access ended — DNS', when: 'Unverified domain at cycle end. Locked on.' },
+      { key: 'billing.payment-method-removed', title: 'Payment method removed', when: 'The method on file was removed mid-cycle.' },
       { key: 'billing.access-revoked-payment-method', title: 'Access ended — payment method', when: 'No usable payment method at cycle end. Locked on.' },
       { key: 'billing.data-purged', title: 'Academic data removed', when: 'The one-month hold ended. Locked on.' },
-      { key: 'billing.payment-succeeded', title: 'Payment received', when: 'A charge succeeded. Invoice is already on Billing.' },
-      { key: 'billing.upcoming-renewal', title: 'Upcoming renewal', when: 'Reminder before the next charge.' },
-      { key: 'billing.subscription-cancelled', title: 'Subscription ended', when: 'The paid cycle finished after a cancel.' },
-      { key: 'billing.subscription-continued', title: 'Subscription continued', when: 'They authorized Autopay during a scheduled cancel.' },
       { key: 'billing.resume-link', title: 'Resume payment link', when: 'The restore link itself. Email only.' },
     ],
   },
   {
     id: 'enrollment',
     title: 'Enrollment',
-    blurb: 'OTP and payment links are email-only — there is no inbox yet.',
+    blurb: 'The pre-account signup funnel — link, OTP, pricing, and DNS welcome. Global admin runs this; nothing here is configurable.',
+    hiddenForInstituteAdmin: true,
     events: [
       { key: 'onboarding.email-otp', title: 'Email verification code', when: 'POC confirms their email. Email only.' },
       { key: 'enrollment.payment-link', title: 'Payment link', when: 'Institution tier is priced. Email only.' },
@@ -116,8 +141,10 @@ const EVENT_GROUPS: EventGroup[] = [
       { key: 'reminder.deadline', title: 'Deadline reminder', when: 'A submission window is closing.' },
       { key: 'extension.decided', title: 'Extension decided', when: 'A group-size extension is approved or declined.' },
       { key: 'carry-forward.received', title: 'Continuation received', when: 'A carry-forward request arrives.' },
+      { key: 'carry-forward.member-notified', title: 'Continuation involves you', when: 'A teammate requests carry-forward on a project you worked on.' },
       { key: 'carry-forward.approved', title: 'Continuation approved', when: 'A carry-forward is approved.' },
       { key: 'carry-forward.declined', title: 'Continuation declined', when: 'A carry-forward is declined.' },
+      { key: 'carry-forward.member-dropped', title: 'Not carried forward', when: 'A teammate is left out of a carry-forward.' },
     ],
   },
 ];
@@ -151,6 +178,8 @@ function NotificationChannelsPageInner() {
 
   const [channels, setChannels] = useState<Record<string, ChannelRule>>({});
   const [dirty, setDirty] = useState(false);
+  const [openGroupId, setOpenGroupId] = useState<string | null>(null);
+  const [allExpanded, setAllExpanded] = useState(false);
 
   useEffect(() => {
     if (channelsQuery.data && !dirty) {
@@ -183,12 +212,24 @@ function NotificationChannelsPageInner() {
   const save = () => saveMutation.mutate(channels);
   const saving = saveMutation.isPending;
 
+  const visibleGroups = EVENT_GROUPS.filter((g) => isAdminScope || !g.hiddenForInstituteAdmin);
   const known = new Set(EVENT_GROUPS.flatMap((g) => g.events.map((e) => e.key)));
-  const otherKeys = Object.keys(channels).filter((k) => !known.has(k)).sort();
+  const otherKeys = Object.keys(channels).filter((k) => !known.has(k) && !HIDDEN_ALWAYS.has(k)).sort();
+
+  const toggleGroup = (id: string) => {
+    setAllExpanded(false);
+    setOpenGroupId((prev) => (prev === id ? null : id));
+  };
+  const toggleExpandAll = () => {
+    setAllExpanded((prev) => !prev);
+    setOpenGroupId(null);
+  };
 
   const switchInstitute = (id: string) => {
     setInstituteId(id);
     setDirty(false);
+    setOpenGroupId(null);
+    setAllExpanded(false);
   };
 
   const switchInstituteAction = isAdminScope ? (
@@ -237,13 +278,21 @@ function NotificationChannelsPageInner() {
       <div className="lg:px-6 lg:pb-6">
         <div className="mx-auto max-w-6xl space-y-6">
           <div className="flex md:hidden">{switchInstituteAction}</div>
-          {volume && (
-            <div className="inline-flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2">
-              <Mail className="h-4 w-4 shrink-0 text-chart-3" />
-              <span className="text-sm font-semibold tabular-nums text-text">{volume.currentMonth.toLocaleString()}</span>
-              <span className="text-sm text-textSecondary">emails sent this month</span>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {volume ? (
+              <div className="inline-flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2">
+                <Mail className="h-4 w-4 shrink-0 text-chart-3" />
+                <span className="text-sm font-semibold tabular-nums text-text">{volume.currentMonth.toLocaleString()}</span>
+                <span className="text-sm text-textSecondary">emails sent this month</span>
+              </div>
+            ) : <div />}
+            {!loading && !channelsQuery.isError && (
+              <Button variant="outline" size="sm" onClick={toggleExpandAll} className="gap-2">
+                {allExpanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                {allExpanded ? 'Collapse all' : 'Expand all'}
+              </Button>
+            )}
+          </div>
 
           {loading ? (
             <div className="py-12 text-center text-textSecondary">Loading…</div>
@@ -255,14 +304,20 @@ function NotificationChannelsPageInner() {
               action={<Button onClick={() => channelsQuery.refetch()}>Retry</Button>}
             />
           ) : (
-            <div className="space-y-5">
-              {EVENT_GROUPS.map((group) => {
+            <div className="space-y-3">
+              {visibleGroups.map((group) => {
                 const rows = group.events.filter((e) => channels[e.key]);
                 if (rows.length === 0) return null;
+                const isOpen = allExpanded || openGroupId === group.id;
                 return (
-                  <section key={group.id} className="rounded-lg border border-border bg-surface p-5 sm:p-6">
-                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">{group.title}</p>
-                    <p className="mt-2 text-sm text-textSecondary">{group.blurb}</p>
+                  <CollapsibleSection
+                    key={group.id}
+                    title={group.title}
+                    blurb={group.blurb}
+                    count={rows.length}
+                    isOpen={isOpen}
+                    onToggle={() => toggleGroup(group.id)}
+                  >
                     <ul className="mt-5 divide-y divide-border">
                       {rows.map((event) => (
                         <EventRow
@@ -273,13 +328,17 @@ function NotificationChannelsPageInner() {
                         />
                       ))}
                     </ul>
-                  </section>
+                  </CollapsibleSection>
                 );
               })}
               {otherKeys.length > 0 && (
-                <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Other</p>
-                  <p className="mt-2 text-sm text-textSecondary">Events without a dedicated group.</p>
+                <CollapsibleSection
+                  title="Other"
+                  blurb="Events without a dedicated group."
+                  count={otherKeys.length}
+                  isOpen={allExpanded || openGroupId === '__other__'}
+                  onToggle={() => toggleGroup('__other__')}
+                >
                   <ul className="mt-5 divide-y divide-border">
                     {otherKeys.map((key) => (
                       <EventRow
@@ -290,13 +349,60 @@ function NotificationChannelsPageInner() {
                       />
                     ))}
                   </ul>
-                </section>
+                </CollapsibleSection>
               )}
             </div>
           )}
         </div>
       </div>
     </>
+  );
+}
+
+function CollapsibleSection({
+  title, blurb, count, isOpen, onToggle, children,
+}: {
+  title: string;
+  blurb: string;
+  count: number;
+  isOpen: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-lg border border-border bg-surface">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        className="flex w-full items-center justify-between gap-4 p-5 text-left sm:p-6"
+      >
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">{title}</p>
+          <p className={`mt-2 text-sm text-textSecondary ${isOpen ? '' : 'line-clamp-1'}`}>{blurb}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="text-xs font-medium text-textSecondary">{count} event{count === 1 ? '' : 's'}</span>
+          <motion.span animate={{ rotate: isOpen ? 180 : 0 }} transition={{ duration: 0.2, ease: 'easeOut' }}>
+            <ChevronDown className="h-4 w-4 text-textSecondary" />
+          </motion.span>
+        </div>
+      </button>
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            key="content"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.28, ease: [0.4, 0, 0.2, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="px-5 pb-5 sm:px-6 sm:pb-6">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
   );
 }
 

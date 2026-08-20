@@ -122,16 +122,8 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): 
   return lines;
 }
 
-function providerEmail(): string | undefined {
-  const from = config.EMAIL_FROM;
-  if (!from) return undefined;
-  const angled = from.match(/<([^>]+)>/);
-  if (angled?.[1]) return angled[1];
-  return from.includes('@') ? from : undefined;
-}
-
 function providerSupportEmail(): string {
-  return providerEmail() ?? 'support@colabhub.in';
+  return config.INVOICE_EMAIL ?? 'info@colabhub.in';
 }
 
 function formatCityStatePin(city?: string, state?: string, pin?: string): string | undefined {

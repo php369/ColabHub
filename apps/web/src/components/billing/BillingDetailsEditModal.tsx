@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { SmartAddressForm, SmartAddress } from '../address/SmartAddressForm';
 
 export interface BillingAddress {
   line1: string;
@@ -42,8 +43,14 @@ interface BillingDetailsEditModalProps {
 
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 
-function emptyAddress(): BillingAddress {
+function emptyAddress(): SmartAddress {
   return { line1: '', line2: '', city: '', state: '', pin: '', country: 'India' };
+}
+
+/** Backfills any field an older, pre-`country`-field record is missing with the empty defaults —
+ * SmartAddressForm always needs a defined `country` to know which lookup API to use. */
+function toSmartAddress(addr?: BillingAddress): SmartAddress {
+  return { ...emptyAddress(), ...addr };
 }
 
 export function BillingDetailsEditModal({
@@ -56,8 +63,8 @@ export function BillingDetailsEditModal({
   const [billToUniversity, setBillToUniversity] = useState(false);
   const [legalName, setLegalName] = useState('');
   const [gstin, setGstin] = useState('');
-  const [billingAddress, setBillingAddress] = useState<BillingAddress>(emptyAddress());
-  const [payerAddress, setPayerAddress] = useState<BillingAddress>(emptyAddress());
+  const [billingAddress, setBillingAddress] = useState<SmartAddress>(emptyAddress());
+  const [payerAddress, setPayerAddress] = useState<SmartAddress>(emptyAddress());
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -65,8 +72,8 @@ export function BillingDetailsEditModal({
     setBillToUniversity(!!snapshot.billToUniversity);
     setLegalName(snapshot.legalName ?? '');
     setGstin(snapshot.gstin ?? '');
-    setBillingAddress(snapshot.billingAddress ?? emptyAddress());
-    setPayerAddress(snapshot.payerAddress ?? emptyAddress());
+    setBillingAddress(toSmartAddress(snapshot.billingAddress));
+    setPayerAddress(toSmartAddress(snapshot.payerAddress));
     setFormErrors({});
   }, [open, snapshot]);
 
@@ -155,21 +162,30 @@ export function BillingDetailsEditModal({
                 placeholder="22AAAAA0000A1Z5"
                 mono
               />
-              <AddressFields
-                address={billingAddress}
+              <SmartAddressForm
+                value={billingAddress}
                 onChange={setBillingAddress}
-                errors={formErrors}
-                prefix=""
+                errors={{
+                  line1: formErrors.line1,
+                  city: formErrors.city,
+                  state: formErrors.state,
+                  pin: formErrors.pin,
+                  country: formErrors.country,
+                }}
               />
             </div>
           ) : (
             <div className="mt-4">
-              <AddressFields
-                address={payerAddress}
+              <SmartAddressForm
+                value={payerAddress}
                 onChange={setPayerAddress}
-                errors={formErrors}
-                prefix="p"
-                autoFocusFirst
+                errors={{
+                  line1: formErrors.pLine1,
+                  city: formErrors.pCity,
+                  state: formErrors.pState,
+                  pin: formErrors.pPin,
+                  country: formErrors.pCountry,
+                }}
               />
             </div>
           )}
@@ -264,62 +280,3 @@ function Field({
   );
 }
 
-function AddressFields({
-  address,
-  onChange,
-  errors,
-  prefix,
-  autoFocusFirst,
-}: {
-  address: BillingAddress;
-  onChange: (a: BillingAddress) => void;
-  errors: Record<string, string>;
-  prefix: string;
-  autoFocusFirst?: boolean;
-}) {
-  return (
-    <div className="space-y-3">
-      <Field
-        label="Address line 1"
-        value={address.line1}
-        onChange={(v) => onChange({ ...address, line1: v })}
-        error={errors[`${prefix}Line1`] ?? errors.line1}
-        autoFocus={autoFocusFirst}
-      />
-      <Field
-        label="Address line 2"
-        value={address.line2 ?? ''}
-        onChange={(v) => onChange({ ...address, line2: v })}
-        placeholder="Optional"
-      />
-      <div className="grid grid-cols-2 gap-2.5">
-        <Field
-          label="City"
-          value={address.city}
-          onChange={(v) => onChange({ ...address, city: v })}
-          error={errors[`${prefix}City`] ?? errors.city}
-        />
-        <Field
-          label="State"
-          value={address.state}
-          onChange={(v) => onChange({ ...address, state: v })}
-          error={errors[`${prefix}State`] ?? errors.state}
-        />
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-2.5">
-        <Field
-          label="PIN"
-          value={address.pin}
-          onChange={(v) => onChange({ ...address, pin: v })}
-          error={errors[`${prefix}Pin`] ?? errors.pin}
-        />
-        <Field
-          label="Country"
-          value={address.country ?? ''}
-          onChange={(v) => onChange({ ...address, country: v })}
-          error={errors[`${prefix}Country`] ?? errors.country}
-        />
-      </div>
-    </div>
-  );
-}

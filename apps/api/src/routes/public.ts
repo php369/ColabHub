@@ -5,6 +5,7 @@ import { getEffectiveSystemConfig } from '../services/systemConfigService';
 import { getMomVerificationInfo, MeetingError } from '../services/meetingService';
 import { getInstituteByIdCached } from '../services/instituteService';
 import { isSmsOtpActive } from '../services/smsOtpAdapter';
+import { lookupIndianPincode, lookupInternationalPostcode } from '../services/addressLookupService';
 
 const router: Router = Router();
 
@@ -63,6 +64,30 @@ router.get('/verify/:docId', asyncHandler(async (req: Request, res: Response) =>
     }
     throw error;
   }
+}));
+
+/**
+ * Address autofill (MD12: tax is computed off the addressee's state, so onboarding/billing
+ * address forms resolve state+city from a PIN code instead of free-typed text). Unauthenticated —
+ * used on the public onboarding wizard before an account exists; the input is a strict 6-digit
+ * PIN, and the upstream call is best-effort (see addressLookupService.ts), so this can't be used
+ * as an open passthrough proxy for arbitrary requests.
+ */
+router.get('/address-lookup/in/:pincode', asyncHandler(async (req: Request, res: Response) => {
+  const result = await lookupIndianPincode(req.params.pincode);
+  res.json({ success: true, data: result });
+}));
+
+/**
+ * Same as above for every non-India country, backed by Zippopotam.us. `country` is validated as a
+ * 2-letter code shape only (not checked against the ISO list here — the frontend's country picker
+ * already constrains it; an unrecognized code just resolves to `found: false` upstream).
+ */
+router.get('/address-lookup/intl', asyncHandler(async (req: Request, res: Response) => {
+  const country = typeof req.query.country === 'string' ? req.query.country : '';
+  const postcode = typeof req.query.postcode === 'string' ? req.query.postcode : '';
+  const result = await lookupInternationalPostcode(country, postcode);
+  res.json({ success: true, data: result });
 }));
 
 export default router;
