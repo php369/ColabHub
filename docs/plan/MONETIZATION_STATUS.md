@@ -22,7 +22,7 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M5 | Global-admin promo-code management panel | DONE | 2026-08-19 | 99e34db |
 | M6 | Landing page pricing + FAQ section | DONE | 2026-08-18 | 378bb95 |
 | M7 | Platform hygiene (AuditLog retention + MoM streaming) | DONE | 2026-08-19 | be40741 |
-| M8 | Security hardening & review pass | IN PROGRESS | | f521735 (on top of cdbd01b) |
+| M8 | Security hardening & review pass | IN PROGRESS | | 6197163 (on top of f521735/dab9979/e0a8ff2/cdbd01b) |
 | M3.1 | Billing portal redesign (not in original plan — see below) | DONE | 2026-08-18 | d979d42 |
 | M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | 16e6503 |
 | lockout-export | Billing lockout desk, honor-period continuation, Enrolments/exports/notifications | DONE | 2026-08-20 | cdbd01b |
@@ -806,27 +806,54 @@ override), and the script's own docstring warns never to run it against a deploy
 a considered dev-only design, not an accidental bypass. The one residual risk (local and production
 `JWT_SECRET`/`JWT_REFRESH_SECRET` being distinct is a *documented convention*, not something this
 pass verified against the actual production values) is an open decision for the user: rotate the
-production secrets now for certainty, or explicitly accept the convention. Unresolved as of this
-entry — needs the user's call, not an engineering default.
+production secrets now for certainty, or explicitly accept the convention. **Resolved by the user**:
+explicitly deferred — accepts the documented convention for now, will rotate later on their own
+schedule. Not an engineering default; recorded as the user's call per above.
+
+**Two more real bugs found and fixed during the user's own post-deploy click-through** (not part of
+the original security surface, but found while exercising the exports feature this pass covered —
+recorded here since the fix touches the same files):
+- `exportService.ts`'s `buildGroupRows` populated `'assignedProjectId projectId'` /
+  `'assignedFacultyId facultyId'` — `projectId`/`facultyId` are plain (non-populatable) virtual
+  aliases on `Group`, so Mongoose threw a `StrictPopulateError` (500) on every groups export, for
+  every role. Fixed to populate only the real paths (`assignedProjectId`/`assignedFacultyId`); the
+  virtuals still resolve correctly off them for the existing `?? ` fallback.
+- Every Control Panel sub-page except `ControlPanelHome` (`ManageWindowsPage`, `PanelsPage`,
+  `ExtensionApprovalsPage`, `ExportsPage`, `AnalyticsPage`, `GradeReleasePage`) was missing the admin
+  institute switcher — `useInstituteScope()`'s admin selection auto-picks the *first* institute in
+  the admin's list with no visible indicator and no way to change it once inside any sub-page. Backend
+  scoping (`/terms`, `/application-phase/extension-requests`, `/exports/*`) was independently verified
+  to already honor `?instituteId=` correctly for admin — this was purely a missing frontend control,
+  not a scoping bug. Explains all three of the user's reported global-admin symptoms (no visible
+  university, empty track list, empty institute-wide exports) as one root cause: whichever institute
+  auto-picked first likely wasn't the one with real data. Fixed by adding the same `InstituteSelect`
+  header switcher `ControlPanelHome` already had to all six pages, plus a `selectedTrackId` reset on
+  institute change in the three pages with a track picker — without it, switching institute leaves a
+  stale, wrong-institute track id selected with its export buttons still enabled (admin's
+  `requireTrackInInstitute` check is a deliberate no-op for `role === 'admin'`, GD8, so nothing else
+  would catch this before an accidental cross-institute export).
+- `exportFilename(kind, extra, format)` → `exportFilename(instituteLabel, kind, extra, format)`, per
+  the user's explicit request: filenames now read `{university}-{export-name}[-{code}]-{date}.{format}`
+  instead of just `{export-name}[-{code}]-{date}`. Institute label resolved via the existing 60s-cached
+  `getInstituteByIdCached` (institute-wide packs) or via the track's own institute
+  (`getInstituteIdForTrack`, track-scoped packs — needed since admin's track routes don't otherwise
+  carry an institute id).
+- Full API suite re-run after these fixes: still 57/465 green. `tsc`/`build:check` both green.
+- Commit `6197163`, on top of `f521735`/`dab9979`/`e0a8ff2`.
 
 **Still genuinely open — the items left before this row can flip to DONE:**
-- None of this pass's fixes have been visually verified in a browser (port 5173) — per `CLAUDE.md`,
-  the API changes here need Render deploy confirmation first, then a real click-through of the
-  lockout shell, the resume-token page, the honor-period "Keep subscription" UI, and the exports
-  grant-only shell across viewports/themes. **Blocked on the user authorizing the Render push** — not
-  done automatically, per `CLAUDE.md`'s explicit prompt-first rule for API-file changes.
-- The `JWT_SECRET`/`JWT_REFRESH_SECRET` rotate-vs-accept decision above is unresolved.
+- Visual verification (port 5173) hasn't happened yet. The user has deployed the `f521735`/`dab9979`
+  commit to Render, but `6197163` (the exports/institute-switcher fixes above) is a *new*,
+  not-yet-deployed API change — per `CLAUDE.md`, needs its own Render deploy confirmation before a
+  browser pass can exercise the fixed groups export / institute switcher for real.
 - The one-off `emailDomains_1` dup-key error (above) never recurred across the runs this session did,
   but "never recurred in ~6 runs" isn't the same as "understood" — worth one more look if it shows up
   again, not chased further this pass.
 
 Every other M8 checklist item — webhook signature/replay, PCI scope, rate limiting, length caps,
 audit coverage, cache-projection safety, frontend shells (including the exports grant-only path),
-legal-page accuracy, the purge path and job scheduling, the `security-review` skill substitution, and
-the log-only-logging/dead-code decisions — is now covered, verified, or explicitly resolved. Third
-advisor consult (mandatory pre-DONE checkpoint) is complete: it confirmed the fix, the test-suite
-hygiene work, and the surface coverage are sound, flagged the three items tightened above, and the
-`ExportsPage.tsx` check above as the one specific follow-up worth doing before DONE. With that
-follow-up now done, the only things separating this row from `DONE` are the two user decisions above
-(Render push authorization, JWT secret rotation) plus the resulting visual verification — not any
-remaining engineering work.
+legal-page accuracy, the purge path and job scheduling, the `security-review` skill substitution, the
+log-only-logging/dead-code decisions, and the JWT-rotation decision — is now covered, verified, or
+explicitly resolved. Third advisor consult (mandatory pre-DONE checkpoint) is complete. The only thing
+separating this row from `DONE` is the Render redeploy of `6197163` plus the resulting visual
+verification pass — not any remaining engineering work or open decision.
