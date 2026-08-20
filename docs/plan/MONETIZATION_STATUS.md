@@ -22,7 +22,7 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M5 | Global-admin promo-code management panel | DONE | 2026-08-19 | 99e34db |
 | M6 | Landing page pricing + FAQ section | DONE | 2026-08-18 | 378bb95 |
 | M7 | Platform hygiene (AuditLog retention + MoM streaming) | DONE | 2026-08-19 | be40741 |
-| M8 | Security hardening & review pass | IN PROGRESS | | (uncommitted, on top of cdbd01b) |
+| M8 | Security hardening & review pass | IN PROGRESS | | f521735 (on top of cdbd01b) |
 | M3.1 | Billing portal redesign (not in original plan — see below) | DONE | 2026-08-18 | d979d42 |
 | M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | 16e6503 |
 | lockout-export | Billing lockout desk, honor-period continuation, Enrolments/exports/notifications | DONE | 2026-08-20 | cdbd01b |
