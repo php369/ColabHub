@@ -6,7 +6,7 @@ import { config } from '../config/environment';
 import { GoogleCalendarToken } from '../models/GoogleCalendarToken';
 import { encryptSecret, decryptSecret } from '../utils/crypto';
 import { logger } from '../utils/logger';
-import { ensureDate, formatGoogleCalendarDateTime } from '../utils/timezone';
+import { ensureDate } from '../utils/timezone';
 
 /**
  * Per-user Google Calendar integration (P4, item 26, D12). Separate OAuth
@@ -162,8 +162,12 @@ export async function createCalendarEvent(
         summary: event.summary,
         description: event.description,
         location: event.location,
-        start: { dateTime: formatGoogleCalendarDateTime(ensureDate(event.start), event.timeZone), timeZone: event.timeZone },
-        end: { dateTime: formatGoogleCalendarDateTime(ensureDate(event.end), event.timeZone), timeZone: event.timeZone },
+        // Absolute UTC instant (RFC3339 with Z). Google places the event correctly;
+        // timeZone is the institute zone for display/recurrence context. Do NOT send
+        // a zoneless wall-clock string here — that shifted the event block by the
+        // IST offset while the description stayed correct.
+        start: { dateTime: ensureDate(event.start).toISOString(), timeZone: event.timeZone },
+        end: { dateTime: ensureDate(event.end).toISOString(), timeZone: event.timeZone },
         attendees: event.attendeeEmails?.map((email) => ({ email })),
       },
     });
@@ -191,8 +195,8 @@ export async function updateCalendarEvent(
         summary: event.summary,
         description: event.description,
         location: event.location,
-        start: { dateTime: formatGoogleCalendarDateTime(ensureDate(event.start), event.timeZone), timeZone: event.timeZone },
-        end: { dateTime: formatGoogleCalendarDateTime(ensureDate(event.end), event.timeZone), timeZone: event.timeZone },
+        start: { dateTime: ensureDate(event.start).toISOString(), timeZone: event.timeZone },
+        end: { dateTime: ensureDate(event.end).toISOString(), timeZone: event.timeZone },
         attendees: event.attendeeEmails?.map((email) => ({ email })),
       },
     });

@@ -1,4 +1,4 @@
-import { formatGoogleCalendarDateTime, formatScheduleDescription } from '../../utils/timezone';
+import { formatScheduleDescription } from '../../utils/timezone';
 
 describe('timezone utils', () => {
   const originalTz = process.env.TZ;
@@ -7,18 +7,15 @@ describe('timezone utils', () => {
     process.env.TZ = originalTz;
   });
 
-  it('formats Google Calendar datetimes as institute-local wall clock, not UTC ISO', () => {
+  it('formats schedule description in institute-local time, not UTC wall clock', () => {
     process.env.TZ = 'UTC';
-    const start = new Date('2026-08-20T08:30:00.000Z'); // 2:00 PM IST
-    const end = new Date('2026-08-20T09:00:00.000Z'); // 2:30 PM IST
-
-    expect(formatGoogleCalendarDateTime(start, 'Asia/Kolkata')).toBe('2026-08-20T14:00:00');
-    expect(formatGoogleCalendarDateTime(end, 'Asia/Kolkata')).toBe('2026-08-20T14:30:00');
+    const start = new Date('2026-08-21T04:26:00.000Z'); // 9:56 AM IST
+    const end = new Date('2026-08-21T04:56:00.000Z'); // 10:26 AM IST
 
     const description = formatScheduleDescription(start, end, 'Asia/Kolkata');
-    expect(description).toContain('2:00 PM');
-    expect(description).toContain('2:30 PM');
+    expect(description).toContain('9:56 AM');
+    expect(description).toContain('10:26 AM');
     expect(description).toContain('(Asia/Kolkata)');
-    expect(description).not.toContain('8:30 AM');
+    expect(description).not.toContain('4:26 AM');
   });
 });
