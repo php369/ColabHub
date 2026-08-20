@@ -26,7 +26,6 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M3.1 | Billing portal redesign (not in original plan — see below) | DONE | 2026-08-18 | d979d42 |
 | M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | 16e6503 |
 | lockout-export | Billing lockout desk, honor-period continuation, Enrolments/exports/notifications | DONE | 2026-08-20 | cdbd01b |
-| M9 | International (non-India) institute billing | NOT STARTED — deferred | — | — |
 
 **M3.1** is out-of-band scope, not one of MONETIZATION_PLAN.md's original M0–M8 phases — it replaces
 the simple in-app `InstituteBillingPage` M3 built (that page's plan text never actually called for a
@@ -878,16 +877,3 @@ log-only-logging/dead-code decisions, the JWT-rotation decision, the groups-expo
 institute-switcher gap, and the picker-persistence bug found during the user's own verification pass —
 is now covered, fixed, or explicitly resolved with the user's input. Third advisor consult (mandatory
 pre-DONE checkpoint) is complete. Visual verification is done. This row is `DONE`.
-
-### M9 — International (non-India) institute billing (NOT STARTED — deferred, 2026-08-20)
-
-No code written. Fully scoped and researched (GST export/zero-rating, LUT, Rule 46 invoice
-endorsement wording, ITC refund, FIRC ambiguity, RBI/FEMA realization timeline incl. the Oct 1 2026
-regime change, Razorpay foreign-currency Subscriptions support, cards-only/no-Apple-Pay-needed,
-USD-for-non-India pricing decision) and the concrete architecture blocker (the shared,
-non-currency-keyed `PlatformBillingConfig.standardPlanId` Razorpay Plan cache) identified — see
-MONETIZATION_PLAN.md's Phase M9 for the full write-up. Deferred by explicit user decision: build the
-domestic (India) market first, revisit international later. Three items block implementation
-whenever this phase is picked up: the USD price point, LUT filing status, and confirming with
-Razorpay support that recurring foreign-currency Subscriptions (not just one-time International
-Payments) is actually enabled on the account.
