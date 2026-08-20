@@ -30,15 +30,17 @@ import { GradeReleasePage } from './GradeReleasePage';
  *
  * Coordinators are pinned to their own institute (`useInstituteScope()`
  * resolves it from the session automatically, no picker). Admin has no
- * institute of its own (GD8) — same default TermPlan (`AdminTermPlan`) uses:
- * `InstituteScopeProvider` mounted here so the pick is page-scoped (leaving
- * Control Panel for another admin page and coming back re-defaults), and
- * `useDefaultInstituteSelection` auto-picks the first one before any
- * sub-route renders.
+ * institute of its own (GD8) — same as `AdminTermPlan`:
+ * `InstituteScopeProvider` mounted here, scoped to this page family via its
+ * `storageKey="control"` (see the hook's own doc for why that scoping —
+ * rather than plain component state — is what makes the pick survive
+ * navigating between Control Panel's own sub-pages), and
+ * `useDefaultInstituteSelection` auto-picks the first one on a fresh session
+ * before any sub-route renders.
  */
 export function ControlPanel() {
   return (
-    <InstituteScopeProvider>
+    <InstituteScopeProvider storageKey="control">
       <ControlPanelRoutes />
     </InstituteScopeProvider>
   );

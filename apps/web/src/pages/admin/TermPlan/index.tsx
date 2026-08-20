@@ -26,15 +26,15 @@ import { TERM_PLAN_BASE_PATH } from './termPlanPaths';
  * render anything, so `useDefaultInstituteSelection` auto-picks the first one
  * here, above the route switch.
  *
- * `InstituteScopeProvider` is mounted here (this component's lifetime is the
- * whole `/admin/terms/*` route, not any one sub-page) so the pick is
- * page-scoped: leaving Term Plan for another admin page unmounts this
- * provider and the next visit re-defaults, while navigating between Term
- * Plan's own sub-routes (list → detail → track wizard) keeps it.
+ * `InstituteScopeProvider` is mounted here with `storageKey="term-plan"` so
+ * the pick is scoped to this page family and namespaced apart from every
+ * other gated admin page (see the hook's own doc for why a storage key,
+ * not just component state, is what makes it survive navigating between Term
+ * Plan's own sub-routes — list → detail → track wizard).
  */
 export function AdminTermPlan() {
   return (
-    <InstituteScopeProvider>
+    <InstituteScopeProvider storageKey="term-plan">
       <AdminTermPlanRoutes />
     </InstituteScopeProvider>
   );

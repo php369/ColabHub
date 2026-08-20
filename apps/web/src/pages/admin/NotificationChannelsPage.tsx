@@ -124,7 +124,7 @@ const EVENT_GROUPS: EventGroup[] = [
 
 export function NotificationChannelsPage() {
   return (
-    <InstituteScopeProvider>
+    <InstituteScopeProvider storageKey="notification-channels">
       <NotificationChannelsPageInner />
     </InstituteScopeProvider>
   );

@@ -66,12 +66,11 @@ function formatRoleDisplayName(role?: string): string {
 }
 
 // The institute pick is page-scoped, not global (see useInstituteScope's file
-// header) — this provider's lifetime is the whole /admin/eligibility route, so
-// navigating away and back re-defaults to the first institute rather than
-// reusing a selection from elsewhere.
+// header) — storageKey="eligibility-upload" namespaces it apart from every
+// other gated admin page's own selection.
 export function EligibilityUpload() {
     return (
-        <InstituteScopeProvider>
+        <InstituteScopeProvider storageKey="eligibility-upload">
             <EligibilityUploadInner />
         </InstituteScopeProvider>
     );

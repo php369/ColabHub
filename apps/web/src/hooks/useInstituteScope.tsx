@@ -14,20 +14,33 @@ export interface InstituteScope {
 }
 
 /**
- * The admin's picked institute is deliberately **page-scoped, not global or
- * persisted** — navigating away from Term Plan (or Eligibility Upload) to any
- * other admin page and back re-defaults (via `useDefaultInstituteSelection`)
- * rather than silently reusing whatever institute was picked elsewhere. Each
- * gated page wraps its own subtree in `<InstituteScopeProvider>` (mounted
- * once at that page's top-level component — `TermPlan/index.tsx`,
- * `EligibilityUpload.tsx`); the plain `useState` inside it is destroyed when
- * React Router unmounts that route on navigation, so a return visit starts
- * from the default again, with no localStorage/store needed.
+ * The admin's picked institute is deliberately **page-scoped, not global** —
+ * each gated page wraps its own subtree in `<InstituteScopeProvider>`
+ * (mounted once at that page's top-level component — `TermPlan/index.tsx`,
+ * `EligibilityUpload.tsx`, `ControlPanel/index.tsx`,
+ * `NotificationChannelsPage.tsx`), so a pick made on one of those pages never
+ * leaks into another.
  *
- * A page's own internal sub-navigation (e.g. Term Plan's term list → term
- * detail → track wizard) does NOT remount the provider, since those are
- * nested routes inside the same top-level page component — the selection
- * correctly survives moving around *within* one page.
+ * The intent was always that a page's own internal sub-navigation (e.g. Term
+ * Plan's term list → term detail → track wizard, or Control Panel's home →
+ * windows → panels) keeps the same selection, only resetting when the admin
+ * leaves that page family entirely. In practice it didn't: `AppLayout` keys
+ * its route-transition animation on the exact `location.pathname`
+ * (`key={location.pathname}`), which unmounts and remounts *everything*
+ * under it — including this provider — on every single navigation, not just
+ * ones that leave the page family. A plain in-memory `useState` was wiped on
+ * every click, resetting the picker mid-task.
+ *
+ * Fixed by backing the selection with `sessionStorage`, namespaced per
+ * `storageKey` (one per mount site above) so different gated pages never
+ * share a selection. This survives the per-navigation remount within one
+ * page family and, as a side effect, also survives leaving and returning to
+ * the same page within a tab session (a deliberate improvement over the
+ * original "always re-default" intent, not just a byproduct — an admin
+ * bouncing between Control Panel and, say, Notifications shouldn't have to
+ * re-pick the institute every time). It still does not survive a tab
+ * close/new session, and each mount site's own storage key keeps this
+ * independent of every other gated page.
  */
 interface AdminSelectionContextValue {
   adminSelection: string | null;
@@ -36,9 +49,33 @@ interface AdminSelectionContextValue {
 
 const AdminSelectionContext = createContext<AdminSelectionContextValue | null>(null);
 
-export function InstituteScopeProvider({ children }: { children: ReactNode }) {
-  const [adminSelection, setAdminSelection] = useState<string | null>(null);
-  const value = useMemo(() => ({ adminSelection, setAdminSelection }), [adminSelection]);
+function storageKeyFor(scope: string): string {
+  return `admin-institute-scope:${scope}`;
+}
+
+function readStoredSelection(scope: string): string | null {
+  try {
+    return sessionStorage.getItem(storageKeyFor(scope));
+  } catch {
+    // sessionStorage unavailable (private mode, etc.) — falls back to in-memory only.
+    return null;
+  }
+}
+
+export function InstituteScopeProvider({ children, storageKey }: { children: ReactNode; storageKey: string }) {
+  const [adminSelection, setAdminSelectionState] = useState<string | null>(() => readStoredSelection(storageKey));
+
+  const setAdminSelection = useCallback((id: string | null) => {
+    setAdminSelectionState(id);
+    try {
+      if (id) sessionStorage.setItem(storageKeyFor(storageKey), id);
+      else sessionStorage.removeItem(storageKeyFor(storageKey));
+    } catch {
+      // sessionStorage unavailable — selection still works in-memory for this mount.
+    }
+  }, [storageKey]);
+
+  const value = useMemo(() => ({ adminSelection, setAdminSelection }), [adminSelection, setAdminSelection]);
   return (
     <AdminSelectionContext.Provider value={value}>
       {children}
@@ -78,7 +115,18 @@ export function useInstituteScope(): InstituteScope {
  * immediately, pre-scoped, and the dropdown these pages put in their header
  * is there for switching, not for an initial required choice. No-ops for
  * non-admin roles (setInstituteId already no-ops there) and for the
- * already-selected/still-loading/zero-institutes cases.
+ * still-loading/zero-institutes cases.
+ *
+ * Also re-defaults when the *stored* selection (sessionStorage now persists
+ * it across a page-family session, see `InstituteScopeProvider`) no longer
+ * appears in `institutes` — e.g. the institute was suspended/rejected since
+ * it was picked. Without this, a stale id would silently stay selected
+ * forever: every query on the page scopes to an id `InstituteSelect` can't
+ * find in its own options list, so the trigger shows the empty placeholder
+ * while everything underneath queries an institute the admin can no longer
+ * even see in the dropdown — the same "blank picker, empty data" symptom as
+ * the routing bug this persistence fix was meant to close, from an
+ * unrelated cause.
  */
 export function useDefaultInstituteSelection(
   scope: Pick<InstituteScope, 'instituteId' | 'isAdminScope' | 'setInstituteId'>,
@@ -87,7 +135,9 @@ export function useDefaultInstituteSelection(
 ): void {
   const { instituteId, isAdminScope, setInstituteId } = scope;
   useEffect(() => {
-    if (isAdminScope && !instituteId && !loading && institutes.length > 0) {
+    if (!isAdminScope || loading || institutes.length === 0) return;
+    const stillValid = instituteId && institutes.some((inst) => inst._id === instituteId);
+    if (!stillValid) {
       setInstituteId(institutes[0]._id);
     }
   }, [isAdminScope, instituteId, loading, institutes, setInstituteId]);
