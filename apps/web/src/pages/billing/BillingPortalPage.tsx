@@ -3,9 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  Loader2, Pencil, Building2, User as UserIcon,
+  Loader2, Pencil,
   AlertTriangle, ArrowLeft, ChevronUp, ChevronDown, XCircle,
 } from 'lucide-react';
+import { BillingDetailsEditModal } from '@/components/billing/BillingDetailsEditModal';
 import { apiClient } from '@/utils/api';
 import { useApiQuery, useApiMutation } from '@/hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '@/lib/queryKeys';
@@ -27,7 +28,7 @@ import { razorpayCheckoutMethodOptions, razorpayPrefill, razorpaySubscriptionUpd
  * InstituteOnboardingCheckout.tsx: cream/white split, 35/65, right pane scrolls
  * on desktop. Layout follows a hosted-billing pattern (section labels + whitespace,
  * no card chrome): current subscription, payment method, read-only billing info
- * with a pencil-to-edit collapse, invoice history.
+ * with an edit modal, invoice history.
  *
  * Razorpay's model is one mandate per subscription, replaced in place via
  * Checkout.js `subscription_card_change` — never a second card alongside.
@@ -99,7 +100,6 @@ interface CheckoutResult {
   continuation?: boolean;
 }
 
-const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 const RAZORPAY_THEME_HEX = '#B85C38';
 const RAZORPAY_LOGO_URL = `${window.location.origin}/branding/ColabHub-Mark.png`;
 
@@ -112,10 +112,6 @@ function formatDate(iso?: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-}
-
-function emptyAddress(): BillingAddress {
-  return { line1: '', line2: '', city: '', state: '', pin: '', country: 'India' };
 }
 
 function formatAddress(addr?: BillingAddress): string {
@@ -173,7 +169,7 @@ const footerLink = 'underline-offset-2 hover:underline hover:text-[#7A736A]';
 export function BillingPortalPage() {
   const navigate = useNavigate();
   const [detailsOpen, setDetailsOpen] = useState(true);
-  const [editingBilling, setEditingBilling] = useState(false);
+  const [billingModalOpen, setBillingModalOpen] = useState(false);
 
   const statusQuery = useApiQuery<BillingStatus>(
     queryKeys.billing.status(),
@@ -314,69 +310,19 @@ export function BillingPortalPage() {
     }
   };
 
-  const [billToUniversity, setBillToUniversity] = useState(false);
-  const [legalName, setLegalName] = useState('');
-  const [gstin, setGstin] = useState('');
-  const [billingAddress, setBillingAddress] = useState<BillingAddress>(emptyAddress());
-  const [payerAddress, setPayerAddress] = useState<BillingAddress>(emptyAddress());
-  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-
-  const hydrateBillingForm = useCallback((s: BillingStatus) => {
-    setBillToUniversity(!!s.billToUniversity);
-    setLegalName(s.legalName ?? '');
-    setGstin(s.gstin ?? '');
-    setBillingAddress(s.billingAddress ?? emptyAddress());
-    setPayerAddress(s.payerAddress ?? emptyAddress());
-    setFormErrors({});
-  }, []);
-
-  useEffect(() => {
-    const s = statusQuery.data;
-    if (!s || editingBilling) return;
-    hydrateBillingForm(s);
-  }, [statusQuery.data, editingBilling, hydrateBillingForm]);
-
   const saveDetailsMutation = useApiMutation<unknown, Record<string, unknown>>(
     (body) => apiClient.patch('/billing/details', body),
     { invalidates: [queryKeys.billing.status()] }
   );
 
-  const handleSaveDetails = async () => {
-    const errors: Record<string, string> = {};
-    if (billToUniversity) {
-      if (!legalName.trim()) errors.legalName = 'Required';
-      if (!GSTIN_REGEX.test(gstin.trim())) errors.gstin = 'Enter a valid 15-character GSTIN';
-      if (!billingAddress.line1.trim()) errors.line1 = 'Required';
-      if (!billingAddress.city.trim()) errors.city = 'Required';
-      if (!billingAddress.state.trim()) errors.state = 'Required';
-      if (!billingAddress.pin.trim()) errors.pin = 'Required';
-      if (!billingAddress.country?.trim()) errors.country = 'Required';
-    } else {
-      if (!payerAddress.line1.trim()) errors.pLine1 = 'Required';
-      if (!payerAddress.city.trim()) errors.pCity = 'Required';
-      if (!payerAddress.state.trim()) errors.pState = 'Required';
-      if (!payerAddress.pin.trim()) errors.pPin = 'Required';
-      if (!payerAddress.country?.trim()) errors.pCountry = 'Required';
-    }
-    setFormErrors(errors);
-    if (Object.keys(errors).length > 0) return;
+  const handleSaveDetails = async (payload: Record<string, unknown>) => {
     try {
-      await saveDetailsMutation.mutateAsync({
-        billToUniversity,
-        ...(billToUniversity
-          ? { legalName: legalName.trim(), gstin: gstin.trim().toUpperCase(), billingAddress }
-          : { payerAddress }),
-      });
+      await saveDetailsMutation.mutateAsync(payload);
       toast.success('Billing details saved.');
-      setEditingBilling(false);
+      setBillingModalOpen(false);
     } catch {
       // toasted by useApiMutation already
     }
-  };
-
-  const handleCancelEdit = () => {
-    if (statusQuery.data) hydrateBillingForm(statusQuery.data);
-    setEditingBilling(false);
   };
 
   const status = statusQuery.data;
@@ -740,83 +686,42 @@ export function BillingPortalPage() {
 
               <section className="mt-14">
                 <h2 className={sectionLabel}>Billing information</h2>
-
-                {!editingBilling ? (
-                  <>
-                    <dl className="mt-5 space-y-3 text-sm">
-                      <InfoRow label="Name" value={displayName} />
-                      <InfoRow label="Billed to" value={status.billToUniversity ? 'University' : 'Individual'} />
-                      {status.billToUniversity && status.legalName && (
-                        <InfoRow label="Legal name" value={status.legalName} />
-                      )}
-                      {status.billToUniversity && status.gstin && (
-                        <InfoRow label="GSTIN" value={status.gstin} />
-                      )}
-                      <InfoRow label="Address" value={formatAddress(addressee)} />
-                    </dl>
-                    {!isLocked && (
-                    <button
-                      type="button"
-                      onClick={() => setEditingBilling(true)}
-                      className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#5B5449] underline-offset-2 hover:text-[#2E2A26] hover:underline"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      Update information
-                    </button>
-                    )}
-                  </>
-                ) : (
-                  <div className="mt-5">
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setBillToUniversity(true)}
-                        className={`flex flex-1 items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${billToUniversity ? 'border-[#B85C38] bg-[#B85C38]/5 text-[#B85C38]' : 'border-[#E7E0D4] text-[#5B5449] hover:bg-[#F3EDE2]'}`}
-                      >
-                        <Building2 className="h-4 w-4" /> Bill to university
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setBillToUniversity(false)}
-                        className={`flex flex-1 items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${!billToUniversity ? 'border-[#B85C38] bg-[#B85C38]/5 text-[#B85C38]' : 'border-[#E7E0D4] text-[#5B5449] hover:bg-[#F3EDE2]'}`}
-                      >
-                        <UserIcon className="h-4 w-4" /> Bill to me
-                      </button>
-                    </div>
-
-                    {billToUniversity ? (
-                      <div className="mt-4 space-y-3">
-                        <Field label="University legal name" value={legalName} onChange={setLegalName} error={formErrors.legalName} />
-                        <Field label="GSTIN" value={gstin} onChange={(v) => setGstin(v.toUpperCase())} error={formErrors.gstin} />
-                        <AddressFields address={billingAddress} onChange={setBillingAddress} errors={formErrors} prefix="" />
-                      </div>
-                    ) : (
-                      <div className="mt-4">
-                        <AddressFields address={payerAddress} onChange={setPayerAddress} errors={formErrors} prefix="p" />
-                      </div>
-                    )}
-
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleSaveDetails()}
-                        disabled={saveDetailsMutation.isPending}
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#2E2A26] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#1E1B18] disabled:opacity-60"
-                      >
-                        {saveDetailsMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleCancelEdit}
-                        disabled={saveDetailsMutation.isPending}
-                        className="h-10 rounded-md px-4 text-sm font-medium text-[#5B5449] transition-colors hover:bg-[#F3EDE2] disabled:opacity-60"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
+                <dl className="mt-5 space-y-3 text-sm">
+                  <InfoRow label="Name" value={displayName} />
+                  <InfoRow label="Billed to" value={status.billToUniversity ? 'University' : 'Individual'} />
+                  {status.billToUniversity && status.legalName && (
+                    <InfoRow label="Legal name" value={status.legalName} />
+                  )}
+                  {status.billToUniversity && status.gstin && (
+                    <InfoRow label="GSTIN" value={status.gstin} />
+                  )}
+                  <InfoRow label="Address" value={formatAddress(addressee)} />
+                </dl>
+                {!isLocked && (
+                  <button
+                    type="button"
+                    onClick={() => setBillingModalOpen(true)}
+                    className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#5B5449] underline-offset-2 hover:text-[#2E2A26] hover:underline"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Update information
+                  </button>
                 )}
               </section>
+
+              <BillingDetailsEditModal
+                open={billingModalOpen}
+                onOpenChange={setBillingModalOpen}
+                snapshot={{
+                  billToUniversity: status.billToUniversity,
+                  legalName: status.legalName,
+                  gstin: status.gstin,
+                  billingAddress: status.billingAddress,
+                  payerAddress: status.payerAddress,
+                }}
+                onSave={handleSaveDetails}
+                isSaving={saveDetailsMutation.isPending}
+              />
 
               <section className="mt-14">
                 <h2 className={sectionLabel}>Invoice history</h2>
@@ -889,44 +794,6 @@ function InfoRow({ label, value }: { label: string; value: string }) {
     <div className="flex items-baseline justify-between gap-6">
       <dt className="shrink-0 text-[#7A736A]">{label}</dt>
       <dd className="text-right text-[#2E2A26]">{value}</dd>
-    </div>
-  );
-}
-
-function Field({ label, value, onChange, error }: { label: string; value: string; onChange: (v: string) => void; error?: string }) {
-  return (
-    <div>
-      <label className="text-xs font-medium text-[#7A736A]">{label}</label>
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={`mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm text-[#2E2A26] focus:outline-none focus:ring-2 focus:ring-[#B85C38]/30 ${error ? 'border-[#BE4D3A]' : 'border-[#E7E0D4]'}`}
-      />
-      {error && <p className="mt-1 text-[11px] text-[#BE4D3A]">{error}</p>}
-    </div>
-  );
-}
-
-function AddressFields({
-  address, onChange, errors, prefix,
-}: {
-  address: BillingAddress;
-  onChange: (a: BillingAddress) => void;
-  errors: Record<string, string>;
-  prefix: string;
-}) {
-  return (
-    <div className="space-y-3">
-      <Field label="Address line 1" value={address.line1} onChange={(v) => onChange({ ...address, line1: v })} error={errors[`${prefix}Line1`] ?? errors.line1} />
-      <Field label="Address line 2 (optional)" value={address.line2 ?? ''} onChange={(v) => onChange({ ...address, line2: v })} />
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="City" value={address.city} onChange={(v) => onChange({ ...address, city: v })} error={errors[`${prefix}City`] ?? errors.city} />
-        <Field label="State" value={address.state} onChange={(v) => onChange({ ...address, state: v })} error={errors[`${prefix}State`] ?? errors.state} />
-      </div>
-      <div className="grid grid-cols-2 gap-3 max-w-[340px]">
-        <Field label="PIN code" value={address.pin} onChange={(v) => onChange({ ...address, pin: v })} error={errors[`${prefix}Pin`] ?? errors.pin} />
-        <Field label="Country" value={address.country ?? ''} onChange={(v) => onChange({ ...address, country: v })} error={errors[`${prefix}Country`] ?? errors.country} />
-      </div>
     </div>
   );
 }
