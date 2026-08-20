@@ -1,6 +1,4 @@
 import { LegalPageLayout, LegalSection, TocItem } from './LegalPageLayout';
-import { useParticipatingInstitutes } from './useParticipatingInstitutes';
-import { ParticipatingInstitutesText } from './ParticipatingInstitutesText';
 import {
   Shield,
   Calendar,
@@ -37,8 +35,6 @@ const PRIVACY_TOC: TocItem[] = [
 ];
 
 export function PrivacyPolicyPage() {
-  const { participatingInstitutes, isLoading } = useParticipatingInstitutes();
-
   return (
     <LegalPageLayout
       title="Privacy Policy"
@@ -52,9 +48,7 @@ export function PrivacyPolicyPage() {
       <div className="border-l-2 border-primary pb-8 pl-4 sm:pl-5">
         <p className="text-textSecondary leading-relaxed text-sm sm:text-[15px]">
           This portal is operated and maintained by Poojan Patel through ColabHub for participating
-          educational institutions, including{' '}
-          <ParticipatingInstitutesText institutes={participatingInstitutes} isLoading={isLoading} />
-          . This Privacy Policy explains what information we
+          institutions and universities. This Privacy Policy explains what information we
           collect, how we use it, where it is stored, and the choices available to users.
         </p>
       </div>

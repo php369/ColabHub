@@ -1,7 +1,5 @@
 import { Link } from 'react-router-dom';
 import { LegalPageLayout, LegalSection, TocItem } from './LegalPageLayout';
-import { useParticipatingInstitutes } from './useParticipatingInstitutes';
-import { ParticipatingInstitutesText, ParticipationCustomerBlurb } from './ParticipatingInstitutesText';
 import {
   UserCheck,
   CheckCircle2,
@@ -34,8 +32,6 @@ const TOS_TOC: TocItem[] = [
 ];
 
 export function TermsOfServicePage() {
-  const { participatingInstitutes, isLoading } = useParticipatingInstitutes();
-
   return (
     <LegalPageLayout
       title="Terms of Service"
@@ -47,10 +43,8 @@ export function TermsOfServicePage() {
       <div className="border-l-2 border-primary pb-8 pl-4 sm:pl-5">
         <p className="text-textSecondary leading-relaxed text-sm sm:text-[15px]">
           These Terms govern your use of the project management and academic workflow portal operated
-          and maintained by Poojan Patel through ColabHub for participating educational institutions,
-          including{' '}
-          <ParticipatingInstitutesText institutes={participatingInstitutes} isLoading={isLoading} />
-          . By accessing or using the portal, you agree to these Terms and our{' '}
+          and maintained by Poojan Patel through ColabHub for participating institutions and
+          universities. By accessing or using the portal, you agree to these Terms and our{' '}
           <Link
             to="/privacy"
             className="underline hover:text-text font-medium text-primary"
@@ -68,7 +62,11 @@ export function TermsOfServicePage() {
           approved users. Eligibility may be determined through institutional records, approved
           email domains, allowlists, enrollment information, or administrator approval.
         </p>
-        <ParticipationCustomerBlurb institutes={participatingInstitutes} isLoading={isLoading} />
+        <p>
+          Participating institutions and universities are customers of the portal. They are not the
+          owner or operator of the portal. The portal is operated and maintained by Poojan Patel
+          through ColabHub.
+        </p>
       </LegalSection>
 
       <LegalSection id="tos-2" heading="2. Acceptable use" icon={CheckCircle2}>
