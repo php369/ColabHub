@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../utils/api';
 import { Wordmark } from '../../components/common/Wordmark';
@@ -192,9 +192,7 @@ export function BillingInvoicePage() {
           detailsOpen ? 'lg:-translate-x-[min(18vw,210px)]' : ''
         }`}
       >
-        <Link to="/billing" className="inline-flex shrink-0" aria-label="Back to billing">
-          <Wordmark className="[&_img]:h-8 [&_img]:w-8 [&_span]:text-[1.75rem]" />
-        </Link>
+        <Wordmark className="shrink-0 [&_img]:h-8 [&_img]:w-8 [&_span]:text-[1.75rem]" />
 
         {status === 'loading' && <InvoiceCardSkeleton />}
 
@@ -202,8 +200,12 @@ export function BillingInvoicePage() {
           <InvoiceCardShell>
             <div className="flex h-full flex-col items-center justify-center text-center">
               <p className="text-sm text-[#7A736A]">This invoice could not be found.</p>
-              <Link to="/billing" className="mt-4 text-sm font-medium text-[#2E2A26] underline-offset-2 hover:underline">
-                Back to billing
+              <Link
+                to="/billing"
+                className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#5B5449] underline-offset-2 hover:text-[#2E2A26] hover:underline"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Return to billing
               </Link>
             </div>
           </InvoiceCardShell>
@@ -238,6 +240,14 @@ export function BillingInvoicePage() {
               >
                 {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Download Invoice'}
               </button>
+
+              <Link
+                to="/billing"
+                className="mx-auto mt-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#5B5449] underline-offset-2 hover:text-[#2E2A26] hover:underline"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Return to billing
+              </Link>
             </div>
           </InvoiceCardShell>
         )}
