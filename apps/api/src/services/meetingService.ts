@@ -23,6 +23,7 @@ import { getActiveSigningCertificate } from './signingCertificateService';
 import { StorageService } from './storageService';
 import { logger } from '../utils/logger';
 import { FRONTEND_URL } from '../config/environment';
+import { ensureDate, formatScheduleDescription } from '../utils/timezone';
 
 /**
  * Central meeting lifecycle service (P4). Routes stay thin; every state
@@ -925,10 +926,9 @@ async function buildCalendarEventContent(meeting: IMeetingLog): Promise<{ summar
     : `In-person${meeting.location ? ` — ${meeting.location}` : ''}`;
 
   const { timezone } = await getEffectiveSystemConfig(meeting.instituteId);
-  const end = meeting.scheduledEndAt ?? meetingEndDate(meeting.startedAt, meeting.durationMinutes);
-  const dateFmt = new Intl.DateTimeFormat('en-US', { timeZone: timezone, weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' });
-  const timeFmt = new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit', hour12: true });
-  const scheduledLine = `Scheduled: ${dateFmt.format(meeting.startedAt)}, ${timeFmt.format(meeting.startedAt)} – ${timeFmt.format(end)} (${timezone})`;
+  const start = ensureDate(meeting.meetingDate ?? meeting.startedAt);
+  const end = ensureDate(meeting.scheduledEndAt ?? meetingEndDate(start, meeting.durationMinutes));
+  const scheduledLine = formatScheduleDescription(start, end, timezone);
 
   const lines = [
     scheduledLine,
@@ -949,13 +949,14 @@ async function otherParticipantEmails(meeting: IMeetingLog): Promise<string[]> {
 
 async function syncCreateCalendarEvents(meeting: IMeetingLog): Promise<void> {
   try {
-    const end = meeting.scheduledEndAt ?? meetingEndDate(meeting.startedAt, meeting.durationMinutes);
+    const start = ensureDate(meeting.meetingDate ?? meeting.startedAt);
+    const end = ensureDate(meeting.scheduledEndAt ?? meetingEndDate(start, meeting.durationMinutes));
     const { summary, description } = await buildCalendarEventContent(meeting);
     const { timezone } = await getEffectiveSystemConfig(meeting.instituteId);
     const refs = await createEventForOrganizer(meeting.createdBy, await otherParticipantEmails(meeting), {
       summary,
       description,
-      start: meeting.startedAt,
+      start,
       end,
       location: meeting.location,
       timeZone: timezone,
@@ -969,13 +970,14 @@ async function syncCreateCalendarEvents(meeting: IMeetingLog): Promise<void> {
 
 async function syncUpdateCalendarEvents(meeting: IMeetingLog): Promise<void> {
   try {
-    const end = meeting.scheduledEndAt ?? meetingEndDate(meeting.startedAt, meeting.durationMinutes);
+    const start = ensureDate(meeting.meetingDate ?? meeting.startedAt);
+    const end = ensureDate(meeting.scheduledEndAt ?? meetingEndDate(start, meeting.durationMinutes));
     const { summary, description } = await buildCalendarEventContent(meeting);
     const { timezone } = await getEffectiveSystemConfig(meeting.instituteId);
     await updateEventForParticipants(meeting.calendarEventIds as unknown as CalendarEventRef[], {
       summary,
       description,
-      start: meeting.startedAt,
+      start,
       end,
       location: meeting.location,
       timeZone: timezone,

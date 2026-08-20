@@ -6,6 +6,7 @@ import { config } from '../config/environment';
 import { GoogleCalendarToken } from '../models/GoogleCalendarToken';
 import { encryptSecret, decryptSecret } from '../utils/crypto';
 import { logger } from '../utils/logger';
+import { ensureDate, formatGoogleCalendarDateTime } from '../utils/timezone';
 
 /**
  * Per-user Google Calendar integration (P4, item 26, D12). Separate OAuth
@@ -161,8 +162,8 @@ export async function createCalendarEvent(
         summary: event.summary,
         description: event.description,
         location: event.location,
-        start: { dateTime: event.start.toISOString(), timeZone: event.timeZone },
-        end: { dateTime: event.end.toISOString(), timeZone: event.timeZone },
+        start: { dateTime: formatGoogleCalendarDateTime(ensureDate(event.start), event.timeZone), timeZone: event.timeZone },
+        end: { dateTime: formatGoogleCalendarDateTime(ensureDate(event.end), event.timeZone), timeZone: event.timeZone },
         attendees: event.attendeeEmails?.map((email) => ({ email })),
       },
     });
@@ -190,8 +191,8 @@ export async function updateCalendarEvent(
         summary: event.summary,
         description: event.description,
         location: event.location,
-        start: { dateTime: event.start.toISOString(), timeZone: event.timeZone },
-        end: { dateTime: event.end.toISOString(), timeZone: event.timeZone },
+        start: { dateTime: formatGoogleCalendarDateTime(ensureDate(event.start), event.timeZone), timeZone: event.timeZone },
+        end: { dateTime: formatGoogleCalendarDateTime(ensureDate(event.end), event.timeZone), timeZone: event.timeZone },
         attendees: event.attendeeEmails?.map((email) => ({ email })),
       },
     });
