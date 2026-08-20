@@ -3,7 +3,7 @@ import { asyncHandler } from '../middleware/errorHandler';
 import { optionalAuth } from '../middleware/auth';
 import { getEffectiveSystemConfig } from '../services/systemConfigService';
 import { getMomVerificationInfo, MeetingError } from '../services/meetingService';
-import { getInstituteByIdCached } from '../services/instituteService';
+import { getInstituteByIdCached, getParticipatingInstituteNames } from '../services/instituteService';
 import { isSmsOtpActive } from '../services/smsOtpAdapter';
 import { lookupIndianPincode, lookupInternationalPostcode } from '../services/addressLookupService';
 
@@ -46,6 +46,12 @@ router.get('/institute-info', optionalAuth, asyncHandler(async (req: Request, re
       mobileCountryCode: institute?.mobileCountryCode,
     },
   });
+}));
+
+/** Names of every approved/active tenant — used by legal pages to list participating institutions. */
+router.get('/participating-institutes', asyncHandler(async (_req: Request, res: Response) => {
+  const participatingInstitutes = await getParticipatingInstituteNames();
+  res.json({ success: true, data: { participatingInstitutes } });
 }));
 
 /**

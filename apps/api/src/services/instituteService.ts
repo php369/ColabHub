@@ -68,6 +68,12 @@ export async function resolveInstituteByEmail(email: string): Promise<IInstitute
   return institutes.find(inst => matchesAnyDomain(domain, inst.emailDomains)) ?? null;
 }
 
+/** Display names of every approved/active tenant — for legal-page copy listing participating institutions. */
+export async function getParticipatingInstituteNames(): Promise<string[]> {
+  const institutes = await getResolvableInstitutes();
+  return institutes.map((inst) => inst.name).sort((a, b) => a.localeCompare(b));
+}
+
 /**
  * Bridge for write paths that need an instituteId but have no session/email
  * context yet (Term creation before G4's institute picker lands, etc.) — only

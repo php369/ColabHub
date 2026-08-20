@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ShieldCheck, ShieldAlert, Loader2, ArrowLeft } from 'lucide-react';
 import { api } from '../../utils/api';
-import { useInstituteInfo } from './useInstituteInfo';
 
 interface VerificationInfo {
   documentId: string;
@@ -27,7 +26,6 @@ interface VerificationInfo {
  */
 export function VerifyDocumentPage() {
   const { docId } = useParams<{ docId: string }>();
-  const { instituteName } = useInstituteInfo();
   const [status, setStatus] = useState<'loading' | 'found' | 'not-found'>('loading');
   const [info, setInfo] = useState<VerificationInfo | null>(null);
 
@@ -100,7 +98,7 @@ export function VerifyDocumentPage() {
               <div>
                 <h1 className="font-heading text-lg font-bold text-text">Signature verified</h1>
                 <p className="mt-1 text-sm text-textSecondary leading-relaxed">
-                  This document was cryptographically signed by {instituteName}'s project portal.
+                  This document was cryptographically signed by the ColabHub project portal.
                 </p>
               </div>
             </div>
