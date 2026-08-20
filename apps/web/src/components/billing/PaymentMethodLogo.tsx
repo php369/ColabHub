@@ -22,10 +22,12 @@ import {
   IconWechatPay,
   type IconProps,
 } from '../icons/credit-cards';
+import { emandatePaymentSubtitle, emandatePaymentTitle, NetbankingBankLogo, netbankingBankFullName, netbankingPaymentTitle } from '../icons/netbanking';
 import { detectUpiApp, UpiAppLogo, upiAppLabel } from '../icons/upi';
 
 export interface PaymentMethodSnapshot {
   method?: string;
+  authType?: string;
   last4?: string;
   network?: string;
   type?: string;
@@ -99,6 +101,10 @@ function resolveWalletIcon(wallet?: string): ComponentType<IconProps> {
   return IconCreditCardFront;
 }
 
+function isEmandateMethod(method: string): boolean {
+  return method === 'emandate' || method === 'nach' || method === 'enach';
+}
+
 export function paymentMethodTitle(payment?: PaymentMethodSnapshot): string {
   if (!payment) return 'Payment method';
 
@@ -109,11 +115,11 @@ export function paymentMethodTitle(payment?: PaymentMethodSnapshot): string {
   if (method === 'upi') {
     return upiAppLabel(detectUpiApp(payment.vpa, payment.wallet));
   }
-  if (method === 'emandate' || method === 'nach' || method === 'enach') {
-    return payment.bank ? `${payment.bank} mandate` : 'Bank mandate (eNACH)';
+  if (isEmandateMethod(method)) {
+    return emandatePaymentTitle(payment.bank);
   }
   if (method === 'netbanking') {
-    return payment.bank ? `${payment.bank} net banking` : 'Net banking';
+    return netbankingPaymentTitle(payment.bank);
   }
   if (method === 'wallet') {
     const wallet = payment.wallet ?? 'Wallet';
@@ -134,11 +140,16 @@ export function paymentMethodSubtitle(payment?: PaymentMethodSnapshot): string |
   if (method === 'upi' && payment.vpa) {
     return payment.vpa;
   }
-  if ((method === 'emandate' || method === 'nach' || method === 'enach') && payment.bank) {
-    return 'Recurring bank debit';
+  if (isEmandateMethod(method)) {
+    return emandatePaymentSubtitle({
+      bank: payment.bank,
+      authType: payment.authType,
+      last4: payment.last4,
+      network: payment.network,
+    });
   }
   if (method === 'netbanking' && payment.bank) {
-    return payment.bank;
+    return netbankingBankFullName(payment.bank) ?? payment.bank;
   }
   if (method === 'wallet' && payment.wallet) {
     return `${payment.wallet} wallet`;
@@ -159,8 +170,33 @@ export function PaymentMethodLogo({ payment, network, className, size = 32 }: Pa
     return <UpiAppLogo app={app} size={size} className={cn('h-8 w-8 shrink-0', className)} />;
   }
 
-  if (method === 'emandate' || method === 'nach' || method === 'enach' || method === 'netbanking') {
-    return <IconBankAccount size={size} aria-label="Bank account" className={cn('h-8 w-8 shrink-0', className)} />;
+  if (method === 'netbanking') {
+    return (
+      <NetbankingBankLogo
+        bankCode={snapshot.bank}
+        size={size}
+        className={cn('h-8 w-8 shrink-0', className)}
+      />
+    );
+  }
+
+  if (isEmandateMethod(method)) {
+    const authType = normalizeKey(snapshot.authType);
+    if (authType === 'debitcard' && snapshot.network && !snapshot.bank) {
+      const CardIcon = resolveCardIcon(snapshot.network);
+      const label = cardNetworkLabel(snapshot.network);
+      return <CardIcon size={size} aria-label={label} className={cn('h-8 w-8 shrink-0', className)} />;
+    }
+    if (snapshot.bank) {
+      return (
+        <NetbankingBankLogo
+          bankCode={snapshot.bank}
+          size={size}
+          className={cn('h-8 w-8 shrink-0', className)}
+        />
+      );
+    }
+    return <IconBankAccount size={size} aria-label="Bank mandate" className={cn('h-8 w-8 shrink-0', className)} />;
   }
 
   if (method === 'wallet') {

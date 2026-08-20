@@ -1,4 +1,4 @@
-import { Institute, IInstitute } from '../../models/Institute';
+import { Institute, ICardOnFile, IInstitute } from '../../models/Institute';
 import { PaymentRecord } from '../../models/PaymentRecord';
 import { RazorpayWebhookEvent } from '../../models/RazorpayWebhookEvent';
 import { User } from '../../models/User';
@@ -58,7 +58,52 @@ async function findInstituteBySubscription(subscriptionId: string): Promise<IIns
 }
 
 /** Billing-portal snapshot of the payment method used on the latest successful charge. */
-export function snapshotPaymentMethod(payment: any) {
+function accountLast4(value: unknown): string | undefined {
+  const digits = String(value ?? '').replace(/\D/g, '');
+  if (digits.length < 4) return undefined;
+  return digits.slice(-4);
+}
+
+function bankCodeFromIfsc(ifsc?: string): string | undefined {
+  const code = (ifsc ?? '').trim().toUpperCase();
+  if (code.length < 4) return undefined;
+  return code.slice(0, 4);
+}
+
+function normalizeAuthType(value: unknown): string | undefined {
+  const authType = String(value ?? '').trim().toLowerCase();
+  return authType || undefined;
+}
+
+function extractEmandateDetails(source: any): Pick<ICardOnFile, 'bank' | 'last4' | 'authType'> {
+  if (!source) return {};
+  const bankAccount = source.bank_details ?? source.bank_account ?? source.token?.bank_account;
+  const bank = (source.bank ?? bankCodeFromIfsc(bankAccount?.ifsc ?? bankAccount?.ifsc_code))?.toString().trim().toUpperCase();
+  const last4 = accountLast4(bankAccount?.account_number);
+  const authType = normalizeAuthType(source.auth_type ?? source.authType);
+  return {
+    ...(authType ? { authType } : {}),
+    ...(bank ? { bank } : {}),
+    ...(last4 ? { last4 } : {}),
+  };
+}
+
+function snapshotEmandateMethod(payment: any): ICardOnFile {
+  const details = extractEmandateDetails(payment);
+  const card = payment?.card;
+  const authType = details.authType
+    ?? (card ? 'debitcard' : undefined);
+  return {
+    method: 'emandate',
+    ...details,
+    ...(authType ? { authType } : {}),
+    ...(card?.last4 && !details.last4 ? { last4: String(card.last4) } : {}),
+    ...(card?.network ? { network: card.network } : {}),
+    ...(card?.type ? { type: card.type } : {}),
+  };
+}
+
+export function snapshotPaymentMethod(payment: any): ICardOnFile | undefined {
   const method = (payment?.method ?? '').toLowerCase();
   if (method === 'card' && payment.card) {
     return {
@@ -78,15 +123,12 @@ export function snapshotPaymentMethod(payment: any) {
     };
   }
   if (method === 'emandate' || method === 'nach' || method === 'enach') {
-    return {
-      method: 'emandate',
-      ...(payment.bank ? { bank: payment.bank } : {}),
-    };
+    return snapshotEmandateMethod(payment);
   }
   if (method === 'netbanking') {
     return {
       method: 'netbanking',
-      ...(payment.bank ? { bank: payment.bank } : {}),
+      ...(payment.bank ? { bank: String(payment.bank).trim().toUpperCase() } : {}),
     };
   }
   if (method === 'wallet') {
@@ -106,6 +148,43 @@ export function snapshotPaymentMethod(payment: any) {
     };
   }
   return undefined;
+}
+
+function emandateNeedsTokenEnrichment(snapshot: ICardOnFile, payment: any): boolean {
+  if (snapshot.method !== 'emandate') return false;
+  if (!payment?.token_id) return false;
+  return !snapshot.last4 || !snapshot.authType || !snapshot.bank;
+}
+
+function mergeEmandateSnapshot(base: ICardOnFile, payment: any, token: any): ICardOnFile {
+  const tokenDetails = extractEmandateDetails(token);
+  const card = payment?.card;
+  const authType = base.authType ?? tokenDetails.authType ?? (card ? 'debitcard' : undefined);
+  return {
+    ...base,
+    ...(authType ? { authType } : {}),
+    bank: base.bank ?? tokenDetails.bank,
+    last4: base.last4 ?? tokenDetails.last4 ?? (card?.last4 ? String(card.last4) : undefined),
+    network: base.network ?? card?.network,
+    type: base.type ?? card?.type,
+  };
+}
+
+/** Async snapshot — fetches Razorpay token metadata for eNACH when the payment payload is sparse. */
+export async function resolvePaymentMethodSnapshot(payment: any): Promise<ICardOnFile | undefined> {
+  const base = snapshotPaymentMethod(payment);
+  if (!base) return undefined;
+  if (!emandateNeedsTokenEnrichment(base, payment)) return base;
+  try {
+    const token = await getRazorpayGateway().fetchToken(String(payment.token_id));
+    return mergeEmandateSnapshot(base, payment, token);
+  } catch (error) {
+    logger.warn('Could not fetch Razorpay token to enrich eNACH payment-method snapshot', {
+      tokenId: payment.token_id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return base;
+  }
 }
 
 export function hasPaymentMethodSnapshot(snapshot: IInstitute['cardOnFile'] | undefined): boolean {
@@ -237,7 +316,7 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   // Billing-portal (M3.1): the only source of "current payment method on file" — Razorpay has no
   // endpoint to fetch a subscription's current payment method independent of a payment. Refreshes on
   // every successful charge (card, netbanking, eNACH, …).
-  const paymentMethod = snapshotPaymentMethod(payment);
+  const paymentMethod = await resolvePaymentMethodSnapshot(payment);
   if (paymentMethod) {
     institute.cardOnFile = paymentMethod;
   }
@@ -639,14 +718,14 @@ export async function finalizeAuthorizedCheckout(subscriptionId: string, payment
   }
 
   if (payment) {
-    const paymentMethod = snapshotPaymentMethod(payment);
+    const paymentMethod = await resolvePaymentMethodSnapshot(payment);
     if (paymentMethod) institute.cardOnFile = paymentMethod;
     await refundZeroDueHoldCharge(record, payment);
   } else if (record.razorpayPaymentId && !isRazorpayBillable(record.total)) {
     try {
       const livePay = await getRazorpayGateway().fetchPayment(record.razorpayPaymentId);
       if (livePay) {
-        const paymentMethod = snapshotPaymentMethod(livePay.raw ?? livePay);
+        const paymentMethod = await resolvePaymentMethodSnapshot(livePay.raw ?? livePay);
         if (paymentMethod) institute.cardOnFile = paymentMethod;
         if (livePay.amount > 0 && livePay.status === 'captured') {
           await refundZeroDueHoldCharge(record, { id: livePay.id, amount: livePay.amount, method: livePay.method, ...livePay.raw });
@@ -698,7 +777,7 @@ async function tryAuthorizeContinuation(subscriptionId: string, chargeAt?: numbe
   if (!institute || institute.continuationSubscriptionId !== subscriptionId) return false;
   applyAuthorizedContinuation(institute, subscriptionId, chargeAt);
   if (payment) {
-    const paymentMethod = snapshotPaymentMethod(payment);
+    const paymentMethod = await resolvePaymentMethodSnapshot(payment);
     if (paymentMethod) institute.cardOnFile = paymentMethod;
   }
   await institute.save();

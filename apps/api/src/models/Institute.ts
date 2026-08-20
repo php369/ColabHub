@@ -67,6 +67,8 @@ export type InstituteBillingStatus = 'none' | 'active' | 'failed' | 'suspended' 
 export interface ICardOnFile {
   /** Razorpay payment method — card, upi, emandate, netbanking, wallet, … */
   method?: string;
+  /** eNACH auth rail — netbanking, debitcard, aadhaar, physical (from Razorpay token). */
+  authType?: string;
   last4?: string;
   network?: string;
   type?: string;
@@ -442,6 +444,7 @@ const InstituteSchema = new Schema<IInstitute>({
   invoiceSequence: { type: Number, min: 0, default: 0 },
   cardOnFile: {
     method: { type: String, trim: true, maxlength: 20 },
+    authType: { type: String, trim: true, maxlength: 20 },
     last4: { type: String, trim: true, maxlength: 4 },
     network: { type: String, trim: true, maxlength: 40 },
     type: { type: String, trim: true, maxlength: 20 },

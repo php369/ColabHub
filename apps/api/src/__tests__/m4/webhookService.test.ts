@@ -18,7 +18,7 @@ import { PromoCode } from '../../models/PromoCode';
 import { RazorpayWebhookEvent } from '../../models/RazorpayWebhookEvent';
 import { User } from '../../models/User';
 import { invalidateInstituteCache, getEffectiveAccessState } from '../../services/instituteService';
-import { processRazorpayWebhook, WebhookVerificationError } from '../../services/paymentGateway/webhookService';
+import { processRazorpayWebhook, resolvePaymentMethodSnapshot, snapshotPaymentMethod, WebhookVerificationError } from '../../services/paymentGateway/webhookService';
 import { StorageService } from '../../services/storageService';
 
 const mockCancelSubscription = jest.fn(async () => undefined);
@@ -28,6 +28,7 @@ const mockRefundPayment = jest.fn(async () => undefined);
 const mockFetchInvoice = jest.fn(async (invoiceId: string) => ({ id: invoiceId, subscriptionId: null as string | null }));
 const mockFetchPayment = jest.fn();
 const mockFetchSubscription = jest.fn();
+const mockFetchToken = jest.fn();
 jest.mock('../../services/paymentGateway/razorpayGateway', () => {
   const actual = jest.requireActual('../../services/paymentGateway/razorpayGateway') as typeof import('../../services/paymentGateway/razorpayGateway');
   return {
@@ -44,6 +45,7 @@ jest.mock('../../services/paymentGateway/razorpayGateway', () => {
         fetchInvoice: (...args: unknown[]) => mockFetchInvoice(...args as [string]),
         fetchPayment: (...args: unknown[]) => mockFetchPayment(...args),
         fetchSubscription: (...args: unknown[]) => mockFetchSubscription(...args),
+        fetchToken: (...args: unknown[]) => mockFetchToken(...args),
       };
     },
   };
@@ -59,7 +61,15 @@ function eventIdFor(name: string): string {
   return `evt_test_${name}_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 }
 
-function subscriptionChargedPayload(opts: { subscriptionId: string; paymentId: string; paidCount: number; amount: number; chargeAt: number; card?: { last4: string; network: string; type: string } }) {
+function subscriptionChargedPayload(opts: {
+  subscriptionId: string;
+  paymentId: string;
+  paidCount: number;
+  amount: number;
+  chargeAt: number;
+  card?: { last4: string; network: string; type: string };
+  paymentOverrides?: Record<string, unknown>;
+}) {
   return {
     entity: 'event',
     account_id: 'acc_test',
@@ -85,6 +95,7 @@ function subscriptionChargedPayload(opts: { subscriptionId: string; paymentId: s
           customer_id: 'cust_test', notes: [], fee: 100, tax: 0, error_code: null, error_description: null,
           created_at: 1567690382,
           ...(opts.card ? { card_id: 'card_test', card: { id: 'card_test', name: 'Jane POC', last4: opts.card.last4, network: opts.card.network, type: opts.card.type, expiry_month: 2, expiry_year: 2030 } } : {}),
+          ...(opts.paymentOverrides ?? {}),
         },
       },
     },
@@ -500,6 +511,88 @@ describe('M4 — webhookService (Razorpay state machine)', () => {
       type: 'credit',
       expiryMonth: 2,
       expiryYear: 2030,
+    });
+  });
+
+  it('M3.1: an eNACH charge snapshots bank, authType, and masked account last4 onto institute.cardOnFile', async () => {
+    const subId = `sub_${instituteId}_emandate`;
+    await Institute.updateOne({ _id: instituteId }, { razorpaySubscriptionId: subId, accessState: 'active', billingStatus: 'active' });
+    invalidateInstituteCache();
+    mockFetchToken.mockResolvedValueOnce({
+      id: 'token_hdfc',
+      method: 'emandate',
+      bank: 'HDFC',
+      auth_type: 'netbanking',
+      bank_details: {
+        beneficiary_name: 'Jane POC',
+        account_number: '1121431121541121',
+        ifsc: 'HDFC0000001',
+        account_type: 'savings',
+      },
+    });
+
+    const body = JSON.stringify(subscriptionChargedPayload({
+      subscriptionId: subId,
+      paymentId: 'pay_emandate',
+      paidCount: 2,
+      amount: 47_20_000,
+      chargeAt: 4,
+      paymentOverrides: {
+        method: 'emandate',
+        bank: 'HDFC',
+        token_id: 'token_hdfc',
+        card_id: null,
+        card: null,
+      },
+    }));
+    await processRazorpayWebhook(Buffer.from(body), sign(body), eventIdFor('emandate'));
+
+    const institute = await Institute.findById(instituteId);
+    expect(mockFetchToken).toHaveBeenCalledWith('token_hdfc');
+    expect(institute!.cardOnFile).toEqual({
+      method: 'emandate',
+      bank: 'HDFC',
+      authType: 'netbanking',
+      last4: '1121',
+    });
+  });
+
+  it('snapshotPaymentMethod maps eNACH debit-card auth from payment.card', () => {
+    expect(snapshotPaymentMethod({
+      method: 'emandate',
+      bank: 'HDFC',
+      card: { last4: '0153', network: 'Visa', type: 'debit' },
+    })).toEqual({
+      method: 'emandate',
+      bank: 'HDFC',
+      authType: 'debitcard',
+      last4: '0153',
+      network: 'Visa',
+      type: 'debit',
+    });
+  });
+
+  it('resolvePaymentMethodSnapshot enriches sparse eNACH payloads from Razorpay token fetch', async () => {
+    mockFetchToken.mockResolvedValueOnce({
+      method: 'emandate',
+      bank: 'HDFC',
+      auth_type: 'aadhaar',
+      bank_details: {
+        account_number: '9911223344556677',
+        ifsc: 'HDFC0000317',
+      },
+    });
+
+    const snapshot = await resolvePaymentMethodSnapshot({
+      method: 'emandate',
+      token_id: 'token_aadhaar',
+    });
+
+    expect(snapshot).toEqual({
+      method: 'emandate',
+      bank: 'HDFC',
+      authType: 'aadhaar',
+      last4: '6677',
     });
   });
 

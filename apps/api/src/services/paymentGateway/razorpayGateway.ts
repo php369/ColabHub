@@ -142,6 +142,8 @@ export interface RazorpayGateway {
   updateSubscriptionPlan(subscriptionId: string, planId: string, scheduleChangeAt: 'now' | 'cycle_end'): Promise<void>;
   fetchSubscriptionInvoices(subscriptionId: string): Promise<RazorpaySubscriptionInvoice[]>;
   fetchPayment(paymentId: string): Promise<RazorpayPayment>;
+  /** eNACH mandate metadata (auth_type, bank_details) — POST /v1/tokens/fetch. */
+  fetchToken(tokenId: string): Promise<any>;
   fetchInvoice(invoiceId: string): Promise<{ id: string; subscriptionId: string | null }>;
   refundPayment(paymentId: string, amountPaise?: number): Promise<void>;
   /** HMAC-SHA256 of the exact raw request body, hex-compared against X-Razorpay-Signature. */
@@ -300,6 +302,13 @@ class LiveRazorpayGateway implements RazorpayGateway {
     };
   }
 
+  async fetchToken(tokenId: string): Promise<any> {
+    return this.request('/tokens/fetch', {
+      method: 'POST',
+      body: JSON.stringify({ id: tokenId }),
+    });
+  }
+
   async fetchInvoice(invoiceId: string): Promise<{ id: string; subscriptionId: string | null }> {
     const data = await this.request<any>(`/invoices/${invoiceId}`, { method: 'GET' });
     return { id: data.id, subscriptionId: data.subscription_id ?? null };
@@ -376,6 +385,11 @@ class LogOnlyRazorpayGateway implements RazorpayGateway {
   async fetchPayment(paymentId: string): Promise<RazorpayPayment> {
     logger.info(`💳 [log-only razorpay] fetchPayment ${paymentId}`);
     return { id: paymentId, amount: 0, status: 'captured', invoiceId: null, orderId: null, raw: {} };
+  }
+
+  async fetchToken(tokenId: string): Promise<any> {
+    logger.info(`💳 [log-only razorpay] fetchToken ${tokenId}`);
+    return {};
   }
 
   async fetchInvoice(invoiceId: string): Promise<{ id: string; subscriptionId: string | null }> {
