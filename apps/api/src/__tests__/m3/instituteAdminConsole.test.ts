@@ -41,6 +41,11 @@ import { invalidateSystemConfigCache } from '../../services/systemConfigService'
 import { addTrack } from '../../services/termPlanService';
 
 jest.mock('../../services/paymentGateway/razorpayGateway', () => ({
+  // Spread the real module (isRazorpayBillable, RAZORPAY_MIN_AMOUNT_PAISE,
+  // UNLIMITED_PROMO_HOLD_SECONDS, ...) — checkoutService.ts imports those directly, not through
+  // getRazorpayGateway(), so a wholesale-replaced mock silently loses them (m4/checkoutService.test.ts's
+  // mock is the reference pattern this now matches).
+  ...jest.requireActual('../../services/paymentGateway/razorpayGateway'),
   getRazorpayGateway: () => ({
     mode: 'razorpay',
     createPlan: jest.fn(async () => ({ id: `plan_mock_${Math.random().toString(36).slice(2)}` })),

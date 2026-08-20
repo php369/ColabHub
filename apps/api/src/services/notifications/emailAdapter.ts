@@ -37,7 +37,13 @@ class LogOnlyEmailAdapter implements EmailAdapter {
     // already logs its OTP code at info) — a body logged nowhere anyone can read it defeats
     // that purpose, as happened here: an admin testing email OTP against production with no
     // RESEND_API_KEY set had no way to retrieve the code at all.
-    logger.info(`📧 [log-only email body] ${email.text ?? email.html}`);
+    // M8: body (OTP codes, the billing resume link, ...) only logs outside production — Render
+    // has RESEND_API_KEY configured, so this path shouldn't fire in production traffic at all;
+    // if it ever does (the key got unset), production logs are not a secrets-safe surface, so
+    // this fails toward "no code visible, go fix the config" rather than leaking the secret.
+    if (config.NODE_ENV !== 'production') {
+      logger.info(`📧 [log-only email body] ${email.text ?? email.html}`);
+    }
     return { loggedOnly: true };
   }
 }

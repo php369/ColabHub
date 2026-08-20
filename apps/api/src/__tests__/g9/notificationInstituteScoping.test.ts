@@ -104,8 +104,11 @@ describe('G9 — Notification Rules institute scoping', () => {
       .get(`/api/v1/admin/notification-channels?instituteId=${instituteB}`)
       .set('Authorization', `Bearer ${token}`);
 
-    expect(getA.body.data.channels['system.test']).toEqual({ inApp: true, email: false });
-    expect(getB.body.data.channels['system.test']).toEqual({ inApp: false, email: true });
+    // channelPolicy.ts's lockInApp/lockEmail flags ride along on every entry (false here —
+    // 'system.test' isn't in any forced set) so the frontend can render "locked" chips; the
+    // institute-isolation behavior under test is the inApp/email values themselves.
+    expect(getA.body.data.channels['system.test']).toEqual({ inApp: true, email: false, lockInApp: false, lockEmail: false });
+    expect(getB.body.data.channels['system.test']).toEqual({ inApp: false, email: true, lockInApp: false, lockEmail: false });
   });
 
   it('sendNotification() resolves the recipient\'s own institute matrix', async () => {

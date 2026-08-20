@@ -169,12 +169,15 @@ describe('P0 foundation', () => {
 
       expect(result.errors).toHaveLength(0);
       const inApp = await Notification.findOne({ channel: 'in-app' });
-      const email = await Notification.findOne({ channel: 'email' });
       expect(inApp!.status).toBe('sent');
       expect(inApp!.body).toContain('p0-check');
-      // RESEND_API_KEY is not set in tests → adapter is log-only
-      expect(email!.status).toBe('logged');
-      expect(email!.email).toBe('student@srmap.edu.in');
+      // channelPolicy.ts: an unlisted template key (system.test is a diagnostic-only key with
+      // no real call site) defaults to in-app only — Resend is costly, so nothing not explicitly
+      // forced/opted into email gets one, matching the lockout-export "Resend-thrifty" redesign.
+      // Log-only-adapter coverage for a real email-eligible key lives in
+      // institutes/pocEmailOtp.test.ts (onboarding.email-otp, EMAIL_ONLY-forced).
+      const email = await Notification.findOne({ channel: 'email' });
+      expect(email).toBeNull();
     });
 
     it('fails soft on unknown template keys', async () => {

@@ -164,9 +164,14 @@ const ALLOWLIST = new Set<string>([
   'POST /api/v1/institutes/onboarding/:token/verify-dns',
   'POST /api/v1/institutes/onboarding/:token/checkout',
   'POST /api/v1/institutes/onboarding/:token/checkout/preview',
+  'POST /api/v1/institutes/onboarding/:token/checkout/confirm',
   'POST /api/v1/mobile-verification/send',
   'POST /api/v1/mobile-verification/verify',
   'POST /api/v1/billing/webhook',
+  // billing-lockout-export: unauthenticated, admin-issued-token-scoped resume checkout —
+  // same trust model as the onboarding/:token/* routes above (unguessable token is the
+  // authorization, not a session), so a view-only actor's session token is irrelevant here.
+  'POST /api/v1/billing/resume/:token',
 ]);
 
 describe('P8 Wave D — view-only zero-write guard', () => {

@@ -263,7 +263,7 @@ router.post('/admin/:id/approve', authenticate, authorize('admin'), asyncHandler
     allowedEmailDomains: institute.emailDomains,
     projectIdPatternDefault: BOOTSTRAP_DEFAULTS.projectIdPatternDefault,
     researchAreas: DEFAULT_RESEARCH_AREAS,
-    notificationChannels: defaultChannelSeed(listTemplateKeys().filter((k) => k !== 'digest.daily')),
+    notificationChannels: defaultChannelSeed(listTemplateKeys()),
   });
 
   institute.status = 'active';

@@ -34,7 +34,15 @@ class LogOnlySmsOtpAdapter implements SmsOtpAdapter {
   readonly mode = 'log-only' as const;
 
   async sendOtp(to: string, code: string): Promise<OtpSendResult> {
-    logger.info(`📱 [log-only SMS OTP] to=${to} code=${code}`);
+    // M8: the code only logs outside production — MSG91 is configured on Render, so this path
+    // shouldn't fire in production traffic; if it ever does (the key got unset), production logs
+    // are not a secrets-safe surface, so this fails toward "no code visible, go fix the config"
+    // rather than leaking the OTP.
+    if (config.NODE_ENV !== 'production') {
+      logger.info(`📱 [log-only SMS OTP] to=${to} code=${code}`);
+    } else {
+      logger.info(`📱 [log-only SMS OTP] to=${to}`);
+    }
     return { loggedOnly: true };
   }
 }

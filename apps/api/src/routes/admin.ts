@@ -196,7 +196,7 @@ const notificationChannelsSchema = z.object({
 router.get('/notification-channels', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
   const instituteId = await resolveAdminInstituteId(req);
   const config = await getEffectiveSystemConfig(instituteId);
-  const keys = listTemplateKeys().filter((key) => key !== 'digest.daily');
+  const keys = listTemplateKeys();
   const channels = Object.fromEntries(
     keys.map((key) => {
       const policy = channelPolicyFor(key);
@@ -252,7 +252,6 @@ router.put('/notification-channels', authenticate, authorize('admin', 'institute
   }
 
   doc.notificationChannels = Object.entries(parsed.data.channels)
-    .filter(([templateKey]) => templateKey !== 'digest.daily')
     .map(([templateKey, rule]) => {
       const clamped = clampChannelRule(templateKey, { inApp: !!rule.inApp, email: !!rule.email });
       return { templateKey, inApp: clamped.inApp, email: clamped.email };

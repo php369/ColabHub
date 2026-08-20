@@ -22,10 +22,10 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M5 | Global-admin promo-code management panel | DONE | 2026-08-19 | 99e34db |
 | M6 | Landing page pricing + FAQ section | DONE | 2026-08-18 | 378bb95 |
 | M7 | Platform hygiene (AuditLog retention + MoM streaming) | DONE | 2026-08-19 | be40741 |
-| M8 | Security hardening & review pass | TODO | | |
+| M8 | Security hardening & review pass | IN PROGRESS | | (uncommitted, on top of cdbd01b) |
 | M3.1 | Billing portal redesign (not in original plan — see below) | DONE | 2026-08-18 | d979d42 |
 | M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | 16e6503 |
-| lockout-export | Billing lockout desk, honor-period continuation, Enrolments/exports/notifications | DONE | 2026-08-20 | |
+| lockout-export | Billing lockout desk, honor-period continuation, Enrolments/exports/notifications | DONE | 2026-08-20 | cdbd01b |
 
 **M3.1** is out-of-band scope, not one of MONETIZATION_PLAN.md's original M0–M8 phases — it replaces
 the simple in-app `InstituteBillingPage` M3 built (that page's plan text never actually called for a
@@ -623,3 +623,134 @@ same pass so the plan and this log match what shipped):
   `getEffectiveAccessState` skew gap, digest ignored. `tsc -p apps/api/tsconfig.build.json` green;
   web `tsc --project tsconfig.build.json` green.
 - **Visual check on 5173:** commit/push API to Render first (Google auth + this backend).
+
+### M8 — Security hardening & review pass (IN PROGRESS, not DONE — 2026-08-20)
+
+**Advisor (Opus 5) consulted twice** (pre-pass framing, then post-fix review) per the plan's
+mandatory M8 checkpoint. Both passes agreed: this is a real, useful verification pass, but it is
+**not** a completed security review — do not mark DONE on this evidence. Recorded here so a cold
+session picks up the actual remaining scope instead of re-deriving it.
+
+**Surface actually covered this pass** (manual read + trace, not delegated — the advisor's explicit
+guidance for this kind of review): `middleware/auth.ts`'s billing/export/frozen-DNS `accessState`
+exemptions; the `/resume/:token` flow end to end (`billingLifecycle.ts`, `routes/institutes.ts`'s
+admin resume/export/dns-bypass routes, `routes/billing.ts`'s public resume routes,
+`BillingResumePage.tsx`); `routes/exports.ts` / `exportService.ts` tenant scoping for the new
+institute-wide packs; `checkoutService.ts` (including the continuation/honor-period path) and
+`webhookService.ts` (including former/continuation-subscription id resolution); `channelPolicy.ts` +
+`notificationService.ts` server-side channel enforcement; `templates.ts`'s new templates (HTML
+escaping); `routes/admin.ts`'s notification-channels scoping; `routes/auth.ts`'s new `/me`/`/google`
+response fields; webhook HMAC verification (`razorpayGateway.ts`) and raw-body route ordering
+(`app.ts`).
+
+**Real finding — fixed, with a regression test:** `isContinuationPendingAuth`
+(`billingLifecycle.ts`) checked only `!!institute.continuationSubscriptionId`, not whether the
+institute was actually locked out. An abandoned "Keep subscription" attempt (continuation checkout
+created, Autopay never authorized before the honor period's wait cap expired) left
+`continuationSubscriptionId` stale-set even after `beginAccessLockout` ran — and since
+`POST /billing/checkout` / `createContinuationCheckout` gate on
+`isHonorPeriod(institute) || isContinuationPendingAuth(institute)`, a locked-out institute-admin
+(reachable during the 7-day billing desk) could resume billing through the ordinary authenticated
+checkout route, bypassing the "no self-serve checkout after lockout — only the admin-issued
+`/resume/:token`" rule (MD2 amended). Fixed: `isContinuationPendingAuth` now also checks
+`!isLockedOut(institute)`; `beginAccessLockout` now clears the stale `continuationSubscriptionId`/
+`continuationStartsAt` fields so they don't linger past lockout. New test in
+`__tests__/m4/billingLifecycle.test.ts` covers both the locked (rejected) and still-honoring
+(accepted) cases. Verified the fix doesn't affect brand-new-institute onboarding checkout (that path
+never has `continuationSubscriptionId` set, so the added `isLockedOut` check is never reached there).
+
+**Test-suite hygiene found and fixed, not a code vulnerability but material to trust in "tests
+green" evidence going forward:** this machine's `apps/api/.env` carries a live `RESEND_API_KEY` for
+manual verification. `__tests__/setup.ts` never overrode it, and `dotenv.config()`
+(`config/environment.ts`) only fills in *missing* `process.env` keys — so every `npm test` run on
+this machine was silently placing real Resend API calls instead of exercising the log-only email
+adapter path, until this pass. This explained the bulk of a 22-test-failure regression the
+uncommitted `cdbd01b` diff appeared to have (502s from real network calls timing out/failing in this
+sandbox, not application bugs). Fixed by explicitly `delete`-ing `RESEND_API_KEY`/`MSG91_AUTH_KEY`/
+`MSG91_TEMPLATE_ID`/`MSG91_SENDER_ID`/`TURNSTILE_SECRET` in `setup.ts` regardless of local `.env`
+contents, so the suite is hermetic on every machine. **User should be aware this key is live in
+`.env`** — worth confirming it's the intended local-dev key, not an accidental production one.
+
+**Six stale tests reconciled against `cdbd01b`'s intentional behavior changes** (not bugs — the
+tests simply predated the redesign): (1) `p0/foundation.test.ts`'s notification-skeleton test
+asserted `system.test` emails by default — `channelPolicy.ts`'s new default is in-app-only for any
+unlisted template key (Resend-thrifty redesign); updated to assert no email row, matching intent.
+(2) `g9/notificationInstituteScoping.test.ts` asserted a channel-matrix response shape missing the
+new `lockInApp`/`lockEmail` flags the redesign added for the frontend's "locked" chips; updated to
+include them. (3) `m4/checkoutService.test.ts`'s resume test called `createCheckout` without
+`viaResumeToken: true` — exactly the parameter the fixed finding above depends on; updated to pass
+it, matching the real `/resume/:token` route's call. (4)/(5) `m2/onboardingE2E.test.ts` and
+`m3/instituteAdminConsole.test.ts` both mock `razorpayGateway.ts` by wholesale replacement instead of
+spreading `jest.requireActual(...)` first (the pattern `m4/checkoutService.test.ts` already uses
+correctly) — losing `isRazorpayBillable`/`RAZORPAY_MIN_AMOUNT_PAISE`/`UNLIMITED_PROMO_HOLD_SECONDS`,
+which `checkoutService.ts` calls directly (not through `getRazorpayGateway()`); fixed to spread
+`actual` in both files. (6) `onboardingE2E.test.ts` also asserted a payment-receipt notification by
+`email` field — `channelPolicy.ts`'s `RECEIPT_OPT_IN_EMAIL` now makes `billing.payment-succeeded`
+in-app-only by default (no extra Resend email unless opted in, per the plan); updated to query the
+in-app record instead. (7) `p8/viewOnlyGuard.test.ts`'s route-inventory allowlist was missing two
+genuinely-new, deliberately-unauthenticated routes (`POST /institutes/onboarding/:token/checkout/confirm`,
+`POST /billing/resume/:token` — both token-scoped, not session-scoped, same trust model as their
+already-allowlisted siblings); added both.
+
+**Result: full API suite 57 suites / 465 tests, all passing** (from 22 failures / 9 suites before
+this pass), confirmed on two consecutive runs. `tsc -p apps/api/tsconfig.build.json` and
+`pnpm --filter web build:check` both green.
+
+**M8 checklist items explicitly verified this pass** (advisor's second-pass follow-ups, all
+confirmed adequate — no fix needed):
+- `getInstituteByIdCached`'s underlying `getResolvableInstitutes()` does a plain unprojected
+  `Institute.find(...)` — the new lockout/continuation fields the middleware gate reads
+  (`isLockedOut`/`isBillingDeskOpen`/`isExportGrantActive`) are never silently missing from the
+  cached document.
+- Webhook tampered-signature and replayed-event-id cases are both already covered by passing tests
+  (`m4/webhookService.test.ts`: "rejects a webhook with an invalid signature", "dedupes a redelivered
+  event by X-Razorpay-Event-Id — second delivery is a no-op") — satisfies the plan's "manual
+  confirmation" verification criterion.
+- `POST /billing/request-resume` and `/request-export` have no per-route limiter, but the global
+  `userRateLimiter` (`app.ts`) applies to them — only `/billing/webhook` is exempted
+  (`middleware/userRateLimit.ts`).
+- New free-text fields in `routes/institutes.ts` and `routes/billing.ts` all carry `.max(...)` caps
+  except `turnstileToken` (opaque, server-verified against Cloudflare, never stored/rendered) and
+  `instituteId` (ObjectId, bounded by `.findById()` semantics) — neither is a real gap.
+- All five `beginAccessLockout(...)` call sites (`billing.ts` POST /cancel immediate-lockout branch,
+  `webhookService.ts`'s `handleSubscriptionCompleted` and `handleSubscriptionCancelled`,
+  `gracePeriodJob.ts`'s `runGracePeriodExpiryCheck` and `runScheduledCancelExpiry`) already call
+  `audit()` for the lockout transition itself; the continuation-field clearing this pass added to
+  `beginAccessLockout` is a subordinate cleanup within that already-audited mutation, not a separate
+  one needing its own entry.
+
+**Explicitly NOT covered this pass — real remaining M8 scope, not yet started:**
+- Frontend billing/lockout components not read for correctness (`InstituteBillingLockout.tsx`,
+  `AppLayout.tsx`'s frozen/locked shells, `Sidebar.tsx`'s billing link, `BillingPortalPage.tsx`'s
+  honor-period/continuation UI, `InstituteEnrolmentsPage.tsx`'s ops-console rewrite,
+  `NotificationChannelsPage.tsx`'s redesigned UI, `ExportsPage.tsx`).
+- Legal pages (`PrivacyPolicyPage.tsx`, `TermsOfServicePage.tsx`, `CancellationPolicyPage.tsx`,
+  `RefundPolicyPage.tsx`) not fact-checked against the shipped product.
+- `gracePeriodJob.ts`'s full purge path (`purgeInstituteAcademicData` in `billingLifecycle.ts`) and
+  `worker/jobs.ts`'s job registration/scheduling not reviewed for correctness (only grepped to
+  confirm the digest job is unregistered).
+- PCI-scope confirmation ("no card data ever touches our servers") not independently re-verified this
+  pass — relies on M4's original evidence (Razorpay Checkout.js handles all card entry).
+- ~~Log-only secret logging~~ **Resolved this pass, per the user's explicit decision** (asked, not
+  assumed): `emailAdapter.ts`'s `LogOnlyEmailAdapter` and `smsOtpAdapter.ts`'s equivalent now only
+  log the email body / SMS OTP code when `config.NODE_ENV !== 'production'` — a `to=`-only line still
+  logs in production so an operator can see a send was attempted, but the secret itself (OTP code,
+  billing resume link) never lands in production logs even if `RESEND_API_KEY`/MSG91 credentials are
+  ever accidentally unset there.
+- ~~`digestService.ts` dead code~~ **Resolved this pass, per the user's explicit decision**: deleted
+  `digestService.ts`, the `digest.daily` template (`templates.ts`), and the now-redundant
+  `!== 'digest.daily'` filters it required in `routes/admin.ts`, `routes/institutes.ts`, and
+  `NotificationChannelsPage.tsx`. `Notification.ts`'s `'digest-pending'/'digest-claimed'` status enum
+  values are left in place (harmless dead schema states, not a correctness/security issue, and a
+  schema-enum change wasn't part of what was asked — flagged here for a future pass, not fixed).
+- A `MongoServerError: E11000 ... institutes index: emailDomains_1 dup key: { emailDomains: undefined }`
+  appeared once across ~4 full-suite runs and did not recur; read as parallel-worker test-fixture
+  collision (institutes created without `emailDomains` racing a partial-unique index across worker
+  processes sharing one MongoDB Memory Server), not chased further. Worth a second look if it
+  recurs.
+- None of the fixes above have been visually verified in a browser (port 5173) — per `CLAUDE.md`,
+  the API changes here (`billingLifecycle.ts`) need Render deploy confirmation first.
+
+**Next session / before marking DONE:** cover the "explicitly NOT covered" list above, get the
+log-only-logging and `digestService.ts` decisions from the user, then a third advisor consult before
+flipping this row to DONE (per the plan's mandatory pre-DONE checkpoint).

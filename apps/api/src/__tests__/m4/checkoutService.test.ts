@@ -341,7 +341,11 @@ describe('M4 — checkoutService', () => {
       dataRetentionEndsAt: new Date(Date.now() + 80 * 24 * 60 * 60 * 1000),
     });
     invalidateInstituteCache();
-    const resumed = await createCheckout({ instituteId: String(instituteId) });
+    // billing-lockout-export: locked checkout now requires the resume-token path explicitly
+    // (MD2 amended — no self-serve checkout while locked, only via the admin-issued /resume/:token,
+    // which sets this flag) — a bare createCheckout({instituteId}) on a locked institute now
+    // correctly throws CHECKOUT_LOCKED instead of silently resuming.
+    const resumed = await createCheckout({ instituteId: String(instituteId), viaResumeToken: true });
     expect(resumed.razorpaySubscriptionId).toBeTruthy();
     expect(resumed.razorpaySubscriptionId).not.toBe(first.razorpaySubscriptionId);
     expect(mockCancelSubscription).toHaveBeenCalled();

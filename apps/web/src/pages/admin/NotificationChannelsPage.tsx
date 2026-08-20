@@ -184,7 +184,7 @@ function NotificationChannelsPageInner() {
   const saving = saveMutation.isPending;
 
   const known = new Set(EVENT_GROUPS.flatMap((g) => g.events.map((e) => e.key)));
-  const otherKeys = Object.keys(channels).filter((k) => !known.has(k) && k !== 'digest.daily').sort();
+  const otherKeys = Object.keys(channels).filter((k) => !known.has(k)).sort();
 
   const switchInstitute = (id: string) => {
     setInstituteId(id);

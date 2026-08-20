@@ -30,6 +30,19 @@ process.env.PROVIDER_ADDRESS_CITY = 'Mumbai';
 process.env.PROVIDER_ADDRESS_STATE = 'Maharashtra';
 process.env.PROVIDER_ADDRESS_PIN = '400001';
 
+// The "log-only when absent" adapters (email, SMS OTP, Turnstile) must stay log-only in every
+// test run regardless of what a developer's local .env has configured for live manual testing —
+// dotenv.config() (config/environment.ts) only fills in *missing* process.env keys, so a real
+// RESEND_API_KEY/MSG91_*/TURNSTILE_SECRET already present in .env would otherwise leak through
+// and make `npm test` place real API calls (real emails, real SMS, real Cloudflare verification)
+// instead of exercising the log-only code paths these suites assert against. Explicitly delete
+// rather than set to '' so a stray falsy-string edge case can't reintroduce the leak.
+delete process.env.RESEND_API_KEY;
+delete process.env.MSG91_AUTH_KEY;
+delete process.env.MSG91_TEMPLATE_ID;
+delete process.env.MSG91_SENDER_ID;
+delete process.env.TURNSTILE_SECRET;
+
 // Increase timeout for database operations
 jest.setTimeout(30000);
 

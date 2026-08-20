@@ -21,6 +21,7 @@ import {
   newResumeToken,
   purgeInstituteAcademicData,
   applyAuthorizedContinuation,
+  isContinuationPendingAuth,
 } from '../../services/paymentGateway/billingLifecycle';
 import { runGracePeriodExpiryCheck } from '../../services/paymentGateway/gracePeriodJob';
 import { getEffectiveAccessState } from '../../services/instituteService';
@@ -192,6 +193,29 @@ describe('billing lifecycle — lockout, export, resume, purge', () => {
       nextBillingDate: past,
     };
     expect(getEffectiveAccessState(institute as any)).toBe('cancelled');
+  });
+
+  it('a stale continuationSubscriptionId from an abandoned Keep-subscription attempt cannot reopen checkout once locked', () => {
+    const past = new Date(Date.now() - 1000);
+    // Same fixture as the test above (already locked, cycle-end passed, mandate never
+    // authorized) — this asserts the *consequence* for checkout, not just the access state:
+    // isContinuationPendingAuth must not let a locked institute-admin bypass the resume-token
+    // gate just because an old, never-authorized continuation id is still on the record.
+    const lockedWithStaleContinuation = {
+      accessState: 'active' as const,
+      cancelAtCycleEnd: true,
+      razorpaySubscriptionId: 'sub_old',
+      continuationSubscriptionId: 'sub_new',
+      continuationStartsAt: past,
+      nextBillingDate: past,
+      gracePeriodEndsAt: undefined,
+    };
+    expect(isContinuationPendingAuth(lockedWithStaleContinuation as any)).toBe(false);
+
+    // Sanity check: the same shape *before* lockout (cycle not yet ended) is still pending auth.
+    const future = new Date(Date.now() + 60 * 60 * 1000);
+    const stillHonoring = { ...lockedWithStaleContinuation, nextBillingDate: future };
+    expect(isContinuationPendingAuth(stillHonoring as any)).toBe(true);
   });
 
   it('applyAuthorizedContinuation clears cancel flags and follows the new sub', () => {

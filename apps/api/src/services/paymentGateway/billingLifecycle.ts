@@ -54,6 +54,12 @@ export function beginAccessLockout(institute: IInstitute): void {
   if (!institute.billingDeskEndsAt) {
     institute.billingDeskEndsAt = new Date(now.getTime() + BILLING_DESK_MS);
   }
+  // An abandoned "Keep subscription" attempt (checkout created, Autopay never authorized) must
+  // not linger past lockout — isContinuationPendingAuth already refuses it once locked, this
+  // just stops the dead id/date sitting on the record. The Razorpay object itself (still
+  // 'created'/unauthenticated) is harmless left uncancelled; no user id is on file to notify.
+  institute.continuationSubscriptionId = undefined;
+  institute.continuationStartsAt = undefined;
 }
 
 export function clearAccessLockout(institute: IInstitute): void {
@@ -101,16 +107,25 @@ export function isRetentionOpen(institute: IInstitute | null | undefined): boole
   return state === 'overdue' || state === 'suspended-non-payment' || state === 'cancelled' || !!institute.cancelAtCycleEnd;
 }
 
-export function isLockedOut(institute: IInstitute | null | undefined): boolean {
+export function isLockedOut(
+  institute: Pick<IInstitute, 'accessState' | 'gracePeriodEndsAt' | 'cancelAtCycleEnd' | 'nextBillingDate' | 'continuationSubscriptionId' | 'continuationStartsAt' | 'razorpaySubscriptionId'> | null | undefined,
+): boolean {
   const state = getEffectiveAccessState(institute);
   return state === 'suspended-non-payment' || state === 'cancelled';
 }
 
-/** Checkout created, Autopay not yet authorized — still a scheduled cancel. */
+/**
+ * Checkout created, Autopay not yet authorized — still a scheduled cancel.
+ * Deliberately false once the institute is actually locked out: a `continuationSubscriptionId`
+ * left over from an abandoned "Keep subscription" attempt (never authorized before the honor
+ * period's wait cap expired) must not reopen checkout as a side door around the resume-token
+ * gate — self-serve checkout after lockout is disallowed by design (MD2 amended).
+ */
 export function isContinuationPendingAuth(
-  institute: Pick<IInstitute, 'continuationSubscriptionId'> | null | undefined,
+  institute: Pick<IInstitute, 'continuationSubscriptionId' | 'accessState' | 'gracePeriodEndsAt' | 'cancelAtCycleEnd' | 'nextBillingDate' | 'continuationStartsAt' | 'razorpaySubscriptionId'> | null | undefined,
 ): boolean {
-  return !!institute?.continuationSubscriptionId;
+  if (!institute?.continuationSubscriptionId) return false;
+  return !isLockedOut(institute);
 }
 
 /**
