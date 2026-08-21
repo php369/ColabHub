@@ -40,17 +40,9 @@ import { ensureEnrollment } from '../services/enrollmentService';
  * else the sole provisioned institute. Throws a clear error once a second
  * institute exists and no explicit id was passed, rather than guessing a tenant.
  *
- * M1: institute-admin (notification-channels routes only — system-config
- * stays admin-only) is never cross-institute, so it's pinned to its own
- * session institute regardless of any `?instituteId=` it might pass — never
- * trust a non-admin caller's query param here. Don't assume a non-admin
- * always carries one: `instituteId` is optional in the User schema, and the
- * pre-save self-heal (User.ts) has its own null-returning escape
- * (getSoleInstitute() once >1 institute exists) — a doc written before that
- * hook existed, or created via a raw update that bypasses document
- * middleware, could still have it unset. Fail loudly rather than passing
- * `undefined` through to a Mongo query, which would silently match the
- * first SystemConfig in the collection instead of erroring.
+ * M1: non-admin callers (when any route still allows them) are never cross-institute, so
+ * they're pinned to their own session institute regardless of any `?instituteId=` they
+ * might pass — never trust a non-admin caller's query param here.
  */
 async function resolveAdminInstituteId(req: Request): Promise<string> {
   if (req.user?.role !== 'admin') {
@@ -193,7 +185,7 @@ const notificationChannelsSchema = z.object({
  * SystemConfig uses the Resend-thrifty policy default (in-app for academic
  * events; email-only for OTP/resume links; both for billing failures).
  */
-router.get('/notification-channels', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+router.get('/notification-channels', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
   const instituteId = await resolveAdminInstituteId(req);
   const config = await getEffectiveSystemConfig(instituteId);
   const keys = listTemplateKeys();
@@ -213,7 +205,7 @@ router.get('/notification-channels', authenticate, authorize('admin', 'institute
  * Replaces the whole matrix (the admin UI always sends the full set of
  * known template keys, so a partial PATCH semantic isn't needed here).
  */
-router.put('/notification-channels', authenticate, authorize('admin', 'institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+router.put('/notification-channels', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
   const parsed = notificationChannelsSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({

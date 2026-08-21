@@ -203,12 +203,11 @@ function DashboardRoutes() {
         </AuthGuard>
       } />
 
-      {/* Admin routes — M3: Eligibility Upload/Term Plan/Control Panel/Notification Rules/
-          Master Control are shared with institute-admin's own scoped console (each page already
-          resolves its own institute scope via useInstituteScope(), which no-ops to the caller's
-          session instituteId for any non-'admin' role — no institute-admin-specific branch
-          needed in the pages themselves). Institute Enrolments and the M4 admin-only checkout
-          throwaway stay admin-only (MD7 exclusions). */}
+      {/* Admin routes — M3: Eligibility Upload/Term Plan/Control Panel/Master Control are
+          shared with institute-admin's own scoped console (each page already resolves its
+          own institute scope via useInstituteScope(), which no-ops to the caller's session
+          instituteId for any non-'admin' role). Notification Rules, Institute Enrolments,
+          and the M4 admin-only checkout throwaway stay admin-only (MD7 exclusions). */}
       <Route path="/admin/eligibility" element={
         <AuthGuard requiredRole={['admin', 'institute-admin']}>
           <EligibilityUpload />
@@ -235,7 +234,7 @@ function DashboardRoutes() {
         </AuthGuard>
       } />
       <Route path="/admin/notification-channels" element={
-        <AuthGuard requiredRole={['admin', 'institute-admin']}>
+        <AuthGuard requiredRole="admin">
           <NotificationChannelsPage />
         </AuthGuard>
       } />

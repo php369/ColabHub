@@ -402,10 +402,10 @@ function getUserPermissions(role: string): string[] {
       'faculty:manage',
     ],
     // M1/MD7: institute-locked subset of admin's surfaces — term plan,
-    // eligibility upload, control panel, notification rules. No
-    // 'system:manage' (that's SystemConfig, not granted per MD7) and no
-    // 'users:delete' (institute-admin's user management is M3's scoped view,
-    // not this generic admin permission set).
+    // eligibility upload, control panel. No 'system:manage' (that's
+    // SystemConfig, not granted per MD7) and no 'users:delete'
+    // (institute-admin's user management is M3's scoped view, not this
+    // generic admin permission set).
     'institute-admin': [
       'users:read',
       'users:update',

@@ -301,6 +301,12 @@ describe('M1 — institute-admin auth, access gating, seat caps', () => {
       const res = await request(app).get('/api/v1/feedback').set('Authorization', `Bearer ${token}`);
       expect(res.status).toBe(403);
     });
+
+    it('rejects an institute-admin on Notification Rules (admin-only, never extended)', async () => {
+      const { token } = await makeUser('institute-admin', instituteA, domainA);
+      const res = await request(app).get('/api/v1/admin/notification-channels').set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(403);
+    });
   });
 
   // ── MD13: institute-admin atomic transfer ───────────────────────────────
@@ -386,7 +392,7 @@ describe('M1 — institute-admin auth, access gating, seat caps', () => {
       const { token: actorToken } = await makeUser('institute-admin', instituteA, domainA);
       const { user: target } = await makeUser('faculty', instituteA, domainA);
 
-      const preCheck = await request(app).get('/api/v1/admin/notification-channels').set('Authorization', `Bearer ${actorToken}`);
+      const preCheck = await request(app).get('/api/v1/billing/status').set('Authorization', `Bearer ${actorToken}`);
       expect(preCheck.status).toBe(200); // sanity: actor really was institute-admin
 
       const transferRes = await request(app).post('/api/v1/admin/institute-admin/transfer')
@@ -396,7 +402,7 @@ describe('M1 — institute-admin auth, access gating, seat caps', () => {
 
       // Same JWT (still encodes role: institute-admin in its payload) — the
       // route must re-derive role from the DB/cache, not trust the token.
-      const postCheck = await request(app).get('/api/v1/admin/notification-channels').set('Authorization', `Bearer ${actorToken}`);
+      const postCheck = await request(app).get('/api/v1/billing/status').set('Authorization', `Bearer ${actorToken}`);
       expect(postCheck.status).toBe(403);
     });
 
