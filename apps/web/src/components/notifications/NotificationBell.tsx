@@ -79,7 +79,7 @@ export function NotificationBell() {
         className={cn(
           'z-50 flex flex-col overflow-hidden rounded-lg border-border bg-surface p-0 text-text shadow-[0_20px_48px_-16px_oklch(0%_0_0/0.22)]',
           'w-[min(calc(100vw-1.5rem),22rem)] sm:w-[min(calc(100vw-2rem),24rem)]',
-          'max-h-[min(32rem,calc(100dvh-4.5rem))]'
+          'h-[min(32rem,calc(100dvh-4.5rem))]'
         )}
         onOpenAutoFocus={e => e.preventDefault()}
       >
@@ -131,11 +131,11 @@ export function NotificationBell() {
           </div>
         )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
           {listQuery.isLoading ? (
             <SkeletonList count={3} className="px-1 py-2" />
           ) : items.length === 0 ? (
-            <div className="flex flex-col items-center px-4 py-10 text-center">
+            <div className="flex flex-1 flex-col items-center justify-center px-4 py-10 text-center">
               <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-surfaceAlt text-textSecondary">
                 <Inbox className="h-5 w-5" />
               </div>
