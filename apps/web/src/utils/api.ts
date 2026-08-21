@@ -6,6 +6,7 @@ type ApiClientError = Error & {
   status?: number;
   code?: string;
   retryAfterSeconds?: number;
+  attemptsLeft?: number;
 };
 
 // Endpoints where a 401 means something other than "access token expired" —
@@ -84,6 +85,7 @@ class ApiClient {
         (err as ApiClientError).status = response.status;
         (err as ApiClientError).code = data.error.code;
         (err as ApiClientError).retryAfterSeconds = data.error.retryAfterSeconds;
+        (err as ApiClientError).attemptsLeft = data.error.attemptsLeft;
         throw err;
       }
       if (response.status === 429) {

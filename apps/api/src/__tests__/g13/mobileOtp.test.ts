@@ -116,10 +116,13 @@ describe('G13 — mobile OTP service (log-only)', () => {
     for (let i = 0; i < MAX_ATTEMPTS; i++) {
       await expect(verifyMobileOtp(user, '000000')).rejects.toThrow();
     }
-    // The cap trips (and the record is deleted) on this next call — even the correct code no longer verifies.
+    // The cap trips on this next call — even the correct code no longer verifies.
     await expect(verifyMobileOtp(user, code)).rejects.toThrow(/Too many incorrect attempts/);
-    // Record is gone — a further attempt (even correct) now hits the separate "no pending OTP" case.
-    await expect(verifyMobileOtp(user, code)).rejects.toThrow(/Request a code first/);
+    // The record is deliberately NOT deleted here (unlike the old behavior):
+    // it also carries the resend ladder's sendCount/lastSentAt, and deleting
+    // it on a bad-code lockout would let someone bypass the 6h resend lock
+    // just by failing verification a few times. The lockout persists.
+    await expect(verifyMobileOtp(user, code)).rejects.toThrow(/Too many incorrect attempts/);
   });
 
   it('changing mobileNumber via PATCH-style update resets mobileVerified (pre findOneAndUpdate hook)', async () => {
@@ -295,5 +298,114 @@ describe('G13 — mobile-verification routes', () => {
     const res = await request(app).post('/api/v1/mobile-verification/verify').set('Authorization', `Bearer ${token}`).send({ code: 'abc' });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('G13 — mobile OTP resend policy (30s/1m/2m/5m ladder, then 6h lock)', () => {
+  let instituteId: mongoose.Types.ObjectId;
+  let domain: string;
+
+  beforeAll(async () => {
+    await connectDatabase();
+  });
+
+  afterAll(async () => {
+    await mongoose.connection.close();
+  });
+
+  beforeEach(async () => {
+    domain = `g13-resend-${Date.now()}.example`;
+    const institute = await Institute.create({
+      name: 'G13 Resend Test University', status: 'active', emailDomains: [domain],
+      timezone: 'Asia/Kolkata', mobileCountryCode: '+91',
+    });
+    instituteId = institute._id;
+    await SystemConfig.create({ instituteId, instituteName: institute.name, allowedEmailDomains: [domain] });
+    invalidateInstituteCache();
+    invalidateSystemConfigCache(instituteId);
+  });
+
+  afterEach(async () => {
+    await User.deleteMany({ instituteId });
+    await MobileOtpVerification.deleteMany({});
+    await SystemConfig.deleteMany({ instituteId });
+    await Institute.deleteMany({ _id: instituteId });
+    invalidateInstituteCache();
+    invalidateSystemConfigCache(instituteId);
+  });
+
+  async function makeUser(): Promise<IUser> {
+    return User.create({
+      name: 'G13 Resend Test User', email: `g13-resend-user-${Date.now()}@${domain}`,
+      googleId: `g-g13-resend-${Date.now()}`, role: 'student', instituteId,
+      mobileNumber: '9876543210',
+    });
+  }
+
+  it('a resend within the 30s cooldown is blocked and echoes attemptsLeft', async () => {
+    const user = await makeUser();
+
+    const first = await requestMobileOtp(user);
+    expect(first.sendCount).toBe(1);
+    expect(first.attemptsLeft).toBe(4);
+    expect(first.resendAfterSeconds).toBe(30);
+
+    await expect(requestMobileOtp(user)).rejects.toMatchObject({
+      code: 'RESEND_COOLDOWN',
+      attemptsLeft: 4,
+    });
+  });
+
+  it('reaches the 6h lock tier after 5 sends, and the lock survives a wrong-code verify lockout (anti-bypass)', async () => {
+    const user = await makeUser();
+    const logSpy = jest.spyOn(logger, 'info');
+
+    let last = await requestMobileOtp(user);
+    for (let i = 2; i <= 5; i++) {
+      // Fast-forward past whatever ladder cooldown applies — the resend
+      // policy only cares about elapsed time since lastSentAt, not real
+      // clock time, so backdating it is equivalent to waiting.
+      await MobileOtpVerification.updateOne(
+        { userId: user._id },
+        { $set: { lastSentAt: new Date(Date.now() - 6 * 60 * 60 * 1000) } },
+      );
+      last = await requestMobileOtp(user);
+      expect(last.sendCount).toBe(i);
+    }
+    expect(last.attemptsLeft).toBe(0);
+
+    // The 6th send, requested immediately, falls into the 6h lock tier.
+    await expect(requestMobileOtp(user)).rejects.toMatchObject({ code: 'RESEND_LOCKED', attemptsLeft: 0 });
+
+    // Fail verification repeatedly — this must NOT clear the lock. (The old
+    // deleteOne-on-lockout behavior would have wiped sendCount/lastSentAt
+    // here, silently resetting the ladder.)
+    const code = extractLoggedCode(logSpy);
+    logSpy.mockRestore();
+    for (let i = 0; i < MAX_ATTEMPTS; i++) {
+      await expect(verifyMobileOtp(user, '000000')).rejects.toThrow();
+    }
+    await expect(verifyMobileOtp(user, code)).rejects.toThrow(/Too many incorrect attempts/);
+
+    // Still locked — the resend ladder state survived the verify lockout.
+    await expect(requestMobileOtp(user)).rejects.toMatchObject({ code: 'RESEND_LOCKED' });
+  });
+
+  it('an expired code does not reset the resend ladder (anti-bypass)', async () => {
+    const user = await makeUser();
+    await requestMobileOtp(user);
+
+    // Simulate the 10-minute code TTL elapsing without touching
+    // lastSentAt/sendCount, which the resend cooldown depends on.
+    await MobileOtpVerification.updateOne({ userId: user._id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    await expect(verifyMobileOtp(user, '000000')).rejects.toThrow(/expired/i);
+
+    const record = await MobileOtpVerification.findOne({ userId: user._id });
+    expect(record?.sendCount).toBe(1);
+    expect(record?.lastSentAt).toBeInstanceOf(Date);
+
+    // The 30s cooldown from the original send is still in effect — proof
+    // the ladder state survived the expired-code verify call.
+    await expect(requestMobileOtp(user)).rejects.toMatchObject({ code: 'RESEND_COOLDOWN' });
   });
 });

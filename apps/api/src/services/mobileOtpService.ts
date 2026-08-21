@@ -6,11 +6,18 @@ import { getSmsOtpAdapter } from './smsOtpAdapter';
 import { audit } from './auditService';
 import { CustomError } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
+import { LOCK_DURATION_MS, attemptsLeft as computeAttemptsLeft, resendCooldownMs } from '../utils/mobileOtpResendPolicy';
+import { assertMobileOtpSendAllowed, nextSendCount, MobileOtpSendPolicyError } from './mobileOtpSendPolicy';
 import type { Request } from 'express';
 
 export class MobileOtpError extends CustomError {
-  constructor(code: string, message: string, statusCode = 400) {
+  public readonly retryAfterSeconds?: number;
+  public readonly attemptsLeft?: number;
+
+  constructor(code: string, message: string, statusCode = 400, retryAfterSeconds?: number, attemptsLeft?: number) {
     super(message, statusCode, code);
+    this.retryAfterSeconds = retryAfterSeconds;
+    this.attemptsLeft = attemptsLeft;
   }
 }
 
@@ -37,12 +44,27 @@ export async function resolvePhoneE164(user: IUser): Promise<string> {
   return `${institute.mobileCountryCode}${user.mobileNumber}`;
 }
 
-export async function requestMobileOtp(user: IUser, req?: Request): Promise<{ loggedOnly: boolean }> {
+export async function requestMobileOtp(user: IUser, req?: Request): Promise<{ loggedOnly: boolean; sendCount: number; attemptsLeft: number; resendAfterSeconds: number }> {
   const phoneE164 = await resolvePhoneE164(user);
+
+  const existing = await MobileOtpVerification.findOne({ userId: user._id }).lean();
+  try {
+    assertMobileOtpSendAllowed(existing);
+  } catch (error) {
+    if (error instanceof MobileOtpSendPolicyError) {
+      throw new MobileOtpError(error.code, error.message, error.statusCode, error.retryAfterSeconds, error.attemptsLeft);
+    }
+    throw error;
+  }
 
   const code = generateCode();
   const salt = crypto.randomBytes(16).toString('hex');
-  const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
+  const lastSentAt = new Date();
+  const expiresAt = new Date(lastSentAt.getTime() + OTP_TTL_MINUTES * 60 * 1000);
+  const sendCount = nextSendCount(existing);
+  // Comfortably outlasts the longest possible resend lock so the ladder
+  // state (sendCount/lastSentAt) survives until it's actually stale.
+  const cleanupAt = new Date(lastSentAt.getTime() + LOCK_DURATION_MS + OTP_TTL_MINUTES * 60 * 1000);
 
   // Send first so a MSG91 rejection does not leave a hash for a code that
   // never went out. One active record per user (unique index on userId) —
@@ -54,7 +76,7 @@ export async function requestMobileOtp(user: IUser, req?: Request): Promise<{ lo
 
   await MobileOtpVerification.findOneAndUpdate(
     { userId: user._id },
-    { phoneE164, codeHash: hashCode(code, salt), codeSalt: salt, attempts: 0, expiresAt },
+    { phoneE164, codeHash: hashCode(code, salt), codeSalt: salt, attempts: 0, sendCount, lastSentAt, expiresAt, cleanupAt },
     { upsert: true, setDefaultsOnInsert: true },
   );
 
@@ -64,10 +86,15 @@ export async function requestMobileOtp(user: IUser, req?: Request): Promise<{ lo
     action: 'user.mobile-verify-request',
     entity: 'User',
     entityId: user._id,
-    after: { phoneE164, loggedOnly: result.loggedOnly },
+    after: { phoneE164, loggedOnly: result.loggedOnly, sendCount },
   });
 
-  return { loggedOnly: result.loggedOnly };
+  return {
+    loggedOnly: result.loggedOnly,
+    sendCount,
+    attemptsLeft: computeAttemptsLeft(sendCount),
+    resendAfterSeconds: Math.ceil(resendCooldownMs(sendCount) / 1000),
+  };
 }
 
 export async function verifyMobileOtp(user: IUser, submittedCode: string, req?: Request): Promise<void> {
@@ -75,12 +102,16 @@ export async function verifyMobileOtp(user: IUser, submittedCode: string, req?: 
   if (!record) {
     throw new MobileOtpError('NO_OTP_PENDING', 'Request a code first');
   }
+  // Deliberately not deleted on expiry/lockout below: the record also carries
+  // sendCount/lastSentAt for the resend ladder, and deleting it here would
+  // let someone bypass the 6h lock just by waiting out the (much shorter)
+  // 10-minute code expiry and calling verify once. It's overwritten on the
+  // next legitimate resend (findOneAndUpdate upsert) and otherwise self-cleans
+  // via the cleanupAt TTL once the lock window has long passed.
   if (record.expiresAt.getTime() < Date.now()) {
-    await record.deleteOne();
     throw new MobileOtpError('OTP_EXPIRED', 'That code expired — request a new one');
   }
   if (record.attempts >= MAX_ATTEMPTS) {
-    await record.deleteOne();
     throw new MobileOtpError('TOO_MANY_ATTEMPTS', 'Too many incorrect attempts — request a new code', 429);
   }
 

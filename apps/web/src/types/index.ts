@@ -182,6 +182,7 @@ export interface ApiResponse<T = any> {
     message: string;
     details?: any;
     retryAfterSeconds?: number;
+    attemptsLeft?: number;
   };
 }
 

@@ -10,10 +10,17 @@ import mongoose, { Document, Schema } from 'mongoose';
  *
  * `codeHash`/`codeSalt` store a salted SHA-256 digest, never the plaintext
  * code — same "don't store a live credential" reasoning as a password.
- * `expiresAt` carries a TTL index so expired records self-delete rather than
- * accumulating; `attempts` caps brute-force guesses independently of the
- * time window (a 6-digit code is guessable in well under the expiry window
- * without a per-record attempt cap).
+ * `attempts` caps brute-force guesses independently of the time window (a
+ * 6-digit code is guessable in well under the expiry window without a
+ * per-record attempt cap).
+ *
+ * `sendCount`/`lastSentAt` back the resend ladder in mobileOtpResendPolicy.ts
+ * (30s/1m/2m/5m, then a 6h lock). They must outlive the OTP code itself —
+ * the whole point of the 6h lock is that it holds even once the code has
+ * expired — so Mongo's TTL auto-delete runs off `cleanupAt` (refreshed on
+ * every send to comfortably outlast the lock window) rather than `expiresAt`
+ * (which only reflects the current code's 10-minute validity and is checked
+ * in application code, not by the TTL index).
  */
 
 const MAX_ATTEMPTS = 5;
@@ -28,6 +35,11 @@ export interface IMobileOtpVerification extends Document {
   codeSalt: string;
   attempts: number;
   expiresAt: Date;
+  /** How many send/resend requests have completed for this account (resend ladder). */
+  sendCount: number;
+  lastSentAt: Date;
+  /** Mongo TTL anchor — kept well past the resend lock window, unlike `expiresAt`. */
+  cleanupAt: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -60,11 +72,22 @@ const MobileOtpVerificationSchema = new Schema<IMobileOtpVerification>({
     type: Date,
     required: true,
   },
+  sendCount: {
+    type: Number,
+    default: 0,
+  },
+  lastSentAt: {
+    type: Date,
+  },
+  cleanupAt: {
+    type: Date,
+    required: true,
+  },
 }, {
   timestamps: true,
 });
 
-MobileOtpVerificationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+MobileOtpVerificationSchema.index({ cleanupAt: 1 }, { expireAfterSeconds: 0 });
 
 export { MAX_ATTEMPTS, OTP_TTL_MINUTES };
 export const MobileOtpVerification = mongoose.model<IMobileOtpVerification>('MobileOtpVerification', MobileOtpVerificationSchema);

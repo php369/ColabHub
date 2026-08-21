@@ -113,10 +113,19 @@ export const strictRateLimiter = rateLimit({
  * always sits behind `authenticate`), not per phone: the number lives on the
  * user's own profile, so throttling the account throttles the number too,
  * and avoids a shared key across users who mistype the same number.
+ *
+ * Deliberately looser than mobileOtpService's own DB-backed resend ladder
+ * (30s/1m/2m/5m, then a 6h lock — see utils/mobileOtpResendPolicy.ts): that
+ * ladder fits its 5 allowed sends into ~8.5 minutes, so a `max: 5` here would
+ * trip at essentially the same request and — being middleware — win, handing
+ * back a differently-shaped error (`RATE_LIMIT_EXCEEDED`/`retryAfter`, not
+ * `RESEND_LOCKED`/`retryAfterSeconds`) that the frontend's cooldown UI can't
+ * read. This stays a crude anti-hammer backstop; the DB policy is meant to
+ * always be the constraint that actually speaks.
  */
 export const otpSendRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // 5 send attempts per 15 minutes
+  max: 20, // backstop only — mobileOtpService's own resend ladder is the real limit
 
   keyGenerator: (req: Request) => (req.user?.id ? `user:${req.user.id}` : `ip:${req.ip}`),
 

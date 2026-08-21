@@ -98,6 +98,18 @@ const STALE_INDEXES: StaleIndex[] = [
     // covers everything this one could, including the identical 3-year TTL.
     reason: 'redundant with createdAt_-1 (same field, same TTL) — untraceable to any schema declaration, dropped rather than left unexplained',
   },
+  {
+    collection: 'mobileotpverifications',
+    indexName: 'expiresAt_1',
+    // The mobile-OTP resend ladder (30s/1m/2m/5m, then a 6h lock — see
+    // utils/mobileOtpResendPolicy.ts) added sendCount/lastSentAt to this
+    // model, which must outlive the OTP code itself for the 6h lock to mean
+    // anything. TTL cleanup moved to the new cleanupAt_1 index accordingly;
+    // left live, this old TTL on expiresAt (still set to now+10min on every
+    // send) would delete the record ~10 minutes after each send — silently
+    // resetting sendCount and turning the 6h lock into a 10-minute one.
+    reason: 'TTL cleanup moved to cleanupAt_1 so sendCount/lastSentAt survive past the code\'s own 10-minute validity',
+  },
 ];
 
 /** Matches migrate-institute-model.ts's own dropIndexSafely: IndexNotFound is a no-op, not a failure. */

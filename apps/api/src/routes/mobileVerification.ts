@@ -15,6 +15,15 @@ import { isMobileVerificationRouteAvailable } from '../services/smsOtpAdapter';
 
 const router: Router = Router();
 
+function mobileOtpErrorPayload(error: MobileOtpError) {
+  return {
+    code: error.code,
+    message: error.message,
+    ...(error.retryAfterSeconds != null && { retryAfterSeconds: error.retryAfterSeconds }),
+    ...(error.attemptsLeft != null && { attemptsLeft: error.attemptsLeft }),
+  };
+}
+
 router.post('/send', authenticate, otpSendRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   if (!isMobileVerificationRouteAvailable()) {
     return res.status(503).json({
@@ -30,10 +39,19 @@ router.post('/send', authenticate, otpSendRateLimiter, asyncHandler(async (req: 
 
   try {
     const result = await requestMobileOtp(user, req);
-    res.json({ success: true, data: { sent: true, loggedOnly: result.loggedOnly } });
+    res.json({
+      success: true,
+      data: {
+        sent: true,
+        loggedOnly: result.loggedOnly,
+        sendCount: result.sendCount,
+        attemptsLeft: result.attemptsLeft,
+        resendAfterSeconds: result.resendAfterSeconds,
+      },
+    });
   } catch (error) {
     if (error instanceof MobileOtpError) {
-      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+      return res.status(error.statusCode).json({ success: false, error: mobileOtpErrorPayload(error) });
     }
     throw error;
   }
@@ -62,7 +80,7 @@ router.post('/verify', authenticate, asyncHandler(async (req: Request, res: Resp
     res.json({ success: true, data: { verified: true } });
   } catch (error) {
     if (error instanceof MobileOtpError) {
-      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+      return res.status(error.statusCode).json({ success: false, error: mobileOtpErrorPayload(error) });
     }
     throw error;
   }

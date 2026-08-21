@@ -32,6 +32,7 @@ import { cn } from '../../lib/utils';
 import { useForceLightMode } from '../../hooks/useForceLightMode';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
 import { TurnstileWidget } from '../common/TurnstileWidget';
+import { formatOtpCountdown } from '../../utils/mobileOtpResendCooldown';
 import { FieldError, FloatingDateField, FloatingInput, FloatingSelect, GroupLabel, PillGroup } from './onboarding/fields';
 import { MaskedIdInput } from './onboarding/MaskedIdInput';
 import { ClusterHero, ContextBand, DiplomaSigning, JourneyScene } from './onboarding/illustrations';
@@ -133,24 +134,51 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     // G13: SMS OTP mobile verification. Hook calls live here (unconditional,
     // before the `if (!isOpen) return null` below) — the handler functions that
     // use them are defined further down, alongside the other step handlers.
-    const sendOtpMutation = useApiMutation<{ sent: boolean; loggedOnly: boolean }, void>(
+    // errorToast disabled on both — the resend ladder (30s/1m/2m/5m, then a
+    // 6h lock — see mobileOtpResendCooldown.ts) and verify failures are shown
+    // inline instead, same convention as the institute-onboarding POC panel.
+    const sendOtpMutation = useApiMutation<
+        { sent: boolean; loggedOnly: boolean; sendCount: number; attemptsLeft: number; resendAfterSeconds: number },
+        void
+    >(
         () => api.post('/mobile-verification/send'),
         {
+            errorToast: false,
             onSuccess: (data) => {
                 setOtpStage('sent');
                 setOtpCode('');
+                setOtpVerifyError(null);
+                setOtpSendError(null);
+                setOtpAttemptsLeft(data.attemptsLeft);
+                // The 5th send itself succeeds, but it's the one that puts the
+                // account into the 6h lock tier for the *next* resend — so the
+                // lock must show immediately here, not only once a further
+                // (already button-disabled) attempt comes back as RESEND_LOCKED.
+                setOtpLocked(data.attemptsLeft === 0);
+                setOtpCooldownSec(data.resendAfterSeconds);
                 toast.success(data.loggedOnly
                     ? 'Verification code generated (dev mode — check server logs)'
                     : 'Verification code sent via SMS');
+            },
+            onError: (err: any) => {
+                if (err?.retryAfterSeconds) setOtpCooldownSec(err.retryAfterSeconds);
+                if (err?.attemptsLeft != null) setOtpAttemptsLeft(err.attemptsLeft);
+                setOtpLocked(err?.code === 'RESEND_LOCKED');
+                setOtpSendError(err?.message ?? 'Could not send the verification code');
             },
         }
     );
     const verifyOtpMutation = useApiMutation<{ verified: boolean }, { code: string }>(
         (vars) => api.post('/mobile-verification/verify', vars),
         {
+            errorToast: false,
             onSuccess: () => {
                 setVerifiedNumber(draft.mobileNumber);
+                setOtpVerifyError(null);
                 toast.success('Mobile number verified');
+            },
+            onError: (err: any) => {
+                setOtpVerifyError(err?.message ?? 'Incorrect code');
             },
         }
     );
@@ -173,6 +201,14 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const [otpCode, setOtpCode] = useState('');
     const [isSavingNumber, setIsSavingNumber] = useState(false);
     const [verifiedNumber, setVerifiedNumber] = useState<string | null>(null);
+    // Resend ladder state (30s/1m/2m/5m, then a 6h account-level lock — see
+    // mobileOtpResendCooldown.ts). otpCooldownSec counts down either the
+    // short per-step wait or the 6h lock depending on otpLocked.
+    const [otpAttemptsLeft, setOtpAttemptsLeft] = useState(0);
+    const [otpCooldownSec, setOtpCooldownSec] = useState(0);
+    const [otpLocked, setOtpLocked] = useState(false);
+    const [otpSendError, setOtpSendError] = useState<string | null>(null);
+    const [otpVerifyError, setOtpVerifyError] = useState<string | null>(null);
     const mobileVerified = !mobileGateActive || (verifiedNumber !== null && verifiedNumber === draft.mobileNumber);
     const [isChecked, setIsChecked] = useState(false);
     const [direction, setDirection] = useState(1);
@@ -230,6 +266,20 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    useEffect(() => {
+        if (otpCooldownSec <= 0) return undefined;
+        const timer = setInterval(() => {
+            setOtpCooldownSec((s) => {
+                if (s <= 1) {
+                    setOtpLocked(false);
+                    return 0;
+                }
+                return s - 1;
+            });
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [otpCooldownSec]);
+
     if (!isOpen) return null;
 
     // The number lives in draft (local) until final submit — OTP send needs
@@ -237,10 +287,12 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     // not request-body overrides), so this persists it a step early via the
     // same PATCH /me the final submit uses.
     const handleSendOtp = async () => {
+        if (otpCooldownSec > 0 || isSavingNumber || sendOtpMutation.isPending) return;
         if (!/^\d{10}$/.test(draft.mobileNumber)) {
             setErrors((e) => ({ ...e, mobileNumber: 'Mobile number must be 10 digits' }));
             return;
         }
+        setOtpSendError(null);
         setIsSavingNumber(true);
         try {
             await userService.updateProfile({ mobileNumber: draft.mobileNumber.trim() });
@@ -254,7 +306,8 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     };
 
     const handleVerifyOtp = () => {
-        if (!/^\d{6}$/.test(otpCode)) return;
+        if (!/^\d{6}$/.test(otpCode) || verifyOtpMutation.isPending) return;
+        setOtpVerifyError(null);
         verifyOtpMutation.mutate({ code: otpCode });
     };
 
@@ -685,7 +738,14 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                         value={draft.mobileNumber}
                                                         onChange={(e) => {
                                                             set('mobileNumber', e.target.value.replace(/\D/g, '').slice(0, 10));
-                                                            if (mobileGateActive) { setOtpStage('idle'); setOtpCode(''); }
+                                                            if (mobileGateActive) {
+                                                                setOtpStage('idle');
+                                                                setOtpCode('');
+                                                                setOtpVerifyError(null);
+                                                                // otpCooldownSec/otpLocked deliberately NOT reset here —
+                                                                // the resend limit is per account, not per number, so
+                                                                // editing the number can't be used to dodge the cooldown.
+                                                            }
                                                         }}
                                                         className="tracking-wide"
                                                         error={errors.mobileNumber && !/^\d{10}$/.test(draft.mobileNumber) ? errors.mobileNumber : undefined}
@@ -699,17 +759,29 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                                     Mobile number verified
                                                                 </div>
                                                             ) : otpStage === 'idle' ? (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={handleSendOtp}
-                                                                    disabled={!/^\d{10}$/.test(draft.mobileNumber) || isSavingNumber || sendOtpMutation.isPending}
-                                                                    className="flex items-center gap-2 text-[13px] font-bold text-[#B85C38] disabled:opacity-50"
-                                                                >
-                                                                    {(isSavingNumber || sendOtpMutation.isPending)
-                                                                        ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                                        : <ShieldAlert className="h-3.5 w-3.5" />}
-                                                                    Send verification code via SMS
-                                                                </button>
+                                                                <div className="space-y-2">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={handleSendOtp}
+                                                                        disabled={!/^\d{10}$/.test(draft.mobileNumber) || isSavingNumber || sendOtpMutation.isPending || otpCooldownSec > 0}
+                                                                        className="flex items-center gap-2 text-[13px] font-bold text-[#B85C38] disabled:opacity-50"
+                                                                    >
+                                                                        {(isSavingNumber || sendOtpMutation.isPending)
+                                                                            ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                                            : <ShieldAlert className="h-3.5 w-3.5" />}
+                                                                        Send verification code via SMS
+                                                                    </button>
+                                                                    {otpSendError && (
+                                                                        <p className="text-[11.5px] font-semibold text-[#BE4D3A]">{otpSendError}</p>
+                                                                    )}
+                                                                    {otpCooldownSec > 0 && (
+                                                                        <p className="text-[11.5px] leading-snug text-[#7A736A]">
+                                                                            {otpLocked
+                                                                                ? `Too many codes requested — try again in ${formatOtpCountdown(otpCooldownSec)}.`
+                                                                                : `You can request another code in ${formatOtpCountdown(otpCooldownSec)}.`}
+                                                                        </p>
+                                                                    )}
+                                                                </div>
                                                             ) : (
                                                                 <div className="space-y-2.5">
                                                                     <p className="text-[12px] font-medium text-[#7A736A]">Enter the 6-digit code sent via SMS</p>
@@ -718,7 +790,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                                             inputMode="numeric"
                                                                             maxLength={6}
                                                                             value={otpCode}
-                                                                            onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                                                            onChange={(e) => {
+                                                                                setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                                                                                setOtpVerifyError(null);
+                                                                            }}
                                                                             className="h-10 w-28 rounded-lg border border-[#E7E0D4] bg-white px-3 text-[15px] font-semibold tracking-[0.2em] focus:outline-none focus:ring-2 focus:ring-[#B85C38]/30"
                                                                             placeholder="000000"
                                                                         />
@@ -732,14 +807,25 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                                             Verify
                                                                         </button>
                                                                     </div>
+                                                                    {otpVerifyError && (
+                                                                        <p className="text-[11.5px] font-semibold text-[#BE4D3A]">{otpVerifyError}</p>
+                                                                    )}
                                                                     <button
                                                                         type="button"
                                                                         onClick={handleSendOtp}
-                                                                        disabled={isSavingNumber || sendOtpMutation.isPending}
-                                                                        className="text-[11.5px] font-semibold text-[#7A736A] underline decoration-dotted underline-offset-2 disabled:opacity-50"
+                                                                        disabled={isSavingNumber || sendOtpMutation.isPending || otpCooldownSec > 0}
+                                                                        className="text-[11.5px] font-semibold text-[#7A736A] underline decoration-dotted underline-offset-2 disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50"
                                                                     >
-                                                                        Resend code
+                                                                        {otpCooldownSec > 0 ? `Resend in ${formatOtpCountdown(otpCooldownSec)}` : 'Resend code'}
                                                                     </button>
+                                                                    {otpSendError && (
+                                                                        <p className="text-[11.5px] font-semibold text-[#BE4D3A]">{otpSendError}</p>
+                                                                    )}
+                                                                    <p className="text-[11px] font-medium text-[#A8A094]">
+                                                                        {otpLocked
+                                                                            ? `Too many codes requested — try again in ${formatOtpCountdown(otpCooldownSec)}.`
+                                                                            : `${otpAttemptsLeft} resend${otpAttemptsLeft === 1 ? '' : 's'} left before a 6-hour wait.`}
+                                                                    </p>
                                                                 </div>
                                                             )}
                                                         </div>
