@@ -639,3 +639,95 @@ evidence entry, not a phase reopen.
 - Live viewport harness + both themes: pending owner session on port 5173 (`__viewport.html` at
   `/dashboard,/dashboard/application,/dashboard/submission,/dashboard/assessment,/dashboard/meetings`,
   390/768/1024/1440, light + dark).
+
+### V4 re-pass follow-up — header, empty centring, copy, skeleton timing (2026-08-22)
+
+Owner feedback pass: drop student PageHeader descriptions, hairline icon well (no primary glow),
+centre gate empties in the app content column (not full viewport), rename Application Phase →
+Applications, fix Submission/Meetings skeleton-before-empty timing, first+last name on Home.
+
+**Shared layout:**
+- `PageHeader.tsx` — icon well `rounded-lg border border-border bg-surface text-primary` (hairline, no glow).
+- `PageEmptyRegion.tsx` + `StudentPageContent` — centre empties/skeletons in `max-w-6xl` content rail.
+- `displayName.ts` — `displayNameForGreeting()` (first + last token).
+- `StudentPageSkeletons.tsx` — `SubmissionPageSkeleton`, `MeetingsPageSkeleton` (app-card margins).
+
+**Home:**
+- `DashboardPage.tsx` — `Hey, {first last}` greeting; error empty via `PageEmptyRegion`; missing
+  `queryKeys` import restored.
+
+**Application:**
+- `ApplicationPhasePage.tsx` — title **Applications**; no PageHeader description; gate empties
+  `size="lg"` + `PageEmptyRegion`.
+- `PathChoice.tsx` — removed redundant blue "Application" eyebrow above H1.
+- `constants.ts` — student nav label **Applications**.
+
+**Submission:**
+- `SubmissionPage.tsx` — gate empties via `PageEmptyRegion`; skeleton only on `initializing` and
+  post-gate `loadingWindows` (not before enrolment/project gates).
+
+**Assessment:**
+- `AssessmentPage.tsx` — all gate/pre-submit empties via `PageEmptyRegion`; PageHeader description removed.
+
+**Meetings:**
+- `MeetingsPage.tsx` — skeleton only when track/windows unresolved or when scheduling is possible
+  and meetings data still loading; locked/stage empties render immediately; `PageEmptyRegion`
+  `belowHeader` + indigo/lg parity with Submission/Assessment.
+
+**Verification:**
+- `pnpm --filter web build:check` — green (2026-08-22).
+- No `apps/api` files changed.
+
+### V4 re-pass follow-up — student subpages, modals, and sub-sections (2026-08-22)
+
+Audit confirmed gate-level routes were polished but application workspace internals, home
+no-enrolment empty, assessment pre-submit skeleton timing, and inline panel empties were not.
+This pass extends the same standards into sub-flows.
+
+**Home sub-sections:**
+- `StudentDashboard.tsx` — no-enrolment empty upgraded to `theme="indigo" size="lg"` + British copy.
+
+**Application sub-flows:**
+- `GroupFormation.tsx`, `GroupCard.tsx`, `RequestsPanel.tsx`, `MyApplications.tsx`,
+  `ApplicationWorkspace.tsx` — `GlassCard` → `SurfaceCard`; search/no-results → `EmptyState size="sm"`.
+- `PathChoice.tsx` — carry-forward pending card eyebrow removed; title clarified.
+- `CarryForwardPicker.tsx` — dialog empty → `EmptyState`.
+- `Marketplace.tsx` — filter/empty marketplace states `size="sm"`.
+- `ApplicationPhasePage.tsx` — restart confirm copy no longer says "application-phase".
+
+**Submission sub-panels:**
+- `SubmissionPage.tsx` — leader-only and window-closed panels use `SurfaceCard` + `EmptyState size="sm"`.
+
+**Assessment sub-content:**
+- `AssessmentPage.tsx` — pre-submit gate shows immediately (no skeleton flash); loading copy
+  "Checking for submitted work…"; grade-total eyebrow → plain heading; artifact meta de-shouted.
+
+**Still intentionally lighter (functional, not gate-level):**
+- ~~`RawUploadForm` / submission upload chrome retains form-specific styling~~ — **completed in final pass below**.
+- ~~Dead `MeetingRequests` panel export~~ — **removed**; only `MeetingRequestDialog` remains.
+
+**Verification:**
+- `pnpm --filter web build:check` — green (2026-08-22 subpage pass).
+
+### V4 re-pass final — submission chrome, dead code, home/meetings polish (2026-08-22)
+
+Completes the remaining student UX items deferred from the subpage pass.
+
+**Submission (full chrome):**
+- `SubmissionPage.tsx` — `RawUploadForm`, `FileDropZone`, `SubmissionDossier` restyled: `SurfaceCard`,
+  `rounded-lg`, sentence-case labels, `Button` `loading` prop; no `GlassCard` / `shadow-primary` / `rounded-2xl`.
+- `SubmissionComponents.tsx` — removed dead `Confetti`; calmer `SubmissionProgress` (no shimmer/glow);
+  `ContextInfoRow` aligned with guide typography.
+
+**Application cleanup:**
+- `MeetingRequests.tsx` — removed unused `MeetingRequests` panel (dead duplicate of Meetings page);
+  dialog only; `Button loading` on send.
+
+**Home + meetings section polish:**
+- `TrackWorkspace.tsx`, `PriorityAction.tsx`, `StudentPanelCard.tsx` — redundant uppercase eyebrows removed.
+- `MeetingsPage.tsx` — section headings sentence-case.
+- `Marketplace.tsx` — research areas label de-shouted.
+
+**Verification:**
+- `pnpm --filter web build:check` — green (2026-08-22 final pass).
+- No student `GlassCard`, `Confetti`, `rounded-2xl`, or `shadow-primary` remnants under `pages/student/`.

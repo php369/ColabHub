@@ -11,6 +11,7 @@ import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { PageEmptyRegion } from '../../components/layout/PageEmptyRegion';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Skeleton } from '../../components/ui/skeleton';
 import { Reveal } from '../../components/ui/Reveal';
@@ -46,7 +47,7 @@ export function AssessmentPage() {
 
   if (isError) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center">
+      <PageEmptyRegion>
         <EmptyState
           variant="error"
           title="Couldn't load your assessments"
@@ -57,31 +58,33 @@ export function AssessmentPage() {
             </Button>
           }
         />
-      </div>
+      </PageEmptyRegion>
     );
   }
 
   if (!activeEnrollment) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center">
+      <PageEmptyRegion>
         <EmptyState
           variant="not-yet-open"
           theme="indigo"
+          size="lg"
           icon={ShieldCheck}
           subtitle="Assessment"
           title="No active enrolment"
           description="You don't have an active enrolment this term, so there are no assessments to show yet."
         />
-      </div>
+      </PageEmptyRegion>
     );
   }
 
   if (!activeEnrollment.projectId) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center">
+      <PageEmptyRegion>
         <EmptyState
           variant="not-yet-open"
           theme="indigo"
+          size="lg"
           icon={Award}
           subtitle="Assessment"
           title="Assessment unlocks after project assignment"
@@ -92,30 +95,26 @@ export function AssessmentPage() {
             </Button>
           }
         />
-      </div>
+      </PageEmptyRegion>
     );
   }
 
   if (components.length === 0) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center">
+      <PageEmptyRegion>
         <EmptyState
           variant="not-yet-open"
           theme="indigo"
+          size="lg"
           icon={Clock}
           subtitle="Assessment"
           title="Assessment structure pending"
           description="Your track's assessment components haven't been configured yet."
         />
-      </div>
+      </PageEmptyRegion>
     );
   }
 
-  if (loadingSubmissions) {
-    return <AssessmentPageSkeleton />;
-  }
-
-  const primaryEvaluation = evaluations[0];
   const hasAnySubmission = components.some(c => !!submissionByComponent[c.key]);
   const hasAnyReleasedGrade = components.some(
     c => !!evaluationComponentByKey[c.key] || !!submissionByComponent[c.key]?.record.isGradeReleased
@@ -123,32 +122,40 @@ export function AssessmentPage() {
 
   if (!hasAnySubmission && !hasAnyReleasedGrade) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center">
+      <PageEmptyRegion>
         <EmptyState
           variant="empty"
+          theme="indigo"
+          size="lg"
           icon={Upload}
           subtitle="Assessment"
           title="No submissions yet"
-          description="Once you submit work for evaluation, your grades and feedback will appear here."
+          description={
+            loadingSubmissions
+              ? 'Checking for submitted work…'
+              : 'Once you submit work for evaluation, your grades and feedback will appear here.'
+          }
           action={
-            <Button variant="primary" onClick={() => navigate('/dashboard/submission')}>
-              Go to Submissions
-            </Button>
+            !loadingSubmissions ? (
+              <Button variant="primary" onClick={() => navigate('/dashboard/submission')}>
+                Go to Submissions
+              </Button>
+            ) : undefined
           }
         />
-      </div>
+      </PageEmptyRegion>
     );
   }
 
   const internalMaxScore = components.filter(c => c.kind === 'internal').reduce((sum, c) => sum + c.convertedWeight, 0) || 100;
   const isInternalExternalTrack = track?.dom.gradingMode === 'internal-external';
   const hasAnyHistory = components.some(c => !!submissionByComponent[c.key]);
+  const primaryEvaluation = evaluations[0];
 
   return (
     <>
       <PageHeader
         title="Assessment"
-        description="Your released grades, component breakdown, and submission history."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {enrollments.length > 1 && (
@@ -186,9 +193,9 @@ export function AssessmentPage() {
           {primaryEvaluation && (
             <Reveal delay={50}>
               <SurfaceCard static className="text-center">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+                <h2 className="font-heading text-sm font-semibold text-text">
                   {isInternalExternalTrack ? 'Internal total' : 'Overall result'}
-                </p>
+                </h2>
                 {primaryEvaluation.total !== undefined ? (
                   <div className="mt-2 font-heading text-4xl font-bold tabular-nums text-text">
                     {primaryEvaluation.total}
@@ -392,7 +399,7 @@ function ArtifactLinks({
 
   return (
     <div className="pt-4 space-y-4">
-      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-textSecondary">
+      <p className="text-xs text-textSecondary">
         Submitted {formatDate(record.submittedAt || record.createdAt)} · {entryType === 'group' ? 'Group' : 'Solo'}
       </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

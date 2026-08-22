@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { History } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
@@ -60,9 +61,13 @@ export function CarryForwardPicker({ isOpen, onClose, trackId, projects }: {
             </button>
           ))}
           {projects.length === 0 && (
-            <p className="py-4 text-center text-sm text-muted-foreground">
-              No completed past projects found.
-            </p>
+            <EmptyState
+              variant="empty"
+              size="sm"
+              icon={History}
+              title="No past projects"
+              description="No completed past projects are eligible to continue into this track."
+            />
           )}
         </div>
 

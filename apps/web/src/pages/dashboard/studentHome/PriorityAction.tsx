@@ -28,8 +28,7 @@ export function PriorityAction({ label, description, href, actionLabel }: Priori
                             <Sparkles className="h-5 w-5" />
                         </div>
                         <div className="min-w-0">
-                            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Up next</p>
-                            <h2 className="mt-1 font-heading text-lg font-bold tracking-tight text-text sm:text-xl">
+                            <h2 className="font-heading text-lg font-bold tracking-tight text-text sm:text-xl">
                                 {label}
                             </h2>
                             <p className="mt-1 text-sm leading-relaxed text-textSecondary">{description}</p>

@@ -1,5 +1,5 @@
 import { Inbox, Send } from 'lucide-react';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { EmptyState } from '../../../components/ui/EmptyState';
@@ -43,7 +43,7 @@ export function JoinRequestsPanel({ trackId, windowOpen }: { trackId: string; wi
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <GlassCard className="p-6">
+      <SurfaceCard static>
         <div className="mb-3 flex items-center gap-2">
           <Inbox className="h-5 w-5 text-primary" />
           <h3 className="text-sm font-semibold">Requests for you</h3>
@@ -82,9 +82,9 @@ export function JoinRequestsPanel({ trackId, windowOpen }: { trackId: string; wi
             </li>
           ))}
         </ul>
-      </GlassCard>
+      </SurfaceCard>
 
-      <GlassCard className="p-6">
+      <SurfaceCard static>
         <div className="mb-3 flex items-center gap-2">
           <Send className="h-5 w-5 text-primary" />
           <h3 className="text-sm font-semibold">Your requests</h3>
@@ -119,7 +119,7 @@ export function JoinRequestsPanel({ trackId, windowOpen }: { trackId: string; wi
             </li>
           ))}
         </ul>
-      </GlassCard>
+      </SurfaceCard>
     </div>
   );
 }

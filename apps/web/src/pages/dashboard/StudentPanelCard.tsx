@@ -73,12 +73,10 @@ export function StudentPanelCard() {
                                 <Users className="h-5 w-5" />
                             </div>
                             <div>
-                                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-                                    External evaluation
-                                </p>
-                                <h2 className="mt-0.5 font-heading text-lg font-bold tracking-tight text-text sm:text-xl">
+                                <h2 className="font-heading text-lg font-bold tracking-tight text-text sm:text-xl">
                                     Panel {view!.panelNumber}
                                 </h2>
+                                <p className="mt-0.5 text-xs text-textSecondary">External evaluation</p>
                             </div>
                         </div>
                         <div className="inline-flex items-center gap-2 self-start rounded-full border border-primary/20 bg-primary/10 px-3.5 py-1.5 text-sm font-semibold text-primary sm:self-auto">

@@ -16,10 +16,11 @@ import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/Textarea';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { PageEmptyRegion } from '../../components/layout/PageEmptyRegion';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
 import { MeetingTypeFilter, MeetingTypeFilterValue } from '../../components/meetings/MeetingTypeFilter';
 import { MomPdfViewer } from '../../components/meetings/MomPdfViewer';
-import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
+import { MeetingsPageSkeleton } from './StudentPageSkeletons';
 import { validatePDF, formatFileSize } from '../../utils/fileValidator';
 import { formatMeetingTime } from '../../utils/meetingFormat';
 import { cn } from '../../utils/cn';
@@ -75,17 +76,6 @@ export function MeetingsPage() {
   const openRequests = requests.filter(r => r.status === 'pending' || r.status === 'counter-proposed');
   const closedRequests = requests.filter(r => r.status === 'declined' || r.status === 'cancelled');
 
-  // Every query that this page's first paint actually depends on (header's
-  // Schedule button + meetingsUnlocked gate + the Faculty section's request
-  // cards) — not just the two originally gated here. Missing windowsLoading/
-  // meetingRequestsQuery meant the skeleton unmounted before those resolved,
-  // so the "locked" empty state (and then the real unlocked content) visibly
-  // popped in a beat after the skeleton, defeating the point of a skeleton.
-  const initializing = trackInitializing
-    || (meetingsQuery.isLoading && !meetingsQuery.data)
-    || windowsLoading
-    || (meetingRequestsQuery.isLoading && !meetingRequestsQuery.data);
-
   const [showInternalModal, setShowInternalModal] = useState(false);
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [momMeeting, setMomMeeting] = useState<MeetingRecord | null>(null);
@@ -118,6 +108,13 @@ export function MeetingsPage() {
   const canSchedule = !!faculty || !!inGroup;
   const hasUpcomingContent = activeSupervisor.length > 0 || openRequests.length > 0 || activeInternal.length > 0;
   const showStageEmpty = meetingsUnlocked && !canSchedule && !hasUpcomingContent;
+
+  // Gate empties resolve from track + windows alone; only load meetings when scheduling is possible.
+  const needsMeetingsData = meetingsUnlocked && canSchedule;
+  const initializing = trackInitializing
+    || windowsLoading
+    || (needsMeetingsData && meetingsQuery.isLoading && !meetingsQuery.data)
+    || (needsMeetingsData && meetingRequestsQuery.isLoading && !meetingRequestsQuery.data);
 
   // --- Schedule internal (group-only) -----------------------------------------
 
@@ -166,13 +163,12 @@ export function MeetingsPage() {
     });
   };
 
-  if (initializing) return <DashboardPageSkeleton />;
+  if (initializing) return <MeetingsPageSkeleton />;
 
   return (
     <>
       <PageHeader
         title="Meetings"
-        description="Schedule and manage your faculty mentor syncs and internal group meetings."
         mobileAction={meetingsUnlocked && canSchedule ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -221,41 +217,50 @@ export function MeetingsPage() {
 
         <TabsContent value="upcoming" className="focus-visible:outline-none space-y-8">
           {!meetingsUnlocked ? (
-            <EmptyState
-              variant="empty"
-              theme="slate"
-              icon={Lock}
-              subtitle="MEETINGS"
-              title="Meetings aren't open yet"
-              description="You'll be able to schedule meetings with your faculty mentor and your group once the application window opens for this term."
-            />
+            <PageEmptyRegion variant="belowHeader">
+              <EmptyState
+                variant="not-yet-open"
+                theme="indigo"
+                size="lg"
+                icon={Lock}
+                subtitle="Meetings"
+                title="Meetings aren't open yet"
+                description="You'll be able to schedule meetings with your faculty mentor and your group once the application window opens for this term."
+              />
+            </PageEmptyRegion>
           ) : meetingsQuery.isError ? (
-            <EmptyState
-              variant="error"
-              title="Couldn't load meetings"
-              description="Something went wrong while fetching your meetings."
-              action={<Button onClick={() => meetingsQuery.refetch()}>Retry</Button>}
-            />
+            <PageEmptyRegion variant="belowHeader">
+              <EmptyState
+                variant="error"
+                title="Couldn't load meetings"
+                description="Something went wrong while fetching your meetings."
+                action={<Button onClick={() => meetingsQuery.refetch()}>Retry</Button>}
+              />
+            </PageEmptyRegion>
           ) : showStageEmpty ? (
-            <EmptyState
-              variant="empty"
-              icon={Calendar}
-              subtitle="Meetings"
-              title="Meetings unlock after project assignment"
-              description="Once you're assigned a project (and in a group, for internal meetings), you can schedule faculty syncs and group meets here."
-              action={
-                <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
-                  Go to Application
-                </Button>
-              }
-            />
+            <PageEmptyRegion variant="belowHeader">
+              <EmptyState
+                variant="not-yet-open"
+                theme="indigo"
+                size="lg"
+                icon={Calendar}
+                subtitle="Meetings"
+                title="Meetings unlock after project assignment"
+                description="Once you're assigned a project (and in a group, for internal meetings), you can schedule faculty syncs and group meets here."
+                action={
+                  <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
+                    Go to Application
+                  </Button>
+                }
+              />
+            </PageEmptyRegion>
           ) : (
             <>
               <MeetingTypeFilter value={typeFilter} onChange={setTypeFilter} />
 
               {showFaculty && (
                 <section className="space-y-3">
-                  <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Faculty mentor meetings</h2>
+                  <h2 className="text-sm font-semibold text-text">Faculty mentor meetings</h2>
                   {activeSupervisor.length === 0 && openRequests.length === 0 ? (
                     faculty ? (
                       <DashedEmptyRow
@@ -287,7 +292,7 @@ export function MeetingsPage() {
 
               {showInternal && (
                 <section className="space-y-3">
-                  <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Internal group meetings</h2>
+                  <h2 className="text-sm font-semibold text-text">Internal group meetings</h2>
                   {activeInternal.length === 0 ? (
                     inGroup ? (
                       <DashedEmptyRow

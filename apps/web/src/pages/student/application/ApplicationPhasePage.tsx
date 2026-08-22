@@ -3,6 +3,7 @@ import { RotateCcw, GraduationCap, RotateCw } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { PageEmptyRegion } from '../../../components/layout/PageEmptyRegion';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -42,7 +43,7 @@ export function ApplicationPhasePage() {
   if (enrollmentsLoading || (trackId && stateLoading)) {
     return (
       <>
-        <PageHeader title="Application Phase" description="Loading…" />
+        <PageHeader title="Applications" />
         <div className="lg:px-6 lg:pb-6">
           <div className="max-w-6xl mx-auto">
             <ApplicationPhaseSkeleton />
@@ -56,7 +57,7 @@ export function ApplicationPhasePage() {
   // before the enrollment-count check below so it isn't misread as one.
   if (enrollmentsError || stateError) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center">
+      <PageEmptyRegion>
         <EmptyState
           variant="error"
           title="Couldn't load your application"
@@ -67,25 +68,27 @@ export function ApplicationPhasePage() {
             </Button>
           }
         />
-      </div>
+      </PageEmptyRegion>
     );
   }
 
   if (!enrollments?.length || !activeEnrollment || !trackId) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center">
+      <PageEmptyRegion>
         <EmptyState
-          variant="empty"
+          variant="not-yet-open"
+          theme="indigo"
+          size="lg"
           icon={GraduationCap}
+          subtitle="Applications"
           title="No active enrolment"
           description="You are not enrolled in any track for the current term."
           subDescription="Contact your coordinator if you believe this is an error."
         />
-      </div>
+      </PageEmptyRegion>
     );
   }
 
-  const trackLabel = labelOf(activeEnrollment);
   const isAccepted = !!state?.enrollment.projectId
     || state?.applications.some(a => a.status === 'approved');
   const windowOpen = windowStatus?.isOpen ?? false;
@@ -93,8 +96,7 @@ export function ApplicationPhasePage() {
   return (
     <>
       <PageHeader
-        title="Application Phase"
-        description={`${trackLabel} · ${termLabelOf(activeEnrollment)}`}
+        title="Applications"
         mobileAction={
           <div className="flex items-center gap-1.5">
             <span
@@ -171,7 +173,7 @@ export function ApplicationPhasePage() {
         }}
         title="Restart application?"
         description={
-          'This permanently deletes your application-phase progress: your path choice, '
+          'This permanently deletes your application progress: your path choice, '
           + 'pending applications and — if you lead a group — the entire group for every member. '
           + 'This cannot be undone.'
         }
@@ -191,10 +193,4 @@ function labelOf(e: EnrollmentInfo): string {
   const track = e.trackId as TrackRef;
   const pt = track.projectTypeId;
   return typeof pt === 'object' && pt ? (pt.label || pt.code) : 'Track';
-}
-
-function termLabelOf(e: EnrollmentInfo): string {
-  return typeof e.termId === 'object' && e.termId
-    ? `${e.termId.academicYear} ${e.termId.name}`
-    : '';
 }

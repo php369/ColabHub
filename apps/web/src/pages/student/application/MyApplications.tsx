@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Trash2, User as UserIcon, MapPin, ChevronDown, ChevronRight, Send } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { EmptyState } from '../../../components/ui/EmptyState';
@@ -70,7 +70,7 @@ export function MyApplications({ trackId, state, windowOpen, onBrowseProjects }:
       )}
 
       {pendingJoinRequests.map(r => (
-        <GlassCard key={r._id} className="p-5">
+        <SurfaceCard key={r._id} className="p-5">
           <div className="flex items-start gap-2 min-w-0">
             <h3 className="min-w-0 flex-1 text-sm font-semibold">{r.targetProjectId?.title ?? 'Join request'}</h3>
             <Badge variant="warning" size="sm" className="shrink-0">Pending</Badge>
@@ -92,11 +92,11 @@ export function MyApplications({ trackId, state, windowOpen, onBrowseProjects }:
               <Trash2 className="mr-1 h-4 w-4" /> Cancel request
             </Button>
           </div>
-        </GlassCard>
+        </SurfaceCard>
       ))}
 
       {pending.map(app => (
-        <GlassCard key={app._id} className="p-5">
+        <SurfaceCard key={app._id} className="p-5">
           {/* items-start (not center): the title wraps to as many lines as it
               needs (no truncate — a long title staying fully readable matters
               more than a one-line title bar) without dragging the badge down
@@ -122,7 +122,7 @@ export function MyApplications({ trackId, state, windowOpen, onBrowseProjects }:
               <Trash2 className="mr-1 h-4 w-4" /> Revoke
             </Button>
           </div>
-        </GlassCard>
+        </SurfaceCard>
       ))}
 
       {history.length > 0 && (
@@ -197,7 +197,7 @@ function AcceptedProjectView({ project, state }: {
   const faculty = group?.assignedFacultyId;
 
   return (
-    <GlassCard className="p-6">
+    <SurfaceCard className="p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Badge variant="success">Accepted</Badge>
@@ -238,6 +238,6 @@ function AcceptedProjectView({ project, state }: {
           )}
         </div>
       </div>
-    </GlassCard>
+    </SurfaceCard>
   );
 }

@@ -34,8 +34,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
       <Reveal>
         <SurfaceCard static className="text-center">
           <History className="mx-auto mb-3 h-8 w-8 text-primary" />
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Continuation</p>
-          <h2 className="mt-2 font-heading text-lg font-bold text-text">Request pending</h2>
+          <h2 className="font-heading text-lg font-bold text-text">Continuation request pending</h2>
           <p className="mt-2 text-sm text-textSecondary max-w-md mx-auto">
             You asked to continue {sourceProject ? `"${sourceProject.title}"` : 'a past project'} into this track.
             Your faculty mentor will decide — we&apos;ll notify you either way.
@@ -60,8 +59,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
     <Reveal>
       <div className="space-y-6">
         <div className="text-center max-w-2xl mx-auto">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Application</p>
-          <h2 className="mt-2 font-heading text-2xl font-bold tracking-tight text-text sm:text-3xl [text-wrap:pretty]">
+          <h2 className="font-heading text-2xl font-bold tracking-tight text-text sm:text-3xl [text-wrap:pretty]">
             How do you want to apply?
           </h2>
           <p className="mt-3 text-sm text-textSecondary">

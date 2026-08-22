@@ -95,7 +95,7 @@ export const THEMES = {
 const PRIMARY_NAV = 'oklch(51% 0.19 262)';
 const studentNavigation = [
   { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: PRIMARY_NAV },
-  { label: 'Application', path: ROUTES.APPLICATION, icon: 'Users', color: PRIMARY_NAV },
+  { label: 'Applications', path: ROUTES.APPLICATION, icon: 'Users', color: PRIMARY_NAV },
   { label: 'Submission', path: ROUTES.SUBMISSION, icon: 'Upload', color: PRIMARY_NAV },
   { label: 'Assessment', path: ROUTES.ASSESSMENT, icon: 'FileText', color: PRIMARY_NAV },
   { label: 'Meetings', path: ROUTES.MEETINGS, icon: 'Calendar', color: PRIMARY_NAV },

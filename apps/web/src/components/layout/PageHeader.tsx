@@ -111,7 +111,7 @@ export const PageHeader = forwardRef<HTMLDivElement, PageHeaderProps>(function P
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0 flex-1">
               {icon && (
-                <div className="p-3 bg-primary rounded-2xl shadow-lg shadow-primary/20 text-primary-foreground flex-shrink-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-primary">
                   {icon}
                 </div>
               )}

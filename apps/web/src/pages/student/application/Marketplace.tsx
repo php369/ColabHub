@@ -307,6 +307,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
         hasActiveFilters ? (
           <EmptyState
             variant="filtered-out"
+            size="sm"
             title="No projects match your filters"
             description="Try a different search term or clear the department/availability filters."
             action={
@@ -321,6 +322,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
         ) : (
           <EmptyState
             variant="empty"
+            size="sm"
             title="No projects posted yet"
             description="Faculty haven't listed any projects for this track yet — check back soon."
           />
@@ -448,7 +450,7 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
             <p className="text-sm text-muted-foreground">{project.brief}</p>
             {project.researchAreas && project.researchAreas.length > 0 && (
               <div>
-                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Research areas</p>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Research areas</p>
                 <div className="flex flex-wrap gap-1.5">
                   {project.researchAreas.map(a => <Badge key={a} variant="outline" size="sm">{a}</Badge>)}
                 </div>

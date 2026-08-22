@@ -94,8 +94,7 @@ export function TrackWorkspace({
                 >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
-                            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Track</p>
-                            <h2 className="mt-1 font-heading text-xl font-bold tracking-tight text-text sm:text-2xl">
+                            <h2 className="font-heading text-xl font-bold tracking-tight text-text sm:text-2xl">
                                 {trackName}
                             </h2>
                         </div>
@@ -241,7 +240,6 @@ function GroupCard({
                         <Users className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-textSecondary">Your team</p>
                         <h3 className="truncate text-base font-bold text-text">
                             {group.groupName || group.groupCode}
                         </h3>

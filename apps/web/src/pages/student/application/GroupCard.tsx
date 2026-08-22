@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Copy, LogOut, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { Input } from '../../../components/ui/Input';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useGroupActions, useCreateJoinRequest, lookupStudents } from './hooks';
@@ -51,7 +52,7 @@ export function GroupCard({ trackId, state, windowOpen }: {
   };
 
   return (
-    <GlassCard className="p-6">
+    <SurfaceCard static>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold">{group.groupName || 'Your group'}</h3>
@@ -131,7 +132,12 @@ export function GroupCard({ trackId, state, windowOpen }: {
               ))}
             </ul>
           ) : hasSearched && !searching ? (
-            <p className="mt-3 text-sm text-muted-foreground">No students found matching "{search.trim()}".</p>
+            <EmptyState
+              variant="filtered-out"
+              size="sm"
+              title="No students found"
+              description={`Nothing matched "${search.trim()}". Try a different search.`}
+            />
           ) : null}
         </div>
       )}
@@ -144,6 +150,6 @@ export function GroupCard({ trackId, state, windowOpen }: {
         description="You'll be removed from the group and its applications. You can join another group or restart on your own path."
         confirmText="Leave group"
       />
-    </GlassCard>
+    </SurfaceCard>
   );
 }

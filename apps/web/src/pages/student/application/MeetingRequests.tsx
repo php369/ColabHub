@@ -1,139 +1,18 @@
 import { format } from 'date-fns';
-import { CalendarClock, Plus, Video, MapPin, X } from 'lucide-react';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { Plus, Video, MapPin, X } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
-import { Badge } from '../../../components/ui/Badge';
 import { Label } from '../../../components/ui/label';
 import { Textarea } from '../../../components/ui/Textarea';
 import { Input } from '../../../components/ui/Input';
-import { EmptyState } from '../../../components/ui/EmptyState';
 import { MeetingDateTimePicker } from '../../../components/ui/MeetingDateTimePicker';
 import { DurationInput } from '../../../components/ui/DurationInput';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '../../../components/ui/dialog';
-import { useMyMeetingRequests, useCreateMeetingRequest, useCancelMeetingRequest, useRespondCounterProposal } from './hooks';
+import { useCreateMeetingRequest } from './hooks';
 import { useFormGuard } from '../../../contexts/FormGuardContext';
 import { useDraftForm } from '../../../hooks/useDraftForm';
 import { cn } from '../../../utils/cn';
-import { formatMeetingTime } from '../../../utils/meetingFormat';
-import type { MeetingRequestInfo } from './types';
-
-const STATUS_VARIANT: Record<MeetingRequestInfo['status'], 'warning' | 'success' | 'error' | 'secondary' | 'info'> = {
-  pending: 'warning',
-  confirmed: 'success',
-  declined: 'error',
-  cancelled: 'secondary',
-  'counter-proposed': 'info',
-};
-
-const STATUS_LABEL: Record<MeetingRequestInfo['status'], string> = {
-  pending: 'Awaiting faculty',
-  confirmed: 'Confirmed',
-  declined: 'Declined',
-  cancelled: 'Cancelled',
-  'counter-proposed': 'Faculty proposed a new time',
-};
-
-/** Application-phase meeting requests: list + status for the student side. */
-export function MeetingRequests({ trackId }: { trackId: string }) {
-  const { data: requests } = useMyMeetingRequests(trackId);
-  const cancel = useCancelMeetingRequest();
-  const respondCounter = useRespondCounterProposal();
-
-  return (
-    <GlassCard className="p-6">
-      <div className="mb-4 flex items-center gap-2">
-        <CalendarClock className="h-5 w-5 text-primary" />
-        <h3 className="text-sm font-semibold">Meeting requests</h3>
-      </div>
-
-      {!requests?.length && (
-        <EmptyState
-          variant="empty"
-          size="sm"
-          icon={CalendarClock}
-          title="No meeting requests yet"
-          description="Use “Request meeting” on a faculty card in the marketplace to propose slots."
-        />
-      )}
-
-      <ul className="space-y-3">
-        {requests?.map(r => {
-          const facultyName = typeof r.facultyId === 'object' ? r.facultyId.name : 'Faculty';
-          const confirmedSlot = r.counterSlot?.start
-            ? r.counterSlot
-            : r.confirmedSlotIndex !== undefined ? r.proposedSlots[r.confirmedSlotIndex] : undefined;
-          return (
-            <li key={r._id} className="rounded-lg border border-border p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-sm font-medium">{facultyName}</p>
-                  {r.purpose && <p className="text-xs text-muted-foreground">{r.purpose}</p>}
-                  {r.status === 'pending' && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {r.proposedSlots.map((slot, i) => (
-                        <Badge key={i} variant="outline" size="sm">{formatMeetingTime(slot.start)}</Badge>
-                      ))}
-                    </div>
-                  )}
-                  {r.status === 'counter-proposed' && r.counterSlot && (
-                    <div className="mt-2 rounded-lg border border-info/20 bg-info/10 p-2.5">
-                      <p className="text-xs font-semibold text-info">
-                        New time proposed: {formatMeetingTime(r.counterSlot.start)}
-                      </p>
-                      {r.counterMode && (
-                        <p className="mt-0.5 text-xs text-info">
-                          {r.counterMode === 'online' ? `Online${r.counterMeetUrl ? ` — ${r.counterMeetUrl}` : ''}` : `In-person${r.counterLocation ? ` — ${r.counterLocation}` : ''}`}
-                        </p>
-                      )}
-                      {r.counterNote && <p className="mt-1 text-xs text-info">“{r.counterNote}”</p>}
-                      <div className="mt-2 flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          disabled={respondCounter.isPending}
-                          onClick={() => respondCounter.mutate({ id: r._id, action: 'accept' })}
-                        >
-                          Accept
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={respondCounter.isPending}
-                          onClick={() => respondCounter.mutate({ id: r._id, action: 'decline' })}
-                        >
-                          Decline
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                  {r.status === 'confirmed' && confirmedSlot && (
-                    <p className="mt-2 text-xs text-success">
-                      Confirmed for {formatMeetingTime(confirmedSlot.start)}
-                      {r.facultyNote ? ` — ${r.facultyNote}` : ''}
-                    </p>
-                  )}
-                  {r.status === 'declined' && r.facultyNote && (
-                    <p className="mt-2 text-xs text-muted-foreground">Note: {r.facultyNote}</p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant={STATUS_VARIANT[r.status]}>{STATUS_LABEL[r.status]}</Badge>
-                  {r.status === 'pending' && (
-                    <Button size="sm" variant="outline" disabled={cancel.isPending} onClick={() => cancel.mutate(r._id)}>
-                      <X className="h-3.5 w-3.5" />
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </GlassCard>
-  );
-}
 
 /** Slot-proposal dialog, opened from a marketplace faculty card or the Meetings page. */
 export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectId }: {
@@ -144,9 +23,6 @@ export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectI
   projectId?: string;
 }) {
   const create = useCreateMeetingRequest();
-  // P9A.2 carry-forward: this is one of the explicitly-named "long free-text
-  // forms" for draft persistence + the dirty-form guard, keyed per (track,
-  // faculty) so a proposal for one faculty never bleeds into another's dialog.
   const draftId = `meeting-request-${trackId}-${faculty._id}`;
   const { value: draft, setValue: setDraft, restored, clear: clearDraft } = useDraftForm(draftId, {
     purpose: '',
@@ -188,7 +64,7 @@ export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectI
 
         <div className="space-y-3">
           {restored && isDirty && (
-            <p className="text-xs text-info bg-info/10 border border-info/20 rounded-lg px-3 py-1.5">
+            <p className="rounded-lg border border-info/20 bg-info/10 px-3 py-1.5 text-xs text-info">
               Draft restored from your last visit.
             </p>
           )}
@@ -245,7 +121,7 @@ export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectI
                   type="button"
                   onClick={() => setMode(o.key)}
                   className={cn(
-                    'flex flex-col items-center gap-1 rounded-lg border-2 px-2 py-2.5 text-xs font-medium transition-colors',
+                    'flex flex-col items-center gap-1 rounded-lg border px-2 py-2.5 text-xs font-medium transition-colors',
                     mode === o.key ? 'border-primary bg-primary/5 text-primary' : 'border-border text-muted-foreground hover:border-primary/30'
                   )}
                 >
@@ -273,8 +149,8 @@ export function MeetingRequestDialog({ open, onClose, trackId, faculty, projectI
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!valid || create.isPending} onClick={submit}>
-            {create.isPending ? 'Sending…' : 'Send request'}
+          <Button variant="primary" loading={create.isPending} disabled={!valid} onClick={submit}>
+            Send request
           </Button>
         </DialogFooter>
       </DialogContent>

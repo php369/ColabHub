@@ -93,10 +93,13 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
 
             {tracks.length === 0 ? (
                 <EmptyState
-                    variant="empty"
+                    variant="not-yet-open"
+                    theme="indigo"
+                    size="lg"
                     icon={GraduationCap}
+                    subtitle="Home"
                     title="No active enrolment"
-                    description="You're not enrolled in any track this term yet."
+                    description="You don't have an active enrolment in any track this term yet."
                     subDescription="When eligibility is uploaded for a track, it will appear here."
                 />
             ) : (

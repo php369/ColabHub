@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Users, UserPlus, Search } from 'lucide-react';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { useGroupActions, useCreateJoinRequest, lookupStudents } from './hooks';
 import { JoinRequestsPanel } from './RequestsPanel';
 import type { PhaseState, StudentLookupResult } from './types';
@@ -39,7 +40,7 @@ export function GroupFormation({ trackId, state, windowOpen }: {
   return (
     <div className="space-y-6">
       <div className="grid gap-4 lg:grid-cols-2">
-        <GlassCard className="p-6">
+        <SurfaceCard static>
           <div className="mb-4 flex items-center gap-2">
             <Users className="h-5 w-5 text-primary" />
             <h3 className="text-sm font-semibold">Create a group</h3>
@@ -63,9 +64,9 @@ export function GroupFormation({ trackId, state, windowOpen }: {
               Create
             </Button>
           </div>
-        </GlassCard>
+        </SurfaceCard>
 
-        <GlassCard className="p-6">
+        <SurfaceCard static>
           <div className="mb-4 flex items-center gap-2">
             <UserPlus className="h-5 w-5 text-primary" />
             <h3 className="text-sm font-semibold">Join with a code</h3>
@@ -89,16 +90,16 @@ export function GroupFormation({ trackId, state, windowOpen }: {
               Join
             </Button>
           </div>
-        </GlassCard>
+        </SurfaceCard>
       </div>
 
-      <GlassCard className="p-6">
+      <SurfaceCard static>
         <div className="mb-4 flex items-center gap-2">
           <Search className="h-5 w-5 text-primary" />
           <h3 className="text-sm font-semibold">Find teammates</h3>
         </div>
         <p className="mb-3 text-sm text-muted-foreground">
-          Search enrolled students by name, email or registration number and send them a team-up request.
+          Search students with an active enrolment by name, email or registration number and send them a team-up request.
         </p>
         <div className="flex gap-2">
           <Input
@@ -137,9 +138,14 @@ export function GroupFormation({ trackId, state, windowOpen }: {
             ))}
           </ul>
         ) : hasSearched && !searching ? (
-          <p className="mt-4 text-sm text-muted-foreground">No students found matching "{search.trim()}".</p>
+          <EmptyState
+            variant="filtered-out"
+            size="sm"
+            title="No students found"
+            description={`Nothing matched "${search.trim()}". Try a different name, email or registration number.`}
+          />
         ) : null}
-      </GlassCard>
+      </SurfaceCard>
 
       <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} />
     </div>

@@ -5,10 +5,12 @@ import { Rocket, Sunrise, Sun, Moon, RotateCw, GraduationCap } from 'lucide-reac
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { PageEmptyRegion } from '../../components/layout/PageEmptyRegion';
 import { getAcademicYear } from '../../utils/academicYear';
 import { useApiQuery } from '../../hooks/api/useApiQuery';
 import { useDashboardData, useInvalidateDashboard } from '../../hooks/api/useDashboardData';
 import { useFacultyDashboard } from '../../hooks/api/useFacultyDashboard';
+import { displayNameForGreeting } from '../../utils/displayName';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 
 // Determines the time-based greeting, Lucide icon, and formatted date string.
@@ -119,7 +121,7 @@ export function DashboardPage() {
   if ((isStudent && dashboardQuery.isError) || (isFaculty && facultyQuery.isError)) {
     const retry = isStudent ? dashboardQuery.refetch : facultyQuery.refetch;
     return (
-      <div className="min-h-[70vh] flex items-center justify-center">
+      <PageEmptyRegion>
         <EmptyState
           variant="error"
           title="Couldn't load your dashboard"
@@ -130,17 +132,17 @@ export function DashboardPage() {
             </Button>
           }
         />
-      </div>
+      </PageEmptyRegion>
     );
   }
 
   const { greeting, GreetingIcon, dateStr } = getGreetingInfo(activeAcademicYear);
-  const firstName = user?.name?.split(' ')[0] ?? 'there';
+  const studentGreetingName = displayNameForGreeting(user?.name);
 
   return (
     <>
       <PageHeader
-        title={isStudent ? `Hey, ${firstName}` : `Welcome back, ${user?.name?.split(' ').slice(0, 4).join(' ')}!`}
+        title={isStudent ? `Hey, ${studentGreetingName}` : `Welcome back, ${user?.name?.split(' ').slice(0, 4).join(' ')}!`}
         icon={isStudent ? <GraduationCap className="w-6 h-6" /> : <Rocket className="w-6 h-6" />}
         actions={
           <div className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3.5 py-2.5 transition-[border-color] duration-200 hover:border-primary/25">

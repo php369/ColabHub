@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LayoutGrid, FileText, Users, CheckCircle } from 'lucide-react';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Badge } from '../../../components/ui/Badge';
 import { cn } from '../../../lib/utils';
 import { Marketplace } from './Marketplace';
@@ -75,7 +75,7 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       {accepted && acceptedProject && (
-        <GlassCard className="border-success/40 p-4">
+        <SurfaceCard static className="border-success/40">
           <div className="flex items-center gap-3">
             <CheckCircle className="h-6 w-6 text-success" />
             <div>
@@ -85,7 +85,7 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
               </p>
             </div>
           </div>
-        </GlassCard>
+        </SurfaceCard>
       )}
 
       <div className="relative border-b border-border">
