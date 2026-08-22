@@ -85,6 +85,7 @@ export function getPriorityAction(tracks: TrackSummary[]): {
     label: string;
     description: string;
     href: string;
+    actionLabel: string;
 } | null {
     for (const track of tracks) {
         const openSubmission = track.windows.find(w => w.windowType === 'submission' && w.state === 'open');
@@ -93,6 +94,7 @@ export function getPriorityAction(tracks: TrackSummary[]): {
                 label: 'Submit your work',
                 description: `${windowLabel(openSubmission)} is open — head to Submissions before it closes.`,
                 href: '/dashboard/submission',
+                actionLabel: 'Open submissions',
             };
         }
         const openAssessment = track.windows.find(w => w.windowType === 'assessment' && w.state === 'open');
@@ -101,6 +103,7 @@ export function getPriorityAction(tracks: TrackSummary[]): {
                 label: 'View assessment',
                 description: `${windowLabel(openAssessment)} is open — check your grades and feedback.`,
                 href: '/dashboard/assessment',
+                actionLabel: 'View assessment',
             };
         }
         const openApplication = track.windows.find(w => w.windowType === 'application' && w.state === 'open');
@@ -110,6 +113,7 @@ export function getPriorityAction(tracks: TrackSummary[]): {
                 label: 'Start your application',
                 description: `The application window for ${name} is open — choose solo or team up.`,
                 href: '/dashboard/application',
+                actionLabel: 'Start application',
             };
         }
     }

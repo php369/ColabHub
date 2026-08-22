@@ -42,6 +42,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
             }
             toastOptions={{
                 closeButton: false,
+                duration: 4000,
                 classNames: {
                     toast: cn(
                         "group toast items-center gap-3 py-4 px-5 w-[min(356px,calc(100vw-2rem))]",

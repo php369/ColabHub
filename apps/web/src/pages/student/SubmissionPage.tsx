@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -15,7 +16,7 @@ import { useStudentTrackData } from './hooks/useStudentTrackData';
 import { SubmissionRecord, EvaluationComponent, formatDate } from './shared';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
-import { ContextInfoRow, Confetti, RepoChip, SubmissionProgress } from './components/SubmissionComponents';
+import { ContextInfoRow, RepoChip, SubmissionProgress } from './components/SubmissionComponents';
 import { useApiMutation } from '../../hooks/api/useApiQuery';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -29,6 +30,7 @@ import { Badge } from '../../components/ui/Badge';
 type ComponentStatus = 'submitted' | 'open' | 'closed' | 'upcoming';
 
 export function SubmissionPage() {
+  const navigate = useNavigate();
   const {
     user,
     initializing,
@@ -52,7 +54,6 @@ export function SubmissionPage() {
   const { loading: loadingWindows, isOpen, findWindow } = useTrackWindows(trackId);
 
   const [selectedComponentKey, setSelectedComponentKey] = useState<string | null>(null);
-  const [justSubmitted, setJustSubmitted] = useState(false);
 
   // Raw multipart upload form (used when the track has no report template for this component)
   const [formData, setFormData] = useState({
@@ -170,9 +171,7 @@ export function SubmissionPage() {
 
     const onSuccess = {
       onSuccess: () => {
-        toast.success('Submission received');
-        setJustSubmitted(true);
-        setTimeout(() => setJustSubmitted(false), 4000);
+        toast.success('Submission received', { duration: 1500 });
         reload();
       },
     };
@@ -195,13 +194,13 @@ export function SubmissionPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-4">
             <Skeleton className="h-4 w-24 bg-primary/20" />
-            <Skeleton className="h-12 w-80 md:w-[450px] rounded-2xl" />
+            <Skeleton className="h-12 w-80 md:w-[450px] rounded-lg" />
             <Skeleton className="h-4 w-64 md:w-[500px]" />
           </div>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <Skeleton className="h-[400px] rounded-2xl border border-border" />
-          <Skeleton className="h-[400px] rounded-2xl border border-border" />
+          <Skeleton className="h-[400px] rounded-lg border border-border" />
+          <Skeleton className="h-[400px] rounded-lg border border-border" />
         </div>
       </div>
     );
@@ -235,10 +234,10 @@ export function SubmissionPage() {
           theme="indigo"
           size="lg"
           icon={FileUp}
-          subtitle="Student Portal"
-          title="No Active Track"
-          description="You don't have an active enrollment this term."
-          subDescription="Once you're enrolled in a track for the current term, the submission portal will unlock here."
+          subtitle="Submissions"
+          title="No active enrolment"
+          description="You don't have an active enrolment this term."
+          subDescription="Once you're enrolled in a track, the submission portal will unlock here."
         />
       </div>
     );
@@ -252,10 +251,15 @@ export function SubmissionPage() {
           theme="indigo"
           size="lg"
           icon={FileUp}
-          subtitle="Student Portal"
-          title="Application Required"
-          description="You need an approved project assignment before you can access the submission portal."
-          subDescription="Please complete your application and wait for coordinator approval."
+          subtitle="Submissions"
+          title="Complete your application first"
+          description="You need an approved project assignment before you can submit work."
+          subDescription="Finish your application and wait for faculty approval — then submissions will unlock here."
+          action={
+            <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
+              Go to Application
+            </Button>
+          }
         />
       </div>
     );
@@ -280,8 +284,6 @@ export function SubmissionPage() {
 
   return (
     <>
-      <Confetti isActive={justSubmitted} />
-
       <PageHeader
         title="Submissions"
         icon={<Shield className="w-6 h-6" />}

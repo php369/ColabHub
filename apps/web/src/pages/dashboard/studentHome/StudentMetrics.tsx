@@ -13,7 +13,7 @@ interface StudentMetricsProps {
 
 const METRICS = [
     { key: 'tracks', label: 'Active tracks', icon: GraduationCap },
-    { key: 'groups', label: 'In a group', icon: Users },
+    { key: 'groups', label: 'Groups', icon: Users },
     { key: 'applications', label: 'Applications', icon: Inbox },
     { key: 'approved', label: 'Approved', icon: CheckCircle2 },
 ] as const;

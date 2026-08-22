@@ -12,7 +12,7 @@ interface GlassCardProps {
 
 export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
   ({ children, className, variant = 'default', hoverEffect = true, onClick, style }, ref) => {
-    const baseClasses = 'bg-surface rounded-xl transition-colors duration-200 ease-out border border-border';
+    const baseClasses = 'bg-surface rounded-lg transition-[transform,border-color,box-shadow] duration-200 ease-out border border-border';
 
     // Modern solid variants suitable for clean UI
     const variantClasses = {
@@ -30,7 +30,7 @@ export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
           variantClasses[variant],
           // Static hover only — a border/background shift, never motion (no
           // translate/scale "lift"); onClick implies the whole card is a target.
-          hoverEffect && (onClick ? 'hover:border-text/20 hover:bg-black/5 dark:hover:bg-white/5' : 'hover:border-text/20'),
+          hoverEffect && (onClick ? 'hover:border-primary/30 hover:-translate-y-0.5 hover:shadow-[0_16px_48px_-32px_rgba(0,0,0,0.35)] dark:hover:shadow-[0_16px_48px_-32px_rgba(0,0,0,0.6)]' : 'hover:border-primary/30 hover:-translate-y-0.5 hover:shadow-[0_16px_48px_-32px_rgba(0,0,0,0.35)] dark:hover:shadow-[0_16px_48px_-32px_rgba(0,0,0,0.6)]'),
           onClick && 'cursor-pointer',
           className
         )}

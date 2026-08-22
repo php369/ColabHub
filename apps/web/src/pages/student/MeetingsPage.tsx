@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { Video, Calendar, Users, Clock, XCircle, FileText, MapPin, AlertCircle, RotateCcw, Eye, Upload, Lock, CalendarPlus, Plus } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -53,6 +54,7 @@ const STATUS_LABEL: Record<string, string> = {
  * an "empty" state right below it.
  */
 export function MeetingsPage() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const userId = (user as any)?._id || (user as any)?.id;
 
@@ -113,6 +115,9 @@ export function MeetingsPage() {
 
   const showFaculty = typeFilter !== 'internal';
   const showInternal = typeFilter !== 'faculty';
+  const canSchedule = !!faculty || !!inGroup;
+  const hasUpcomingContent = activeSupervisor.length > 0 || openRequests.length > 0 || activeInternal.length > 0;
+  const showStageEmpty = meetingsUnlocked && !canSchedule && !hasUpcomingContent;
 
   // --- Schedule internal (group-only) -----------------------------------------
 
@@ -168,7 +173,7 @@ export function MeetingsPage() {
       <PageHeader
         title="Meetings"
         description="Schedule and manage your faculty mentor syncs and internal group meetings."
-        mobileAction={meetingsUnlocked ? (
+        mobileAction={meetingsUnlocked && canSchedule ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="icon" className="bg-primary text-primary-foreground shadow-sm hover:bg-primary/90" aria-label="Schedule meeting">
@@ -185,7 +190,7 @@ export function MeetingsPage() {
             </DropdownMenuContent>
           </DropdownMenu>
         ) : undefined}
-        actions={meetingsUnlocked ? (
+        actions={meetingsUnlocked && canSchedule ? (
           <div className="hidden md:flex">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -231,6 +236,19 @@ export function MeetingsPage() {
               description="Something went wrong while fetching your meetings."
               action={<Button onClick={() => meetingsQuery.refetch()}>Retry</Button>}
             />
+          ) : showStageEmpty ? (
+            <EmptyState
+              variant="empty"
+              icon={Calendar}
+              subtitle="Meetings"
+              title="Meetings unlock after project assignment"
+              description="Once you're assigned a project (and in a group, for internal meetings), you can schedule faculty syncs and group meets here."
+              action={
+                <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
+                  Go to Application
+                </Button>
+              }
+            />
           ) : (
             <>
               <MeetingTypeFilter value={typeFilter} onChange={setTypeFilter} />
@@ -239,13 +257,14 @@ export function MeetingsPage() {
                 <section className="space-y-3">
                   <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Faculty mentor meetings</h2>
                   {activeSupervisor.length === 0 && openRequests.length === 0 ? (
-                    <DashedEmptyRow
-                      text="No faculty meetings scheduled or pending yet."
-                      actionLabel="Request Meeting"
-                      actionIcon={CalendarPlus}
-                      onAction={() => setShowRequestModal(true)}
-                      disabled={!faculty}
-                    />
+                    faculty ? (
+                      <DashedEmptyRow
+                        text="No faculty meetings scheduled or pending yet."
+                        actionLabel="Request meeting"
+                        actionIcon={CalendarPlus}
+                        onAction={() => setShowRequestModal(true)}
+                      />
+                    ) : null
                   ) : (
                     <div className="space-y-3">
                       {openRequests.map(r => (
@@ -270,13 +289,14 @@ export function MeetingsPage() {
                 <section className="space-y-3">
                   <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Internal group meetings</h2>
                   {activeInternal.length === 0 ? (
-                    <DashedEmptyRow
-                      text="No active internal group meetings scheduled."
-                      actionLabel="Start a Group Meet"
-                      actionIcon={Users}
-                      onAction={() => setShowInternalModal(true)}
-                      disabled={!inGroup}
-                    />
+                    inGroup ? (
+                      <DashedEmptyRow
+                        text="No active internal group meetings scheduled."
+                        actionLabel="Schedule group meeting"
+                        actionIcon={Users}
+                        onAction={() => setShowInternalModal(true)}
+                      />
+                    ) : null
                   ) : (
                     <div className="grid gap-3 sm:grid-cols-2">
                       {activeInternal.map(meeting => (
@@ -474,7 +494,7 @@ function RequestCard({ request }: { request: MeetingRequestInfo }) {
       <PurposeQuote text={request.purpose} />
       {request.status === 'counter-proposed' && request.counterSlot && (
         <p className="mt-2 text-xs font-semibold text-info">
-          New time: {formatMeetingTime(request.counterSlot.start)} — review from the marketplace or this page's request panel to respond.
+          New time: {formatMeetingTime(request.counterSlot.start)} — respond from this page to accept or propose another slot.
         </p>
       )}
     </MeetingCardShell>

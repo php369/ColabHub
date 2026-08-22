@@ -23,10 +23,11 @@ const STATUS_VARIANT: Record<ApplicationInfo['status'], 'warning' | 'success' | 
  * rejected/released clutter is hidden behind a toggle. Item 4 — any group
  * member can revoke a pending application (server-enforced consent model).
  */
-export function MyApplications({ trackId, state, windowOpen }: {
+export function MyApplications({ trackId, state, windowOpen, onBrowseProjects }: {
   trackId: string;
   state: PhaseState;
   windowOpen: boolean;
+  onBrowseProjects?: () => void;
 }) {
   const revoke = useRevokeApplication();
   const { data: outgoing } = useOutgoingJoinRequests(trackId);
@@ -58,6 +59,13 @@ export function MyApplications({ trackId, state, windowOpen }: {
           size="sm"
           title="No pending applications"
           description={`Browse the marketplace to apply — you have ${state.quota.remaining} of ${state.quota.max} slots free.`}
+          action={
+            onBrowseProjects ? (
+              <Button variant="primary" size="sm" onClick={onBrowseProjects}>
+                Browse projects
+              </Button>
+            ) : undefined
+          }
         />
       )}
 
@@ -65,7 +73,7 @@ export function MyApplications({ trackId, state, windowOpen }: {
         <GlassCard key={r._id} className="p-5">
           <div className="flex items-start gap-2 min-w-0">
             <h3 className="min-w-0 flex-1 text-sm font-semibold">{r.targetProjectId?.title ?? 'Join request'}</h3>
-            <Badge variant="warning" size="sm" className="shrink-0">pending</Badge>
+            <Badge variant="warning" size="sm" className="shrink-0">Pending</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             <Send className="mr-1 inline h-3 w-3" />

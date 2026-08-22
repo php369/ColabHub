@@ -106,7 +106,7 @@ export function ApplicationsSection({ applications }: ApplicationsSectionProps) 
                                             </div>
                                             <p className="mt-2 text-xs text-muted-foreground">
                                                 Applied{' '}
-                                                {new Date(app.createdAt || Date.now()).toLocaleDateString(undefined, {
+                                                {new Date(app.createdAt || Date.now()).toLocaleDateString('en-GB', {
                                                     day: 'numeric',
                                                     month: 'short',
                                                     year: 'numeric',

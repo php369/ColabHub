@@ -79,7 +79,7 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
           <div className="flex items-center gap-3">
             <CheckCircle className="h-6 w-6 text-success" />
             <div>
-              <p className="font-semibold">You're in!{acceptedApplication ? ' Your application was accepted.' : ''}</p>
+              <p className="font-semibold">Project assigned{acceptedApplication ? ' — your application was accepted.' : '.'}</p>
               <p className="text-sm text-muted-foreground">
                 Project ID <span className="font-mono">{acceptedProject.projectId}</span> · {acceptedProject.title}
               </p>
@@ -120,7 +120,7 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
           <Marketplace trackId={trackId} state={state} windowOpen={windowOpen} />
         )}
         {tab === 'applications' && (
-          <MyApplications trackId={trackId} state={state} windowOpen={windowOpen} />
+          <MyApplications trackId={trackId} state={state} windowOpen={windowOpen} onBrowseProjects={() => setTab('marketplace')} />
         )}
         {tab === 'group' && state.group && (
           <div className="space-y-6">

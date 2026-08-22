@@ -65,6 +65,8 @@ interface TrackWorkspaceProps {
     delay?: number;
     onNavigateToApplication: () => void;
     onRequestRemoveMember: (id: string, name: string) => void;
+    /** Hide duplicate application CTA when PriorityAction already covers it. */
+    suppressApplicationCta?: boolean;
 }
 
 export function TrackWorkspace({
@@ -73,11 +75,13 @@ export function TrackWorkspace({
     delay = 0,
     onNavigateToApplication,
     onRequestRemoveMember,
+    suppressApplicationCta = false,
 }: TrackWorkspaceProps) {
     const trackName = track.trackLabel || track.trackCode || 'Your track';
     const isPreFormation = !track.applicationPath && !track.group;
     const applicationWindow = track.windows.find(w => w.windowType === 'application');
     const isApplicationWindowOpen = applicationWindow?.state === 'open';
+    const hasDomComponents = track.dom.components.length > 0;
 
     return (
         <Reveal delay={delay}>
@@ -108,32 +112,37 @@ export function TrackWorkspace({
                 </div>
 
                 <div className="space-y-6 p-5 sm:p-6">
-                    {isPreFormation && isApplicationWindowOpen ? (
-                        <SurfaceCard className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="min-w-0">
-                                <h3 className="font-heading text-lg font-bold tracking-tight text-text">
-                                    Choose how you&apos;ll work
-                                </h3>
-                                <p className="mt-1.5 text-sm leading-relaxed text-textSecondary">
-                                    Pick solo or team up with classmates to start your {trackName} application.
-                                </p>
-                            </div>
-                            <Button onClick={onNavigateToApplication} className="w-full shrink-0 gap-2 sm:w-auto">
-                                Get started
-                                <ArrowRight className="h-4 w-4" />
-                            </Button>
-                        </SurfaceCard>
-                    ) : isPreFormation ? (
-                        <SurfaceCard static>
-                            <h3 className="font-heading text-lg font-bold tracking-tight text-text">
-                                Choose how you&apos;ll work
-                            </h3>
-                            <p className="mt-1.5 text-sm leading-relaxed text-textSecondary">
-                                {applicationWindow
-                                    ? `The application window for ${trackName} hasn't opened yet — you'll be able to pick solo or team up once it does.`
-                                    : `The application window for ${trackName} hasn't been scheduled yet.`}
-                            </p>
-                        </SurfaceCard>
+                    {isPreFormation ? (
+                        <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">
+                            {isApplicationWindowOpen && !suppressApplicationCta ? (
+                                <SurfaceCard className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                                    <div className="min-w-0">
+                                        <h3 className="font-heading text-lg font-bold tracking-tight text-text">
+                                            Choose how you&apos;ll work
+                                        </h3>
+                                        <p className="mt-1.5 text-sm leading-relaxed text-textSecondary">
+                                            Pick solo or team up with classmates to start your {trackName} application.
+                                        </p>
+                                    </div>
+                                    <Button variant="primary" onClick={onNavigateToApplication} className="w-full shrink-0 gap-2 sm:w-auto">
+                                        Start application
+                                        <ArrowRight className="h-4 w-4" />
+                                    </Button>
+                                </SurfaceCard>
+                            ) : (
+                                <SurfaceCard static>
+                                    <h3 className="font-heading text-lg font-bold tracking-tight text-text">
+                                        Choose how you&apos;ll work
+                                    </h3>
+                                    <p className="mt-1.5 text-sm leading-relaxed text-textSecondary">
+                                        {applicationWindow
+                                            ? `The application window for ${trackName} hasn't opened yet — you'll be able to pick solo or team up once it does.`
+                                            : `The application window for ${trackName} hasn't been scheduled yet.`}
+                                    </p>
+                                </SurfaceCard>
+                            )}
+                            {hasDomComponents && <TrackDomCard dom={track.dom} />}
+                        </div>
                     ) : (
                         <>
                             <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">

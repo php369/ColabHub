@@ -588,3 +588,54 @@ all-roles chrome decision belonging to V9/V10, not a student-only redesign.
 
 No `apps/api` file changed, so the commit-to-Render rule didn't apply. Committed at `e901ab8` after
 the owner confirmed (asked explicitly per the standing no-auto-commit rule).
+
+### V4 re-pass — Student premium UX polish (2026-08-22)
+
+Owner-requested second pass on all student surfaces (empty-first journey, Assessment layout overhaul,
+Home mark-distribution visibility, modal backdrop blur). V4 status stays `DONE`; this is an additive
+evidence entry, not a phase reopen.
+
+**Shared primitives:**
+- `EmptyState.tsx` — renders `subtitle` as guide eyebrow; `rounded-lg` (was `rounded-2xl`).
+- `SurfaceCard.tsx` promoted to `components/ui/`; studentHome re-exports.
+- `dialog.tsx` / `alert-dialog.tsx` — overlay `bg-black/80 backdrop-blur-sm` (Sheet already matched).
+- `Button.tsx` — optional `loading` prop (inline `Loader2`).
+- `toastAfterClose.ts` — toast after dialog settle (~220ms).
+- `constants.ts` — student nav accents unified to primary only.
+- `GlassCard.tsx` — hover aligned with SurfaceCard lift language.
+
+**Home:**
+- `TrackWorkspace.tsx` — `TrackDomCard` now renders in pre-formation branch when `dom.components`
+  exist (fixes enrolled-but-no-path students never seeing mark distribution).
+- `DashboardPage.tsx` — primary/muted greeting chip, `en-GB` dates, first-name title.
+- `PriorityAction.tsx` / `utils.ts` — primary CTA + commitment-named labels; deduped application CTA
+  when priority banner covers it.
+- `StudentDashboardSkeleton` — layout-true student loading shell.
+- British copy: enrolment wording; metrics label "Groups".
+
+**Application:**
+- `PathChoice.tsx` — guided first viewport (Reveal, SurfaceCard-style option cards, no GlassCard shell).
+- `ApplicationPhaseSkeleton.tsx`, `ApplicationProgressStrip.tsx` — new.
+- `ApplicationPhasePage.tsx` — skeleton + progress strip after path lock.
+- `MyApplications.tsx` — Browse projects CTA on empty; human status labels.
+
+**Submission:**
+- `SubmissionPage.tsx` — Application CTA on `!projectId` gate; confetti removed; British copy;
+  skeleton `rounded-lg`; toast duration 1.5s.
+
+**Assessment (full overhaul):**
+- `AssessmentPage.tsx` — rewritten: `!projectId` gate + calm pre-submit empty; horizontal progress
+  pills; featured total SurfaceCard; expandable component dossier rows; disclosure-based history;
+  layout-true skeleton; Reveal motion (no framer page swap).
+
+**Meetings:**
+- `MeetingsPage.tsx` — stage empty when unlocked but no faculty/group; Schedule hidden until ≥
+  one action enabled; dashed rows only when action available; copy fixes (group meeting label,
+  counter-proposal text).
+
+**Verification:**
+- `pnpm --filter web build:check` (tsc + vite) — green.
+- No `apps/api` files changed.
+- Live viewport harness + both themes: pending owner session on port 5173 (`__viewport.html` at
+  `/dashboard,/dashboard/application,/dashboard/submission,/dashboard/assessment,/dashboard/meetings`,
+  390/768/1024/1440, light + dark).

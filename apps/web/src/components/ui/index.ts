@@ -40,6 +40,7 @@ export * from './checkbox';
 export { EmptyState } from './EmptyState';
 export type { EmptyStateVariant, EmptyStateTheme, EmptyStateSize } from './EmptyState';
 export { ConfirmDialog } from './ConfirmDialog';
+export { SurfaceCard } from './SurfaceCard';
 export { WideTableWrapper, TOUCH_TARGET_CLASS } from './responsive';
 
 // Design System Utilities

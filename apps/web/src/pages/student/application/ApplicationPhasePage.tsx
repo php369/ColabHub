@@ -8,7 +8,8 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '../../../components/ui/select';
 import { cn } from '../../../utils/cn';
-import { DashboardPageSkeleton } from '../../../components/common/DashboardSkeletons';
+import { ApplicationPhaseSkeleton } from './ApplicationPhaseSkeleton';
+import { ApplicationProgressStrip } from './ApplicationProgressStrip';
 import { useMyEnrollments, usePhaseState, useApplicationWindow, useRestartPhase } from './hooks';
 import type { EnrollmentInfo, TrackRef } from './types';
 import { PathChoice } from './PathChoice';
@@ -39,7 +40,16 @@ export function ApplicationPhasePage() {
   const [showRestart, setShowRestart] = useState(false);
 
   if (enrollmentsLoading || (trackId && stateLoading)) {
-    return <DashboardPageSkeleton />;
+    return (
+      <>
+        <PageHeader title="Application Phase" description="Loading…" />
+        <div className="lg:px-6 lg:pb-6">
+          <div className="max-w-6xl mx-auto">
+            <ApplicationPhaseSkeleton />
+          </div>
+        </div>
+      </>
+    );
   }
 
   // A failed fetch is a distinct state from "not enrolled" (VD2) — checked
@@ -67,7 +77,7 @@ export function ApplicationPhasePage() {
         <EmptyState
           variant="empty"
           icon={GraduationCap}
-          title="No active enrollment"
+          title="No active enrolment"
           description="You are not enrolled in any track for the current term."
           subDescription="Contact your coordinator if you believe this is an error."
         />
@@ -131,6 +141,10 @@ export function ApplicationPhasePage() {
 
       <div className="lg:px-6 lg:pb-6">
         <div className="max-w-6xl mx-auto space-y-6">
+          {state && state.enrollment.applicationPath && (
+            <ApplicationProgressStrip state={state} isAccepted={isAccepted} />
+          )}
+
           {!state?.enrollment.applicationPath && (
             <PathChoice
               trackId={trackId}

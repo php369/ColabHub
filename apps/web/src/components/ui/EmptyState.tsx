@@ -61,6 +61,7 @@ export function EmptyState({
   subDescription,
   icon,
   theme,
+  subtitle,
   action,
   size = 'md',
   className,
@@ -76,6 +77,9 @@ export function EmptyState({
           <Icon className="w-5 h-5" />
         </div>
         <div className="space-y-1">
+          {subtitle && (
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">{subtitle}</p>
+          )}
           <p className="font-medium text-text">{title}</p>
           <p className="text-sm text-textSecondary max-w-sm">{description}</p>
           {subDescription && (
@@ -90,17 +94,20 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'w-full max-w-lg mx-auto rounded-2xl border border-border bg-surface',
+        'w-full max-w-lg mx-auto rounded-lg border border-border bg-surface',
         size === 'lg' ? 'p-10' : 'p-8',
         className
       )}
     >
       <div className="flex flex-col items-center text-center gap-4">
-        <div className={cn('p-4 rounded-2xl bg-surfaceAlt', iconColor)}>
+        <div className={cn('p-4 rounded-lg bg-surfaceAlt', iconColor)}>
           <Icon className="w-8 h-8" />
         </div>
         <div className="space-y-2">
-          <h2 className="text-xl font-semibold text-text">
+          {subtitle && (
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">{subtitle}</p>
+          )}
+          <h2 className="text-xl font-semibold text-text font-heading">
             {title}
           </h2>
           <p className="text-textSecondary max-w-sm mx-auto">

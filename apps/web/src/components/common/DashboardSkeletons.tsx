@@ -60,3 +60,52 @@ export function DashboardPageSkeleton() {
     </div>
   );
 }
+
+/** Student home loading skeleton — mirrors header, metrics, and track workspace. */
+export function StudentDashboardSkeleton() {
+  return (
+    <div className="space-y-8 p-6 w-full animate-in fade-in duration-500 motion-reduce:animate-none">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 py-4 border-b border-border">
+        <div className="space-y-3 w-full md:w-1/2">
+          <Skeleton className="h-9 w-48 rounded-lg" />
+          <Skeleton className="h-4 w-32 rounded-lg" />
+        </div>
+        <Skeleton className="h-12 w-40 rounded-lg" />
+      </div>
+
+      <Skeleton className="h-24 w-full rounded-lg" />
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="rounded-lg border border-border bg-surface p-4">
+            <Skeleton className="h-9 w-9 rounded-lg mb-3" />
+            <Skeleton className="h-7 w-12 rounded-lg mb-2" />
+            <Skeleton className="h-3 w-20 rounded-lg" />
+          </div>
+        ))}
+      </div>
+
+      <div className="overflow-hidden rounded-lg border border-border bg-surface">
+        <div className="border-b border-border p-5 sm:p-6 space-y-4">
+          <Skeleton className="h-4 w-16 rounded-lg" />
+          <Skeleton className="h-7 w-56 rounded-lg" />
+          <Skeleton className="h-16 w-full rounded-lg" />
+        </div>
+        <div className="grid grid-cols-1 gap-4 p-5 sm:p-6 md:grid-cols-2">
+          <div className="rounded-lg border border-border p-5 space-y-3">
+            <Skeleton className="h-5 w-40 rounded-lg" />
+            <Skeleton className="h-4 w-full rounded-lg" />
+            <Skeleton className="h-9 w-36 rounded-lg" />
+          </div>
+          <div className="rounded-lg border border-border p-5 space-y-3">
+            <Skeleton className="h-5 w-36 rounded-lg" />
+            <Skeleton className="h-2.5 w-full rounded-full" />
+            {[1, 2, 3].map((j) => (
+              <Skeleton key={j} className="h-10 w-full rounded-md" />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

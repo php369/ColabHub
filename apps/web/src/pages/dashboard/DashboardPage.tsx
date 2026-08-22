@@ -1,5 +1,5 @@
 import { useAuth } from '../../contexts/AuthContext';
-import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
+import { DashboardPageSkeleton, StudentDashboardSkeleton } from '../../components/common/DashboardSkeletons';
 import { useEffect } from 'react';
 import { Rocket, Sunrise, Sun, Moon, RotateCw, GraduationCap } from 'lucide-react';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -10,7 +10,6 @@ import { useApiQuery } from '../../hooks/api/useApiQuery';
 import { useDashboardData, useInvalidateDashboard } from '../../hooks/api/useDashboardData';
 import { useFacultyDashboard } from '../../hooks/api/useFacultyDashboard';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
-import { cn } from '../../utils/cn';
 
 // Determines the time-based greeting, Lucide icon, and formatted date string.
 // `activeTermAcademicYear` (from the DB, when available) takes priority over
@@ -19,30 +18,24 @@ function getGreetingInfo(activeTermAcademicYear?: string) {
   const now = new Date();
   const hour = now.getHours();
   
-  let greeting = "Good Evening";
+  let greeting = "Good evening";
   let GreetingIcon = Moon;
-  let colorClass = "text-chart-4";
-  let bgClass = "bg-chart-4/10";
 
   if (hour >= 5 && hour < 12) {
-    greeting = "Good Morning";
+    greeting = "Good morning";
     GreetingIcon = Sunrise;
-    colorClass = "text-chart-3";
-    bgClass = "bg-chart-3/10";
   } else if (hour >= 12 && hour < 17) {
-    greeting = "Good Afternoon";
+    greeting = "Good afternoon";
     GreetingIcon = Sun;
-    colorClass = "text-chart-5 animate-spin-slow";
-    bgClass = "bg-chart-5/10";
   }
   
-  const weekday = now.toLocaleDateString('en-US', { weekday: 'short' });
+  const weekday = now.toLocaleDateString('en-GB', { weekday: 'short' });
   const day = now.getDate();
-  const monthStr = now.toLocaleDateString('en-US', { month: 'short' });
+  const monthStr = now.toLocaleDateString('en-GB', { month: 'short' });
   const ayStr = activeTermAcademicYear ?? getAcademicYear();
-  const dateStr = `${weekday}, ${day} ${monthStr} • AY ${ayStr}`;
+  const dateStr = `${weekday}, ${day} ${monthStr} · AY ${ayStr}`;
   
-  return { greeting, GreetingIcon, colorClass, bgClass, dateStr };
+  return { greeting, GreetingIcon, dateStr };
 }
 
 
@@ -117,7 +110,7 @@ export function DashboardPage() {
   // First-ever load only (isLoading is false once cached data exists): a
   // dashboard-shaped skeleton instead of the old blank `return null` frame.
   if ((isStudent && dashboardQuery.isLoading) || (isFaculty && facultyQuery.isLoading)) {
-    return <DashboardPageSkeleton />;
+    return isStudent ? <StudentDashboardSkeleton /> : <DashboardPageSkeleton />;
   }
 
   // O2: a failed fetch is a distinct state from "no data yet" — rendering
@@ -141,18 +134,18 @@ export function DashboardPage() {
     );
   }
 
-  const { greeting, GreetingIcon, colorClass, bgClass, dateStr } = getGreetingInfo(activeAcademicYear);
+  const { greeting, GreetingIcon, dateStr } = getGreetingInfo(activeAcademicYear);
   const firstName = user?.name?.split(' ')[0] ?? 'there';
 
   return (
     <>
       <PageHeader
-        title={isStudent ? `Hey, ${user?.name}` : `Welcome back, ${user?.name?.split(' ').slice(0, 4).join(' ')}!`}
+        title={isStudent ? `Hey, ${firstName}` : `Welcome back, ${user?.name?.split(' ').slice(0, 4).join(' ')}!`}
         icon={isStudent ? <GraduationCap className="w-6 h-6" /> : <Rocket className="w-6 h-6" />}
         actions={
           <div className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3.5 py-2.5 transition-[border-color] duration-200 hover:border-primary/25">
-            <div className={cn('flex h-9 w-9 items-center justify-center rounded-lg', bgClass)}>
-              <GreetingIcon className={cn('h-4 w-4', colorClass, colorClass.includes('animate-spin-slow') && 'animate-spin-slow')} />
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10">
+              <GreetingIcon className="h-4 w-4 text-primary" />
             </div>
             <div className="flex flex-col text-left">
               <span className="text-sm font-semibold leading-none tracking-tight text-text">

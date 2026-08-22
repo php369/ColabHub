@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { GraduationCap } from 'lucide-react';
 import { api } from '../../utils/api';
 import { toast } from 'sonner';
+import { toastAfterClose } from '../../hooks/ui/toastAfterClose';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { StudentPanelCard } from './StudentPanelCard';
@@ -41,7 +42,7 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
         try {
             const response = await api.post(`/groups/${groupId}/remove-member`, { memberId });
             if (response.success) {
-                toast.success('Member removed successfully');
+                toastAfterClose('Member removed');
                 refreshData();
             } else {
                 toast.error('Failed to remove member');
@@ -75,6 +76,7 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                     label={priorityAction.label}
                     description={priorityAction.description}
                     href={priorityAction.href}
+                    actionLabel={priorityAction.actionLabel}
                 />
             )}
 
@@ -93,9 +95,9 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                 <EmptyState
                     variant="empty"
                     icon={GraduationCap}
-                    title="No active enrollment"
+                    title="No active enrolment"
                     description="You're not enrolled in any track this term yet."
-                    subDescription="Once a coordinator uploads eligibility for a track, it'll show up here."
+                    subDescription="When eligibility is uploaded for a track, it will appear here."
                 />
             ) : (
                 <div className="space-y-6">
@@ -106,6 +108,12 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                             userId={userId}
                             delay={i * 80}
                             onNavigateToApplication={() => navigate('/dashboard/application')}
+                            suppressApplicationCta={
+                                !!priorityAction &&
+                                priorityAction.href === '/dashboard/application' &&
+                                !track.applicationPath &&
+                                !track.group
+                            }
                             onRequestRemoveMember={(id, name) =>
                                 track.group && setMemberToRemove({ groupId: track.group._id, id, name })
                             }
