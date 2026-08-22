@@ -202,7 +202,7 @@ function NotificationChannelsPageInner() {
   const volumeQuery = useApiQuery<EmailVolume>(
     queryKeys.admin.emailVolume(),
     () => api.get('/admin/email-volume'),
-    { staleTime: staleTimes.standard }
+    { staleTime: staleTimes.standard, enabled: isAdminScope }
   );
   const volume = volumeQuery.data ?? null;
   const loading = channelsQuery.isLoading;
@@ -210,8 +210,10 @@ function NotificationChannelsPageInner() {
   const providerQuery = useApiQuery<EmailProviderState>(
     queryKeys.admin.emailProvider(),
     () => api.get('/admin/email-provider'),
-    { staleTime: staleTimes.live } // a control surface another admin/tab may have just changed
+    { staleTime: staleTimes.live, enabled: isAdminScope } // a control surface another admin/tab may have just changed
   );
+  const opsToolbarLoading = isAdminScope && (volumeQuery.isLoading || providerQuery.isLoading);
+  const opsToolbarReady = isAdminScope && !!volume && !!providerQuery.data;
   const setProviderMutation = useApiMutation<EmailProviderState, { provider: 'ses' | 'resend' | null }>(
     (vars) => api.put('/admin/email-provider', vars),
     {
@@ -357,15 +359,17 @@ function NotificationChannelsPageInner() {
         <div className="mx-auto max-w-6xl space-y-6">
           <div className="flex md:hidden">{switchInstituteAction}</div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {volume ? (
+            {opsToolbarLoading ? (
+              <NotificationOpsToolbarSkeleton />
+            ) : opsToolbarReady ? (
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2">
-                  <Mail className="h-4 w-4 shrink-0 text-chart-3" />
+                <div className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-surface px-3">
+                  <Mail className="h-3.5 w-3.5 shrink-0 text-chart-3" />
                   <span className="text-sm font-semibold tabular-nums text-text">{volume.currentMonth.toLocaleString()}</span>
                   <span className="text-sm text-textSecondary">emails sent this month</span>
                 </div>
                 <EmailProviderControl
-                  state={providerQuery.data ?? null}
+                  state={providerQuery.data}
                   onChange={(provider) => setProviderMutation.mutate({ provider })}
                   isSaving={setProviderMutation.isPending}
                 />
@@ -397,8 +401,8 @@ function NotificationChannelsPageInner() {
                   Test complaint
                 </Button>
                 {volume.failedCurrentMonth > 0 && (
-                  <div className="inline-flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2" title="Emails that failed to send this month — check Render logs for the reason">
-                    <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
+                  <div className="inline-flex h-8 items-center gap-2 rounded-md border border-warning/30 bg-warning/10 px-3" title="Emails that failed to send this month — check Render logs for the reason">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />
                     <span className="text-sm font-semibold tabular-nums text-warning">{volume.failedCurrentMonth.toLocaleString()}</span>
                     <span className="text-sm text-warning">failed this month</span>
                   </div>
@@ -578,6 +582,31 @@ function humanizeKey(key: string): string {
   return last.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/** Glassy pulse chip — same treatment as the sidebar institute name placeholder. */
+function ToolbarSkeletonChip({ className }: { className?: string }) {
+  return (
+    <div
+      className={cn(
+        'h-8 rounded-md border border-border bg-black/5 animate-pulse dark:bg-white/10',
+        className,
+      )}
+      aria-hidden
+    />
+  );
+}
+
+function NotificationOpsToolbarSkeleton() {
+  return (
+    <div className="flex flex-wrap items-center gap-2" aria-busy="true" aria-label="Loading email controls">
+      <ToolbarSkeletonChip className="w-[14rem]" />
+      <ToolbarSkeletonChip className="w-[11rem]" />
+      <ToolbarSkeletonChip className="w-[7.75rem]" />
+      <ToolbarSkeletonChip className="w-[6.5rem]" />
+      <ToolbarSkeletonChip className="w-[7.5rem]" />
+    </div>
+  );
+}
+
 /**
  * The no-redeploy provider switch (see GET/PUT /admin/email-provider and
  * emailAdapter.ts's getEmailAdapter()). Auto = no DB override, defers to
@@ -591,19 +620,10 @@ function humanizeKey(key: string): string {
 function EmailProviderControl({
   state, onChange, isSaving,
 }: {
-  state: EmailProviderState | null;
+  state: EmailProviderState;
   onChange: (provider: 'ses' | 'resend' | null) => void;
   isSaving: boolean;
 }) {
-  if (!state) {
-    return (
-      <div className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-surface px-3 text-sm text-textSecondary">
-        <Server className="h-3.5 w-3.5 shrink-0" />
-        Loading provider…
-      </div>
-    );
-  }
-
   const selectValue = state.override ?? AUTO_VALUE;
   // The admin's chosen override may not match what's actually resolving right now — e.g. forcing
   // SES with no AWS_SES_* credentials on Render falls back to log-only. Flag that mismatch rather
