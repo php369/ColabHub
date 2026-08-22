@@ -17,6 +17,7 @@ import { DomComponent } from '../../types/track';
 import { SoloGradingModal } from './components/SoloGradingModal';
 import { GroupGradingModal } from './components/GroupGradingModal';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { PageEmptyRegion, StudentPageRoot } from '../../components/layout/PageEmptyRegion';
 import { FacultyAssessmentPageSkeleton } from './FacultyPageSkeletons';
 import { toastAfterClose } from '../../hooks/ui/toastAfterClose';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -472,15 +473,19 @@ export function FacultyAssessmentPage() {
 
   if (roster.length === 0) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center">
-        <EmptyState
-          variant="empty"
-          icon={Users}
-          subtitle="Assessment"
-          title="No students assigned yet"
-          description="When students are assigned to your projects, they will appear here for grading."
-        />
-      </div>
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="empty"
+            theme="indigo"
+            size="lg"
+            icon={Users}
+            subtitle="Assessment"
+            title="No students assigned yet"
+            description="When students are assigned to your projects, they will appear here for grading."
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 

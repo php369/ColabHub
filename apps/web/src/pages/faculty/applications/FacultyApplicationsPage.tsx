@@ -21,6 +21,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { MobileDetailSheet } from '../../../components/ui/MobileDetailSheet';
 import { MobileFilterSheet } from '../../../components/ui/MobileFilterSheet';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
 import { TOUCH_TARGET_CLASS } from '../../../components/ui/responsive';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { toastAfterClose } from '../../../hooks/ui/toastAfterClose';
@@ -265,16 +266,16 @@ export function FacultyApplicationsPage() {
 
           {tab === 'applications' && (
             <>
-              <SurfaceCard static className="p-4">
+              <SurfaceCard static className="border-border/80 bg-surfaceAlt/40 p-4">
                 <div className="flex items-center gap-3">
                   <div className="relative min-w-0 flex-1 xl:flex-initial">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input className="pl-9 w-full xl:w-64" placeholder="Search applicants or projects…" value={q} onChange={e => setQ(e.target.value)} />
+                    <Input className="w-full border-border bg-surface pl-9 xl:w-64" placeholder="Search applicants or projects…" value={q} onChange={e => setQ(e.target.value)} />
                   </div>
 
-                  <div className="hidden xl:flex items-center gap-3">
+                  <div className="hidden items-center gap-3 xl:flex">
                     <Select value={status} onValueChange={setStatus}>
-                      <SelectTrigger className="w-[140px] h-10 bg-background">
+                      <SelectTrigger className="h-10 w-[140px] border-border bg-surface">
                         <SelectValue placeholder="Status" />
                       </SelectTrigger>
                       <SelectContent>
@@ -286,7 +287,7 @@ export function FacultyApplicationsPage() {
                       </SelectContent>
                     </Select>
                     <Select value={projectFilter || 'all'} onValueChange={(val) => setProjectFilter(val === 'all' ? '' : val)}>
-                      <SelectTrigger className="w-[200px] h-10 bg-background">
+                      <SelectTrigger className="h-10 w-[200px] border-border bg-surface">
                         <SelectValue placeholder="All my projects" />
                       </SelectTrigger>
                       <SelectContent>
@@ -348,11 +349,10 @@ export function FacultyApplicationsPage() {
               />
 
               {filtered.length === 0 && (
-                <EmptyState
+                <DashedEmptyRegion
+                  size="lg"
                   variant={hasFilters ? 'filtered-out' : 'empty'}
-                  size="sm"
                   icon={hasFilters ? undefined : Inbox}
-                  theme={hasFilters ? undefined : 'indigo'}
                   title={hasFilters ? 'No applications match your filters' : 'No applications yet'}
                   description={hasFilters
                     ? 'Try adjusting your search or filters, or clear them to see all applications.'

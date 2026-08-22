@@ -5,6 +5,7 @@ import { api } from '../../../utils/api';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
 import { toastAfterClose } from '../../../hooks/ui/toastAfterClose';
 
 interface FacultyJoinRequest {
@@ -68,10 +69,8 @@ export function FacultyJoinRequestsPanel() {
       </div>
 
       {!isLoading && !requests?.length && (
-        <EmptyState
-          variant="empty"
-          size="sm"
-          theme="cyan"
+        <DashedEmptyRegion
+          size="lg"
           icon={UserCheck}
           title="Nothing waiting on you"
           description="Once one of your assigned projects has a member vacancy, students requesting to join will need your approval here."

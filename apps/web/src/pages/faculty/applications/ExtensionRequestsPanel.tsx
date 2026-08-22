@@ -14,6 +14,7 @@ import {
 } from '../../../components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
 
 interface ExtensionRequest {
   _id: string;
@@ -99,10 +100,8 @@ export function ExtensionRequestsPanel({ myProjects }: {
       </div>
 
       {!requests?.length && (
-        <EmptyState
-          variant="empty"
-          size="sm"
-          theme="violet"
+        <DashedEmptyRegion
+          size="lg"
           icon={Maximize2}
           title="No extension requests yet"
           description="Use one when a group needs to grow beyond the track's member cap."

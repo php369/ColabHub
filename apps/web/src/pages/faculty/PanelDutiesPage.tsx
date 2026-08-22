@@ -50,6 +50,24 @@ export function PanelDutiesPage() {
     );
   }
 
+  if (duties.length === 0) {
+    return (
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="empty"
+            theme="indigo"
+            size="lg"
+            icon={ClipboardList}
+            subtitle="Panel duties"
+            title="No panel duties yet"
+            description="You are not assigned to any evaluation panel for this term."
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
+    );
+  }
+
   return (
     <>
       <PageHeader
@@ -60,17 +78,6 @@ export function PanelDutiesPage() {
 
       <div className="lg:px-6 lg:pb-6">
         <div className="mx-auto max-w-6xl space-y-6">
-      {duties.length === 0 ? (
-        <EmptyState
-          variant="empty"
-          theme="indigo"
-          size="lg"
-          icon={ClipboardList}
-          subtitle="Panel duties"
-          title="No panel duties yet"
-          description="You are not assigned to any evaluation panel for this term."
-        />
-      ) : (
         <div className="space-y-4">
           {duties.map(duty => (
             <SurfaceCard key={duty.panel._id} static className="space-y-4 p-5">
@@ -148,7 +155,6 @@ export function PanelDutiesPage() {
             </SurfaceCard>
           ))}
         </div>
-      )}
         </div>
       </div>
 

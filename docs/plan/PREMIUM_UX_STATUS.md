@@ -814,3 +814,22 @@ Faculty premium UX pass across Home + five shared routes. Coordinator Home and C
 **Verification:**
 - `pnpm --filter web build:check` — green (2026-08-22).
 - Live verify pending owner on 5173 (`__viewport.html`, faculty Home + five routes, light + dark). Control Panel not in scope.
+
+### V5 follow-up — faculty home + empty-state corrections (2026-08-22)
+
+Owner screenshots: Home felt flat vs student; Applications tab empties floated without dashed bounds and selects were too dark; Assessment/Panel Duties empties sat high (Panel Duties also flashed the title).
+
+**Faculty Home redesign:**
+- `FacultyDashboard.tsx` — student-parity command centre: metric tiles, track selector (when multiple tracks), `TrackPathTimeline` + `TrackDomCard` (mark distribution) for the selected track, grading progress beside DOM, and always-visible dashed sections for MoM / meetings / pending applications / panel duties (never hide empties).
+
+**Applications empties + filters:**
+- `DashedEmptyRegion.tsx` — full-bleed dashed subsection empty (student Home pattern).
+- Applications / Join / Extensions / Carry-forward tabs use it; filter selects use `bg-surface` (not near-black `bg-background`).
+
+**Centring gates:**
+- `AssessmentPage.tsx` — empty roster via `StudentPageRoot` + `PageEmptyRegion`.
+- `PanelDutiesPage.tsx` — empty duties = full empty card only (no PageHeader title flash).
+
+**Verification:**
+- `pnpm --filter web build:check` — green.
+- Owner re-verify on 5173.

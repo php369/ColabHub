@@ -13,6 +13,7 @@ import {
 } from '../../../components/ui/dialog';
 import { SkeletonList } from '../../../components/ui/skeletons';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
 import { toastAfterClose } from '../../../hooks/ui/toastAfterClose';
 
 interface CarryForwardMember {
@@ -95,10 +96,8 @@ export function CarryForwardPanel() {
       {isLoading ? (
         <SkeletonList count={2} />
       ) : pending.length === 0 && decided.length === 0 && (
-        <EmptyState
-          variant="empty"
-          size="sm"
-          theme="slate"
+        <DashedEmptyRegion
+          size="lg"
           icon={History}
           title="No continuation requests yet"
           description="When a former student asks to carry a completed project into this term, it will appear here."
