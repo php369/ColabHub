@@ -1,26 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  Users, CalendarDays, ClipboardList, ChevronRight, X, RefreshCw,
+  Users, CalendarDays, ClipboardList, ChevronRight, X, RefreshCw, RotateCw,
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { SkeletonList } from '../../components/ui/skeletons';
+import { SurfaceCard } from '../../components/ui/SurfaceCard';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+} from '../../components/ui/dialog';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { PageEmptyRegion, StudentPageRoot } from '../../components/layout/PageEmptyRegion';
+import { toastAfterClose } from '../../hooks/ui/toastAfterClose';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePanelDuties, useAssignmentMarks, useSaveMark, DutyAssignment, ExternalComponent } from '../../hooks/api/usePanelDuties';
-
-/**
- * P6 — faculty panel duties (D8). Shows the panels this faculty sits on with
- * their date/slot schedule; once published, the assigned groups appear and each
- * opens a marks sheet where the three panelists enter marks independently.
- * Co-panelists' entries and the running average sync in near-realtime (polling).
- *
- * P9A.6: data layer migrated to TanStack Query (was raw useEffect+api.*).
- */
+import { FacultyPanelDutiesPageSkeleton } from './FacultyPageSkeletons';
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export function PanelDutiesPage() {
@@ -29,49 +27,62 @@ export function PanelDutiesPage() {
   const duties = dutiesQuery.data ?? [];
   const [marksTarget, setMarksTarget] = useState<DutyAssignment | null>(null);
 
+  if (dutiesQuery.isLoading && !dutiesQuery.data) {
+    return <FacultyPanelDutiesPageSkeleton />;
+  }
+
+  if (dutiesQuery.isError) {
+    return (
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="error"
+            title="Couldn't load panel duties"
+            description="Something went wrong while fetching your panel assignments."
+            action={
+              <Button onClick={() => dutiesQuery.refetch()} className="gap-2">
+                <RotateCw className="h-4 w-4" /> Retry
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
+    );
+  }
+
   return (
     <>
       <PageHeader
-        title="Panel Duties"
-        description="Your external evaluation panels. Enter marks independently — the three panelists' marks are averaged automatically."
-        icon={<ClipboardList className="w-6 h-6" />}
+        title="Panel duties"
+        icon={<ClipboardList className="h-7 w-7 md:h-8 md:w-8" />}
+        iconVariant="bare"
       />
 
       <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-6xl mx-auto space-y-6">
-      {dutiesQuery.isLoading && !dutiesQuery.data ? (
-        <SkeletonList count={2} />
-      ) : dutiesQuery.isError ? (
-        <EmptyState
-          variant="error"
-          theme="rose"
-          size="sm"
-          title="Couldn't load panel duties"
-          description="Something went wrong while fetching your panel assignments."
-          action={<Button onClick={() => dutiesQuery.refetch()}>Retry</Button>}
-        />
-      ) : duties.length === 0 ? (
+        <div className="mx-auto max-w-6xl space-y-6">
+      {duties.length === 0 ? (
         <EmptyState
           variant="empty"
-          theme="slate"
-          size="sm"
+          theme="indigo"
+          size="lg"
           icon={ClipboardList}
-          title="No Panel Duties Yet"
-          description="You are not assigned to any evaluation panel yet."
+          subtitle="Panel duties"
+          title="No panel duties yet"
+          description="You are not assigned to any evaluation panel for this term."
         />
       ) : (
         <div className="space-y-4">
           {duties.map(duty => (
-            <div key={duty.panel._id} className="rounded-xl border border-border bg-surface p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-3">
+            <SurfaceCard key={duty.panel._id} static className="space-y-4 p-5">
+              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                <div className="flex flex-wrap items-center gap-3">
                   <h2 className="text-lg font-semibold text-text">Panel {duty.panel.panelNumber}</h2>
                   {duty.panel.department && (
-                    <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-info/10 text-info">
+                    <span className="rounded-full bg-info/10 px-2 py-0.5 text-[10px] font-medium text-info">
                       {duty.panel.department}
                     </span>
                   )}
-                  <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                     duty.published
                       ? 'bg-success/10 text-success'
                       : 'bg-warning/10 text-warning'
@@ -80,15 +91,15 @@ export function PanelDutiesPage() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-sm text-textSecondary">
-                  <CalendarDays className="w-4 h-4" />
+                  <CalendarDays className="h-4 w-4" />
                   {duty.schedule.length > 0 ? duty.schedule.join(' · ') : 'Not scheduled yet'}
                 </div>
               </div>
 
               <div className="flex flex-wrap gap-2">
                 {duty.panel.members.map(m => (
-                  <span key={m.facultyId._id} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-background border border-border/60 text-xs text-text">
-                    <Users className="w-3.5 h-3.5 text-textSecondary" />
+                  <span key={m.facultyId._id} className="inline-flex items-center gap-1.5 rounded-lg border border-border/60 bg-background px-2.5 py-1 text-xs text-text">
+                    <Users className="h-3.5 w-3.5 text-textSecondary" />
                     {m.facultyId.name}
                     {m.facultyId.designation && <span className="text-textSecondary">· {m.facultyId.designation}</span>}
                   </span>
@@ -97,25 +108,31 @@ export function PanelDutiesPage() {
 
               {duty.published ? (
                 duty.assignments.length === 0 ? (
-                  <p className="text-sm text-textSecondary">No groups assigned to this panel.</p>
+                  <EmptyState
+                    variant="empty"
+                    size="sm"
+                    title="No groups assigned"
+                    description="Groups will appear here once the coordinator assigns them to this panel."
+                  />
                 ) : (
-                  <div className="divide-y divide-border/60 rounded-lg border border-border/60 overflow-hidden">
+                  <div className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60">
                     {duty.assignments.map(a => (
                       <button
                         key={a._id}
+                        type="button"
                         onClick={() => setMarksTarget(a)}
-                        className="w-full flex items-center justify-between gap-3 p-3 text-left bg-background/40 hover:bg-background transition-colors"
+                        className="flex w-full items-center justify-between gap-3 bg-background/40 p-3 text-left transition-colors hover:bg-background"
                       >
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-text truncate">
+                          <p className="truncate text-sm font-medium text-text">
                             {a.groupId?.groupCode ? `Group ${a.groupId.groupCode}` : 'Solo'} — {a.projectId?.title ?? 'Project'}
                           </p>
-                          <p className="text-xs text-textSecondary truncate">
+                          <p className="truncate text-xs text-textSecondary">
                             {formatDate(a.date)} · {a.slot} · #{a.order} · {a.studentIds.map(s => s.name).filter(Boolean).join(', ')}
                           </p>
                         </div>
-                        <span className="flex items-center gap-1 text-xs font-medium text-chart-4 flex-shrink-0">
-                          Enter marks <ChevronRight className="w-4 h-4" />
+                        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
+                          Enter marks <ChevronRight className="h-4 w-4" />
                         </span>
                       </button>
                     ))}
@@ -128,7 +145,7 @@ export function PanelDutiesPage() {
                     : 'Assignments will appear here once scheduled and published.'}
                 </p>
               )}
-            </div>
+            </SurfaceCard>
           ))}
         </div>
       )}
@@ -142,7 +159,6 @@ export function PanelDutiesPage() {
   );
 }
 
-/** Marks entry sheet with near-realtime co-panelist sync (10s polling via refetchInterval). */
 function MarksSheet({ assignment, onClose }: { assignment: DutyAssignment; onClose: () => void }) {
   const { user } = useAuth();
   const marksQuery = useAssignmentMarks(assignment._id, true);
@@ -157,9 +173,6 @@ function MarksSheet({ assignment, onClose }: { assignment: DutyAssignment; onClo
   const panelistName = (m: { panelistId: { _id: string; name?: string } | string }) =>
     typeof m.panelistId === 'string' ? 'Panelist' : (m.panelistId.name ?? 'Panelist');
 
-  // Seed drafts from my own already-entered marks exactly once, on first
-  // successful load — never on the 10s poll refreshes, or in-progress edits
-  // would be silently overwritten.
   const seededRef = useRef(false);
   useEffect(() => {
     if (data && !seededRef.current && user) {
@@ -196,48 +209,55 @@ function MarksSheet({ assignment, onClose }: { assignment: DutyAssignment; onClo
       componentKey: component.key,
       conduct,
       comments: draft.comments || undefined,
-    }, { onSettled: () => setSavingKey(null) });
+    }, {
+      onSuccess: () => toastAfterClose('Marks saved'),
+      onSettled: () => setSavingKey(null),
+    });
   };
 
   const students = data?.assignment.studentIds ?? assignment.studentIds;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
-      <div
-        className="w-full max-w-3xl rounded-xl bg-surface border border-border shadow-xl max-h-[90vh] flex flex-col"
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between p-4 border-b border-border">
-          <div className="min-w-0">
-            <h3 className="font-semibold text-text truncate">
-              {assignment.groupId?.groupCode ? `Group ${assignment.groupId.groupCode}` : 'Solo'} — {assignment.projectId?.title ?? 'Project'}
-            </h3>
-            <p className="text-xs text-textSecondary">
-              {formatDate(assignment.date)} · {assignment.slot} — marks sync across panelist dashboards automatically.
-            </p>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-h-[90vh] max-w-3xl flex-col gap-0 p-0">
+        <DialogHeader className="border-b border-border p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <DialogTitle className="truncate font-heading text-lg font-semibold text-text">
+                {assignment.groupId?.groupCode ? `Group ${assignment.groupId.groupCode}` : 'Solo'} — {assignment.projectId?.title ?? 'Project'}
+              </DialogTitle>
+              <p className="text-xs text-textSecondary">
+                {formatDate(assignment.date)} · {assignment.slot} — marks sync across panel dashboards automatically.
+              </p>
+            </div>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" size="icon" onClick={() => marksQuery.refetch()} title="Refresh now">
+                <RefreshCw className="h-4 w-4" />
+              </Button>
+              <Button variant="ghost" size="icon" onClick={onClose}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
-          <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" onClick={() => marksQuery.refetch()} title="Refresh now">
-              <RefreshCw className="w-4 h-4" />
-            </Button>
-            <Button variant="ghost" size="icon" onClick={onClose}>
-              <X className="w-4 h-4" />
-            </Button>
-          </div>
-        </div>
+        </DialogHeader>
 
-        <div className="overflow-y-auto p-4 space-y-6">
-          {!data ? (
-            <p className="text-center text-textSecondary py-8">Loading marks…</p>
+        <div className="space-y-6 overflow-y-auto p-4">
+          {marksQuery.isLoading && !data ? (
+            <EmptyState
+              variant="empty"
+              size="sm"
+              title="Loading marks"
+              description="Fetching the latest marks sheet for this assignment."
+            />
           ) : (
-            students.map((student: any) => (
-              <div key={student._id} className="rounded-lg border border-border/60 p-4 space-y-4">
+            students.map((student: { _id: string; name: string; studentId?: string; email?: string }) => (
+              <SurfaceCard key={student._id} static className="space-y-4 p-4">
                 <div>
                   <p className="font-medium text-text">{student.name}</p>
                   <p className="text-xs text-textSecondary">{student.studentId ?? student.email}</p>
                 </div>
 
-                {data.externalComponents.map(component => {
+                {data?.externalComponents.map(component => {
                   const key = draftKey(student._id, component.key);
                   const draft = drafts[key] ?? { conduct: '', comments: '' };
                   const avg = data.averages.find(x => x.studentId === student._id && x.componentKey === component.key);
@@ -249,47 +269,47 @@ function MarksSheet({ assignment, onClose }: { assignment: DutyAssignment; onClo
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-sm font-semibold text-text">
                           {component.name}
-                          <span className="text-textSecondary font-normal"> · out of {component.conductedMarks}</span>
+                          <span className="font-normal text-textSecondary"> · out of {component.conductedMarks}</span>
                         </p>
                         {avg && (
-                          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-chart-4/10 text-chart-4">
+                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                             Average: {avg.average} ({avg.marksEntered}/3 entered)
                           </span>
                         )}
                       </div>
 
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <input
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <Input
                           type="number"
                           min={0}
                           max={component.conductedMarks}
                           value={draft.conduct}
                           onChange={e => setDrafts(prev => ({ ...prev, [key]: { ...draft, conduct: e.target.value } }))}
                           placeholder={`0–${component.conductedMarks}`}
-                          className="w-full sm:w-28 px-3 py-2 rounded-lg border border-border bg-background text-text text-sm"
+                          className="w-full sm:w-28"
                         />
-                        <input
+                        <Input
                           type="text"
                           maxLength={1000}
                           value={draft.comments}
                           onChange={e => setDrafts(prev => ({ ...prev, [key]: { ...draft, comments: e.target.value } }))}
                           placeholder="Comments (optional)"
-                          className="flex-1 px-3 py-2 rounded-lg border border-border bg-background text-text text-sm"
+                          className="flex-1"
                         />
                         <Button
                           size="sm"
+                          loading={savingKey === key}
                           onClick={() => save(student._id, component)}
-                          disabled={savingKey === key}
                         >
-                          {savingKey === key ? 'Saving…' : 'Save'}
+                          Save
                         </Button>
                       </div>
 
                       {others.length > 0 && (
                         <div className="flex flex-wrap gap-2">
                           {others.map((m, i) => (
-                            <span key={i} className="text-xs px-2 py-0.5 rounded-full bg-background border border-border/60 text-textSecondary">
-                              {panelistName(m)}: <b className="text-text">{m.conduct}</b>
+                            <span key={i} className="rounded-full border border-border/60 bg-background px-2 py-0.5 text-xs text-textSecondary">
+                              {panelistName(m)}: <span className="font-medium text-text">{m.conduct}</span>
                             </span>
                           ))}
                         </div>
@@ -297,11 +317,11 @@ function MarksSheet({ assignment, onClose }: { assignment: DutyAssignment; onClo
                     </div>
                   );
                 })}
-              </div>
+              </SurfaceCard>
             ))
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

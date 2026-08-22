@@ -1,5 +1,5 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle, Button, Label, Input, Textarea, Badge, NumericStepper, Separator, Checkbox } from "../../../components/ui";
-import { Github, FileText, Presentation, ExternalLink, Calendar, CheckCircle, AlertCircle, Users } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle, Button, Label, Textarea, Badge, NumericStepper, Separator, Checkbox } from "../../../components/ui";
+import { Github, FileText, Presentation, ExternalLink, Calendar, CheckCircle, Users } from "lucide-react";
 import { useState } from "react";
 import { RubricsViewer } from "../../../components/RubricsViewer";
 import { DomComponent } from "../../../types/track";
@@ -170,8 +170,8 @@ export const GroupGradingModal = ({
                             </div>
                         </div>
                         <div className="flex flex-col items-start sm:items-end sm:pr-10">
-                            <Badge className="bg-chart-4/10 text-chart-4 border-chart-4/20 mb-1 capitalize">
-                                {componentName} <span className="opacity-60 ml-1">({componentKind})</span> - Group Grading
+                            <Badge className="bg-primary/10 text-primary border-primary/20 mb-1 capitalize">
+                                {componentName} <span className="opacity-60 ml-1">({componentKind})</span> — group grading
                             </Badge>
                             <span className="text-xs text-textSecondary font-medium tracking-tight">Max Score: {maxScore}</span>
                         </div>
@@ -183,20 +183,20 @@ export const GroupGradingModal = ({
                     <div className="md:w-1/3 p-6 md:overflow-y-auto border-b md:border-b-0 md:border-r border-border bg-surfaceAlt/30">
                         <div className="space-y-6">
                             <div>
-                                <h3 className="text-[10px] font-bold text-textSecondary uppercase tracking-[0.2em] mb-4">Project Details</h3>
-                                <div className="bg-surface p-5 rounded-2xl border border-border shadow-sm transition-all hover:shadow-md">
+                                <h3 className="text-sm font-semibold text-text mb-4">Project details</h3>
+                                <div className="bg-surface p-5 rounded-lg border border-border shadow-sm transition-all hover:shadow-md">
                                     <h4 className="font-bold text-text mb-1.5 leading-snug">{submission?.projectTitle || "Project Title"}</h4>
                                     <Separator className="my-4 opacity-50" />
                                     <div className="flex flex-wrap gap-2 mt-3">
                                         {submission?.githubLink && (
                                             <a href={submission.githubLink} target="_blank" rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-warning transition-colors">
+                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-primary transition-colors">
                                                 <Github className="w-3.5 h-3.5" /> Source Code <ExternalLink className="w-3 h-3 opacity-50" />
                                             </a>
                                         )}
                                         {submission?.reportUrl && (
                                             <a href={submission.reportUrl} target="_blank" rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-warning transition-colors">
+                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-primary transition-colors">
                                                 <FileText className="w-3.5 h-3.5" /> Report <ExternalLink className="w-3 h-3 opacity-50" />
                                             </a>
                                         )}
@@ -209,8 +209,8 @@ export const GroupGradingModal = ({
 
                             {submission?.comments && (
                                 <div>
-                                    <h3 className="text-sm font-semibold text-text uppercase tracking-wider mb-3">Student Remarks</h3>
-                                    <div className="p-4 bg-warning/10 rounded-xl border border-warning/20 text-sm text-text italic">
+                                    <h3 className="text-sm font-semibold text-text mb-3">Student remarks</h3>
+                                    <div className="p-4 bg-surfaceAlt rounded-lg border border-border text-sm text-text italic">
                                         "{submission.comments}"
                                     </div>
                                 </div>
@@ -264,7 +264,7 @@ export const GroupGradingModal = ({
                                         const isAbsent = !!absentMap[studentId];
 
                                         return (
-                                            <div key={studentId} className="p-3 bg-surfaceAlt rounded-lg border border-border hover:border-warning/40 transition-colors space-y-3">
+                                            <div key={studentId} className="p-3 bg-surfaceAlt rounded-lg border border-border hover:border-primary/40 transition-colors space-y-3">
                                                 <div className="flex items-center justify-between">
                                                     <div className="flex-1">
                                                         <p className="font-medium text-text">{member.student.name}</p>
@@ -282,7 +282,7 @@ export const GroupGradingModal = ({
                                                                 <div className="text-right w-24">
                                                                     <span className="text-sm text-textSecondary font-medium">
                                                                         {isValid && grade ? (
-                                                                            <span className="text-warning">
+                                                                            <span className="text-primary">
                                                                                 {getConvertedScore(parseFloat(grade))}
                                                                             </span>
                                                                         ) : '--'}
@@ -310,7 +310,7 @@ export const GroupGradingModal = ({
                                                             onChange={(e) => handleAbsentReasonChange(studentId, e.target.value)}
                                                             maxLength={500}
                                                             placeholder="Absence reason (required)..."
-                                                            className="min-h-[60px] resize-none border-border focus:border-warning p-2.5 text-sm"
+                                                            className="min-h-[60px] resize-none border-border focus:border-primary p-2.5 text-sm"
                                                         />
                                                     </div>
                                                 )}
@@ -327,7 +327,7 @@ export const GroupGradingModal = ({
                                         value={comments}
                                         onChange={(e) => setComments(e.target.value)}
                                         placeholder="Provide feedback for the entire group..."
-                                        className="min-h-[100px] resize-none border-border focus:border-warning p-4"
+                                        className="min-h-[100px] resize-none border-border focus:border-primary p-4"
                                     />
                                     <p className="text-xs text-textSecondary mt-2">
                                         This comment will be applied to all students in the group.
@@ -338,21 +338,13 @@ export const GroupGradingModal = ({
 
                         <div className="p-6 border-t border-border bg-surfaceAlt/50">
                             <Button
-                                variant="warning"
+                                variant="primary"
                                 onClick={handleSave}
-                                disabled={!isReadyToSubmit || isSubmitting}
+                                disabled={!isReadyToSubmit}
+                                loading={isSubmitting}
                                 className="w-full h-11 font-medium shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:shadow-none"
                             >
-                                {isSubmitting ? (
-                                    <span className="flex items-center gap-2">
-                                        <span className="animate-spin w-4 h-4 border-2 border-white/30 border-t-white rounded-full" />
-                                        Saving Grades...
-                                    </span>
-                                ) : (
-                                    <span className="flex items-center gap-2">
-                                        <CheckCircle className="w-4 h-4" /> Submit Grades
-                                    </span>
-                                )}
+                                <CheckCircle className="w-4 h-4" /> Submit grades
                             </Button>
                         </div>
                     </div>

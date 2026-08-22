@@ -4,9 +4,9 @@ import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   FileText, Github, Calendar, Users, UserCheck, Filter, SlidersHorizontal,
-  ChevronRight, ChevronDown, ChevronUp, Clock, Eye, EyeOff, Video, MessageSquare, ShieldCheck
+  ChevronRight, ChevronDown, ChevronUp, Clock, Eye, EyeOff, Video, MessageSquare
 } from 'lucide-react';
-import { GlassCard } from '../../components/ui/GlassCard';
+import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Button, Input, Label } from '../../components/ui';
 import { Badge } from '../../components/ui/Badge';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
@@ -17,7 +17,8 @@ import { DomComponent } from '../../types/track';
 import { SoloGradingModal } from './components/SoloGradingModal';
 import { GroupGradingModal } from './components/GroupGradingModal';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { FacultyAssessmentSkeleton } from '../../components/assessment/AssessmentSkeleton';
+import { FacultyAssessmentPageSkeleton } from './FacultyPageSkeletons';
+import { toastAfterClose } from '../../hooks/ui/toastAfterClose';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { PageHeader } from '../../components/layout/PageHeader';
 
@@ -417,7 +418,7 @@ export function FacultyAssessmentPage() {
       });
 
       if (response.success) {
-        toast.success('Grade submitted successfully');
+        toastAfterClose('Grade submitted successfully');
         setConfirmSolo(null);
         setGradingSolo(null);
         fetchRoster();
@@ -453,7 +454,7 @@ export function FacultyAssessmentPage() {
 
       const failed = results.filter(r => !r.success);
       if (failed.length === 0) {
-        toast.success(`Successfully graded all ${unit.members.length} students`);
+        toastAfterClose(`Graded all ${unit.members.length} students successfully`);
         setConfirmGroup(null);
         setGradingGroup(null);
         fetchRoster();
@@ -466,7 +467,7 @@ export function FacultyAssessmentPage() {
   };
 
   if (initializing) {
-    return <FacultyAssessmentSkeleton />;
+    return <FacultyAssessmentPageSkeleton />;
   }
 
   if (roster.length === 0) {
@@ -474,12 +475,10 @@ export function FacultyAssessmentPage() {
       <div className="min-h-[70vh] flex items-center justify-center">
         <EmptyState
           variant="empty"
-          theme="amber"
-          icon={ShieldCheck}
-          subtitle="NOT ELIGIBLE"
-          title="Assessment Access Restricted"
-          description="You do not have any student working under you to grade."
-          subDescription="Only faculty with accepted applications can access assessment features."
+          icon={Users}
+          subtitle="Assessment"
+          title="No students assigned yet"
+          description="When students are assigned to your projects, they will appear here for grading."
         />
       </div>
     );
@@ -496,7 +495,6 @@ export function FacultyAssessmentPage() {
     <>
       <PageHeader
         title={headerTitle}
-        description="Review submissions and provide grades"
         icon={selectedDomComponent?.kind === 'external' ? <UserCheck className="w-6 h-6" /> : <Users className="w-6 h-6" />}
         actions={selectedTrackId && trackVisibility[selectedTrackId] !== undefined ? (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-surfaceAlt text-textSecondary text-xs font-medium rounded-full">
@@ -553,9 +551,7 @@ export function FacultyAssessmentPage() {
         {/* Content */}
         <div className="space-y-6">
           {loading ? (
-            <div className="py-12">
-              <FacultyAssessmentSkeleton />
-            </div>
+            <FacultyAssessmentPageSkeleton />
           ) : !selectedDomComponent ? (
             <div className="py-12 flex flex-col items-center justify-center text-center opacity-60">
               <FileText className="w-12 h-12 text-textSecondary mb-3" />
@@ -615,16 +611,20 @@ export function FacultyAssessmentPage() {
                 </div>
 
                 {filteredUnits.length === 0 ? (
-                  <div className="py-12 flex flex-col items-center justify-center text-center opacity-60">
-                    <Filter className="w-12 h-12 text-textSecondary mb-3" />
-                    <p className="text-textSecondary font-medium">No students match your filters</p>
-                    <button
-                      onClick={() => { setFilterStatus('All'); setFilterType('All'); }}
-                      className="text-warning text-sm mt-2 hover:underline"
-                    >
-                      Clear filters
-                    </button>
-                  </div>
+                  <EmptyState
+                    variant="filtered-out"
+                    size="sm"
+                    title="No students match your filters"
+                    description="Try adjusting the status or type filters, or clear them to see everyone."
+                    action={
+                      <Button
+                        variant="outline"
+                        onClick={() => { setFilterStatus('All'); setFilterType('All'); }}
+                      >
+                        Clear filters
+                      </Button>
+                    }
+                  />
                 ) : (
                   <div className="grid gap-4">
                     {filteredUnits.map(({ unit, status, isPublished, submission }) => {
@@ -643,29 +643,39 @@ export function FacultyAssessmentPage() {
                           {/* Item 24: the whole card toggles expand/collapse on click; every
                               nested interactive element (grade button, deliverable links)
                               stops propagation so it doesn't also trigger the toggle. */}
-                          <GlassCard
-                            className="group relative overflow-hidden transition-all hover:shadow-md border-l-4 border-l-transparent hover:border-l-warning"
-                            onClick={() => setExpandedUnitKey(isExpanded ? null : unit.key)}
+                          <SurfaceCard
+                            className="group relative overflow-hidden cursor-pointer border-l-4 border-l-transparent hover:border-l-primary p-0"
                           >
-                            <div className="p-5">
+                            <div
+                              className="p-5"
+                              onClick={() => setExpandedUnitKey(isExpanded ? null : unit.key)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setExpandedUnitKey(isExpanded ? null : unit.key);
+                                }
+                              }}
+                              role="button"
+                              tabIndex={0}
+                            >
                               <div className="flex flex-col md:flex-row md:items-center gap-4 justify-between">
                                 <div className="min-w-0 flex-1 space-y-2">
                                   <div className="flex items-start justify-between md:justify-start gap-4">
                                     <div className="min-w-0">
-                                      <h3 className="text-lg font-bold text-text group-hover:text-warning transition-colors leading-tight flex items-center gap-2">
+                                      <h3 className="text-lg font-bold text-text group-hover:text-primary transition-colors leading-tight flex items-center gap-2">
                                         <span className="truncate">{unit.project?.title || 'Untitled Project'}</span>
                                         {isExpanded ? <ChevronUp className="w-4 h-4 shrink-0 text-textSecondary" /> : <ChevronDown className="w-4 h-4 shrink-0 text-textSecondary" />}
                                       </h3>
                                       <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                                        <Badge variant={unit.isGroup ? 'secondary' : 'outline'} className="text-[10px] h-5 px-2 bg-warning/10 text-warning border-warning/20">
-                                          {unit.isGroup ? 'GROUP' : 'SOLO'}
+                                        <Badge variant={unit.isGroup ? 'secondary' : 'outline'} className="text-[10px] h-5 px-2 bg-primary/10 text-primary border-primary/20">
+                                          {unit.isGroup ? 'Group' : 'Solo'}
                                         </Badge>
 
                                         <div className="flex items-center gap-2">
                                           {unit.isGroup ? (
                                             <div className="flex -space-x-1.5 overflow-hidden p-0.5">
                                               {unit.members.slice(0, 3).map((m, i) => (
-                                                <div key={i} className="w-6 h-6 rounded-full border-2 border-surface bg-warning/20 flex items-center justify-center text-[10px] font-bold text-warning shadow-sm" title={m.student.name}>
+                                                <div key={i} className="w-6 h-6 rounded-full border-2 border-surface bg-primary/20 flex items-center justify-center text-[10px] font-bold text-primary shadow-sm" title={m.student.name}>
                                                   {m.student.name?.charAt(0)}
                                                 </div>
                                               ))}
@@ -676,7 +686,7 @@ export function FacultyAssessmentPage() {
                                               )}
                                             </div>
                                           ) : (
-                                            <div className="w-6 h-6 rounded-full bg-warning/20 border-2 border-surface flex items-center justify-center text-[10px] font-bold text-warning shadow-sm">
+                                            <div className="w-6 h-6 rounded-full bg-primary/20 border-2 border-surface flex items-center justify-center text-[10px] font-bold text-primary shadow-sm">
                                               {unit.members[0]?.student.name?.charAt(0)}
                                             </div>
                                           )}
@@ -747,7 +757,7 @@ export function FacultyAssessmentPage() {
 
                                   {isExpanded && submission?.comments && (
                                     <div
-                                      className="mt-2 p-3 bg-warning/10 rounded-lg border border-warning/20 text-sm text-text italic"
+                                      className="mt-2 p-3 bg-surfaceAlt rounded-lg border border-border text-sm text-text italic"
                                       onClick={(e) => e.stopPropagation()}
                                     >
                                       "{submission.comments}"
@@ -778,7 +788,7 @@ export function FacultyAssessmentPage() {
                                   )}
 
                                   <Button
-                                    variant={isGraded ? 'default' : 'warning'}
+                                    variant={isGraded ? 'default' : 'primary'}
                                     onClick={(e) => { e.stopPropagation(); openGradingModal(unit, submission); }}
                                     className="min-w-[120px]"
                                   >
@@ -788,7 +798,7 @@ export function FacultyAssessmentPage() {
                                 </div>
                               </div>
                             </div>
-                          </GlassCard>
+                          </SurfaceCard>
                         </motion.div>
                       );
                     })}
@@ -811,7 +821,7 @@ export function FacultyAssessmentPage() {
                         const maxGrade = logs.length * 5;
 
                         return (
-                          <GlassCard key={projectIdKey} className="p-6">
+                          <SurfaceCard key={projectIdKey} static className="p-6">
                             <button
                               onClick={() => setSelectedProjectLogs(isExpanded ? null : logs)}
                               className="w-full flex flex-wrap items-center justify-between gap-3 text-left"
@@ -819,7 +829,7 @@ export function FacultyAssessmentPage() {
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-3 mb-1">
                                   <h3 className="truncate text-lg font-semibold text-text">{projectTitle}</h3>
-                                  <span className="shrink-0 px-3 py-1 bg-warning/10 text-warning text-sm font-bold rounded-xl border border-warning/20">
+                                  <span className="shrink-0 px-3 py-1 bg-primary/10 text-primary text-sm font-bold rounded-lg border border-primary/20">
                                     {totalGrade}/{maxGrade} marks
                                   </span>
                                 </div>
@@ -910,7 +920,7 @@ export function FacultyAssessmentPage() {
                                 ))}
                               </div>
                             )}
-                          </GlassCard>
+                          </SurfaceCard>
                         );
                       })}
                   </div>

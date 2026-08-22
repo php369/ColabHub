@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
-import { Calendar, Video, CheckCircle, XCircle, Clock, Plus, AlertCircle, MapPin, Users, FileText, ChevronRight, Link, Pencil, Ban, RotateCcw, Eye, CalendarClock } from 'lucide-react';
+import { Calendar, Video, CheckCircle, XCircle, Clock, Plus, AlertCircle, MapPin, Users, FileText, ChevronRight, Link, Pencil, Ban, RotateCcw, Eye, RotateCw } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -16,13 +16,15 @@ import { Badge } from '../../components/ui/Badge';
 import { Avatar } from '../../components/ui/Avatar';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { toast } from 'sonner';
+import { toastAfterClose } from '../../hooks/ui/toastAfterClose';
 import { userService } from '../../services/userService';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
 import { DurationInput } from '../../components/ui/DurationInput';
 import { CalendarConnectCard } from '../../components/meetings/CalendarConnectCard';
 import { MomPdfViewer } from '../../components/meetings/MomPdfViewer';
-import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { PageEmptyRegion, StudentPageRoot } from '../../components/layout/PageEmptyRegion';
+import { FacultyMeetingsPageSkeleton } from './FacultyPageSkeletons';
 import { formatMeetingTime } from '../../utils/meetingFormat';
 import { cn } from '../../utils/cn';
 import {
@@ -117,8 +119,10 @@ export function FacultyMeetingsPage() {
       durationMinutes: scheduleData.durationMinutes,
     }, {
       onSuccess: () => {
+        toast.dismiss();
         setShowScheduleModal(false);
         setScheduleData({ projectId: '', meetingDate: '', meetUrl: '', mode: 'online', location: '', durationMinutes: 30 });
+        toastAfterClose('Meeting scheduled successfully');
       },
     });
   };
@@ -132,7 +136,13 @@ export function FacultyMeetingsPage() {
       location: editMeeting.location,
       meetingLink: editMeeting.meetUrl,
       durationMinutes: editMeeting.durationMinutes,
-    }, { onSuccess: () => setEditMeeting(null) });
+    }, {
+      onSuccess: () => {
+        toast.dismiss();
+        setEditMeeting(null);
+        toastAfterClose('Meeting updated');
+      },
+    });
   };
 
   const cancelMeetingHandler = (meetingId: string) => {
@@ -154,7 +164,13 @@ export function FacultyMeetingsPage() {
   const submitAttendance = () => {
     if (!attendanceMeeting) return;
     const attendees = Object.entries(attendance).map(([studentId, present]) => ({ studentId, present }));
-    endMeeting.mutate({ meetingId: attendanceMeeting._id, attendees }, { onSuccess: () => setAttendanceMeeting(null) });
+    endMeeting.mutate({ meetingId: attendanceMeeting._id, attendees }, {
+      onSuccess: () => {
+        toast.dismiss();
+        setAttendanceMeeting(null);
+        toastAfterClose('Meeting ended and attendance recorded');
+      },
+    });
   };
 
   // --- Reschedule requests (item 10) -----------------------------------------
@@ -168,10 +184,12 @@ export function FacultyMeetingsPage() {
   const approveMomHandler = (approved: boolean, facultyNotes?: string) => {
     if (!selectedLog) return;
     approveMom.mutate({ meetingId: selectedLog._id, approved, facultyNotes }, {
-      onSuccess: () => {
+      onSuccess: (_data, vars) => {
+        toast.dismiss();
         setSelectedLog(null);
         setShowRejectModal(false);
         setRejectNotes('');
+        toastAfterClose(vars.approved ? 'MoM approved and signed' : 'MoM sent back for changes');
       },
     });
   };
@@ -184,8 +202,8 @@ export function FacultyMeetingsPage() {
       const updated = await userService.updateProfile({ cabinLocation });
       if (updated) {
         updateUser(updated);
-        toast.success('Cabin location updated');
         setEditingCabin(false);
+        toastAfterClose('Cabin location updated');
       }
     } catch (error: any) {
       toast.error(error.message || 'Failed to update cabin location');
@@ -205,20 +223,62 @@ export function FacultyMeetingsPage() {
   const pendingLogs = supervisorMeetings.filter(m => m.status === 'mom-submitted');
   const approvedLogs = supervisorMeetings.filter(m => m.status === 'approved');
 
-  const loading = scheduleMeeting.isPending || editMeetingMutation.isPending || endMeeting.isPending || approveMom.isPending;
+  if (initialLoading) return <FacultyMeetingsPageSkeleton />;
 
-  if (initialLoading) return <DashboardPageSkeleton />;
+  const queryError = meetingsQuery.isError || allProjectsQuery.isError || applicationsQuery.isError;
+  const refetchAll = () => {
+    void meetingsQuery.refetch();
+    void allProjectsQuery.refetch();
+    void applicationsQuery.refetch();
+  };
+
+  if (queryError) {
+    return (
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="error"
+            title="Couldn't load meetings"
+            description="Something went wrong while fetching your meetings."
+            action={
+              <Button onClick={refetchAll} className="gap-2">
+                <RotateCw className="h-4 w-4" /> Retry
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
+    );
+  }
+
+  if (!hasAssignments) {
+    return (
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="empty"
+            theme="slate"
+            size="lg"
+            icon={Users}
+            subtitle="Meetings"
+            title="No students assigned"
+            description="You have not been assigned any students or groups yet. Meetings will be available once students are assigned to your projects."
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
+    );
+  }
 
   return (
     <>
       <PageHeader
         title="Meetings & Logs"
         description="Manage your schedule and review student MoM submissions"
-        actions={hasAssignments ? (
-          <Button variant="primary" onClick={() => setShowScheduleModal(true)} className="shadow-lg shadow-primary/20">
-            <Plus className="w-4 h-4 mr-2" /> Schedule Meeting
+        actions={
+          <Button variant="primary" onClick={() => setShowScheduleModal(true)}>
+            <Plus className="w-4 h-4 mr-2" /> Schedule meeting
           </Button>
-        ) : undefined}
+        }
       />
 
       <div className="lg:px-6 lg:pb-6">
@@ -226,7 +286,7 @@ export function FacultyMeetingsPage() {
       {/* Incoming meeting requests — absorbed from the retired application-phase "Meeting requests" tab */}
       {pendingRequests.length > 0 && (
         <div className="space-y-3">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-textSecondary">Incoming meeting requests</h2>
+          <h2 className="text-sm font-semibold text-text">Incoming meeting requests</h2>
           <div className="space-y-3">
             {pendingRequests.map(r => (
               <RequestInboxCard
@@ -244,7 +304,7 @@ export function FacultyMeetingsPage() {
       {rescheduleRequests.length > 0 && (
         <Card className="border-warning/30 bg-warning/10">
           <CardContent className="p-4 space-y-3">
-            <h3 className="text-sm font-semibold text-warning flex items-center gap-2"><RotateCcw className="w-4 h-4" /> Pending Reschedule Requests</h3>
+            <h3 className="text-sm font-semibold text-warning flex items-center gap-2"><RotateCcw className="w-4 h-4" /> Pending reschedule requests</h3>
             {rescheduleRequests.map((r) => (
               <div key={r._id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-surface rounded-lg border border-warning/20">
                 <div className="text-sm text-text">
@@ -273,16 +333,6 @@ export function FacultyMeetingsPage() {
 
         <AnimatePresence mode="wait">
           <TabsContent key="meetings" value="meetings" className="space-y-6 focus-visible:outline-none">
-            {!hasAssignments ? (
-              <EmptyState
-                variant="empty"
-                theme="slate"
-                icon={Users}
-                title="No Students Assigned"
-                description="You haven't been assigned any students or groups yet. Meetings will be available once students are assigned to your projects."
-              />
-            ) : (
-              <>
             <div className="flex items-center gap-4 border-b border-border pb-4 overflow-x-auto">
               <div className="flex gap-2">
                 {(['upcoming', 'past'] as const).map((tab) => (
@@ -298,8 +348,8 @@ export function FacultyMeetingsPage() {
 
             {meetingsSubTab === 'upcoming' ? (
               upcoming.length === 0 ? (
-                <EmptyState variant="empty" theme="cyan" icon={Calendar} title="No Scheduled Meetings" description="Schedule one to touch base with your students."
-                  action={<Button variant="primary" onClick={() => setShowScheduleModal(true)}><Plus className="w-4 h-4 mr-2" />Schedule Meeting</Button>} />
+                <EmptyState variant="empty" theme="cyan" icon={Calendar} title="No scheduled meetings" description="Schedule a meeting to check in with your students."
+                  action={<Button variant="primary" onClick={() => setShowScheduleModal(true)}><Plus className="w-4 h-4 mr-2" />Schedule meeting</Button>} />
               ) : (
                 <div className="space-y-3">
                   {upcoming.map((meeting) => (
@@ -344,7 +394,7 @@ export function FacultyMeetingsPage() {
                             </>
                           ) : (
                             <span className="inline-flex items-center gap-1.5 py-1.5 text-xs text-textSecondary">
-                              <AlertCircle className="w-3.5 h-3.5" /> Waiting on group leader's MoM
+                              <AlertCircle className="w-3.5 h-3.5" /> Waiting for the group leader's MoM
                             </span>
                           )}
                         </div>
@@ -355,7 +405,7 @@ export function FacultyMeetingsPage() {
               )
             ) : (
               past.length === 0 ? (
-                <EmptyState variant="empty" theme="slate" icon={Clock} title="No Past Meetings" description="Approved and cancelled meetings will appear here." />
+                <EmptyState variant="empty" theme="slate" icon={Clock} title="No past meetings" description="Approved and cancelled meetings will appear here." />
               ) : (
                 <div className="divide-y divide-border rounded-lg border border-border">
                   {past.map((meeting) => (
@@ -379,8 +429,6 @@ export function FacultyMeetingsPage() {
                 </div>
               )
             )}
-              </>
-            )}
           </TabsContent>
 
           <TabsContent key="logs" value="logs" className="space-y-6 focus-visible:outline-none">
@@ -399,7 +447,7 @@ export function FacultyMeetingsPage() {
 
             {logsSubTab === 'pending' ? (
               pendingLogs.length === 0 ? (
-                <EmptyState variant="empty" theme="emerald" icon={CheckCircle} title="All caught up!" description="No MoM submissions pending review." />
+                <EmptyState variant="empty" theme="emerald" icon={CheckCircle} title="All caught up" description="No MoM submissions are pending review." />
               ) : (
                 <div className="grid gap-4">
                   {pendingLogs.map((log) => (
@@ -478,7 +526,7 @@ export function FacultyMeetingsPage() {
                       />
                     ) : (
                       <p className="text-sm text-textSecondary truncate">
-                        {user?.cabinLocation || 'Not set yet — add it so students know where to find you.'}
+                        {user?.cabinLocation || 'Not set — add your location so students know where to find you.'}
                       </p>
                     )}
                   </div>
@@ -487,8 +535,8 @@ export function FacultyMeetingsPage() {
                   {editingCabin ? (
                     <>
                       <Button size="sm" variant="ghost" onClick={cancelEditCabin} disabled={savingCabin}>Cancel</Button>
-                      <Button size="sm" variant="outline" onClick={saveCabinLocation} disabled={savingCabin || !cabinLocation.trim()}>
-                        {savingCabin ? 'Saving...' : 'Save'}
+                      <Button size="sm" variant="outline" onClick={saveCabinLocation} disabled={!cabinLocation.trim()} loading={savingCabin}>
+                        Save
                       </Button>
                     </>
                   ) : (
@@ -559,8 +607,8 @@ export function FacultyMeetingsPage() {
             )}
             <DialogFooter className="pt-2">
               <Button type="button" variant="ghost" onClick={() => setShowScheduleModal(false)}>Cancel</Button>
-              <Button type="submit" variant="primary" className="min-w-[150px]" disabled={scheduleMeeting.isPending}>
-                {scheduleMeeting.isPending ? <><Clock className="w-4 h-4 mr-2 animate-spin" />Scheduling...</> : <><Plus className="w-4 h-4 mr-2" />Schedule Meeting</>}
+              <Button type="submit" variant="primary" className="min-w-[150px]" loading={scheduleMeeting.isPending}>
+                <Plus className="w-4 h-4 mr-2" />Schedule meeting
               </Button>
             </DialogFooter>
           </form>
@@ -596,7 +644,7 @@ export function FacultyMeetingsPage() {
           )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setEditMeeting(null)}>Cancel</Button>
-            <Button variant="primary" onClick={submitEdit} disabled={loading}>Save Changes</Button>
+            <Button variant="primary" onClick={submitEdit} loading={editMeetingMutation.isPending}>Save changes</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -624,8 +672,8 @@ export function FacultyMeetingsPage() {
           )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setAttendanceMeeting(null)}>Cancel</Button>
-            <Button variant="primary" onClick={submitAttendance} disabled={loading}>
-              {loading ? 'Saving...' : 'End Meeting'}
+            <Button variant="primary" onClick={submitAttendance} loading={endMeeting.isPending}>
+              End meeting
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -644,11 +692,11 @@ export function FacultyMeetingsPage() {
             <div className="max-h-[60vh] overflow-y-auto pr-4 space-y-6 pt-2">
               <div className="grid grid-cols-2 gap-4">
                 <div className="p-4 rounded-xl bg-surfaceAlt space-y-1">
-                  <p className="text-xs font-semibold text-textSecondary uppercase">Meeting Date</p>
+                  <p className="text-xs font-semibold text-textSecondary">Meeting date</p>
                   <p className="font-medium text-text">{formatMeetingTime(selectedLog.meetingDate)}</p>
                 </div>
                 <div className="p-4 rounded-xl bg-surfaceAlt space-y-1">
-                  <p className="text-xs font-semibold text-textSecondary uppercase">Attendance</p>
+                  <p className="text-xs font-semibold text-textSecondary">Attendance</p>
                   <p className="font-medium text-text">{selectedLog.attendees?.filter((a) => a.present).length || 0} / {selectedLog.attendees?.length || 0} Present</p>
                 </div>
               </div>
@@ -666,8 +714,8 @@ export function FacultyMeetingsPage() {
                 )}
               </div>
               <div className="flex gap-3 pt-4 border-t border-border">
-                <Button variant="success" className="flex-1" onClick={() => approveMomHandler(true)} disabled={loading}>
-                  <CheckCircle className="w-4 h-4 mr-2" /> {loading ? 'Signing...' : 'Approve & Sign'}
+                <Button variant="success" className="flex-1" onClick={() => approveMomHandler(true)} loading={approveMom.isPending}>
+                  <CheckCircle className="w-4 h-4 mr-2" /> Approve and sign
                 </Button>
                 <Button variant="outline" className="flex-1 border-error/30 text-error hover:bg-error/10" onClick={() => setShowRejectModal(true)}>
                   <XCircle className="w-4 h-4 mr-2" /> Send Back
@@ -690,7 +738,7 @@ export function FacultyMeetingsPage() {
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setShowRejectModal(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={() => approveMomHandler(false, rejectNotes)} disabled={loading || !rejectNotes.trim()}>Submit</Button>
+            <Button variant="destructive" onClick={() => approveMomHandler(false, rejectNotes)} disabled={!rejectNotes.trim()} loading={approveMom.isPending}>Submit</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -699,7 +747,15 @@ export function FacultyMeetingsPage() {
       <RespondRequestDialog
         request={respondingTo}
         onClose={() => setRespondingTo(null)}
-        onSubmit={(vars) => respondRequest.mutate(vars, { onSuccess: () => setRespondingTo(null) })}
+        onSubmit={(vars) => respondRequest.mutate(vars, {
+          onSuccess: (_data, submitted) => {
+            toast.dismiss();
+            setRespondingTo(null);
+            toastAfterClose(
+              submitted.counterSlot && submitted.requiresApproval ? 'New time proposed' : 'Meeting confirmed',
+            );
+          },
+        })}
         isPending={respondRequest.isPending}
       />
 
@@ -711,7 +767,13 @@ export function FacultyMeetingsPage() {
             <DialogDescription>The student(s) will be notified. You can add a note.</DialogDescription>
           </DialogHeader>
           <DeclineRequestForm
-            onSubmit={(note) => decliningRequest && declineRequest.mutate({ id: decliningRequest._id, note }, { onSuccess: () => setDecliningRequest(null) })}
+            onSubmit={(note) => decliningRequest && declineRequest.mutate({ id: decliningRequest._id, note }, {
+              onSuccess: () => {
+                toast.dismiss();
+                setDecliningRequest(null);
+                toastAfterClose('Request declined');
+              },
+            })}
             isPending={declineRequest.isPending}
             onCancel={() => setDecliningRequest(null)}
           />
@@ -781,8 +843,8 @@ function DeclineRequestForm({ onSubmit, isPending, onCancel }: { onSubmit: (note
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button variant="destructive" disabled={isPending} onClick={() => onSubmit(note || undefined)}>
-          {isPending ? 'Working…' : 'Decline request'}
+        <Button variant="destructive" loading={isPending} onClick={() => onSubmit(note || undefined)}>
+          Decline request
         </Button>
       </DialogFooter>
     </>
@@ -907,8 +969,8 @@ function RespondRequestDialog({ request, onClose, onSubmit, isPending }: {
 
         <DialogFooter>
           <Button variant="outline" onClick={() => { onClose(); reset(); }}>Cancel</Button>
-          <Button variant="primary" disabled={isPending} onClick={submit}>
-            {isPending ? 'Working…' : mode === 'counter' && requiresApproval ? 'Send proposed time' : 'Confirm meeting'}
+          <Button variant="primary" loading={isPending} onClick={submit}>
+            {mode === 'counter' && requiresApproval ? 'Send proposed time' : 'Confirm meeting'}
           </Button>
         </DialogFooter>
       </DialogContent>

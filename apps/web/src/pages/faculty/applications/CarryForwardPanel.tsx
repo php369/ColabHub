@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { History, Users as UsersIcon, User as UserIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Textarea } from '../../../components/ui/Textarea';
@@ -12,6 +12,8 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
 import { SkeletonList } from '../../../components/ui/skeletons';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { toastAfterClose } from '../../../hooks/ui/toastAfterClose';
 
 interface CarryForwardMember {
   userId: { _id: string; name: string; email: string; studentId?: string } | string;
@@ -35,6 +37,13 @@ const STATUS_VARIANT = {
   declined: 'error',
   cancelled: 'secondary',
 } as const;
+
+const STATUS_LABEL: Record<CarryForwardRequest['status'], string> = {
+  pending: 'Pending',
+  approved: 'Approved',
+  declined: 'Declined',
+  cancelled: 'Cancelled',
+};
 
 /**
  * P7 (D6/D7) — faculty side of carry-forward: review a former student's
@@ -62,12 +71,13 @@ export function CarryForwardPanel() {
       return res.data;
     },
     onSuccess: (_data, vars) => {
-      toast.success(vars.action === 'approve'
-        ? 'Carry-forward approved — the group and project are live'
-        : 'Carry-forward declined');
-      queryClient.invalidateQueries({ queryKey: ['faculty-carry-forward-requests'] });
+      toast.dismiss();
       setDecision(null);
       setNote('');
+      queryClient.invalidateQueries({ queryKey: ['faculty-carry-forward-requests'] });
+      toastAfterClose(vars.action === 'approve'
+        ? 'Carry-forward approved — the group and project are live'
+        : 'Carry-forward declined');
     },
     onError: (e: any) => toast.error(e?.message || 'Action failed'),
   });
@@ -85,23 +95,28 @@ export function CarryForwardPanel() {
       {isLoading ? (
         <SkeletonList count={2} />
       ) : pending.length === 0 && decided.length === 0 && (
-        <GlassCard className="p-8 text-center">
-          <p className="text-sm text-muted-foreground">
-            No continuation requests yet. When a former student asks to carry a completed project into this term, it shows up here.
-          </p>
-        </GlassCard>
+        <EmptyState
+          variant="empty"
+          size="sm"
+          theme="slate"
+          icon={History}
+          title="No continuation requests yet"
+          description="When a former student asks to carry a completed project into this term, it will appear here."
+        />
       )}
 
       {pending.map(req => (
-        <GlassCard key={req._id} className="p-5">
+        <SurfaceCard key={req._id} static className="p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h3 className="truncate text-sm font-semibold">{req.sourceProjectId.title}</h3>
-                <Badge variant={STATUS_VARIANT[req.status]} size="sm">{req.status}</Badge>
+                <Badge variant={STATUS_VARIANT[req.status]} size="sm">{STATUS_LABEL[req.status]}</Badge>
               </div>
               <p className="mt-1 text-sm text-muted-foreground">
-                Requested by {req.requestedById?.name ?? 'a former member'} · {new Date(req.createdAt).toLocaleDateString()}
+                Requested by {req.requestedById?.name ?? 'a former member'}
+                {' · '}
+                {new Date(req.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
               </p>
               <div className="mt-3">
                 <p className="text-xs font-medium text-muted-foreground">Original team</p>
@@ -113,7 +128,7 @@ export function CarryForwardPanel() {
                         {person?.name === req.requestedById?.name ? <UsersIcon className="h-3.5 w-3.5 text-muted-foreground" /> : <UserIcon className="h-3.5 w-3.5 text-muted-foreground" />}
                         <span>{person?.name ?? 'Unknown'}</span>
                         <Badge variant={m.eligible ? 'success' : 'error'} size="sm">
-                          {m.eligible ? 'eligible' : (m.reason ?? 'not eligible')}
+                          {m.eligible ? 'Eligible' : (m.reason ?? 'Not eligible')}
                         </Badge>
                       </li>
                     );
@@ -130,7 +145,7 @@ export function CarryForwardPanel() {
               </Button>
             </div>
           </div>
-        </GlassCard>
+        </SurfaceCard>
       ))}
 
       {decided.length > 0 && (
@@ -142,7 +157,7 @@ export function CarryForwardPanel() {
                 <p className="text-sm font-medium">{req.sourceProjectId.title}</p>
                 {req.decisionReason && <p className="text-xs text-muted-foreground">{req.decisionReason}</p>}
               </div>
-              <Badge variant={STATUS_VARIANT[req.status]} size="sm">{req.status}</Badge>
+              <Badge variant={STATUS_VARIANT[req.status]} size="sm">{STATUS_LABEL[req.status]}</Badge>
             </div>
           ))}
         </div>
@@ -170,10 +185,11 @@ export function CarryForwardPanel() {
             <Button variant="outline" onClick={() => setDecision(null)}>Cancel</Button>
             <Button
               variant={decision?.action === 'approve' ? 'primary' : 'destructive'}
-              disabled={decide.isPending || (decision?.action === 'decline' && note.trim().length < 5)}
+              disabled={decision?.action === 'decline' && note.trim().length < 5}
+              loading={decide.isPending}
               onClick={() => decision && decide.mutate(decision)}
             >
-              {decide.isPending ? 'Working…' : decision?.action === 'approve' ? 'Approve' : 'Decline'}
+              {decision?.action === 'approve' ? 'Approve' : 'Decline'}
             </Button>
           </DialogFooter>
         </DialogContent>

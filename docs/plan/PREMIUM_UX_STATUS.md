@@ -16,7 +16,7 @@ legible, not a wall of text.
 | V2 | Public surfaces | DONE | 2026-08-11 | 797294c |
 | V3 | Institute onboarding + DNS verification + frozen-dashboard screens | TODO | | |
 | V4 | Student pages | DONE | 2026-08-11 | e901ab8 |
-| V5 | Faculty/Coordinator pages | TODO | | |
+| V5 | Faculty pages (Home, Projects, Applications, Assessment, Meetings, Panel Duties; Control Panel deferred) | DONE | 2026-08-22 | pending commit |
 | V6 | Admin + Institute-admin pages | TODO | | |
 | V7 | View-only pages | TODO | | |
 | V8 | Shared surfaces (Profile+Settings merge, Notifications, etc.) | TODO | | |
@@ -778,3 +778,39 @@ Owner screenshots: empties/skeletons only horizontally centred; Applications tit
 **Verification:**
 - `pnpm --filter web build:check` — green (2026-08-22 re-pass).
 - Owner re-verify on 5173 before Faculty V5.
+
+### V5 — Faculty pages (2026-08-22)
+
+Faculty premium UX pass across Home + five shared routes. Coordinator Home and Control Panel explicitly **deferred**; shared route components polish automatically for coordinator.
+
+**Student contract inherited:** `SurfaceCard`, dashed `EmptyState`, `StudentPageRoot`/`PageEmptyRegion` gates, calm centred `FacultyPageSkeletons`, no title flash during skeleton, `toastAfterClose`, `Button loading`, Dialog blur (`bg-black/80 backdrop-blur-sm`), bare Home `PageHeader` icon, British production copy, multi-colour nav unchanged.
+
+**F0 — Primitives:**
+- `FacultyPageSkeletons.tsx` — centred shells for Projects, Applications, Assessment, Meetings, Panel Duties.
+- `SurfaceCard.tsx` — accepts div props (`onClick`, `style`) for clickable tiles.
+
+**F1 — Home:**
+- `FacultyDashboard.tsx` — GlassCard → SurfaceCard; sentence-case stat labels; section empties via `EmptyState`; meeting-request banner deep-link fixed → `/dashboard/faculty/meetings`.
+- `DashboardPage.tsx` — faculty Home `iconVariant="bare"`.
+
+**F2 — Projects:**
+- `ProjectsPage.tsx` — gate empty via `PageEmptyRegion`; error EmptyState; dashed canonical empties; `toastAfterClose`.
+- `ProjectCard.tsx`, `ProjectForm.tsx`, `ProjectDetailsModal.tsx` — SurfaceCard / Dialog polish; `Button loading`.
+- Removed dead `ActiveProposalEmptyState.tsx`.
+
+**F3 — Applications:**
+- `FacultyApplicationsPage.tsx` + Join/Extension/Carry panels — SurfaceCard, skeleton without title flash, empty vs filtered-out, humanised status badges, `toastAfterClose`.
+
+**F4 — Assessment:**
+- `AssessmentPage.tsx` — SurfaceCard rows, honest empty copy, `filtered-out` state, primary accent (amber warnings only).
+- `SoloGradingModal.tsx`, `GroupGradingModal.tsx` — de-shouted labels, `rounded-lg`, `Button loading`, `toastAfterClose` on grade save.
+
+**F5 — Meetings:**
+- `MeetingsPage.tsx` — no-assignment gate (full empty only); `FacultyMeetingsPageSkeleton`; query error Retry; British copy; no `shadow-primary` on Schedule CTA; dialog `toastAfterClose` + `Button loading`.
+
+**F6 — Panel Duties:**
+- `PanelDutiesPage.tsx` — SurfaceCard duties, bare icon PageHeader, `FacultyPanelDutiesPageSkeleton`; `MarksSheet` → Dialog with blur contract, design-system `Input`, `toastAfterClose`.
+
+**Verification:**
+- `pnpm --filter web build:check` — green (2026-08-22).
+- Live verify pending owner on 5173 (`__viewport.html`, faculty Home + five routes, light + dark). Control Panel not in scope.

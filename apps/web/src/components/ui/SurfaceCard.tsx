@@ -1,7 +1,7 @@
-import { ReactNode } from 'react';
+import { ReactNode, HTMLAttributes } from 'react';
 import { cn } from '../../utils/cn';
 
-interface SurfaceCardProps {
+interface SurfaceCardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
     children: ReactNode;
     className?: string;
     /** When true, skip hover lift — for static info blocks. */
@@ -9,7 +9,7 @@ interface SurfaceCardProps {
 }
 
 /** Hairline surface card — guide-compliant, no glass. */
-export function SurfaceCard({ children, className, static: isStatic }: SurfaceCardProps) {
+export function SurfaceCard({ children, className, static: isStatic, ...props }: SurfaceCardProps) {
     return (
         <div
             className={cn(
@@ -22,6 +22,7 @@ export function SurfaceCard({ children, className, static: isStatic }: SurfaceCa
                 ],
                 className
             )}
+            {...props}
         >
             {children}
         </div>

@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Maximize2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -13,6 +13,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
+import { EmptyState } from '../../../components/ui/EmptyState';
 
 interface ExtensionRequest {
   _id: string;
@@ -32,6 +33,13 @@ const STATUS_VARIANT = {
   rejected: 'error',
   cancelled: 'secondary',
 } as const;
+
+const STATUS_LABEL: Record<ExtensionRequest['status'], string> = {
+  pending: 'Pending',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  cancelled: 'Cancelled',
+};
 
 /**
  * Item 6 — faculty side of group-size extensions: request a higher member cap
@@ -91,15 +99,18 @@ export function ExtensionRequestsPanel({ myProjects }: {
       </div>
 
       {!requests?.length && (
-        <GlassCard className="p-8 text-center">
-          <p className="text-sm text-muted-foreground">
-            No extension requests yet. Use one when a group needs to grow beyond the track's member cap.
-          </p>
-        </GlassCard>
+        <EmptyState
+          variant="empty"
+          size="sm"
+          theme="violet"
+          icon={Maximize2}
+          title="No extension requests yet"
+          description="Use one when a group needs to grow beyond the track's member cap."
+        />
       )}
 
       {requests?.map(r => (
-        <GlassCard key={r._id} className="p-4">
+        <SurfaceCard key={r._id} static className="p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-sm font-medium">
@@ -107,14 +118,16 @@ export function ExtensionRequestsPanel({ myProjects }: {
                 <span className="ml-2 font-mono text-xs text-muted-foreground">{r.projectId.projectId}</span>
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Cap {r.currentMaxSize} → <b>{r.requestedMaxSize}</b> · {new Date(r.createdAt).toLocaleDateString()}
+                Cap {r.currentMaxSize} → <b>{r.requestedMaxSize}</b>
+                {' · '}
+                {new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
               </p>
-              <p className="mt-1 text-xs italic text-muted-foreground">“{r.reason}”</p>
-              {r.decisionNote && <p className="mt-1 text-xs text-muted-foreground">Coordinator: {r.decisionNote}</p>}
+              <p className="mt-1 text-xs italic text-muted-foreground">"{r.reason}"</p>
+              {r.decisionNote && <p className="mt-1 text-xs text-muted-foreground">Coordinator note: {r.decisionNote}</p>}
             </div>
-            <Badge variant={STATUS_VARIANT[r.status]}>{r.status}</Badge>
+            <Badge variant={STATUS_VARIANT[r.status]}>{STATUS_LABEL[r.status]}</Badge>
           </div>
-        </GlassCard>
+        </SurfaceCard>
       ))}
 
       <Dialog open={creating} onOpenChange={v => !v && setCreating(false)}>
@@ -148,15 +161,15 @@ export function ExtensionRequestsPanel({ myProjects }: {
               />
             </div>
             <div>
-              <Label htmlFor="ext-reason">Reason (min 10 characters)</Label>
+              <Label htmlFor="ext-reason">Reason (minimum 10 characters)</Label>
               <Textarea id="ext-reason" value={reason} onChange={e => setReason(e.target.value)} maxLength={1000} rows={3} />
             </div>
           </div>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreating(false)}>Cancel</Button>
-            <Button variant="primary" disabled={!valid || create.isPending} onClick={() => create.mutate()}>
-              {create.isPending ? 'Sending…' : 'Submit request'}
+            <Button variant="primary" disabled={!valid} loading={create.isPending} onClick={() => create.mutate()}>
+              Submit request
             </Button>
           </DialogFooter>
         </DialogContent>

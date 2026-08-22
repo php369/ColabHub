@@ -2,8 +2,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { toastAfterClose } from '../../../hooks/ui/toastAfterClose';
 
 interface FacultyJoinRequest {
   _id: string;
@@ -52,7 +54,7 @@ export function FacultyJoinRequestsPanel() {
       return res.data;
     },
     onSuccess: (_data, vars) => {
-      toast.success(vars.action === 'accept' ? 'Request accepted' : 'Request declined');
+      toastAfterClose(vars.action === 'accept' ? 'Request accepted' : 'Request declined');
       queryClient.invalidateQueries({ queryKey: ['faculty-join-requests'] });
     },
     onError: (e: any) => toast.error(e?.message || 'Failed to update request'),
@@ -66,16 +68,18 @@ export function FacultyJoinRequestsPanel() {
       </div>
 
       {!isLoading && !requests?.length && (
-        <GlassCard className="p-8 text-center">
-          <p className="text-sm text-muted-foreground">
-            Nothing waiting on you. Once one of your assigned projects has a member vacancy, students requesting to
-            join will need your approval here.
-          </p>
-        </GlassCard>
+        <EmptyState
+          variant="empty"
+          size="sm"
+          theme="cyan"
+          icon={UserCheck}
+          title="Nothing waiting on you"
+          description="Once one of your assigned projects has a member vacancy, students requesting to join will need your approval here."
+        />
       )}
 
       {requests?.map(r => (
-        <GlassCard key={r._id} className="p-4">
+        <SurfaceCard key={r._id} static className="p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-medium text-text">{requestSummary(r)}</p>
@@ -83,14 +87,16 @@ export function FacultyJoinRequestsPanel() {
                 {r.initiatorId?.studentId ? `${r.initiatorId.studentId} · ` : ''}
                 {r.initiatorId?.department ?? ''}
               </p>
-              {r.message && <p className="mt-1 text-xs italic text-muted-foreground">“{r.message}”</p>}
-              <p className="mt-1 text-xs text-muted-foreground">{new Date(r.createdAt).toLocaleDateString()}</p>
+              {r.message && <p className="mt-1 text-xs italic text-muted-foreground">"{r.message}"</p>}
+              <p className="mt-1 text-xs text-muted-foreground">
+                {new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+              </p>
             </div>
             <div className="flex shrink-0 gap-2">
               <Button
                 size="sm"
                 variant="primary"
-                disabled={decide.isPending}
+                loading={decide.isPending}
                 onClick={() => decide.mutate({ id: r._id, action: 'accept' })}
               >
                 Accept
@@ -98,14 +104,14 @@ export function FacultyJoinRequestsPanel() {
               <Button
                 size="sm"
                 variant="outline"
-                disabled={decide.isPending}
+                loading={decide.isPending}
                 onClick={() => decide.mutate({ id: r._id, action: 'decline' })}
               >
                 Decline
               </Button>
             </div>
           </div>
-        </GlassCard>
+        </SurfaceCard>
       ))}
     </div>
   );

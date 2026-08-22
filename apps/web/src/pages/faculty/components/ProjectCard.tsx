@@ -9,7 +9,7 @@ import {
     Code
 } from 'lucide-react';
 import { Project, projectTypeLabel } from '../types';
-import { Card, CardContent, CardFooter, CardHeader } from '../../../components/ui/Card';
+import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 
@@ -22,9 +22,6 @@ interface ProjectCardProps {
 }
 
 export function ProjectCard({ project, onEdit, onDelete, onView, isProposalOpen }: ProjectCardProps) {
-
-
-
     const getStatusBadge = (status: string) => {
         const config = {
             draft: {
@@ -53,106 +50,88 @@ export function ProjectCard({ project, onEdit, onDelete, onView, isProposalOpen 
         const Icon = style.icon;
 
         return (
-            <Badge variant="outline" className={`${style.className} gap-1.5 py-1 px-2.5 transition-colors`}>
-                <Icon className="w-3.5 h-3.5" />
+            <Badge variant="outline" className={`${style.className} gap-1.5 px-2.5 py-1 transition-colors`}>
+                <Icon className="h-3.5 w-3.5" />
                 {style.label}
             </Badge>
         );
     };
 
-    // Editing a project's own details (title, brief, etc.) is allowed at any
-    // stage of the term, proposal window open or not — faculty routinely
-    // revise these after a student has already reached out to discuss the
-    // project, sometimes well after the window closes. Deleting stays gated:
-    // it's destructive and shouldn't be possible once a student is assigned
-    // or once the proposal window (when the project can safely disappear
-    // from the marketplace) has closed.
     const isEditable = true;
     const isDeletable = project.status !== 'assigned' && isProposalOpen;
 
     return (
-        <Card className="group relative overflow-hidden border transition-colors hover:border-primary/30">
-            <div className="absolute top-0 left-0 w-1 h-full bg-primary opacity-0 transition-opacity group-hover:opacity-100" />
-
-            <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
-                <div className="flex flex-col space-y-2 w-full">
-                    <div className="flex items-center justify-between w-full">
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded border border-primary/20 bg-primary/10 text-primary">
-                            {projectTypeLabel(project)}
-                        </span>
-                        {getStatusBadge(project.status)}
-                    </div>
-                    <h3
-                        className="font-semibold text-lg leading-tight text-text line-clamp-2 min-h-[2.75rem]"
-                        title={project.title}
-                    >
-                        {project.title}
-                    </h3>
+        <SurfaceCard static className="group flex h-full flex-col p-0">
+            <div className="space-y-2 border-b border-border p-5 pb-4">
+                <div className="flex items-center justify-between gap-2">
+                    <span className="rounded border border-primary/20 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                        {projectTypeLabel(project)}
+                    </span>
+                    {getStatusBadge(project.status)}
                 </div>
-            </CardHeader>
+                <h3
+                    className="line-clamp-2 min-h-[2.75rem] text-lg font-semibold leading-tight text-text"
+                    title={project.title}
+                >
+                    {project.title}
+                </h3>
+            </div>
 
-            <CardContent className="space-y-4 pb-4">
-                <p className="text-sm text-textSecondary line-clamp-3 h-[60px] leading-[20px] overflow-hidden">
+            <div className="flex flex-1 flex-col space-y-4 p-5 pt-4">
+                <p className="line-clamp-3 h-[60px] overflow-hidden text-sm leading-5 text-textSecondary">
                     {project.brief}
                 </p>
 
                 <div className="flex flex-col gap-2 pt-2 text-xs text-textSecondary">
-                    <div className="flex items-center gap-2 min-w-0">
-                        <Building2 className="w-3.5 h-3.5 shrink-0" />
+                    <div className="flex min-w-0 items-center gap-2">
+                        <Building2 className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate" title={project.department}>{project.department}</span>
                     </div>
-
-                    {/* Always rendered (even when empty) so every card reserves the same
-                        three metadata rows — a missing prerequisites line was the biggest
-                        source of per-card height variance breaking the grid's row heights. */}
-                    <div className="flex items-center gap-2 min-w-0">
-                        <Code className="w-3.5 h-3.5 shrink-0" />
+                    <div className="flex min-w-0 items-center gap-2">
+                        <Code className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate" title={project.prerequisites || undefined}>
                             {project.prerequisites ? `Req: ${project.prerequisites}` : 'No prerequisites'}
                         </span>
                     </div>
-
-                    <div className="flex items-center gap-2 min-w-0">
-                        <Calendar className="w-3.5 h-3.5 shrink-0" />
-                        <span>{new Date(project.createdAt).toLocaleDateString()}</span>
+                    <div className="flex min-w-0 items-center gap-2">
+                        <Calendar className="h-3.5 w-3.5 shrink-0" />
+                        <span>{new Date(project.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                     </div>
                 </div>
-            </CardContent>
+            </div>
 
-            <div className="h-px w-full bg-border" />
-
-            <CardFooter className="flex justify-end items-center py-3 bg-surfaceAlt/50 gap-2">
+            <div className="flex items-center justify-end gap-2 border-t border-border bg-surfaceAlt/50 px-4 py-3">
                 <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 hover:text-info hover:bg-info/10"
+                    className="h-8 w-8 hover:bg-info/10 hover:text-info"
                     onClick={() => onView(project)}
-                    title="View Details"
+                    title="View details"
                 >
-                    <Eye className="w-4 h-4" />
+                    <Eye className="h-4 w-4" />
                 </Button>
-                <div className="w-px h-4 bg-border" />
+                <div className="h-4 w-px bg-border" />
                 <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 hover:text-primary hover:bg-primary/10"
+                    className="h-8 w-8 hover:bg-primary/10 hover:text-primary"
                     onClick={() => onEdit(project)}
                     disabled={!isEditable}
-                    title="Edit Project"
+                    title="Edit project"
                 >
-                    <Edit2 className="w-4 h-4" />
+                    <Edit2 className="h-4 w-4" />
                 </Button>
                 <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 hover:text-error hover:bg-error/10"
+                    className="h-8 w-8 hover:bg-error/10 hover:text-error"
                     onClick={() => onDelete(project._id)}
                     disabled={!isDeletable}
-                    title={!isProposalOpen ? 'Window Closed' : 'Delete Project'}
+                    title={!isProposalOpen ? 'Window closed' : 'Delete project'}
                 >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="h-4 w-4" />
                 </Button>
-            </CardFooter>
-        </Card>
+            </div>
+        </SurfaceCard>
     );
 }

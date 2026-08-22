@@ -3,11 +3,11 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Users, User as UserIcon, Search, CheckCircle, XCircle, GraduationCap,
-  FileText, Maximize2, UserPlus, History, Eye, Filter, UserCheck,
+  FileText, Maximize2, UserPlus, History, Eye, Filter, UserCheck, RotateCw, Inbox,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -20,10 +20,13 @@ import {
 import { Modal } from '../../../components/ui/Modal';
 import { MobileDetailSheet } from '../../../components/ui/MobileDetailSheet';
 import { MobileFilterSheet } from '../../../components/ui/MobileFilterSheet';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { TOUCH_TARGET_CLASS } from '../../../components/ui/responsive';
 import { useIsMobile } from '../../../hooks/useIsMobile';
-import { DashboardPageSkeleton } from '../../../components/common/DashboardSkeletons';
+import { toastAfterClose } from '../../../hooks/ui/toastAfterClose';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { PageEmptyRegion, StudentPageRoot } from '../../../components/layout/PageEmptyRegion';
+import { FacultyApplicationsPageSkeleton } from '../FacultyPageSkeletons';
 import { cn } from '../../../lib/utils';
 import { ExtensionRequestsPanel } from './ExtensionRequestsPanel';
 import { CarryForwardPanel } from './CarryForwardPanel';
@@ -74,6 +77,13 @@ type Tab = 'applications' | 'join-requests' | 'extensions' | 'carry-forward';
 
 const TABS: Tab[] = ['applications', 'join-requests', 'extensions', 'carry-forward'];
 
+const APPLICATION_STATUS_LABEL: Record<TriageApplication['status'], string> = {
+  pending: 'Pending',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  released: 'Released',
+};
+
 export function FacultyApplicationsPage() {
   const queryClient = useQueryClient();
   // P9A.5 deep link (e.g. `?status=pending` from the faculty home "pending
@@ -89,14 +99,15 @@ export function FacultyApplicationsPage() {
   const [reason, setReason] = useState('');
   const [pickTarget, setPickTarget] = useState<{ student: { _id: string; name: string }; trackId?: string } | null>(null);
 
-  const { data: applications, isLoading } = useQuery({
+  const { data: applications, isLoading, isError, refetch } = useQuery({
     queryKey: ['faculty-applications', status, projectFilter],
     queryFn: async () => {
       const params: Record<string, string> = {};
       if (status && status !== 'all') params.status = status;
       if (projectFilter) params.projectId = projectFilter;
       const res = await api.get<TriageApplication[]>('/applications/faculty', params);
-      return res.success ? (res.data ?? []) : [];
+      if (!res.success) throw new Error(res.error?.message || 'Failed to load applications');
+      return res.data ?? [];
     },
   });
 
@@ -128,12 +139,13 @@ export function FacultyApplicationsPage() {
       return res.data;
     },
     onSuccess: (_data, vars) => {
-      toast.success(vars.action === 'accept'
-        ? 'Application accepted — other applications on this project were released automatically'
-        : 'Application rejected');
-      queryClient.invalidateQueries({ queryKey: ['faculty-applications'] });
+      toast.dismiss();
       setDecision(null);
       setReason('');
+      queryClient.invalidateQueries({ queryKey: ['faculty-applications'] });
+      toastAfterClose(vars.action === 'accept'
+        ? 'Application accepted — other applications on this project were released automatically'
+        : 'Application rejected');
     },
     onError: (e: any) => toast.error(e?.message || 'Action failed'),
   });
@@ -151,6 +163,8 @@ export function FacultyApplicationsPage() {
   }, [applications, q]);
 
   const activeFilterCount = (status !== 'all' ? 1 : 0) + (projectFilter ? 1 : 0);
+  const hasFilters = activeFilterCount > 0 || !!q.trim();
+  const initialLoading = isLoading && applications === undefined;
 
   const tabs: Array<{ key: Tab; label: string; icon: any; count?: number }> = [
     { key: 'applications', label: 'Applications', icon: FileText },
@@ -182,23 +196,40 @@ export function FacultyApplicationsPage() {
       el.removeEventListener('scroll', updateScrollHints);
       window.removeEventListener('resize', updateScrollHints);
     };
-    // isLoading: the tab row (and scrollRef's DOM node) doesn't exist yet
-    // while DashboardPageSkeleton is rendered — this effect must re-run once
-    // loading finishes and the real element actually mounts, not just once
-    // on the component's first (skeleton) render where scrollRef.current is
-    // still null.
+    // initialLoading: the tab row (and scrollRef's DOM node) doesn't exist yet
+    // while FacultyApplicationsPageSkeleton is rendered — this effect must
+    // re-run once loading finishes and the real element actually mounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [updateScrollHints, isLoading]);
+  }, [updateScrollHints, initialLoading]);
   const tabButtonRefs = useRef<Partial<Record<Tab, HTMLButtonElement>>>({});
   useEffect(() => {
     tabButtonRefs.current[tab]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
   }, [tab]);
 
-  if (isLoading) return <DashboardPageSkeleton />;
+  if (initialLoading) return <FacultyApplicationsPageSkeleton />;
+
+  if (isError) {
+    return (
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="error"
+            title="Couldn't load applications"
+            description="Something went wrong while fetching your applications."
+            action={
+              <Button onClick={() => refetch()} className="gap-2">
+                <RotateCw className="h-4 w-4" /> Retry
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
+    );
+  }
 
   return (
     <>
-      <PageHeader title="Applications" description="Triage applications to your projects." />
+      <PageHeader title="Applications" />
 
       <div className="lg:px-6 lg:pb-6">
         <div className="max-w-6xl mx-auto space-y-6">
@@ -234,7 +265,7 @@ export function FacultyApplicationsPage() {
 
           {tab === 'applications' && (
             <>
-              <GlassCard className="p-4">
+              <SurfaceCard static className="p-4">
                 <div className="flex items-center gap-3">
                   <div className="relative min-w-0 flex-1 xl:flex-initial">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -279,12 +310,12 @@ export function FacultyApplicationsPage() {
                     )}
                   </Button>
                 </div>
-              </GlassCard>
+              </SurfaceCard>
 
               <MobileFilterSheet
                 open={mobileFiltersOpen}
                 onOpenChange={setMobileFiltersOpen}
-                title="Filter Applications"
+                title="Filter applications"
                 onApply={() => setMobileFiltersOpen(false)}
                 onClear={() => { setStatus('all'); setProjectFilter(''); }}
                 categories={[
@@ -317,9 +348,21 @@ export function FacultyApplicationsPage() {
               />
 
               {filtered.length === 0 && (
-                <GlassCard className="p-8 text-center">
-                  <p className="text-sm text-muted-foreground">No applications match.</p>
-                </GlassCard>
+                <EmptyState
+                  variant={hasFilters ? 'filtered-out' : 'empty'}
+                  size="sm"
+                  icon={hasFilters ? undefined : Inbox}
+                  theme={hasFilters ? undefined : 'indigo'}
+                  title={hasFilters ? 'No applications match your filters' : 'No applications yet'}
+                  description={hasFilters
+                    ? 'Try adjusting your search or filters, or clear them to see all applications.'
+                    : 'When students apply to your projects, they will appear here for you to review.'}
+                  action={hasFilters ? (
+                    <Button variant="outline" onClick={() => { setQ(''); setStatus('all'); setProjectFilter(''); }}>
+                      Clear filters
+                    </Button>
+                  ) : undefined}
+                />
               )}
 
               <div className="space-y-3">
@@ -360,10 +403,10 @@ export function FacultyApplicationsPage() {
             <Button variant="outline" onClick={() => setDecision(null)}>Cancel</Button>
             <Button
               variant={decision?.action === 'accept' ? 'primary' : 'destructive'}
-              disabled={decide.isPending}
+              loading={decide.isPending}
               onClick={() => decision && decide.mutate(decision)}
             >
-              {decide.isPending ? 'Working…' : decision?.action === 'accept' ? 'Accept application' : 'Reject application'}
+              {decision?.action === 'accept' ? 'Accept application' : 'Reject application'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -443,7 +486,7 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-text">{app.projectId.title}</p>
           <p className="mt-0.5 text-xs text-textSecondary">
-            Applied {new Date(app.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+            Applied {new Date(app.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
           </p>
         </div>
         <StatusBadge status={app.status} />
@@ -451,7 +494,7 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
 
       {isGroup ? (
         <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-textSecondary">
+          <p className="mb-2 text-xs font-medium text-textSecondary">
             Group roster · {app.groupId!.members.length} members
           </p>
           <ul className="divide-y divide-border rounded-xl border border-border">
@@ -494,7 +537,7 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
 
       {tags.length > 0 && (
         <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-textSecondary">Interests</p>
+          <p className="mb-2 text-xs font-medium text-textSecondary">Interests</p>
           <div className="flex flex-wrap gap-1.5">
             {tags.map(a => <Badge key={a} variant="outline" size="sm">{a}</Badge>)}
           </div>
@@ -527,7 +570,19 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
 
   return (
     <>
-      <GlassCard className="p-5" onClick={() => setOpen(true)}>
+      <SurfaceCard className="p-5">
+        <div
+          className="cursor-pointer"
+          onClick={() => setOpen(true)}
+          onKeyDown={e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setOpen(true);
+            }
+          }}
+          role="button"
+          tabIndex={0}
+        >
         {/* Identity row: name/group (+ member count) on the left, status pill
             + Eye pinned far right — both always share this row at every
             viewport width. Accept/Reject join them here at `lg:`+; below
@@ -558,8 +613,8 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
               variant="outline"
               className={cn(TOUCH_TARGET_CLASS, 'rounded-full')}
               onClick={stop(() => setOpen(true))}
-              aria-label="View Details"
-              title="View Details"
+              aria-label="View details"
+              title="View details"
             >
               <Eye className="h-4 w-4" />
             </Button>
@@ -600,7 +655,8 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
             </Button>
           </div>
         )}
-      </GlassCard>
+        </div>
+      </SurfaceCard>
 
       {isMobile ? (
         <MobileDetailSheet open={open} onOpenChange={setOpen} title={applicantLabel(app)} footer={footerActions || undefined}>
@@ -620,7 +676,7 @@ function StatusBadge({ status }: { status: TriageApplication['status'] }) {
   const variant = status === 'pending' ? 'warning'
     : status === 'approved' ? 'success'
     : status === 'rejected' ? 'error' : 'secondary';
-  return <Badge variant={variant} size="sm" className="shrink-0">{status}</Badge>;
+  return <Badge variant={variant} size="sm" className="shrink-0">{APPLICATION_STATUS_LABEL[status]}</Badge>;
 }
 
 /** Item 6 — faculty cherry-pick: invite an individual student into an assigned project. */

@@ -1,4 +1,4 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle, Button, Label, Input, Textarea, Badge, NumericStepper, Separator, Checkbox } from "../../../components/ui";
+import { Dialog, DialogContent, DialogTitle, Button, Label, Textarea, Badge, NumericStepper, Separator, Checkbox } from "../../../components/ui";
 import { Github, FileText, Presentation, ExternalLink, Calendar, CheckCircle, AlertCircle } from "lucide-react";
 import { useState } from "react";
 import { RubricsViewer } from "../../../components/RubricsViewer";
@@ -110,7 +110,7 @@ export const SoloGradingModal = ({
                             </div>
                         </div>
                         <div className="flex flex-col items-start sm:items-end sm:pr-10">
-                            <Badge className="bg-warning/10 text-warning border-warning/20 mb-1 capitalize">
+                            <Badge className="bg-primary/10 text-primary border-primary/20 mb-1 capitalize">
                                 {componentName} <span className="opacity-60 ml-1">({componentKind})</span>
                             </Badge>
                             <span className="text-xs text-textSecondary font-medium tracking-tight">Max Score: {maxScore}</span>
@@ -123,26 +123,26 @@ export const SoloGradingModal = ({
                     <div className="flex-1 p-6 md:overflow-y-auto border-b md:border-b-0 md:border-r border-border bg-surfaceAlt/30">
                         <div className="space-y-6">
                             <div>
-                                <h3 className="text-[10px] font-bold text-textSecondary uppercase tracking-[0.2em] mb-4">Project Details</h3>
-                                <div className="bg-surface p-5 rounded-2xl border border-border shadow-sm transition-all hover:shadow-md">
+                                <h3 className="text-sm font-semibold text-text mb-4">Project details</h3>
+                                <div className="bg-surface p-5 rounded-lg border border-border shadow-sm transition-all hover:shadow-md">
                                     <h4 className="font-bold text-base text-text mb-1.5 leading-snug">{submission?.projectTitle || "Project Title"}</h4>
                                     <Separator className="my-4 opacity-50" />
                                     <div className="flex flex-wrap gap-2 mt-3">
                                         {submission?.githubLink && (
                                             <a href={submission.githubLink} target="_blank" rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-warning transition-colors">
+                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-primary transition-colors">
                                                 <Github className="w-3.5 h-3.5" /> Source Code <ExternalLink className="w-3 h-3 opacity-50" />
                                             </a>
                                         )}
                                         {submission?.reportUrl && (
                                             <a href={submission.reportUrl} target="_blank" rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-warning transition-colors">
+                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-primary transition-colors">
                                                 <FileText className="w-3.5 h-3.5" /> Project Report <ExternalLink className="w-3 h-3 opacity-50" />
                                             </a>
                                         )}
                                         {submission?.presentationUrl && (
                                             <a href={submission.presentationUrl} target="_blank" rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-warning transition-colors">
+                                                className="inline-flex items-center gap-1.5 text-xs font-medium text-text bg-surfaceAlt px-2.5 py-1.5 rounded-lg hover:text-primary transition-colors">
                                                 <Presentation className="w-3.5 h-3.5" /> Presentation <ExternalLink className="w-3 h-3 opacity-50" />
                                             </a>
                                         )}
@@ -155,8 +155,8 @@ export const SoloGradingModal = ({
 
                             {submission?.comments && (
                                 <div>
-                                    <h3 className="text-sm font-semibold text-text uppercase tracking-wider mb-3">Student Remarks</h3>
-                                    <div className="p-4 bg-warning/10 rounded-xl border border-warning/20 text-sm text-text italic">
+                                    <h3 className="text-sm font-semibold text-text mb-3">Student remarks</h3>
+                                    <div className="p-4 bg-surfaceAlt rounded-lg border border-border text-sm text-text italic">
                                         "{submission.comments}"
                                     </div>
                                 </div>
@@ -177,7 +177,7 @@ export const SoloGradingModal = ({
                                     </p>
                                 )}
                                 <div>
-                                    <h3 className="text-[10px] font-bold text-textSecondary uppercase tracking-[0.2em] mb-6">Evaluation</h3>
+                                    <h3 className="text-sm font-semibold text-text mb-6">Evaluation</h3>
 
                                     <div className="flex items-center gap-2 mb-5">
                                         <Checkbox
@@ -200,7 +200,7 @@ export const SoloGradingModal = ({
                                                 onChange={(e) => setAbsentReason(e.target.value)}
                                                 maxLength={500}
                                                 placeholder="e.g., Medical leave, approved by HOD"
-                                                className="min-h-[90px] resize-none border-border focus:border-warning p-3"
+                                                className="min-h-[90px] resize-none border-border focus:border-primary p-3"
                                             />
                                             <p className="text-xs text-textSecondary mt-1 text-right">{absentReason.length}/500</p>
                                         </div>
@@ -220,7 +220,7 @@ export const SoloGradingModal = ({
                                                             step={1}
                                                             className="w-full"
                                                         />
-                                                        <div className="absolute -top-6 right-1 text-[10px] text-textSecondary font-bold uppercase tracking-wider opacity-60 group-hover:opacity-100 transition-opacity">
+                                                        <div className="absolute -top-6 right-1 text-[10px] text-textSecondary font-medium opacity-60 group-hover:opacity-100 transition-opacity">
                                                             Max: {maxScore}
                                                         </div>
                                                     </div>
@@ -248,7 +248,7 @@ export const SoloGradingModal = ({
                                         value={comments}
                                         onChange={(e) => setComments(e.target.value)}
                                         placeholder="Provide constructive feedback..."
-                                        className="min-h-[150px] resize-none border-border focus:border-warning p-4 leading-relaxed"
+                                        className="min-h-[150px] resize-none border-border focus:border-primary p-4 leading-relaxed"
                                     />
                                     <p className="text-xs text-textSecondary mt-2 text-right">
                                         {comments.length} characters
@@ -259,21 +259,13 @@ export const SoloGradingModal = ({
 
                         <div className="p-6 border-t border-border bg-surfaceAlt/50">
                             <Button
-                                variant="warning"
+                                variant="primary"
                                 onClick={handleSave}
-                                disabled={!canSave || isSubmitting}
+                                disabled={!canSave}
+                                loading={isSubmitting}
                                 className="w-full h-11 font-medium shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:shadow-none"
                             >
-                                {isSubmitting ? (
-                                    <span className="flex items-center gap-2">
-                                        <span className="animate-spin w-4 h-4 border-2 border-white/30 border-t-white rounded-full" />
-                                        Saving Grade...
-                                    </span>
-                                ) : (
-                                    <span className="flex items-center gap-2">
-                                        <CheckCircle className="w-4 h-4" /> Submit Grade
-                                    </span>
-                                )}
+                                <CheckCircle className="w-4 h-4" /> Submit grade
                             </Button>
                         </div>
                     </div>

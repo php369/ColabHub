@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Loader2, AlertCircle, Lock } from 'lucide-react';
+import { AlertCircle, Lock } from 'lucide-react';
 import {
     Dialog,
     DialogContent,
@@ -32,7 +32,6 @@ interface ProjectFormProps {
     onSubmit: (data: { title: string; brief: string; prerequisites: string; department: string; trackId: string }) => Promise<void>;
     loading: boolean;
     userDepartment?: string;
-    /** Finalized tracks with a currently-open proposal window — the only ones a new project can be created against. */
     availableTracks: ActiveTrackOption[];
     readOnly?: boolean;
 }
@@ -84,9 +83,6 @@ export function ProjectForm({
     const isTrackAvailable = (trackId: string) => availableTracks.some(t => t.trackId === trackId);
     const canSubmit = !!formData.trackId && (isEditing || isTrackAvailable(formData.trackId));
 
-    // While a save is in flight, block every close vector (overlay click, Escape,
-    // the dialog's own X button all route through onOpenChange) so the user can't
-    // dismiss the form mid-submit and lose track of whether it went through.
     const handleOpenChange = (next: boolean) => {
         if (loading) return;
         onOpenChange(next);
@@ -94,26 +90,24 @@ export function ProjectForm({
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="sm:max-w-[600px] border-primary/20">
+            <DialogContent className="sm:max-w-[600px]">
                 <DialogHeader>
-                    <DialogTitle className="text-2xl font-bold text-text flex items-center gap-2">
-                        {readOnly ? 'Project Details' : (isEditing ? 'Edit Project' : 'Create New Project')}
+                    <DialogTitle className="flex items-center gap-2 font-heading text-xl font-semibold text-text">
+                        {readOnly ? 'Project details' : (isEditing ? 'Edit project' : 'Create project')}
                         {isEditing && project && (
-                            <Badge variant="outline" className="ml-2 text-xs font-normal border-primary/20 text-primary bg-primary/10">
+                            <Badge variant="outline" className="ml-2 border-primary/20 bg-primary/10 text-xs font-normal text-primary">
                                 {projectTypeLabel(project)}
                             </Badge>
                         )}
                     </DialogTitle>
                     <DialogDescription>
                         {readOnly
-                            ? 'View project details.'
-                            : (isEditing ? 'Make changes to your project proposal here.' : 'Fill in the details to propose a new research project.')}
+                            ? 'View the details of this project proposal.'
+                            : (isEditing ? 'Update your project proposal.' : 'Add a new research project for students to discover.')}
                     </DialogDescription>
                 </DialogHeader>
 
-                <form onSubmit={handleSubmit} className={`space-y-6 py-4 transition-opacity duration-200 ${loading ? 'opacity-60 pointer-events-none' : ''}`}>
-
-                    {/* Track selection */}
+                <form onSubmit={handleSubmit} className={`space-y-6 py-4 transition-opacity duration-200 ${loading ? 'pointer-events-none opacity-60' : ''}`}>
                     <div className="space-y-2">
                         <Label htmlFor="track">Track</Label>
                         {isEditing || readOnly ? (
@@ -121,7 +115,7 @@ export function ProjectForm({
                                 id="track"
                                 value={project ? projectTypeLabel(project) : ''}
                                 disabled
-                                className="disabled:opacity-70 disabled:cursor-not-allowed"
+                                className="disabled:cursor-not-allowed disabled:opacity-70"
                             />
                         ) : availableTracks.length > 0 ? (
                             <Select
@@ -129,7 +123,7 @@ export function ProjectForm({
                                 onValueChange={(trackId) => setFormData({ ...formData, trackId })}
                                 disabled={loading}
                             >
-                                <SelectTrigger id="track" className="focus:ring-primary">
+                                <SelectTrigger id="track">
                                     <SelectValue placeholder="Select a track" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -139,43 +133,42 @@ export function ProjectForm({
                                 </SelectContent>
                             </Select>
                         ) : (
-                            <div className="flex items-center gap-2 text-warning text-xs mt-1 bg-warning/10 p-2 rounded">
-                                <AlertCircle className="w-3 h-3" />
-                                <span>No proposal window is currently open for any track.</span>
-                                <Lock className="w-3 h-3 ml-auto" />
+                            <div className="mt-1 flex items-center gap-2 rounded-lg bg-warning/10 p-2 text-xs text-warning">
+                                <AlertCircle className="h-3 w-3" />
+                                <span>No proposal window is currently open.</span>
+                                <Lock className="ml-auto h-3 w-3" />
                             </div>
                         )}
                     </div>
 
                     <div className="space-y-4">
                         <div className="grid gap-2">
-                            <Label htmlFor="title">Project Title</Label>
+                            <Label htmlFor="title">Project title</Label>
                             <Input
                                 id="title"
                                 value={formData.title}
                                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                                placeholder="e.g., AI-Driven Smart Grid Optimization"
+                                placeholder="e.g. AI-driven smart grid optimisation"
                                 required
                                 maxLength={200}
                                 disabled={readOnly || loading}
-                                className="focus-visible:ring-primary disabled:opacity-70 disabled:cursor-not-allowed"
                             />
                         </div>
 
                         <div className="grid gap-2">
-                            <Label htmlFor="brief">Brief Description</Label>
+                            <Label htmlFor="brief">Brief description</Label>
                             <Textarea
                                 id="brief"
                                 value={formData.brief}
                                 onChange={(e) => setFormData({ ...formData, brief: e.target.value })}
-                                placeholder="Describe the project goals, methodology, and expected outcomes..."
+                                placeholder="Describe the project goals, methodology, and expected outcomes."
                                 required
                                 rows={5}
                                 maxLength={1000}
                                 disabled={readOnly || loading}
-                                className="focus-visible:ring-primary resize-none disabled:opacity-70 disabled:cursor-not-allowed"
+                                className="resize-none"
                             />
-                            {!readOnly && <p className="text-xs text-textSecondary text-right">{formData.brief.length}/1000</p>}
+                            {!readOnly && <p className="text-right text-xs text-textSecondary">{formData.brief.length}/1000</p>}
                         </div>
 
                         <div className="grid grid-cols-2 gap-4">
@@ -187,25 +180,23 @@ export function ProjectForm({
                                     onChange={(e) => setFormData({ ...formData, department: e.target.value })}
                                     required
                                     disabled={readOnly || loading}
-                                    className="focus-visible:ring-primary disabled:opacity-70 disabled:cursor-not-allowed"
                                 />
                             </div>
                             <div className="grid gap-2">
-                                <Label htmlFor="prerequisites">Prerequisites <span className="text-textSecondary font-normal">(Optional)</span></Label>
+                                <Label htmlFor="prerequisites">Prerequisites <span className="font-normal text-textSecondary">(optional)</span></Label>
                                 <Input
                                     id="prerequisites"
                                     value={formData.prerequisites}
                                     onChange={(e) => setFormData({ ...formData, prerequisites: e.target.value })}
-                                    placeholder="e.g. Python, Stats"
+                                    placeholder="e.g. Python, statistics"
                                     disabled={readOnly || loading}
                                     maxLength={1000}
-                                    className="focus-visible:ring-primary disabled:opacity-70 disabled:cursor-not-allowed"
                                 />
                             </div>
                         </div>
                     </div>
 
-                    <DialogFooter className="pt-4 gap-2 sm:gap-0">
+                    <DialogFooter className="gap-2 pt-4 sm:gap-0">
                         <Button
                             type="button"
                             variant="outline"
@@ -219,13 +210,11 @@ export function ProjectForm({
                             <Button
                                 type="submit"
                                 variant="primary"
-                                disabled={loading || !canSubmit}
-                                className="min-w-[9rem] transition-all"
+                                loading={loading}
+                                disabled={!canSubmit}
+                                className="min-w-[9rem]"
                             >
-                                {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                                {loading
-                                    ? (isEditing ? 'Saving…' : 'Creating…')
-                                    : (isEditing ? 'Update Project' : 'Create Project')}
+                                {isEditing ? 'Save changes' : 'Create project'}
                             </Button>
                         )}
                     </DialogFooter>

@@ -1,10 +1,10 @@
 import { useState, useMemo } from 'react';
 import { cn } from '../../utils/cn';
-import { AnimatePresence } from 'framer-motion';
-import { Plus, CalendarClock, Brain } from 'lucide-react';
+import { Plus, CalendarClock, Brain, FolderOpen, RotateCw } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { toast } from 'sonner';
+import { toastAfterClose } from '../../hooks/ui/toastAfterClose';
 import { useActiveTracks, useTrackProposalStatus } from '../../hooks/useActiveTracks';
 import { api } from '../../utils/api';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
@@ -12,29 +12,13 @@ import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { Project } from './types';
 import { ProjectCard } from './components/ProjectCard';
 import { ProjectForm } from './components/ProjectForm';
-import { ActiveProposalEmptyState } from './components/ActiveProposalEmptyState';
 import { ProjectDetailsModal } from './components/ProjectDetailsModal';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { PageEmptyRegion, StudentPageRoot } from '../../components/layout/PageEmptyRegion';
+import { FacultyProjectsPageSkeleton } from './FacultyPageSkeletons';
 
-/**
- * P9A.6 data-layer note carried forward: TanStack Query throughout, no
- * useEffect+api.* fetch-on-mount.
- *
- * Track-driven rewrite (QA-gate fix): this page used to speak the pre-P1
- * `projectType: 'IDP'|'UROP'|'CAPSTONE'` dialect end-to-end (form, card,
- * window-status hook) while the backend had moved to `trackId`-based DOM
- * config in P1/P2 — `POST /projects` requires a `trackId` the old form never
- * sent, so every "Create Project" submission failed with `VALIDATION_ERROR`
- * ("Invalid project data"). `useWindowStatus`/`windowChecker.ts` are also
- * dropped here: they matched on a `Window.projectType` field the model no
- * longer has, so "is the proposal window open" silently degenerated into an
- * `undefined === undefined` coincidence. Replaced with `useActiveTracks` +
- * `useTrackProposalStatus`, the same DOM-driven pattern the P2+ coordinator/
- * student surfaces already use.
- */
 export function FacultyProjectsPage() {
   const { user } = useAuth();
   const { tracks, loading: tracksLoading } = useActiveTracks();
@@ -67,7 +51,7 @@ export function FacultyProjectsPage() {
 
   const deleteProject = useApiMutation<unknown, string>(
     (projectId) => api.delete(`/projects/${projectId}`),
-    { successMessage: 'Project deleted successfully', invalidates: [queryKeys.projects.all] }
+    { invalidates: [queryKeys.projects.all] }
   );
 
   const handleCreateProject = async (data: { title: string; brief: string; prerequisites: string; department: string; trackId: string }) => {
@@ -90,7 +74,7 @@ export function FacultyProjectsPage() {
 
     saveProject.mutate({ id: editingProject?._id, payload }, {
       onSuccess: () => {
-        toast.success(editingProject ? 'Project updated successfully' : 'Project created successfully');
+        toastAfterClose(editingProject ? 'Project updated' : 'Project created');
         setShowModal(false);
         setEditingProject(null);
       },
@@ -101,13 +85,15 @@ export function FacultyProjectsPage() {
 
   const confirmDelete = () => {
     if (!deleteTarget) return;
-    deleteProject.mutate(deleteTarget._id, { onSettled: () => setDeleteTarget(null) });
+    deleteProject.mutate(deleteTarget._id, {
+      onSuccess: () => toastAfterClose('Project deleted'),
+      onSettled: () => setDeleteTarget(null),
+    });
   };
 
   const handleOpenCreateModal = () => {
     if (!hasActiveWindow) {
-      // Just a safeguard, button should be disabled
-      toast.error('Proposal window is closed');
+      toast.error('The proposal window is closed');
       return;
     }
     setEditingProject(null);
@@ -120,13 +106,34 @@ export function FacultyProjectsPage() {
   };
 
   if (initializing) {
-    return <DashboardPageSkeleton />;
+    return <FacultyProjectsPageSkeleton />;
+  }
+
+  if (projectsQuery.isError) {
+    return (
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="error"
+            title="Couldn't load your projects"
+            description="Something went wrong while fetching your project proposals."
+            action={
+              <Button onClick={() => projectsQuery.refetch()} className="gap-2">
+                <RotateCw className="h-4 w-4" /> Retry
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
+    );
   }
 
   if (!hasActiveWindow && projects.length === 0) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center">
-        <ProposalWindowNotOpenState />
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <ProposalWindowNotOpenState />
+        </PageEmptyRegion>
         <ProjectForm
           open={showModal}
           onOpenChange={setShowModal}
@@ -136,31 +143,29 @@ export function FacultyProjectsPage() {
           userDepartment={user?.profile?.department}
           availableTracks={availableTracks}
         />
-      </div>
+      </StudentPageRoot>
     );
   }
 
   return (
     <>
       <PageHeader
-        title="Project Proposals"
-        description="Manage your research projects for student applications"
+        title="Project proposals"
         actions={
           <Button
             variant="primary"
             onClick={handleOpenCreateModal}
             disabled={projects.length >= 5 || !hasActiveWindow}
-            className="shadow-lg transition-transform hover:scale-105 active:scale-95"
           >
             {hasActiveWindow ? (
               <>
-                <Plus className="w-4 h-4 mr-2" />
-                New Project
+                <Plus className="mr-2 h-4 w-4" />
+                New project
               </>
             ) : (
               <>
-                <CalendarClock className="w-4 h-4 mr-2" />
-                Window Closed
+                <CalendarClock className="mr-2 h-4 w-4" />
+                Window closed
               </>
             )}
           </Button>
@@ -168,39 +173,45 @@ export function FacultyProjectsPage() {
       />
 
       <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-6xl mx-auto space-y-6">
-          {/* Status Banners */}
-          <AnimatePresence>
-
-
-
-          </AnimatePresence>
-
-          {/* Content */}
+        <div className="mx-auto max-w-6xl space-y-6">
           <div className={cn(
-            "w-full flex flex-col",
-            (hasActiveWindow || projects.length > 0) ? "flex-1" : "items-center justify-center flex-1"
+            'flex w-full flex-col',
+            (hasActiveWindow || projects.length > 0) ? 'flex-1' : 'flex-1 items-center justify-center'
           )}>
             {projects.length === 0 ? (
               !hasActiveWindow ? (
                 <ProposalWindowNotOpenState />
               ) : (
-                <ActiveProposalEmptyState onCreate={handleOpenCreateModal} />
+                <EmptyState
+                  variant="empty"
+                  theme="indigo"
+                  size="lg"
+                  icon={FolderOpen}
+                  subtitle="Projects"
+                  title="No project proposals yet"
+                  description="The proposal window is open. Create your first project so students can discover and apply."
+                  action={
+                    <Button onClick={handleOpenCreateModal}>
+                      <Plus className="mr-2 h-4 w-4" />
+                      Create proposal
+                    </Button>
+                  }
+                />
               )
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                 {projects.map((project, i) => (
                   <div
                     key={project._id}
-                    className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both"
+                    className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both motion-reduce:animate-none"
                     style={{ animationDelay: `${Math.min(i, 8) * 60}ms`, animationDuration: '350ms' }}
                   >
                     <ProjectCard
                       project={project}
                       onEdit={handleEdit}
                       onDelete={() => handleDelete(project)}
-                      onView={(project) => {
-                        setViewingProject(project);
+                      onView={(p) => {
+                        setViewingProject(p);
                         setShowDetailsModal(true);
                       }}
                       isProposalOpen={openTrackIds.has(project.trackId)}
@@ -242,18 +253,16 @@ export function FacultyProjectsPage() {
   );
 }
 
-/** P9A.3 mapping: PhaseEmptyState → canonical EmptyState (single consumer, both call sites here). */
 function ProposalWindowNotOpenState() {
   return (
     <EmptyState
       variant="not-yet-open"
-      theme="orange"
+      theme="indigo"
       size="lg"
       icon={Brain}
-      subtitle="Research Portal"
-      title="Project Proposals"
-      description="The proposal submission window has not been scheduled yet."
-      subDescription="You are encouraged to brainstorm your next breakthrough research ideas while proposals remains locked."
+      subtitle="Projects"
+      title="Proposals aren't open yet"
+      description="You'll be able to submit project proposals once the coordinator opens the proposal window for this term."
     />
   );
 }
