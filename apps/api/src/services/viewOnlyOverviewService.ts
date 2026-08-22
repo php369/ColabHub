@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { User } from '../models/User';
 import { Project } from '../models/Project';
 import { Group } from '../models/Group';
@@ -6,6 +7,17 @@ import { Term } from '../models/Term';
 import { TermTrack } from '../models/TermTrack';
 import { StudentEvaluation } from '../models/StudentEvaluation';
 import { getTermIdsForInstitute } from './instituteService';
+
+/** Mongoose casts strings in find/countDocuments but NOT in aggregate $match. */
+function instituteScope(instituteId?: string): Record<string, unknown> {
+  if (!instituteId) return {};
+  return { instituteId: new mongoose.Types.ObjectId(instituteId) };
+}
+
+function termScope(termIds?: string[]): Record<string, unknown> {
+  if (!termIds?.length) return {};
+  return { termId: { $in: termIds.map((id) => new mongoose.Types.ObjectId(id)) } };
+}
 
 /**
  * Institute-wide read-only overview (D11, P8) — the data source for the
@@ -32,14 +44,18 @@ export interface ViewOnlyOverview {
 }
 
 export async function getViewOnlyOverview(instituteId?: string): Promise<ViewOnlyOverview> {
-  const userQuery: Record<string, unknown> = instituteId ? { instituteId } : {};
-  const projectQuery: Record<string, unknown> = instituteId ? { instituteId } : {};
-  const groupQuery: Record<string, unknown> = instituteId ? { instituteId } : {};
-  const activeTermQuery: Record<string, unknown> = instituteId ? { status: 'active', instituteId } : { status: 'active' };
+  const institutePart = instituteScope(instituteId);
+  const userQuery = institutePart;
+  const projectQuery = institutePart;
+  const groupQuery = institutePart;
+  const activeTermQuery = instituteId
+    ? { status: 'active', ...institutePart }
+    : { status: 'active' };
 
   const termIds = instituteId ? await getTermIdsForInstitute(instituteId) : undefined;
-  const windowQuery: Record<string, unknown> = { isActive: true, ...(termIds ? { termId: { $in: termIds } } : {}) };
-  const evaluationQuery: Record<string, unknown> = termIds ? { termId: { $in: termIds } } : {};
+  const termPart = termScope(termIds);
+  const windowQuery: Record<string, unknown> = { isActive: true, ...termPart };
+  const evaluationQuery = termPart;
 
   const [usersByRole, projectsByStatus, groupCount, activeWindowCount, activeTerm, evaluationTotal, evaluationPublished] = await Promise.all([
     User.aggregate([{ $match: userQuery }, { $group: { _id: '$role', count: { $sum: 1 } } }]),

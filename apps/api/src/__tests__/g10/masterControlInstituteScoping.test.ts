@@ -213,8 +213,42 @@ describe('G10 — Master Control institute scoping', () => {
     const { term: termB } = await makeTrackFor(instituteB);
     await Term.updateOne({ _id: termB._id }, { $set: { status: 'active' } });
 
+    await User.create([
+      {
+        name: 'G10 A Faculty', email: `g10-overview-a-${Date.now()}@${domainA}`,
+        googleId: `g-g10-overview-a-${Date.now()}`, role: 'faculty', instituteId: instituteA,
+        facultyId: `G10-FA-${Date.now()}`,
+      },
+      {
+        name: 'G10 B Faculty', email: `g10-overview-b-${Date.now()}@${domainB}`,
+        googleId: `g-g10-overview-b-${Date.now()}`, role: 'faculty', instituteId: instituteB,
+        facultyId: `G10-FB-${Date.now()}`,
+      },
+    ]);
+
     const res = await request(app).get('/api/v1/view-only/overview').query({ instituteId: instituteA.toString() }).set('Authorization', `Bearer ${token}`);
     expect(res.body.data.activeTerm.termId).toBe(termA._id.toString());
+    // Aggregate $match does not cast string instituteId — must still count users.
+    expect(res.body.data.users.total).toBeGreaterThanOrEqual(1);
+  });
+
+  it('GET /view-only/overview as view-only caller counts users in their own institute', async () => {
+    await User.create({
+      name: 'G10 A Student', email: `g10-vo-student-${Date.now()}@${domainA}`,
+      googleId: `g-g10-vo-student-${Date.now()}`, role: 'student', instituteId: instituteA,
+      studentId: `G10-ST-${Date.now()}`,
+    });
+    const viewOnly = await User.create({
+      name: 'G10 View Only', email: `g10-vo-${Date.now()}@${domainA}`,
+      googleId: `g-g10-vo-${Date.now()}`, role: 'view-only', instituteId: instituteA,
+    });
+    const token = generateAccessToken({
+      userId: viewOnly._id.toString(), email: viewOnly.email, name: viewOnly.name, role: 'view-only' as any,
+    });
+
+    const res = await request(app).get('/api/v1/view-only/overview').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.users.total).toBeGreaterThanOrEqual(2);
   });
 
   it('GET /audit?instituteId= excludes legacy rows with no instituteId', async () => {
