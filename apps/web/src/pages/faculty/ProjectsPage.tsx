@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { toast } from 'sonner';
 import { toastAfterClose } from '../../hooks/ui/toastAfterClose';
 import { useActiveTracks, useTrackProposalStatus } from '../../hooks/useActiveTracks';
+import { useTracksWindowPhase } from '../../hooks/useTracksWindowPhase';
 import { api } from '../../utils/api';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
@@ -24,6 +25,7 @@ export function FacultyProjectsPage() {
   const { tracks, loading: tracksLoading } = useActiveTracks();
   const trackIds = useMemo(() => tracks.map(t => t.trackId), [tracks]);
   const { openTrackIds, loading: proposalStatusLoading } = useTrackProposalStatus(trackIds);
+  const { hasOpened: proposalPhaseStarted, loading: proposalPhaseLoading } = useTracksWindowPhase('proposal');
   const [showModal, setShowModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
@@ -34,7 +36,10 @@ export function FacultyProjectsPage() {
     () => tracks.filter(t => openTrackIds.has(t.trackId)),
     [tracks, openTrackIds]
   );
+  /** Proposal window currently open — controls create/edit affordances. */
   const hasActiveWindow = availableTracks.length > 0;
+  /** Proposal phase has begun this term — unlocks the page for the rest of term. */
+  const pageActive = proposalPhaseStarted;
 
   const projectsQuery = useApiQuery<Project[]>(
     queryKeys.projects.faculty(),
@@ -42,7 +47,11 @@ export function FacultyProjectsPage() {
     { staleTime: staleTimes.standard }
   );
   const projects = projectsQuery.data ?? [];
-  const initializing = (projectsQuery.isLoading && !projectsQuery.data) || tracksLoading || proposalStatusLoading;
+  const initializing =
+    (projectsQuery.isLoading && !projectsQuery.data)
+    || tracksLoading
+    || proposalStatusLoading
+    || proposalPhaseLoading;
 
   const saveProject = useApiMutation<unknown, { id?: string; payload: Record<string, unknown> }>(
     ({ id, payload }) => (id ? api.put(`/projects/${id}`, payload) : api.post('/projects', payload)),
@@ -128,21 +137,12 @@ export function FacultyProjectsPage() {
     );
   }
 
-  if (!hasActiveWindow && projects.length === 0) {
+  if (!pageActive) {
     return (
       <StudentPageRoot>
         <PageEmptyRegion>
           <ProposalWindowNotOpenState />
         </PageEmptyRegion>
-        <ProjectForm
-          open={showModal}
-          onOpenChange={setShowModal}
-          project={editingProject}
-          onSubmit={handleCreateProject}
-          loading={saveProject.isPending}
-          userDepartment={user?.profile?.department}
-          availableTracks={availableTracks}
-        />
       </StudentPageRoot>
     );
   }
@@ -174,14 +174,8 @@ export function FacultyProjectsPage() {
 
       <div className="lg:px-6 lg:pb-6">
         <div className="mx-auto max-w-6xl space-y-6">
-          <div className={cn(
-            'flex w-full flex-col',
-            (hasActiveWindow || projects.length > 0) ? 'flex-1' : 'flex-1 items-center justify-center'
-          )}>
+          <div className={cn('flex w-full flex-col', projects.length === 0 ? 'flex-1 items-center justify-center' : 'flex-1')}>
             {projects.length === 0 ? (
-              !hasActiveWindow ? (
-                <ProposalWindowNotOpenState />
-              ) : (
                 <EmptyState
                   variant="empty"
                   theme="indigo"
@@ -189,15 +183,18 @@ export function FacultyProjectsPage() {
                   icon={FolderOpen}
                   subtitle="Projects"
                   title="No project proposals yet"
-                  description="The proposal window is open. Create your first project so students can discover and apply."
-                  action={
+                  description={
+                    hasActiveWindow
+                      ? 'The proposal window is open. Create your first project so students can discover and apply.'
+                      : 'The proposal window has closed for now. Your proposals will appear here once you create them in a future open window.'
+                  }
+                  action={hasActiveWindow ? (
                     <Button onClick={handleOpenCreateModal}>
                       <Plus className="mr-2 h-4 w-4" />
                       Create proposal
                     </Button>
-                  }
+                  ) : undefined}
                 />
-              )
             ) : (
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                 {projects.map((project, i) => (

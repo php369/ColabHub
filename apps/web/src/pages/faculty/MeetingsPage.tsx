@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
-import { Calendar, Video, CheckCircle, XCircle, Clock, Plus, AlertCircle, MapPin, Users, FileText, ChevronRight, Link, Pencil, Ban, RotateCcw, Eye, RotateCw } from 'lucide-react';
+import { Calendar, Video, CheckCircle, XCircle, Clock, Plus, AlertCircle, MapPin, Users, FileText, ChevronRight, Link, Pencil, Ban, RotateCcw, Eye, RotateCw, Lock } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -35,6 +35,7 @@ import {
 import {
   useFacultyMeetingRequests, useRespondMeetingRequest, useDeclineMeetingRequest, FacultyMeetingRequest,
 } from '../../hooks/api/useFacultyMeetingRequests';
+import { useTracksWindowPhase } from '../../hooks/useTracksWindowPhase';
 
 const STATUS_LABEL: Record<string, string> = {
   scheduled: 'Scheduled',
@@ -65,14 +66,13 @@ export function FacultyMeetingsPage() {
   const rescheduleRequests = rescheduleQuery.data ?? [];
   const projects = assignedProjectsQuery.data ?? [];
   const pendingRequests = pendingRequestsQuery.data ?? [];
-  const hasAssignments =
-    (allProjectsQuery.data?.some((p) => p.status === 'assigned') ?? false) ||
-    (applicationsQuery.data?.some((a) => a.status === 'approved') ?? false);
+  const { hasOpened: applicationPhaseStarted, loading: applicationPhaseLoading } = useTracksWindowPhase('application');
 
   const initialLoading =
     (meetingsQuery.isLoading && !meetingsQuery.data) ||
     (allProjectsQuery.isLoading && !allProjectsQuery.data) ||
-    (applicationsQuery.isLoading && !applicationsQuery.data);
+    (applicationsQuery.isLoading && !applicationsQuery.data) ||
+    applicationPhaseLoading;
 
   const scheduleMeeting = useScheduleMeeting();
   const editMeetingMutation = useEditMeeting();
@@ -251,18 +251,18 @@ export function FacultyMeetingsPage() {
     );
   }
 
-  if (!hasAssignments) {
+  if (!applicationPhaseStarted) {
     return (
       <StudentPageRoot>
         <PageEmptyRegion>
           <EmptyState
-            variant="empty"
-            theme="slate"
+            variant="not-yet-open"
+            theme="indigo"
             size="lg"
-            icon={Users}
+            icon={Lock}
             subtitle="Meetings"
-            title="No students assigned"
-            description="You have not been assigned any students or groups yet. Meetings will be available once students are assigned to your projects."
+            title="Meetings aren't open yet"
+            description="You'll be able to schedule and review meetings once the application window opens for this term."
           />
         </PageEmptyRegion>
       </StudentPageRoot>

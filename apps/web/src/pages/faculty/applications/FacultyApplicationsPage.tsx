@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Users, User as UserIcon, Search, CheckCircle, XCircle, GraduationCap,
-  FileText, Maximize2, UserPlus, History, Eye, Filter, UserCheck, RotateCw, Inbox,
+  FileText, Maximize2, UserPlus, History, Eye, Filter, UserCheck, RotateCw, Inbox, Lock,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
@@ -29,6 +29,7 @@ import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageEmptyRegion, StudentPageRoot } from '../../../components/layout/PageEmptyRegion';
 import { FacultyApplicationsPageSkeleton } from '../FacultyPageSkeletons';
 import { cn } from '../../../lib/utils';
+import { useTracksWindowPhase } from '../../../hooks/useTracksWindowPhase';
 import { ExtensionRequestsPanel } from './ExtensionRequestsPanel';
 import { CarryForwardPanel } from './CarryForwardPanel';
 import { FacultyJoinRequestsPanel } from './JoinRequestsPanel';
@@ -123,10 +124,26 @@ export function FacultyApplicationsPage() {
   // Same queryKey FacultyJoinRequestsPanel uses — react-query dedupes/shares
   // the cache, so this just reads the count for the tab badge without a
   // second network round-trip once that panel has also fetched.
-  const { data: joinRequests } = useQuery({
+  const { data: joinRequests, isLoading: joinRequestsLoading } = useQuery({
     queryKey: ['faculty-join-requests'],
     queryFn: async () => {
       const res = await api.get<unknown[]>('/application-phase/join-requests/incoming');
+      return res.success ? (res.data ?? []) : [];
+    },
+  });
+
+  const { data: extensionRequests, isLoading: extensionsLoading } = useQuery({
+    queryKey: ['faculty-extension-requests'],
+    queryFn: async () => {
+      const res = await api.get<unknown[]>('/application-phase/extension-requests');
+      return res.success ? (res.data ?? []) : [];
+    },
+  });
+
+  const { data: carryForwardRequests, isLoading: carryForwardLoading } = useQuery({
+    queryKey: ['faculty-carry-forward-requests'],
+    queryFn: async () => {
+      const res = await api.get<unknown[]>('/application-phase/carry-forward/incoming');
       return res.success ? (res.data ?? []) : [];
     },
   });
@@ -163,11 +180,18 @@ export function FacultyApplicationsPage() {
       || a.groupId?.members.some(match) || rx.test(a.projectId.title));
   }, [applications, q]);
 
+  const { hasOpened: applicationPhaseStarted, loading: applicationPhaseLoading } = useTracksWindowPhase('application');
+
   const activeFilterCount = (status !== 'all' ? 1 : 0) + (projectFilter ? 1 : 0);
   const hasFilters = activeFilterCount > 0 || !!q.trim();
   const isApplicationsEmpty = (applications?.length ?? 0) === 0;
   const showApplicationsFilters = tab === 'applications' && (isApplicationsEmpty ? hasFilters : true);
-  const initialLoading = isLoading && applications === undefined;
+  const initialLoading =
+    (isLoading && applications === undefined)
+    || (joinRequestsLoading && joinRequests === undefined)
+    || (extensionsLoading && extensionRequests === undefined)
+    || (carryForwardLoading && carryForwardRequests === undefined)
+    || applicationPhaseLoading;
 
   const tabs: Array<{ key: Tab; label: string; icon: any; count?: number }> = [
     { key: 'applications', label: 'Applications', icon: FileText },
@@ -224,6 +248,24 @@ export function FacultyApplicationsPage() {
                 <RotateCw className="h-4 w-4" /> Retry
               </Button>
             }
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
+    );
+  }
+
+  if (!applicationPhaseStarted) {
+    return (
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="not-yet-open"
+            theme="indigo"
+            size="lg"
+            icon={Lock}
+            subtitle="Applications"
+            title="Applications aren't open yet"
+            description="You'll be able to review student applications once the application window opens for this term."
           />
         </PageEmptyRegion>
       </StudentPageRoot>

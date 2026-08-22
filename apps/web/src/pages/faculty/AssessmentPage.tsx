@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   FileText, Github, Calendar, Users, UserCheck, Filter, SlidersHorizontal,
-  ChevronRight, ChevronDown, ChevronUp, Clock, Eye, EyeOff, Video, MessageSquare
+  ChevronRight, ChevronDown, ChevronUp, Clock, Eye, EyeOff, Video, MessageSquare, Lock
 } from 'lucide-react';
 import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Button, Input, Label } from '../../components/ui';
@@ -13,6 +13,7 @@ import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { toast } from 'sonner';
 import { api } from '../../utils/api';
 import { useTrackWindows } from '../../hooks/useTrackWindows';
+import { useTracksWindowPhase } from '../../hooks/useTracksWindowPhase';
 import { DomComponent } from '../../types/track';
 import { SoloGradingModal } from './components/SoloGradingModal';
 import { GroupGradingModal } from './components/GroupGradingModal';
@@ -22,6 +23,7 @@ import { FacultyAssessmentPageSkeleton } from './FacultyPageSkeletons';
 import { toastAfterClose } from '../../hooks/ui/toastAfterClose';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 
 /**
  * Faculty grading page (P5, DOM-driven rewrite). Replaces the old page that
@@ -139,6 +141,7 @@ export function FacultyAssessmentPage() {
   const [trackVisibility, setTrackVisibility] = useState<Record<string, boolean>>({});
 
   const { windows, isOpen } = useTrackWindows(selectedTrackId);
+  const { hasOpened: submissionPhaseStarted, loading: submissionPhaseLoading } = useTracksWindowPhase('submission');
 
   useEffect(() => {
     const init = async () => {
@@ -467,25 +470,43 @@ export function FacultyAssessmentPage() {
     }
   };
 
-  if (initializing) {
+  if (initializing || submissionPhaseLoading) {
     return <FacultyAssessmentPageSkeleton />;
   }
 
-  if (roster.length === 0) {
+  if (!submissionPhaseStarted) {
     return (
       <StudentPageRoot>
         <PageEmptyRegion>
           <EmptyState
-            variant="empty"
+            variant="not-yet-open"
             theme="indigo"
             size="lg"
-            icon={Users}
+            icon={Lock}
             subtitle="Assessment"
-            title="No students assigned yet"
-            description="When students are assigned to your projects, they will appear here for grading."
+            title="Assessment isn't open yet"
+            description="You'll be able to grade students once the first submission window opens for this term."
           />
         </PageEmptyRegion>
       </StudentPageRoot>
+    );
+  }
+
+  if (roster.length === 0) {
+    return (
+      <>
+        <PageHeader title="Assessment" icon={<Users className="w-6 h-6" />} />
+        <div className="lg:px-6 lg:pb-6">
+          <div className="mx-auto max-w-6xl">
+            <DashedEmptyRegion
+              size="lg"
+              icon={Users}
+              title="No students assigned yet"
+              description="When students are assigned to your projects, they will appear here for grading."
+            />
+          </div>
+        </div>
+      </>
     );
   }
 

@@ -10,9 +10,9 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
 import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { Reveal } from '../../components/ui/Reveal';
-import { cn } from '../../utils/cn';
 import { TrackDomCard } from './studentHome/TrackDomCard';
 import { TrackPathTimeline } from './studentHome/TrackPathTimeline';
+import { TrackPickerSelect } from './studentHome/TrackPickerSelect';
 import type { TrackWindow } from './studentHome/types';
 import type { FacultyDashboardData } from '../../hooks/api/useFacultyDashboard';
 
@@ -152,7 +152,7 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                             }}
                         >
                             <div className="flex flex-wrap items-start justify-between gap-3">
-                                <div className="min-w-0">
+                                <div className="min-w-0 flex-1">
                                     <h2 className="font-heading text-xl font-bold tracking-tight text-text sm:text-2xl">
                                         {selectedTrack?.trackLabel || selectedTrack?.trackCode || 'Track'}
                                     </h2>
@@ -162,24 +162,15 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                                             : 'Select a track to load its term plan'}
                                     </p>
                                 </div>
-                                {tracks.length > 1 && (
-                                    <div className="flex flex-wrap gap-1 rounded-lg bg-surfaceAlt p-1">
-                                        {tracks.map(t => (
-                                            <button
-                                                key={t.trackId}
-                                                type="button"
-                                                onClick={() => setSelectedTrackId(t.trackId)}
-                                                className={cn(
-                                                    'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
-                                                    activeTrackId === t.trackId
-                                                        ? 'bg-surface text-text shadow-sm'
-                                                        : 'text-textSecondary hover:text-text'
-                                                )}
-                                            >
-                                                {t.trackLabel || t.trackCode || 'Track'}
-                                            </button>
-                                        ))}
-                                    </div>
+                                {activeTrackId && (
+                                    <TrackPickerSelect
+                                        options={tracks.map(t => ({
+                                            value: t.trackId,
+                                            label: t.trackLabel || t.trackCode || 'Track',
+                                        }))}
+                                        value={activeTrackId}
+                                        onValueChange={setSelectedTrackId}
+                                    />
                                 )}
                             </div>
 

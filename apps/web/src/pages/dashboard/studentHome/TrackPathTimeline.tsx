@@ -138,7 +138,7 @@ export function TrackPathTimeline({ windows, dom }: TrackPathTimelineProps) {
                     variant="ghost"
                     size="icon"
                     onClick={() => scrollBySteps(-1)}
-                    className="absolute left-1 top-1/2 z-[2] hidden h-8 w-8 -translate-y-1/2 rounded-none border-0 bg-transparent p-0 shadow-none hover:bg-transparent hover:text-primary md:inline-flex"
+                    className="absolute left-1 top-1/2 z-[2] hidden h-8 w-8 -translate-y-1/2 rounded-full border-0 bg-surface/90 p-0 shadow-sm backdrop-blur-sm hover:rounded-full hover:bg-surfaceAlt hover:text-primary md:inline-flex"
                     aria-label="View previous steps"
                 >
                     <ChevronLeft className="h-5 w-5" />
@@ -151,7 +151,7 @@ export function TrackPathTimeline({ windows, dom }: TrackPathTimelineProps) {
                     variant="ghost"
                     size="icon"
                     onClick={() => scrollBySteps(1)}
-                    className="absolute right-1 top-1/2 z-[2] hidden h-8 w-8 -translate-y-1/2 rounded-none border-0 bg-transparent p-0 shadow-none hover:bg-transparent hover:text-primary md:inline-flex"
+                    className="absolute right-1 top-1/2 z-[2] hidden h-8 w-8 -translate-y-1/2 rounded-full border-0 bg-surface/90 p-0 shadow-sm backdrop-blur-sm hover:rounded-full hover:bg-surfaceAlt hover:text-primary md:inline-flex"
                     aria-label="View next steps"
                 >
                     <ChevronRight className="h-5 w-5" />

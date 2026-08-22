@@ -8,6 +8,7 @@ import { cn } from '../../../utils/cn';
 import { SurfaceCard } from './SurfaceCard';
 import { TrackDomCard } from './TrackDomCard';
 import { TrackPathTimeline } from './TrackPathTimeline';
+import { TrackPickerSelect, type TrackPickerOption } from './TrackPickerSelect';
 import type { TrackSummary } from './types';
 import { canRemoveGroupMembers, getLeaderId } from './utils';
 
@@ -67,6 +68,10 @@ interface TrackWorkspaceProps {
     onRequestRemoveMember: (id: string, name: string) => void;
     /** Hide duplicate application CTA when PriorityAction already covers it. */
     suppressApplicationCta?: boolean;
+    /** Track switcher — shown top-right even when only one track. */
+    trackPickerOptions?: TrackPickerOption[];
+    selectedTrackKey?: string;
+    onTrackPickerChange?: (value: string) => void;
 }
 
 export function TrackWorkspace({
@@ -76,6 +81,9 @@ export function TrackWorkspace({
     onNavigateToApplication,
     onRequestRemoveMember,
     suppressApplicationCta = false,
+    trackPickerOptions,
+    selectedTrackKey,
+    onTrackPickerChange,
 }: TrackWorkspaceProps) {
     const trackName = track.trackLabel || track.trackCode || 'Your track';
     const isPreFormation = !track.applicationPath && !track.group;
@@ -98,11 +106,20 @@ export function TrackWorkspace({
                                 {trackName}
                             </h2>
                         </div>
-                        {track.project && (
-                            <Badge variant="success" size="sm" className="shrink-0">
-                                Project assigned
-                            </Badge>
-                        )}
+                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                            {track.project && (
+                                <Badge variant="success" size="sm" className="shrink-0">
+                                    Project assigned
+                                </Badge>
+                            )}
+                            {trackPickerOptions && selectedTrackKey && onTrackPickerChange && (
+                                <TrackPickerSelect
+                                    options={trackPickerOptions}
+                                    value={selectedTrackKey}
+                                    onValueChange={onTrackPickerChange}
+                                />
+                            )}
+                        </div>
                     </div>
 
                     <div className="mt-5">
