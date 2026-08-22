@@ -15,7 +15,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 
-const LAST_UPDATED = 'August 20, 2026';
+const LAST_UPDATED = 'August 22, 2026';
 const CONTACT_EMAIL = 'support@colabhub.in';
 
 const PRIVACY_TOC: TocItem[] = [
@@ -187,7 +187,7 @@ export function PrivacyPolicyPage() {
         <p>
           The portal may send transactional emails for actionable or deadline-related events, such
           as billing failures, enrollment links, and (if an institute-admin turns email on) academic
-          notices. Email delivery is provided by Resend. SMS one-time passwords to the institute
+          notices. Email delivery is provided by Amazon SES. SMS one-time passwords to the institute
           point of contact are sent through MSG91 using TRAI DLT-registered templates — DLT is an
           India regulatory requirement for transactional SMS, not a company we hired. The portal
           does not send marketing emails or marketing SMS.
@@ -237,7 +237,7 @@ export function PrivacyPolicyPage() {
           <li><strong>Razorpay</strong> for subscriptions, Autopay / eNACH / UPI / card mandates, and GST-adjacent payment records.</li>
           <li><strong>MSG91</strong> for SMS OTP to the institute point-of-contact mobile (templated transactional SMS).</li>
           <li><strong>TRAI DLT</strong> is not a vendor. India requires SMS templates on the DLT registry; MSG91 delivers through an approved header and template.</li>
-          <li><strong>Resend</strong> for transactional email.</li>
+          <li><strong>Amazon SES</strong> for transactional email, with Amazon SNS delivering bounce and complaint notifications.</li>
           <li><strong>Cloudflare</strong> for R2 file storage and Turnstile bot checks on public enrollment.</li>
           <li><strong>MongoDB Atlas</strong> for database hosting.</li>
           <li><strong>Vercel</strong> for web application hosting.</li>
