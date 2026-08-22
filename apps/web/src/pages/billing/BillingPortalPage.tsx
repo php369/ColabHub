@@ -23,6 +23,7 @@ import {
 import { HostedBillingLegalNav } from '@/components/billing/HostedBillingLegalNav';
 import { razorpayCheckoutMethodOptions, razorpayPrefill, razorpaySubscriptionUpdateOptions } from '@/utils/razorpayCheckout';
 import { formatAddressLines } from '@/utils/addressFormat';
+import { FUNNEL_RAZORPAY_THEME_HEX, funnelBillingCtaClass } from '@/utils/funnelTheme';
 
 /**
  * M3.1 — the billing portal. Standalone page, no AppLayout/Sidebar. Sibling of
@@ -102,7 +103,6 @@ interface CheckoutResult {
   continuation?: boolean;
 }
 
-const RAZORPAY_THEME_HEX = '#B85C38';
 const RAZORPAY_LOGO_URL = `${window.location.origin}/branding/ColabHub-Mark.png`;
 
 function formatPaise(paise: number): string {
@@ -213,7 +213,7 @@ export function BillingPortalPage() {
           ? 'Authorize Autopay for the next cycle — you will not be charged the plan amount today'
           : 'Subscription setup',
         image: RAZORPAY_LOGO_URL,
-        theme: { color: RAZORPAY_THEME_HEX },
+        theme: { color: FUNNEL_RAZORPAY_THEME_HEX },
         ...(prefill ? { prefill } : {}),
         ...(method ? { method } : {}),
         handler: () => {
@@ -275,7 +275,7 @@ export function BillingPortalPage() {
       name: 'ColabHub',
       description: subscriptionCardChange ? 'Update payment method' : 'Update payment method — card or net banking',
       image: RAZORPAY_LOGO_URL,
-      theme: { color: RAZORPAY_THEME_HEX },
+      theme: { color: FUNNEL_RAZORPAY_THEME_HEX },
       ...(prefill ? { prefill } : {}),
       method,
       handler: () => {
@@ -453,7 +453,7 @@ export function BillingPortalPage() {
                       type="button"
                       onClick={() => void handleRequest('resume')}
                       disabled={requesting !== null}
-                      className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#B85C38] px-4 text-sm font-semibold text-[#FFF8F2] transition-colors hover:bg-[#A04E2E] disabled:opacity-60"
+                      className={funnelBillingCtaClass}
                     >
                       {requesting === 'resume' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                       Request restore
@@ -583,7 +583,7 @@ export function BillingPortalPage() {
                           type="button"
                           onClick={() => void handleSetUpPayment()}
                           disabled={settingUp}
-                          className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#B85C38] px-5 text-sm font-semibold text-[#FFF8F2] transition-colors hover:bg-[#A04E2E] disabled:opacity-60"
+                          className={`${funnelBillingCtaClass} px-5`}
                         >
                           {settingUp ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Keep subscription'}
                         </button>
@@ -635,7 +635,7 @@ export function BillingPortalPage() {
                       type="button"
                       onClick={() => void handleSetUpPayment()}
                       disabled={settingUp}
-                      className="mt-5 inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#B85C38] px-5 text-sm font-semibold text-[#FFF8F2] transition-colors hover:bg-[#A04E2E] disabled:opacity-60"
+                      className={`mt-5 ${funnelBillingCtaClass} px-5`}
                     >
                       {settingUp ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Set up payment'}
                     </button>

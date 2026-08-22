@@ -20,6 +20,7 @@ import { DOMAIN_REGEX, EMAIL_REGEX, matchesAnyDomain } from '../../../utils/emai
 import { PUBLIC_EMAIL_PROVIDER_DOMAINS } from '../../../utils/publicEmailProviders';
 import { WEBSITE_REGEX } from '../../../utils/urlValidation';
 import { cn } from '../../../lib/utils';
+import { funnelBackButtonClass, funnelCtaPrimary } from '../../../utils/funnelTheme';
 import { INSTITUTION_SEAT_MAX, INSTITUTION_SEAT_MIN, STANDARD_SEAT_CAP } from '../../../utils/pricing';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../components/ui/tooltip';
 
@@ -367,7 +368,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
 
         <div className="relative z-10 -mt-7 flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[28px] bg-[#FFFDF9] shadow-[0_-16px_40px_-20px_rgba(28,54,65,0.45)] lg:mt-0 lg:rounded-none lg:shadow-none">
           <div className="flex min-h-0 flex-1 flex-col lg:items-center lg:justify-center lg:px-14">
-            <div className="flex min-h-0 w-full flex-1 flex-col lg:h-[680px] lg:max-h-[calc(100dvh-5rem)] lg:max-w-[520px] lg:flex-none">
+            <div className="flex min-h-0 w-full flex-1 flex-col lg:max-h-[calc(100dvh-5rem)] lg:max-w-[520px] lg:flex-none">
               {currentStep !== 'welcome' && (
                 <div className="shrink-0 px-5 pb-4 pt-6 sm:px-8 lg:px-0 lg:pt-0">
                   <div className="flex items-center justify-between">
@@ -383,7 +384,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                       </div>
                     ))}
                   </div>
-                  <h2 className="mt-5 font-heading text-[1.4rem] font-extrabold tracking-tight text-[#2E2A26] sm:text-2xl">{stepMeta[currentStep as Exclude<StepId, 'welcome'>].title}</h2>
+                  <h2 className="mt-5 font-heading text-[1.4rem] font-bold tracking-tight text-[#2E2A26] sm:text-2xl">{stepMeta[currentStep as Exclude<StepId, 'welcome'>].title}</h2>
                   <p className="mt-1 text-[13.5px] font-medium text-[#7A736A]">{stepMeta[currentStep as Exclude<StepId, 'welcome'>].subtitle}</p>
                 </div>
               )}
@@ -406,14 +407,14 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                         <div className="space-y-6 py-8 text-center lg:hidden">
                           <EnrollmentHero className="mx-auto w-full max-w-[260px]" />
                           <div>
-                            <h1 className="font-heading text-2xl font-extrabold tracking-tight text-[#2E2A26]">{prefillName ? `Welcome, ${prefillName}` : 'Enroll your institution'}</h1>
+                            <h1 className="font-heading text-2xl font-bold tracking-tight text-[#2E2A26]">{prefillName ? `Welcome, ${prefillName}` : 'Enroll your institution'}</h1>
                             <p className="mt-2 text-[13.5px] font-medium text-[#7A736A]">A few details and you're on your way to a ColabHub portal of your own.</p>
                           </div>
                         </div>
                       )}
                       {currentStep === 'welcome' && (
                         <div className="hidden space-y-4 lg:block">
-                          <h1 className="font-heading text-3xl font-extrabold tracking-tight text-[#2E2A26]">{prefillName ? `Welcome, ${prefillName}` : 'Enroll your institution'}</h1>
+                          <h1 className="font-heading text-3xl font-bold tracking-tight text-[#2E2A26]">{prefillName ? `Welcome, ${prefillName}` : 'Enroll your institution'}</h1>
                           <p className="text-[15px] font-medium text-[#7A736A]">A few details about your institution, its point of contact, and how student/faculty IDs look — and you're on your way to a ColabHub portal of your own.</p>
                         </div>
                       )}
@@ -691,12 +692,12 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
 
               <div className="shrink-0 border-t border-[#EFE9DF] bg-[#FFFDF9] px-5 pt-4 pb-[max(env(safe-area-inset-bottom),1rem)] sm:px-8 lg:px-0">
                 {currentStep === 'welcome' ? (
-                  <button type="button" onClick={handleNext} className="group flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-[15px] font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] active:scale-[0.99]">
+                  <button type="button" onClick={handleNext} className={funnelCtaPrimary('group w-full')}>
                     Get started <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                   </button>
                 ) : (
                   <div className="flex items-center gap-2.5">
-                    <button type="button" onClick={handleBack} aria-label="Back" className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-xl border border-[#E7E0D4] bg-white text-[#7A736A] transition-colors hover:border-[#C9BFAF] hover:text-[#2E2A26]">
+                    <button type="button" onClick={handleBack} aria-label="Back" className={funnelBackButtonClass}>
                       <ArrowLeft className="h-4 w-4" />
                     </button>
                     {currentStep === 'review' ? (
@@ -704,7 +705,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                         type="button"
                         onClick={handleSubmit}
                         disabled={isSubmitting}
-                        className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-[15px] font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] disabled:opacity-60"
+                        className={funnelCtaPrimary('flex-1 disabled:opacity-60')}
                       >
                         {isSubmitting
                           ? <><Loader2 className="h-4 w-4 animate-spin" /> Submitting…</>
@@ -717,7 +718,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                         type="button"
                         onClick={handleNext}
                         disabled={currentStep === 'contact' && ((mobileVerificationEnabled && !phoneVerified) || !emailVerified)}
-                        className="group flex h-[52px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-[15px] font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] disabled:opacity-50"
+                        className={funnelCtaPrimary('group flex-1 disabled:opacity-50')}
                       >
                         Continue <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                       </button>

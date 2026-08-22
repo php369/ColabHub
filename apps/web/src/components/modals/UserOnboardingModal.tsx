@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '../../stores/authStore';
@@ -18,7 +19,6 @@ import {
     CalendarDays,
     Check,
     CheckCircle2,
-    Clock,
     GraduationCap,
     Hash,
     Loader2,
@@ -36,7 +36,16 @@ import { formatOtpCountdown } from '../../utils/mobileOtpResendCooldown';
 import { FieldError, FloatingDateField, FloatingInput, FloatingSelect, GroupLabel, PillGroup } from './onboarding/fields';
 import { MaskedIdInput } from './onboarding/MaskedIdInput';
 import { ClusterHero, ContextBand, DiplomaSigning, JourneyScene } from './onboarding/illustrations';
+import { FunnelOtpPanel } from './onboarding/FunnelOtpPanel';
+import { Wordmark } from '../common/Wordmark';
 import { buildIdFormatPattern } from '../../utils/idFormatMask';
+import {
+    DEFAULT_MOBILE_NATIONAL_LENGTH,
+    funnelBackButtonClass,
+    funnelCtaInlineClass,
+    funnelCtaPrimary,
+    mobileNationalPattern,
+} from '../../utils/funnelTheme';
 
 interface UserOnboardingModalProps {
     isOpen: boolean;
@@ -45,9 +54,13 @@ interface UserOnboardingModalProps {
 const ONBOARDING_FORM_ID = 'user-onboarding';
 
 type StepId = 'welcome' | 'about' | 'details' | 'calendar' | 'review';
-// Calendar connection is a core dependency for meeting scheduling/sync — mandatory
-// for every role except view-only, whose Calendar routes are already 403'd server-side.
-const JOURNEY_STEP_FOR: Record<StepId, number> = { welcome: 0, about: 1, details: 2, calendar: 3, review: 3 };
+
+const JOURNEY_STEP_WITH_CALENDAR: Record<StepId, number> = {
+    welcome: 0, about: 1, details: 2, calendar: 3, review: 4,
+};
+const JOURNEY_STEP_VIEW_ONLY: Record<StepId, number> = {
+    welcome: 0, about: 1, details: 2, calendar: 2, review: 3,
+};
 
 interface OnboardingDraft {
     firstName: string;
@@ -94,7 +107,11 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const { user, updateUser } = useAuthStore();
     const isStudent = isStudentRole(user?.role);
     const isViewOnly = user?.role === 'view-only';
-    const { instituteName, isLoading: instituteLoading, studentIdFormat, facultyIdFormat, mobileVerificationEnabled } = useInstituteInfo();
+    const { instituteName, isLoading: instituteLoading, studentIdFormat, facultyIdFormat, mobileVerificationEnabled, mobileCountryCode } = useInstituteInfo();
+    const instituteLabel = instituteLoading ? 'your institution' : instituteName;
+    const mobileNationalLen = DEFAULT_MOBILE_NATIONAL_LENGTH;
+    const mobileValidPattern = useMemo(() => mobileNationalPattern(mobileNationalLen), [mobileNationalLen]);
+    const dialPrefix = mobileCountryCode?.trim() || undefined;
     // G13: only gates the flow once real Meta credentials + an approved
     // template exist server-side — ships disabled (no UI, no gate) otherwise.
     const mobileGateActive = Boolean(mobileVerificationEnabled);
@@ -261,7 +278,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
 
     useEffect(() => {
         if (restored && (draft.stepIndex > 0 || draft.firstName || draft.mobileNumber)) {
-            toast.info('Welcome back — we restored where you left off.');
+            toast.info('Welcome back — your progress was saved.');
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -288,8 +305,8 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     // same PATCH /me the final submit uses.
     const handleSendOtp = async () => {
         if (otpCooldownSec > 0 || isSavingNumber || sendOtpMutation.isPending) return;
-        if (!/^\d{10}$/.test(draft.mobileNumber)) {
-            setErrors((e) => ({ ...e, mobileNumber: 'Mobile number must be 10 digits' }));
+        if (!mobileValidPattern.test(draft.mobileNumber)) {
+            setErrors((e) => ({ ...e, mobileNumber: `Mobile number must be ${mobileNationalLen} digits` }));
             return;
         }
         setOtpSendError(null);
@@ -315,11 +332,11 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
         const e: Record<string, string> = {};
         if (!draft.firstName.trim()) e.firstName = 'First name is required';
         if (!draft.lastName.trim()) e.lastName = 'Last name is required';
-        if (!draft.mobileNumber || !/^\d{10}$/.test(draft.mobileNumber)) {
-            e.mobileNumber = 'Mobile number must be 10 digits';
+        if (!draft.mobileNumber || !mobileValidPattern.test(draft.mobileNumber)) {
+            e.mobileNumber = `Mobile number must be ${mobileNationalLen} digits`;
         }
-        if (!draft.gender) e.gender = 'Please pick one';
-        if (!isStudent && !draft.initial) e.initial = 'Please pick one';
+        if (!draft.gender) e.gender = 'Select an option';
+        if (!isStudent && !draft.initial) e.initial = 'Select an option';
         return e;
     };
 
@@ -344,7 +361,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                 e.studentId = `Registration number must match the format ${mask}`;
             }
         } else {
-            if (!draft.designation) e.designation = 'Please pick one';
+            if (!draft.designation) e.designation = 'Select an option';
             if (!draft.facultyId.trim()) {
                 e.facultyId = 'Employee ID is required';
             } else if (facultyIdFormat && !new RegExp(facultyIdFormat.pattern).test(draft.facultyId.trim())) {
@@ -356,7 +373,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     };
 
     const getReviewErrors = (): Record<string, string> => {
-        return isChecked ? {} : { agreement: 'You must confirm that all details are accurate to proceed' };
+        return isChecked ? {} : { agreement: 'Confirm your details are accurate before continuing' };
     };
 
     const handleNext = () => {
@@ -480,33 +497,37 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const firstName = draft.firstName.trim();
     const stepMeta: Record<Exclude<StepId, 'welcome'>, { title: string; subtitle: string }> = {
         about: {
-            title: 'Tell us about yourself',
-            subtitle: 'Just the basics — this is how you\'ll appear across the portal.',
+            title: 'About you',
+            subtitle: 'This is how you\'ll appear across the portal.',
         },
         details: {
-            title: isStudent ? 'Your academic identity' : 'Your role at the university',
+            title: isStudent ? 'Academic details' : 'Professional details',
             subtitle: isStudent
-                ? `Nice to meet you${firstName ? `, ${firstName}` : ''}! Now your registration and department.`
-                : `Nice to meet you${firstName ? `, ${firstName}` : ''}! So students know who you are and where to find you.`,
+                ? `Enter your registration number and department as they appear on your records${firstName ? `, ${firstName}` : ''}.`
+                : `Your role, employee ID, and department — so students know who you are${firstName ? `, ${firstName}` : ''}.`,
         },
         calendar: {
             title: 'Connect Google Calendar',
-            subtitle: 'One last piece of setup — this is what keeps meetings in sync.',
+            subtitle: isStudent
+                ? 'Meeting invites from your mentor and project group sync to the calendar you already use.'
+                : 'Meeting invites you send to students sync automatically — no extra step per meeting.',
         },
         review: {
-            title: 'Everything look right?',
-            subtitle: 'One last look before we create your profile.',
+            title: 'Review your profile',
+            subtitle: 'Check everything looks correct before you submit.',
         },
     };
 
-    // JourneyScene's illustration only has 3 fixed milestone nodes — calendar
-    // shares the final node with review rather than commissioning a 4th.
-    const journeyLabels: [string, string, string] = ['About you', isStudent ? 'Academics' : 'Your role', 'Review'];
-    const journeyStep = phase !== 'form' ? 4 : JOURNEY_STEP_FOR[currentStep];
+    const journeyStepMap = isViewOnly ? JOURNEY_STEP_VIEW_ONLY : JOURNEY_STEP_WITH_CALENDAR;
+    const journeyLabels = isViewOnly
+        ? (['About you', isStudent ? 'Academics' : 'Your role', 'Review'] as const)
+        : (['About you', isStudent ? 'Academics' : 'Your role', 'Calendar', 'Review'] as const);
+    const journeyStep = phase !== 'form' ? (isViewOnly ? 4 : 5) : journeyStepMap[currentStep];
     const captions: Record<string, string> = {
         welcome: 'Every great project begins with a hello.',
         about: 'First, the person behind the profile.',
-        details: isStudent ? 'Your identity on campus.' : 'Where students will find you.',
+        details: isStudent ? 'Your identity on campus.' : `Your role at ${instituteLabel}.`,
+        calendar: 'Keep meetings in sync.',
         review: 'Almost there — one last look.',
         success: 'Welcome aboard.',
     };
@@ -524,8 +545,9 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const roleText = isStudent ? 'Student onboarding' : 'Faculty onboarding';
     const brandSubtitle = instituteLoading ? roleText : `${instituteName} · ${roleText}`;
 
-    const ctaClass =
-        'flex h-[52px] items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-[15px] font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B85C38]/40 focus-visible:ring-offset-2';
+    const otpResendHint = otpLocked
+        ? null
+        : `${otpAttemptsLeft} resend${otpAttemptsLeft === 1 ? '' : 's'} left before a 6-hour wait.`;
 
     return (
         <motion.div
@@ -545,12 +567,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
             {/* ---- Desktop left panel: illustrative context ---- */}
             <aside className="relative hidden w-[40%] min-w-[360px] max-w-[540px] shrink-0 flex-col justify-between overflow-hidden bg-[#1C3641] px-10 py-9 lg:flex xl:px-12">
                 <div>
-                    <div className="flex items-center gap-2.5">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F3EDE2] shadow-md">
-                            <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-6 w-6 object-contain" />
-                        </div>
-                        <span className="font-brand text-xl font-bold tracking-tight text-[#F3EDE2]">ColabHub</span>
-                    </div>
+                    <Wordmark tone="inverse" />
                     <p className="mt-2 text-[11.5px] font-medium text-[#9FC1CB]">{brandSubtitle}</p>
                 </div>
 
@@ -590,7 +607,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                         <SuccessScreen firstName={firstName} onDone={() => setPhase('leaving')} />
                     ) : (
                         <div className="flex min-h-0 flex-1 flex-col lg:items-center lg:justify-center lg:px-14" onKeyDown={handleStepKeyDown}>
-                            <div className="flex min-h-0 w-full flex-1 flex-col lg:h-[640px] lg:max-h-[calc(100dvh-5rem)] lg:max-w-[520px] lg:flex-none">
+                            <div className="flex min-h-0 w-full flex-1 flex-col lg:max-h-[calc(100dvh-5rem)] lg:max-w-[520px] lg:flex-none">
                                     {/* Header zone (fixed) */}
                                     {currentStep !== 'welcome' && (
                                         <div className="shrink-0 px-5 pb-4 pt-6 sm:px-8 lg:px-0 lg:pt-0">
@@ -615,7 +632,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                     </div>
                                                 ))}
                                             </div>
-                                            <h2 id="onboarding-title" className="mt-5 font-heading text-[1.4rem] font-extrabold tracking-tight text-[#2E2A26] sm:text-2xl">
+                                            <h2 id="onboarding-step-title" className="mt-5 font-heading text-[1.4rem] font-bold tracking-tight text-[#2E2A26] sm:text-2xl">
                                                 {stepMeta[currentStep as Exclude<StepId, 'welcome'>].title}
                                             </h2>
                                             <p className="mt-1 text-[13.5px] font-medium text-[#7A736A]">
@@ -647,13 +664,13 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                             {currentStep === 'welcome' && (
                                                 <div className="flex flex-col items-center pb-2 pt-5 text-center lg:pt-0">
                                                     <ClusterHero className="w-[240px] sm:w-[264px]" />
-                                                    <h1 id="onboarding-title" className="mt-5 font-heading text-[1.7rem] font-extrabold leading-tight tracking-tight text-[#2E2A26] sm:text-3xl">
-                                                        Let's set up your profile
+                                                    <h1 id="onboarding-title" className="mt-5 font-heading text-[1.7rem] font-bold leading-tight tracking-tight text-[#2E2A26] sm:text-3xl">
+                                                        Set up your profile
                                                     </h1>
                                                     <p className="mx-auto mt-2.5 max-w-sm text-sm font-medium leading-relaxed text-[#7A736A]">
                                                         {isStudent
-                                                            ? 'Your projects, team, meetings and grades all live here. Tell us a little about yourself and you\'re in.'
-                                                            : 'Your proposals, applications, panels and meetings all live here. Tell us a little about yourself and you\'re in.'}
+                                                            ? 'Your projects, team, meetings, and grades live here. Add your official details to get started — about 3 minutes.'
+                                                            : 'Your proposals, applications, panels, and meetings live here. Add your official details to get started — about 3 minutes.'}
                                                     </p>
 
                                                     <div className="mt-5 flex items-center gap-2 rounded-full border border-[#E7E0D4] bg-white py-1.5 pl-2.5 pr-3.5">
@@ -687,7 +704,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                             <line x1="1" y1="1" x2="175" y2="1" stroke="#C9BFAF" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="1 8" />
                                                         </svg>
                                                         <p className="text-center text-xs font-medium leading-relaxed text-[#5C554C]">
-                                                            Please ensure your official details exactly match your institution's records. They cannot be modified after submission.
+                                                            Use the same name, ID, and department as your institution&apos;s records. These details cannot be changed after you submit.
                                                         </p>
                                                     </div>
                                                 </div>
@@ -709,7 +726,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                         </div>
                                                     )}
 
-                                                    <div className="grid grid-cols-2 gap-3">
+                                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                                         <FloatingInput
                                                             label="First name"
                                                             autoFocus
@@ -732,103 +749,55 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                     </div>
 
                                                     <FloatingInput
-                                                        label="Mobile number"
+                                                        label={dialPrefix ? `Mobile number (${dialPrefix})` : 'Mobile number'}
                                                         type="tel"
                                                         inputMode="numeric"
+                                                        prefix={dialPrefix}
                                                         value={draft.mobileNumber}
                                                         onChange={(e) => {
-                                                            set('mobileNumber', e.target.value.replace(/\D/g, '').slice(0, 10));
+                                                            set('mobileNumber', e.target.value.replace(/\D/g, '').slice(0, mobileNationalLen));
                                                             if (mobileGateActive) {
                                                                 setOtpStage('idle');
                                                                 setOtpCode('');
                                                                 setOtpVerifyError(null);
-                                                                // otpCooldownSec/otpLocked deliberately NOT reset here —
-                                                                // the resend limit is per account, not per number, so
-                                                                // editing the number can't be used to dodge the cooldown.
                                                             }
                                                         }}
                                                         className="tracking-wide"
-                                                        error={errors.mobileNumber && !/^\d{10}$/.test(draft.mobileNumber) ? errors.mobileNumber : undefined}
+                                                        error={errors.mobileNumber && !mobileValidPattern.test(draft.mobileNumber) ? errors.mobileNumber : undefined}
                                                     />
 
                                                     {mobileGateActive && (
-                                                        <div className="rounded-xl border border-[#E7E0D4] bg-[#F9F6EF] px-4 py-3.5">
-                                                            {mobileVerified ? (
-                                                                <div className="flex items-center gap-2 text-[13px] font-semibold text-emerald-700">
-                                                                    <ShieldCheck className="h-4 w-4" />
-                                                                    Mobile number verified
-                                                                </div>
-                                                            ) : otpStage === 'idle' ? (
-                                                                <div className="space-y-2">
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={handleSendOtp}
-                                                                        disabled={!/^\d{10}$/.test(draft.mobileNumber) || isSavingNumber || sendOtpMutation.isPending || otpCooldownSec > 0}
-                                                                        className="flex items-center gap-2 text-[13px] font-bold text-[#B85C38] disabled:opacity-50"
-                                                                    >
-                                                                        {(isSavingNumber || sendOtpMutation.isPending)
-                                                                            ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                                            : <ShieldAlert className="h-3.5 w-3.5" />}
-                                                                        Send verification code via SMS
-                                                                    </button>
-                                                                    {otpSendError && (
-                                                                        <p className="text-[11.5px] font-semibold text-[#BE4D3A]">{otpSendError}</p>
-                                                                    )}
-                                                                    {otpCooldownSec > 0 && (
-                                                                        <p className="text-[11.5px] leading-snug text-[#7A736A]">
-                                                                            {otpLocked
-                                                                                ? `Too many codes requested — try again in ${formatOtpCountdown(otpCooldownSec)}.`
-                                                                                : `You can request another code in ${formatOtpCountdown(otpCooldownSec)}.`}
-                                                                        </p>
-                                                                    )}
-                                                                </div>
-                                                            ) : (
-                                                                <div className="space-y-2.5">
-                                                                    <p className="text-[12px] font-medium text-[#7A736A]">Enter the 6-digit code sent via SMS</p>
-                                                                    <div className="flex items-center gap-2">
-                                                                        <input
-                                                                            inputMode="numeric"
-                                                                            maxLength={6}
-                                                                            value={otpCode}
-                                                                            onChange={(e) => {
-                                                                                setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6));
-                                                                                setOtpVerifyError(null);
-                                                                            }}
-                                                                            className="h-10 w-28 rounded-lg border border-[#E7E0D4] bg-white px-3 text-[15px] font-semibold tracking-[0.2em] focus:outline-none focus:ring-2 focus:ring-[#B85C38]/30"
-                                                                            placeholder="000000"
-                                                                        />
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={handleVerifyOtp}
-                                                                            disabled={otpCode.length !== 6 || verifyOtpMutation.isPending}
-                                                                            className="flex h-10 items-center gap-1.5 rounded-lg bg-[#B85C38] px-3.5 text-[13px] font-bold text-white disabled:opacity-50"
-                                                                        >
-                                                                            {verifyOtpMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                                                                            Verify
-                                                                        </button>
-                                                                    </div>
-                                                                    {otpVerifyError && (
-                                                                        <p className="text-[11.5px] font-semibold text-[#BE4D3A]">{otpVerifyError}</p>
-                                                                    )}
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={handleSendOtp}
-                                                                        disabled={isSavingNumber || sendOtpMutation.isPending || otpCooldownSec > 0}
-                                                                        className="text-[11.5px] font-semibold text-[#7A736A] underline decoration-dotted underline-offset-2 disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50"
-                                                                    >
-                                                                        {otpCooldownSec > 0 ? `Resend in ${formatOtpCountdown(otpCooldownSec)}` : 'Resend code'}
-                                                                    </button>
-                                                                    {otpSendError && (
-                                                                        <p className="text-[11.5px] font-semibold text-[#BE4D3A]">{otpSendError}</p>
-                                                                    )}
-                                                                    <p className="text-[11px] font-medium text-[#A8A094]">
-                                                                        {otpLocked
-                                                                            ? `Too many codes requested — try again in ${formatOtpCountdown(otpCooldownSec)}.`
-                                                                            : `${otpAttemptsLeft} resend${otpAttemptsLeft === 1 ? '' : 's'} left before a 6-hour wait.`}
-                                                                    </p>
-                                                                </div>
-                                                            )}
-                                                        </div>
+                                                        <FunnelOtpPanel
+                                                            verified={mobileVerified}
+                                                            verifiedLabel="Mobile number verified"
+                                                            stage={otpStage}
+                                                            sendIcon={<ShieldAlert className="h-3.5 w-3.5" />}
+                                                            sendLabel="Send verification code"
+                                                            sentHint="Enter the 6-digit code we sent by SMS"
+                                                            code={otpCode}
+                                                            onCodeChange={(v) => {
+                                                                setOtpCode(v);
+                                                                setOtpVerifyError(null);
+                                                            }}
+                                                            onSend={() => void handleSendOtp()}
+                                                            onVerify={handleVerifyOtp}
+                                                            sendPending={isSavingNumber || sendOtpMutation.isPending}
+                                                            verifyPending={verifyOtpMutation.isPending}
+                                                            sendDisabled={!mobileValidPattern.test(draft.mobileNumber) || otpCooldownSec > 0 || otpLocked}
+                                                            verifyDisabled={otpLocked}
+                                                            resendDisabled={isSavingNumber || sendOtpMutation.isPending || otpCooldownSec > 0 || otpLocked}
+                                                            sendError={otpSendError}
+                                                            verifyError={otpVerifyError}
+                                                            cooldownSec={otpCooldownSec}
+                                                            resendHint={otpResendHint}
+                                                            lockoutMessage={
+                                                                otpLocked && otpCooldownSec > 0
+                                                                    ? `Too many codes requested — try again in ${formatOtpCountdown(otpCooldownSec)}.`
+                                                                    : otpStage === 'idle' && otpCooldownSec > 0 && !otpLocked
+                                                                        ? `You can request another code in ${formatOtpCountdown(otpCooldownSec)}.`
+                                                                        : null
+                                                            }
+                                                        />
                                                     )}
 
                                                     <div>
@@ -847,7 +816,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                         <Lock className="h-3.5 w-3.5 shrink-0 text-[#A8A094]" />
                                                         <div className="min-w-0">
                                                             <p className="truncate text-[13px] font-semibold text-[#7A736A]">{user?.email}</p>
-                                                            <p className="text-[11px] font-medium text-[#A8A094]">Institutional email, from your sign-in</p>
+                                                            <p className="text-[11px] font-medium text-[#A8A094]">Institutional email (from sign-in)</p>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -980,8 +949,8 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                         </div>
                                                         <p className="mt-3 text-[13.5px] font-medium leading-relaxed text-[#5C554C]">
                                                             {isStudent
-                                                                ? 'Meetings with your faculty mentor and group are scheduled and synced through Google Calendar — connecting now means every invite lands where you\'ll actually see it.'
-                                                                : 'Meetings you schedule with students are synced through Google Calendar — connecting now means invites go out automatically, with no extra step per meeting.'}
+                                                                ? 'Meetings with your faculty mentor and project group are scheduled through Google Calendar — connecting now means every invite lands where you already look.'
+                                                                : 'Meetings you schedule with students sync through Google Calendar — connecting now sends invites automatically.'}
                                                         </p>
                                                     </div>
 
@@ -1004,7 +973,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                                     type="button"
                                                                     onClick={() => connectCalendar.mutate()}
                                                                     disabled={connectCalendar.isPending || calendarStatusQuery.isLoading}
-                                                                    className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[#B85C38] px-3.5 py-2 text-[12.5px] font-bold text-white transition-colors hover:bg-[#A04E2E] disabled:opacity-60"
+                                                                    className={cn(funnelCtaInlineClass, 'shrink-0 px-4')}
                                                                 >
                                                                     {connectCalendar.isPending
                                                                         ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1018,8 +987,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                     <div className="flex items-start gap-2 px-1">
                                                         <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A8A094]" />
                                                         <p className="text-[11px] font-medium leading-relaxed text-[#A8A094]">
-                                                            We only ever create, update, or cancel meeting events on your calendar —
-                                                            never read your existing events. See the Privacy Policy for details.
+                                                            We only create, update, or cancel meeting events — never read your existing calendar.{' '}
+                                                            <Link to="/privacy" className="font-semibold text-[#7A736A] underline decoration-dotted underline-offset-2 hover:text-[#2E2A26]">
+                                                                Privacy Policy
+                                                            </Link>
                                                         </p>
                                                     </div>
                                                 </div>
@@ -1059,10 +1030,9 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                     <div className="rounded-2xl border border-[#EAD9C4] bg-[#FBF4E8] p-4">
                                                         <div className="flex gap-2.5">
                                                             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#B08640]" />
-                                                            <p className="text-xs font-medium leading-relaxed text-[#7C5F33]">
-                                                                <span className="font-bold text-[#65491F]">One thing to know: </span>
-                                                                upon submission, you will not be able to modify any of your profile details.
-                                                                You hold full liability for any incorrect information entered and its consequences.
+                                                            <p id="onboarding-agreement-notice" className="text-xs font-medium leading-relaxed text-[#7C5F33]">
+                                                                <span className="font-bold text-[#65491F]">Before you submit: </span>
+                                                                profile details are locked after submission and cannot be edited.
                                                             </p>
                                                         </div>
                                                         <div className="mt-3 flex items-start gap-2.5 border-t border-[#EAD9C4]/70 pt-3">
@@ -1070,6 +1040,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                                 type="button"
                                                                 role="checkbox"
                                                                 aria-checked={isChecked}
+                                                                aria-describedby="onboarding-agreement-notice"
                                                                 onClick={() => setIsChecked((v) => !v)}
                                                                 className={cn(
                                                                     'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B85C38]/40',
@@ -1083,8 +1054,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                                 onClick={() => setIsChecked((v) => !v)}
                                                                 className="cursor-pointer select-none text-xs font-semibold leading-snug text-[#5C554C]"
                                                             >
-                                                                I verify that the entered details are accurate, and I accept full liability
-                                                                for any consequences of incorrect information.{' '}
+                                                                I confirm these details are accurate and match my institution&apos;s records.{' '}
                                                                 <span className="text-[#BE4D3A]">*</span>
                                                             </span>
                                                         </div>
@@ -1105,8 +1075,8 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                     {/* Action bar zone (pinned) */}
                                     <div className="shrink-0 border-t border-[#EFE9DF] bg-[#FFFDF9] px-5 pt-4 pb-[max(env(safe-area-inset-bottom),1rem)] shadow-[0_-10px_20px_-14px_rgba(28,54,65,0.18)] sm:px-8 lg:px-0">
                                         {currentStep === 'welcome' ? (
-                                            <button type="button" onClick={handleNext} className={cn(ctaClass, 'group w-full')}>
-                                                Let's go
+                                            <button type="button" onClick={handleNext} className={funnelCtaPrimary('group w-full')}>
+                                                Get started
                                                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                                             </button>  
                                         ) : (
@@ -1115,7 +1085,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                     type="button"
                                                     onClick={handleBack}
                                                     aria-label="Back"
-                                                    className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-xl border border-[#E7E0D4] bg-white text-[#7A736A] transition-colors hover:border-[#C9BFAF] hover:text-[#2E2A26] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B85C38]/40"
+                                                    className={funnelBackButtonClass}
                                                 >
                                                     <ArrowLeft className="h-4 w-4" />
                                                 </button>
@@ -1124,7 +1094,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                         type="button"
                                                         onClick={handleSubmit}
                                                         disabled={isSubmitting}
-                                                        className={cn(ctaClass, 'flex-1 disabled:opacity-60 disabled:hover:bg-[#B85C38]')}
+                                                        className={funnelCtaPrimary('flex-1 disabled:opacity-60 disabled:hover:bg-[#B85C38]')}
                                                     >
                                                         {isSubmitting ? (
                                                             <>
@@ -1141,15 +1111,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                         onClick={handleNext}
                                                         disabled={
                                                             (currentStep === 'calendar' && (calendarStatusQuery.isLoading || !calendarConnected)) ||
-                                                            // G3: the registration-number field's validity depends on
-                                                            // studentIdFormat, fetched async via useInstituteInfo (which
-                                                            // fails silently on error) — block Continue past 'details'
-                                                            // rather than let a still-loading fetch fall back to the
-                                                            // generic 11-digit default and reject a valid submission.
                                                             (currentStep === 'details' && isStudent && instituteLoading) ||
                                                             (currentStep === 'about' && mobileGateActive && !mobileVerified)
                                                         }
-                                                        className={cn(ctaClass, 'group flex-1 disabled:opacity-50 disabled:hover:bg-[#B85C38]')}
+                                                        className={funnelCtaPrimary('group flex-1 disabled:opacity-50 disabled:hover:bg-[#B85C38]')}
                                                     >
                                                         Continue
                                                         <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -1181,7 +1146,7 @@ function ReviewCard({
     return (
         <div className="rounded-2xl bg-[#F7F3EC] p-4">
             <div className="mb-2.5 flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm font-extrabold text-[#2E2A26]">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#2E2A26]">
                     {icon} {title}
                 </div>
                 <button
@@ -1207,8 +1172,8 @@ function ReviewCard({
 function SuccessScreen({ firstName, onDone }: { firstName: string; onDone: () => void }) {
     const phrases = [
         `You're all set${firstName ? `, ${firstName}` : ''}!`,
-        'Your profile has been created.',
-        'Taking you to your dashboard…',
+        'Your profile is ready.',
+        'Opening your dashboard…',
     ];
     const [idx, setIdx] = useState(0);
 
@@ -1233,7 +1198,7 @@ function SuccessScreen({ firstName, onDone }: { firstName: string; onDone: () =>
                         animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                         exit={{ opacity: 0, y: -12, filter: 'blur(4px)' }}
                         transition={{ duration: 0.3 }}
-                        className="font-heading text-xl font-extrabold tracking-tight text-[#2E2A26]"
+                        className="font-heading text-xl font-bold tracking-tight text-[#2E2A26]"
                     >
                         {phrases[idx]}
                     </motion.p>

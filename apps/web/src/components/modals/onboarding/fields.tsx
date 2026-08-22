@@ -10,21 +10,22 @@ import {
     SelectValue,
 } from '../../ui/select';
 
+import { FUNNEL_INK } from '../../../utils/funnelTheme';
+
 /**
- * Onboarding palette (v2): matte terracotta highlight, warm charcoal text,
- * off-white surfaces, deep navy-teal for the illustrative layer. Tailwind
- * classes must stay literal (JIT), so these are for SVG strokes/fills only.
+ * SVG stroke/fill palette for funnel illustrations — mirrors FUNNEL_INK.
+ * Tailwind classes in funnel surfaces stay literal (JIT); use INK in SVG only.
  */
 export const INK = {
-    terra: '#B85C38',
-    terraDeep: '#9E4C2C',
-    charcoal: '#2E2A26',
-    sub: '#7A736A',
-    faint: '#A8A094',
-    cream: '#F3EDE2',
-    navy: '#1C3641',
-    teal: '#5E8E9C',
-    tealLight: '#9FC1CB',
+    terra: FUNNEL_INK.terra,
+    terraDeep: FUNNEL_INK.terraDeep,
+    charcoal: FUNNEL_INK.charcoal,
+    sub: FUNNEL_INK.sub,
+    faint: FUNNEL_INK.faint,
+    cream: FUNNEL_INK.cream,
+    navy: FUNNEL_INK.navy,
+    teal: FUNNEL_INK.teal,
+    tealLight: FUNNEL_INK.tealLight,
 };
 
 export function FieldError({ message, className }: { message?: string; className?: string }) {

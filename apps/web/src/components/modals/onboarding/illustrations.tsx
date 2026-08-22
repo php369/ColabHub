@@ -53,16 +53,35 @@ function PaperPlane({ x, y, color = INK.cream, flip = false }: { x: number; y: n
 /* ------------------------------------------------------------------ */
 
 const JOURNEY_PATH = 'M60 430 C140 432 226 402 220 352 C214 306 92 314 84 264 C77 218 204 226 206 172 C208 128 172 104 150 78';
-const NODES: { x: number; y: number; labelX: number; anchor: 'start' | 'end' }[] = [
+const NODES_3: { x: number; y: number; labelX: number; anchor: 'start' | 'end' }[] = [
     { x: 220, y: 352, labelX: 196, anchor: 'end' },
     { x: 84, y: 264, labelX: 108, anchor: 'start' },
     { x: 206, y: 172, labelX: 182, anchor: 'end' },
 ];
-// Approximate arc-length fraction of JOURNEY_PATH at each milestone / the flag.
-const STEP_FRACTION = [0.04, 0.3, 0.58, 0.83, 1];
+const NODES_4: { x: number; y: number; labelX: number; anchor: 'start' | 'end' }[] = [
+    { x: 220, y: 352, labelX: 196, anchor: 'end' },
+    { x: 84, y: 264, labelX: 108, anchor: 'start' },
+    { x: 206, y: 172, labelX: 182, anchor: 'end' },
+    { x: 138, y: 128, labelX: 112, anchor: 'start' },
+];
+const STEP_FRACTION_3 = [0.04, 0.3, 0.58, 0.83, 1];
+const STEP_FRACTION_4 = [0.04, 0.22, 0.42, 0.62, 0.82, 1];
 
-export function JourneyScene({ step, labels, className }: { step: number; labels: [string, string, string]; className?: string }) {
-    const fraction = STEP_FRACTION[Math.min(step, 4)];
+export function JourneyScene({
+    step,
+    labels,
+    className,
+}: {
+    step: number;
+    labels: readonly string[];
+    className?: string;
+}) {
+    const fourMilestones = labels.length >= 4;
+    const nodes = fourMilestones ? NODES_4 : NODES_3;
+    const fractions = fourMilestones ? STEP_FRACTION_4 : STEP_FRACTION_3;
+    const maxStep = fractions.length - 1;
+    const summitStep = fourMilestones ? 5 : 4;
+    const fraction = fractions[Math.min(step, maxStep)];
     return (
         <svg viewBox="0 0 300 460" className={className} aria-hidden="true">
             {/* ambient shapes */}
@@ -93,18 +112,18 @@ export function JourneyScene({ step, labels, className }: { step: number; labels
                 <path d="M150 76 V36" {...stroke} stroke={INK.cream} strokeWidth={1.8} />
                 <motion.path
                     d="M150 38 L184 46 L150 56 Z"
-                    fill={step >= 4 ? INK.terra : 'none'}
-                    stroke={step >= 4 ? INK.terra : INK.cream}
+                    fill={step >= summitStep ? INK.terra : 'none'}
+                    stroke={step >= summitStep ? INK.terra : INK.cream}
                     strokeWidth={1.6}
                     strokeLinejoin="round"
-                    animate={step >= 4 ? { rotate: [0, -4, 2, 0] } : {}}
+                    animate={step >= summitStep ? { rotate: [0, -4, 2, 0] } : {}}
                     transition={{ duration: 0.8, delay: 0.3 }}
                     style={fillBox}
                 />
             </motion.g>
 
             {/* milestones */}
-            {NODES.map((n, i) => {
+            {nodes.slice(0, labels.length).map((n, i) => {
                 const idx = i + 1;
                 const done = step > idx;
                 const current = step === idx;
@@ -156,6 +175,8 @@ export function JourneyScene({ step, labels, className }: { step: number; labels
 /* Mobile context band: the same world, simplified and ambient   */
 /* ------------------------------------------------------------ */
 
+import { Wordmark } from '../../common/Wordmark';
+
 export function ContextBand({ subtitle }: { subtitle?: string }) {
     return (
         <div className="relative h-[168px] w-full overflow-hidden bg-gradient-to-br from-[#1C3641] via-[#234450] to-[#2E5561]">
@@ -178,12 +199,7 @@ export function ContextBand({ subtitle }: { subtitle?: string }) {
                 <Sparkle x={330} y={120} size={5} color={INK.terra} delay={2.4} />
             </svg>
             <div className="absolute left-5 top-5">
-                <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3EDE2] shadow-md">
-                        <img src="/branding/ColabHub-Logo.svg" alt="ColabHub" className="h-5 w-5 object-contain" />
-                    </div>
-                    <span className="font-brand text-[17px] font-bold tracking-tight text-[#F3EDE2]">ColabHub</span>
-                </div>
+                <Wordmark tone="inverse" />
                 {subtitle && (
                     <p className="mt-1.5 max-w-[16rem] truncate text-[11px] font-medium text-[#9FC1CB]">{subtitle}</p>
                 )}

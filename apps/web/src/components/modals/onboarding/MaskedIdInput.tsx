@@ -35,23 +35,28 @@ export function MaskedIdInput({ label, mask, value, onChange, error, autoFocus, 
     const slots = expandBodySlots(body);
     const bodyValue = value.startsWith(prefix) ? value.slice(prefix.length) : value;
     return (
-      <FloatingInput
-        label={label}
-        prefix={prefix || undefined}
-        autoFocus={autoFocus}
-        inputMode="text"
-        value={bodyValue}
-        onChange={(e) => {
-          const raw = e.target.value.toUpperCase();
-          let filtered = '';
-          for (let i = 0; i < raw.length && filtered.length < slots.length; i++) {
-            if (charMatchesClass(slots[filtered.length], raw[i])) filtered += raw[i];
-          }
-          onChange(prefix + filtered);
-        }}
-        className={className}
-        error={error}
-      />
+      <div>
+        <FloatingInput
+          label={label}
+          prefix={prefix || undefined}
+          autoFocus={autoFocus}
+          inputMode="text"
+          value={bodyValue}
+          onChange={(e) => {
+            const raw = e.target.value.toUpperCase();
+            let filtered = '';
+            for (let i = 0; i < raw.length && filtered.length < slots.length; i++) {
+              if (charMatchesClass(slots[filtered.length], raw[i])) filtered += raw[i];
+            }
+            onChange(prefix + filtered);
+          }}
+          className={className}
+          error={error}
+        />
+        <p className="mt-1 pl-1 text-[11px] font-medium text-[#A8A094]">
+          Enter exactly as on your ID card. Format: {mask}
+        </p>
+      </div>
     );
   }
 

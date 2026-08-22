@@ -27,7 +27,7 @@ export interface InstituteInfoResult extends InstituteInfo {
 
 /** Generic, non-hardcoded fallback (D1) — used only until the fetch resolves or if it fails. */
 const FALLBACK: InstituteInfo = {
-  instituteName: 'the university',
+  instituteName: 'your institution',
 };
 
 /**

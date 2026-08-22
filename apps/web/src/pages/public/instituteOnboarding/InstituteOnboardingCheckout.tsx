@@ -10,6 +10,7 @@ import { PRICING_INCLUDED, PRICING_TIERS, formatPlanSeatLabel } from '../../../u
 import { HostedBillingLegalNav } from '../../../components/billing/HostedBillingLegalNav';
 import { razorpayCheckoutMethodOptions, razorpayPrefill } from '../../../utils/razorpayCheckout';
 import { formatAddressLines } from '../../../utils/addressFormat';
+import { FUNNEL_RAZORPAY_THEME_HEX, funnelCtaPrimary } from '../../../utils/funnelTheme';
 
 /**
  * M2: the real payment handoff into M4's checkout core — shared by both tiers. Standard tier
@@ -86,7 +87,6 @@ function formatPaise(paise: number): string {
 // Razorpay's Checkout.js renders a fixed, largely non-restyleable overlay template — this is the
 // entire customization surface it exposes (accent color + logo + name/description), which is why
 // the subtotal/discount/tax breakdown and contact/billing summary live on this page instead.
-const RAZORPAY_THEME_HEX = '#B85C38';
 const RAZORPAY_LOGO_URL = `${window.location.origin}/branding/ColabHub-Mark.png`;
 
 function loadRazorpayCheckoutScript(): Promise<boolean> {
@@ -235,7 +235,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
       name: 'ColabHub',
       description: name ? `${name} — subscription setup` : 'Subscription setup',
       image: RAZORPAY_LOGO_URL,
-      theme: { color: RAZORPAY_THEME_HEX },
+      theme: { color: FUNNEL_RAZORPAY_THEME_HEX },
       ...(prefill ? { prefill } : {}),
       ...(method ? { method } : {}),
       handler: () => {
@@ -480,7 +480,7 @@ export function InstituteOnboardingCheckout({ token, name, tier, contactEmail, c
                 type="button"
                 onClick={() => void handlePrimaryAction()}
                 disabled={loading || paymentState === 'processing'}
-                className="mt-4 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#B85C38] text-base font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-all hover:bg-[#A04E2E] disabled:opacity-60"
+                className={funnelCtaPrimary('mt-4 w-full text-base disabled:opacity-60')}
               >
                 {loading || paymentState === 'processing' ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

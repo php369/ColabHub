@@ -10,6 +10,7 @@ import { InstituteOnboardingSkeleton } from './instituteOnboarding/InstituteOnbo
 import { InstituteOnboardingCheckout } from './instituteOnboarding/InstituteOnboardingCheckout';
 import { EnrollmentSubmitted } from './instituteOnboarding/illustrations';
 import { DnsVerificationChallenge } from './instituteOnboarding/DnsVerificationChallenge';
+import { funnelCtaPrimary } from '../../utils/funnelTheme';
 
 interface OnboardingState {
   status: 'pending' | 'approved' | 'rejected' | 'active' | 'suspended';
@@ -128,7 +129,7 @@ export function InstituteOnboardingPage() {
         </p>
         <a
           href="/login"
-          className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#B85C38] text-sm font-bold text-[#FFF8F2] shadow-[0_12px_28px_-12px_rgba(184,92,56,0.55)] transition-colors hover:bg-[#A04E2E]"
+          className={funnelCtaPrimary('mt-5 h-11 w-full text-sm')}
         >
           Sign in to continue
         </a>

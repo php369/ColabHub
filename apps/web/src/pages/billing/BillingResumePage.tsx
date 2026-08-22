@@ -6,6 +6,7 @@ import { api } from '../../utils/api';
 import { Wordmark } from '../../components/common/Wordmark';
 import { HostedBillingLegalNav } from '../../components/billing/HostedBillingLegalNav';
 import { razorpayCheckoutMethodOptions, razorpayPrefill } from '../../utils/razorpayCheckout';
+import { FUNNEL_RAZORPAY_THEME_HEX, funnelBillingCtaClass } from '../../utils/funnelTheme';
 
 interface ResumePreview {
   instituteName: string;
@@ -21,7 +22,6 @@ interface CheckoutResult {
   cycleOneAmountPaise: number;
 }
 
-const RAZORPAY_THEME_HEX = '#B85C38';
 const RAZORPAY_LOGO_URL = `${window.location.origin}/branding/ColabHub-Mark.png`;
 const footerLink = 'underline-offset-2 hover:underline hover:text-[#7A736A]';
 
@@ -104,7 +104,7 @@ export function BillingResumePage() {
         name: 'ColabHub',
         description: 'Resume subscription',
         image: RAZORPAY_LOGO_URL,
-        theme: { color: RAZORPAY_THEME_HEX },
+        theme: { color: FUNNEL_RAZORPAY_THEME_HEX },
         ...(prefill ? { prefill } : {}),
         ...(method ? { method } : {}),
         handler: () => {
@@ -189,7 +189,7 @@ export function BillingResumePage() {
               type="button"
               onClick={() => void handlePay()}
               disabled={paying}
-              className="mt-8 inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#B85C38] px-5 text-sm font-semibold text-[#FFF8F2] transition-colors hover:bg-[#A04E2E] disabled:opacity-60"
+              className={funnelBillingCtaClass + ' mt-8 px-5'}
             >
               {paying ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Set up payment'}
             </button>
