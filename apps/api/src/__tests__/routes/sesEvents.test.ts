@@ -108,7 +108,7 @@ describe('POST /api/v1/ses-events', () => {
       Type: 'Notification',
       MessageId: 'm-1',
       Message: JSON.stringify({
-        eventType: 'Bounce',
+        notificationType: 'Bounce',
         bounce: { bounceType: 'Permanent', bouncedRecipients: [{ emailAddress: 'recipient@example.com' }] },
         mail: { messageId: 'ses-msg-hard-bounce' },
       }),
@@ -127,7 +127,7 @@ describe('POST /api/v1/ses-events', () => {
       Type: 'Notification',
       MessageId: 'm-2',
       Message: JSON.stringify({
-        eventType: 'Bounce',
+        notificationType: 'Bounce',
         bounce: { bounceType: 'Transient', bouncedRecipients: [{ emailAddress: 'recipient@example.com' }] },
         mail: { messageId: 'ses-msg-soft-bounce' },
       }),
@@ -146,7 +146,7 @@ describe('POST /api/v1/ses-events', () => {
       Type: 'Notification',
       MessageId: 'm-3',
       Message: JSON.stringify({
-        eventType: 'Complaint',
+        notificationType: 'Complaint',
         complaint: { complainedRecipients: [{ emailAddress: 'recipient@example.com' }] },
         mail: { messageId: 'ses-msg-complaint' },
       }),
@@ -164,7 +164,7 @@ describe('POST /api/v1/ses-events', () => {
     const message = signed({
       Type: 'Notification',
       MessageId: 'm-4',
-      Message: JSON.stringify({ eventType: 'Delivery', mail: { messageId: 'ses-msg-delivery' } }),
+      Message: JSON.stringify({ notificationType: 'Delivery', mail: { messageId: 'ses-msg-delivery' } }),
     });
 
     const res = await request(app).post('/').set('Content-Type', 'text/plain').send(JSON.stringify(message));
@@ -172,6 +172,40 @@ describe('POST /api/v1/ses-events', () => {
 
     const doc = await Notification.findOne({ providerId: 'ses-msg-delivery' });
     expect(doc?.status).toBe('sent');
+  });
+
+  it('also accepts the Configuration Set event-destination shape (eventType instead of notificationType)', async () => {
+    await seedNotification('ses-msg-eventtype-bounce');
+    const message = signed({
+      Type: 'Notification',
+      MessageId: 'm-eventtype',
+      Message: JSON.stringify({
+        eventType: 'Bounce',
+        bounce: { bounceType: 'Permanent', bouncedRecipients: [{ emailAddress: 'recipient@example.com' }] },
+        mail: { messageId: 'ses-msg-eventtype-bounce' },
+      }),
+    });
+
+    const res = await request(app).post('/').set('Content-Type', 'text/plain').send(JSON.stringify(message));
+    expect(res.status).toBe(200);
+
+    const doc = await Notification.findOne({ providerId: 'ses-msg-eventtype-bounce' });
+    expect(doc?.status).toBe('bounced');
+  });
+
+  it('a payload with neither notificationType nor eventType is logged as unrecognized, not mistaken for a real event', async () => {
+    await seedNotification('ses-msg-neither-field');
+    const message = signed({
+      Type: 'Notification',
+      MessageId: 'm-neither',
+      Message: JSON.stringify({ mail: { messageId: 'ses-msg-neither-field' } }),
+    });
+
+    const res = await request(app).post('/').set('Content-Type', 'text/plain').send(JSON.stringify(message));
+    expect(res.status).toBe(200);
+
+    const doc = await Notification.findOne({ providerId: 'ses-msg-neither-field' });
+    expect(doc?.status).toBe('sent'); // unchanged — no mutation happened
   });
 
   it('confirms a SubscriptionConfirmation by fetching its SubscribeURL', async () => {

@@ -396,7 +396,7 @@ router.post('/test-email', authenticate, authorize('admin'), asyncHandler(async 
   const result = await sendNotification({
     email: to,
     templateKey: 'admin.test-email',
-    data: { marker: `sent by ${req.user!.email} at ${new Date().toISOString()}` },
+    data: { provider: adapter.mode, triggeredBy: req.user!.email, sentAt: new Date().toISOString() },
     channels: ['email'],
   });
 

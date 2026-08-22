@@ -22,22 +22,35 @@ const router: Router = Router();
 
 const SES_EVENT_TYPES = new Set(['Bounce', 'Complaint', 'Delivery', 'Send', 'Reject', 'Open', 'Click', 'Rendering Failure', 'DeliveryDelay', 'Subscription']);
 
+/**
+ * SES delivers these two DIFFERENT JSON shapes depending on how the SNS topic was wired up:
+ *  - Identity Notification Attributes (SES -> Verified identities -> Notifications tab — what the
+ *    setup guide has admins configure): top-level field is `notificationType`.
+ *  - Configuration Set event destinations (a separate, newer mechanism, not what the guide sets
+ *    up): top-level field is `eventType` instead, with a wider set of possible event names.
+ * Reading both means either mechanism works without further code changes. Only `notificationType`
+ * has actually been exercised against a real payload so far — see git history if `eventType` ever
+ * needs adjusting once a real Configuration Set payload is seen.
+ */
 interface SesBounceOrComplaintPayload {
-  eventType: string;
+  notificationType?: string;
+  eventType?: string;
   bounce?: { bounceType: 'Permanent' | 'Transient' | 'Undetermined'; bouncedRecipients?: Array<{ emailAddress: string }> };
   complaint?: { complainedRecipients?: Array<{ emailAddress: string }> };
   mail?: { messageId?: string };
 }
 
 async function handleSesEvent(payload: SesBounceOrComplaintPayload): Promise<void> {
-  if (!SES_EVENT_TYPES.has(payload.eventType)) {
-    logger.info(`SES event: unrecognized eventType "${payload.eventType}" — logged only`);
+  const type = payload.notificationType ?? payload.eventType;
+
+  if (!type || !SES_EVENT_TYPES.has(type)) {
+    logger.info(`SES event: unrecognized type "${type}" — logged only`);
     return;
   }
 
   const messageId = payload.mail?.messageId;
 
-  if (payload.eventType === 'Bounce') {
+  if (type === 'Bounce') {
     const bounceType = payload.bounce?.bounceType ?? 'Undetermined';
     const recipients = (payload.bounce?.bouncedRecipients ?? []).map(r => r.emailAddress).join(', ');
     logger.warn(`SES bounce (${bounceType}): ${recipients || 'unknown recipient'}${messageId ? ` messageId=${messageId}` : ''}`);
@@ -52,7 +65,7 @@ async function handleSesEvent(payload: SesBounceOrComplaintPayload): Promise<voi
     return;
   }
 
-  if (payload.eventType === 'Complaint') {
+  if (type === 'Complaint') {
     const recipients = (payload.complaint?.complainedRecipients ?? []).map(r => r.emailAddress).join(', ');
     logger.warn(`SES complaint: ${recipients || 'unknown recipient'}${messageId ? ` messageId=${messageId}` : ''}`);
     if (messageId) {
@@ -62,7 +75,7 @@ async function handleSesEvent(payload: SesBounceOrComplaintPayload): Promise<voi
   }
 
   // Delivery/Send/Reject/Open/Click/etc: informational only, no record mutation.
-  logger.info(`SES event: ${payload.eventType}${messageId ? ` messageId=${messageId}` : ''}`);
+  logger.info(`SES event: ${type}${messageId ? ` messageId=${messageId}` : ''}`);
 }
 
 router.post('/', asyncHandler(async (req: Request, res: Response) => {

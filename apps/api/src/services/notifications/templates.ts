@@ -103,13 +103,36 @@ registerTemplate('system.test', (data) => ({
   html: `<p>Notification service is wired correctly. Marker: <b>${escapeHtml(data.marker ?? 'none')}</b></p>`,
 }));
 
+const TEST_EMAIL_PROVIDER_LABEL: Record<string, string> = {
+  ses: 'Amazon SES',
+  resend: 'Resend',
+  'log-only': 'Log-only (no real provider configured — this message was never actually sent)',
+};
+
 // POST /admin/test-email (D17 SES migration) — email-only by construction (see channelPolicy.ts's
 // EMAIL_ONLY set), since the whole point is verifying the live email provider actually delivers.
-registerTemplate('admin.test-email', (data) => ({
-  subject: 'ColabHub test email',
-  text: `This is a test email from ColabHub, sent to verify the email provider is working. ${data.marker ?? ''}`,
-  html: `<p>This is a test email from ColabHub, sent to verify the email provider is working.</p><p style="color:#666;font-size:12px">${escapeHtml(data.marker ?? '')}</p>`,
-}));
+// "Triggered by" is deliberately worded to not read as the envelope sender — the actual From
+// address is always EMAIL_FROM (e.g. ColabHub <notifications@colabhub.in>); this is only naming
+// which admin clicked the button, which may well be a personal address used to log into ColabHub.
+registerTemplate('admin.test-email', (data) => {
+  const providerLabel = TEST_EMAIL_PROVIDER_LABEL[String(data.provider ?? '')] ?? String(data.provider ?? 'unknown');
+  const lines = [
+    `Provider: ${providerLabel}`,
+    `Triggered by admin: ${data.triggeredBy ?? 'unknown'}`,
+    `Sent at: ${data.sentAt ?? 'unknown'}`,
+  ];
+  return {
+    subject: 'ColabHub test email',
+    text: `This is a test email from ColabHub, sent to verify the email provider is working.\n\n${lines.join('\n')}`,
+    html: `<p>This is a test email from ColabHub, sent to verify the email provider is working.</p>`
+      + `<table style="color:#666;font-size:12px;border-collapse:collapse">`
+      + lines.map(l => {
+        const [label, value] = l.split(/: (.+)/);
+        return `<tr><td style="padding:2px 8px 2px 0;font-weight:600">${escapeHtml(label)}:</td><td>${escapeHtml(value ?? '')}</td></tr>`;
+      }).join('')
+      + `</table>`,
+  };
+});
 
 // ---------------------------------------------------------------------------
 // P3 — application phase templates

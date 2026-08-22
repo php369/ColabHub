@@ -225,11 +225,16 @@ function NotificationChannelsPageInner() {
       },
     }
   );
+  // Tracks which of the three test-email buttons is in flight, since they all share one mutation
+  // instance — without this, testEmailMutation.isPending going true for a "Test bounce" click would
+  // also spin the "Send test email" button's own icon (it was the only one rendering one at all).
+  const [testEmailKind, setTestEmailKind] = useState<'self' | 'bounce' | 'complaint' | null>(null);
   const testEmailMutation = useApiMutation<{ to: string; provider: EmailVolume['provider']; status: string; errors: string[] }, { to?: string }>(
     (vars) => api.post('/admin/test-email', vars),
     {
       invalidates: [queryKeys.admin.emailVolume()],
       errorToast: false,
+      onSettled: () => setTestEmailKind(null),
       onSuccess: (data) => {
         if (data.status === 'failed' || data.errors.length > 0) {
           toast.error(`Test email failed via ${PROVIDER_LABEL[data.provider]}: ${data.errors[0] ?? 'unknown error'}`);
@@ -366,27 +371,29 @@ function NotificationChannelsPageInner() {
                 />
                 <Button
                   variant="outline" size="sm" className="gap-2"
-                  onClick={() => testEmailMutation.mutate({})}
+                  onClick={() => { setTestEmailKind('self'); testEmailMutation.mutate({}); }}
                   disabled={testEmailMutation.isPending}
                   title="Sends a real test email, through whichever provider is currently live, to your own account email"
                 >
-                  {testEmailMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                  {testEmailKind === 'self' && testEmailMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                   Send test email
                 </Button>
                 <Button
-                  variant="outline" size="sm"
-                  onClick={() => testEmailMutation.mutate({ to: 'bounce@simulator.amazonses.com' })}
+                  variant="outline" size="sm" className="gap-2"
+                  onClick={() => { setTestEmailKind('bounce'); testEmailMutation.mutate({ to: 'bounce@simulator.amazonses.com' }); }}
                   disabled={testEmailMutation.isPending}
                   title="Sends to AWS's SES mailbox simulator — generates a genuine hard-bounce SNS event without touching your real sending reputation. Only meaningful once SES is the live provider."
                 >
+                  {testEmailKind === 'bounce' && testEmailMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   Test bounce
                 </Button>
                 <Button
-                  variant="outline" size="sm"
-                  onClick={() => testEmailMutation.mutate({ to: 'complaint@simulator.amazonses.com' })}
+                  variant="outline" size="sm" className="gap-2"
+                  onClick={() => { setTestEmailKind('complaint'); testEmailMutation.mutate({ to: 'complaint@simulator.amazonses.com' }); }}
                   disabled={testEmailMutation.isPending}
                   title="Sends to AWS's SES mailbox simulator — generates a genuine spam-complaint SNS event without touching your real sending reputation. Only meaningful once SES is the live provider."
                 >
+                  {testEmailKind === 'complaint' && testEmailMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   Test complaint
                 </Button>
                 {volume.failedCurrentMonth > 0 && (
