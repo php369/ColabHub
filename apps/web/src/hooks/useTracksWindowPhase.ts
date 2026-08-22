@@ -19,14 +19,15 @@ interface WindowDoc {
  */
 export function useTracksWindowPhase(windowType: WindowType) {
   const { tracks, loading: tracksLoading } = useActiveTracks();
-  const trackIds = tracks.map(t => t.trackId);
+  const trackIds = (tracks ?? []).map(t => t.trackId);
 
   const queries = useQueries({
     queries: trackIds.map(trackId => ({
-      queryKey: queryKeys.windows.byTrack(trackId),
+      queryKey: queryKeys.windows.listByTrack(trackId),
       queryFn: async () => {
         const res = await api.get<WindowDoc[]>('/windows', { trackId });
-        return res.success ? (res.data ?? []) : [];
+        if (!res.success || !Array.isArray(res.data)) return [];
+        return res.data;
       },
       staleTime: staleTimes.standard,
       enabled: trackIds.length > 0,
@@ -40,7 +41,7 @@ export function useTracksWindowPhase(windowType: WindowType) {
   let isOpen = false;
 
   for (const q of queries) {
-    const windows = q.data ?? [];
+    const windows = Array.isArray(q.data) ? q.data : [];
     for (const w of windows) {
       if (w.windowType !== windowType) continue;
       const start = +new Date(w.startDate);

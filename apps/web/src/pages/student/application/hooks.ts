@@ -28,7 +28,7 @@ const PHASE_KEYS = {
   joinIncoming: queryKeys.applicationPhase.joinIncoming(),
   joinOutgoing: queryKeys.applicationPhase.joinOutgoing,
   meetings: queryKeys.applicationPhase.meetingRequests,
-  windows: queryKeys.windows.byTrack,
+  windows: queryKeys.windows.applicationPhase,
   eligibleSourceProjects: queryKeys.applicationPhase.eligibleSourceProjects(),
   myCarryForward: queryKeys.applicationPhase.myCarryForward,
 };

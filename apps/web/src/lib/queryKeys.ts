@@ -39,6 +39,13 @@ export const queryKeys = {
     all: ['windows'] as const,
     /** G8: instituteId is the admin ControlPanel picker's selection (undefined for every other role). */
     control: (instituteId?: string | null) => ['windows', 'control', instituteId ?? 'own'] as const,
+    /** Raw window list for a track — shared fetch shape (array). */
+    listByTrack: (trackId: string) => ['windows', 'list', trackId] as const,
+    /** Derived: is the proposal window open right now? (boolean — never reuse listByTrack). */
+    proposalOpen: (trackId: string) => ['windows', 'proposal-open', trackId] as const,
+    /** Derived: application window status object for the student application phase. */
+    applicationPhase: (trackId: string) => ['windows', 'application-phase', trackId] as const,
+    /** @deprecated Prefer listByTrack / proposalOpen / applicationPhase — kept for broad invalidation greps. */
     byTrack: (trackId: string) => ['windows', trackId] as const,
   },
 

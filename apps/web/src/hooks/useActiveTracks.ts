@@ -89,16 +89,16 @@ export function useActiveTracks(instituteId?: string | null) {
  * Which of the given tracks currently have an open 'proposal' window — the
  * DOM-driven replacement for the legacy useWindowStatus().isProposalOpen(),
  * which matched on a `projectType` field the Window model dropped in P1.
- * Same cache key/shape as the student application flow's useApplicationWindow
- * (`queryKeys.windows.byTrack`), just checking a different windowType.
+ * Uses its own cache key (`proposalOpen`) — never share with the raw window
+ * list key or a boolean will poison array consumers.
  */
 export function useTrackProposalStatus(trackIds: string[]) {
   const queries = useQueries({
     queries: trackIds.map(trackId => ({
-      queryKey: queryKeys.windows.byTrack(trackId),
+      queryKey: queryKeys.windows.proposalOpen(trackId),
       queryFn: async () => {
         const res = await api.get<any[]>('/windows', { trackId });
-        const windows = res.success ? (res.data ?? []) : [];
+        const windows = res.success && Array.isArray(res.data) ? res.data : [];
         const now = Date.now();
         const proposalWindow = windows.find((w: any) => w.windowType === 'proposal');
         return !!proposalWindow
