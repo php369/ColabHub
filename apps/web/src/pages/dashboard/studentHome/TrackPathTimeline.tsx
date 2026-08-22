@@ -15,6 +15,30 @@ const STATE_META = {
 
 const STEPS_PER_PAGE = 3;
 const MOBILE_MAX_WIDTH = 767;
+const SCROLL_EDGE_EPS = 4;
+
+function getStepScrollLeft(step: HTMLElement, scrollEl: HTMLElement) {
+    const containerLeft = scrollEl.getBoundingClientRect().left;
+    const stepLeft = step.getBoundingClientRect().left;
+    return scrollEl.scrollLeft + (stepLeft - containerLeft);
+}
+
+function getAnchorStepIndex(stepRefs: (HTMLLIElement | null)[], scrollEl: HTMLDivElement) {
+    const scrollLeft = scrollEl.scrollLeft;
+    let anchor = 0;
+
+    for (let i = 0; i < stepRefs.length; i++) {
+        const step = stepRefs[i];
+        if (!step) continue;
+        if (getStepScrollLeft(step, scrollEl) <= scrollLeft + SCROLL_EDGE_EPS) {
+            anchor = i;
+        } else {
+            break;
+        }
+    }
+
+    return anchor;
+}
 
 function formatBoundary(date: string, state: TrackPathStep['state']) {
     const d = new Date(date);
@@ -66,13 +90,16 @@ export function TrackPathTimeline({ windows, dom }: TrackPathTimelineProps) {
     const stepRefs = useRef<(HTMLLIElement | null)[]>([]);
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(false);
+    const [hasOverflow, setHasOverflow] = useState(false);
     const isMobile = useIsMobile();
 
     const updateScrollHints = useCallback(() => {
         const el = scrollRef.current;
         if (!el) return;
-        setCanScrollLeft(el.scrollLeft > 4);
-        setCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+        const overflow = el.scrollWidth - el.clientWidth > SCROLL_EDGE_EPS;
+        setHasOverflow(overflow);
+        setCanScrollLeft(el.scrollLeft > SCROLL_EDGE_EPS);
+        setCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > SCROLL_EDGE_EPS);
     }, []);
 
     useEffect(() => {
@@ -104,17 +131,23 @@ export function TrackPathTimeline({ windows, dom }: TrackPathTimelineProps) {
         const el = scrollRef.current;
         if (!el) return;
 
-        const firstStep = stepRefs.current.find(Boolean);
-        const stepWidth = firstStep?.offsetWidth ?? 148;
-        el.scrollBy({
-            left: direction * stepWidth * STEPS_PER_PAGE,
+        const anchor = getAnchorStepIndex(stepRefs.current, el);
+        const targetIdx = direction === 1
+            ? Math.min(anchor + STEPS_PER_PAGE, steps.length - 1)
+            : Math.max(anchor - STEPS_PER_PAGE, 0);
+
+        const targetEl = stepRefs.current[targetIdx];
+        if (!targetEl) return;
+
+        el.scrollTo({
+            left: getStepScrollLeft(targetEl, el),
             behavior: 'smooth',
         });
     };
 
     if (steps.length === 0) return null;
 
-    const showArrows = !isMobile && (canScrollLeft || canScrollRight);
+    const showArrows = !isMobile && hasOverflow;
 
     return (
         <div className="relative">
@@ -163,8 +196,7 @@ export function TrackPathTimeline({ windows, dom }: TrackPathTimelineProps) {
                 className={cn(
                     'scrollbar-hide',
                     isMobile ? 'overflow-x-auto' : 'overflow-x-hidden',
-                    !isMobile && canScrollLeft && 'md:pl-12',
-                    !isMobile && canScrollRight && 'md:pr-12'
+                    showArrows && 'md:pl-12 md:pr-12'
                 )}
             >
                 <ol className="flex items-center gap-0 px-1 pb-1">
