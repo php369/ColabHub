@@ -283,7 +283,7 @@ function AppLayoutInner({ children }: AppLayoutProps) {
                   Design's FAB spec explicitly overlaps content by design),
                   and symmetric margins were the more visible, repeatedly-
                   reported problem. */}
-              <div className={`relative max-w-7xl mx-auto min-h-full ${isMobile ? 'px-4 py-6' : 'p-8'}`}>
+              <div className={`relative mx-auto flex min-h-full w-full max-w-7xl flex-col ${isMobile ? 'px-4 py-6' : 'p-8'}`}>
                 {showOverdueBanner && (
                   <div className="mb-6 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-chart-3/30 bg-chart-3/10 px-4 py-3 text-sm text-text">
                     <p>
@@ -350,7 +350,7 @@ function AppLayoutInner({ children }: AppLayoutProps) {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-                    className="min-w-0"
+                    className="flex min-h-0 min-w-0 flex-1 flex-col"
                   >
                     <RouteTransitionProvider location={location}>
                       {children}

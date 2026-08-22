@@ -757,3 +757,24 @@ Owner feedback after the student polish: sidebar spheres vanished, Application/M
 **Verification:**
 - `pnpm --filter web build:check` — green.
 - Live verify pending owner on 5173 (`__viewport.html`, light + dark). Faculty V5 remains blocked until this pass is accepted.
+
+### V4 correction re-pass — centre chain, skeletons, home empty (2026-08-22)
+
+Owner screenshots: empties/skeletons only horizontally centred; Applications title flashed during load; Submission/Assessment/Meetings skeletons read as a cluttered clump; Home Recent applications empty needed a full-bleed dashed section without a side/top title.
+
+**Vertical centre (height chain):**
+- `AppLayout.tsx` — content wrapper `flex min-h-full flex-col`; route `motion.div` `flex flex-1 flex-col` so page roots can fill the app card.
+- `PageEmptyRegion.tsx` — `StudentPageRoot` is `flex flex-1 flex-col` (not only `min-h-full`).
+
+**No title flash:**
+- `ApplicationPhasePage.tsx` — loading returns skeleton only (no `PageHeader title="Applications"`).
+
+**Calm centred skeletons:**
+- `StudentPageSkeletons.tsx` / `ApplicationPhaseSkeleton.tsx` — `StudentPageRoot` + `PageEmptyRegion`; few blocks, `gap-8`, no real page title.
+
+**Home Recent applications empty:**
+- `ApplicationsSection.tsx` — empty: full-width dashed section (`min-h` 280–320px), no “Recent applications” heading; `EmptyState` `sm` centred inside. List state keeps title + View all.
+
+**Verification:**
+- `pnpm --filter web build:check` — green (2026-08-22 re-pass).
+- Owner re-verify on 5173 before Faculty V5.

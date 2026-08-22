@@ -5,7 +5,7 @@ import { Rocket, Sunrise, Sun, Moon, RotateCw, GraduationCap } from 'lucide-reac
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
 import { PageHeader } from '../../components/layout/PageHeader';
-import { PageEmptyRegion } from '../../components/layout/PageEmptyRegion';
+import { PageEmptyRegion, StudentPageRoot } from '../../components/layout/PageEmptyRegion';
 import { getAcademicYear } from '../../utils/academicYear';
 import { useApiQuery } from '../../hooks/api/useApiQuery';
 import { useDashboardData, useInvalidateDashboard } from '../../hooks/api/useDashboardData';
@@ -121,18 +121,20 @@ export function DashboardPage() {
   if ((isStudent && dashboardQuery.isError) || (isFaculty && facultyQuery.isError)) {
     const retry = isStudent ? dashboardQuery.refetch : facultyQuery.refetch;
     return (
-      <PageEmptyRegion>
-        <EmptyState
-          variant="error"
-          title="Couldn't load your dashboard"
-          description="Something went wrong while fetching your dashboard data."
-          action={
-            <Button onClick={() => retry()} className="gap-2">
-              <RotateCw className="w-4 h-4" /> Retry
-            </Button>
-          }
-        />
-      </PageEmptyRegion>
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="error"
+            title="Couldn't load your dashboard"
+            description="Something went wrong while fetching your dashboard data."
+            action={
+              <Button onClick={() => retry()} className="gap-2">
+                <RotateCw className="w-4 h-4" /> Retry
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 

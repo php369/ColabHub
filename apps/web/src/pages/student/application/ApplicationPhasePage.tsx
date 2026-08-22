@@ -41,16 +41,8 @@ export function ApplicationPhasePage() {
   const [showRestart, setShowRestart] = useState(false);
 
   if (enrollmentsLoading || (trackId && stateLoading)) {
-    return (
-      <StudentPageRoot>
-        <PageHeader title="Applications" />
-        <div className="lg:px-6 lg:pb-6">
-          <div className="max-w-6xl mx-auto">
-            <ApplicationPhaseSkeleton />
-          </div>
-        </div>
-      </StudentPageRoot>
-    );
+    // No PageHeader during load — title must not flash before content settles.
+    return <ApplicationPhaseSkeleton />;
   }
 
   if (enrollmentsError || stateError) {

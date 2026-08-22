@@ -12,9 +12,9 @@ interface PageEmptyRegionProps {
 }
 
 /**
- * Centres EmptyState in the framed app content card (not the full viewport
- * including sidebar). Parent page root should be `flex min-h-full flex-col`
- * so `flex-1` can consume remaining card height.
+ * Centres EmptyState / calm skeletons in the framed app content card (not the
+ * full viewport including sidebar). Parent must be StudentPageRoot (or another
+ * flex-1 column) inside AppLayout's min-h-full flex column so flex-1 resolves.
  */
 export function PageEmptyRegion({ children, variant = 'full', className }: PageEmptyRegionProps) {
   return (
@@ -25,7 +25,7 @@ export function PageEmptyRegion({ children, variant = 'full', className }: PageE
         className
       )}
     >
-      <div className="flex w-full max-w-6xl flex-col items-center justify-center px-0 mx-auto">
+      <div className="mx-auto flex w-full max-w-6xl flex-col items-center justify-center px-0">
         {children}
       </div>
     </div>
@@ -36,15 +36,19 @@ export function PageEmptyRegion({ children, variant = 'full', className }: PageE
 export function StudentPageContent({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={cn('lg:px-6 lg:pb-6', className)}>
-      <div className="max-w-6xl mx-auto">{children}</div>
+      <div className="mx-auto max-w-6xl">{children}</div>
     </div>
   );
 }
 
-/** Page root that lets PageEmptyRegion fill the app card height. */
+/**
+ * Page root that fills the app card height so PageEmptyRegion / skeletons can
+ * centre vertically. Relies on AppLayout's content wrapper being
+ * `flex min-h-full flex-col`.
+ */
 export function StudentPageRoot({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex min-h-full flex-col', className)}>
+    <div className={cn('flex min-h-0 flex-1 flex-col', className)}>
       {children}
     </div>
   );

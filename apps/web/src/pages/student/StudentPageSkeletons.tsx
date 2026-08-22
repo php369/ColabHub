@@ -1,44 +1,58 @@
+import type { ReactNode } from 'react';
 import { Skeleton } from '../../components/ui/skeleton';
-import { StudentPageContent } from '../../components/layout/PageEmptyRegion';
+import { PageEmptyRegion, StudentPageRoot } from '../../components/layout/PageEmptyRegion';
 
-/** Calm submission loading — title + short rail + one panel. */
+/**
+ * Calm, vertically centred loading shells — no real PageHeader title, generous
+ * gaps, few blocks. Mirrors empty-card placement in the app card.
+ */
+function CenteredSkeletonShell({ children }: { children: ReactNode }) {
+  return (
+    <StudentPageRoot>
+      <PageEmptyRegion>
+        <div className="mx-auto w-full max-w-xl animate-in fade-in duration-500 motion-reduce:animate-none">
+          {children}
+        </div>
+      </PageEmptyRegion>
+    </StudentPageRoot>
+  );
+}
+
+/** Submission — one title bar + one panel. */
 export function SubmissionPageSkeleton() {
   return (
-    <StudentPageContent className="space-y-6 animate-in fade-in duration-500 motion-reduce:animate-none">
-      <Skeleton className="h-8 w-40 rounded-lg" />
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,220px)_1fr]">
-        <div className="space-y-2">
-          <Skeleton className="h-12 w-full rounded-lg" />
-          <Skeleton className="h-12 w-full rounded-lg" />
-        </div>
-        <Skeleton className="h-56 w-full rounded-lg" />
+    <CenteredSkeletonShell>
+      <div className="flex flex-col items-center gap-8">
+        <Skeleton className="h-7 w-36 rounded-lg" />
+        <Skeleton className="h-44 w-full rounded-lg" />
       </div>
-    </StudentPageContent>
+    </CenteredSkeletonShell>
   );
 }
 
-/** Calm meetings loading — title + one list block. */
+/** Meetings — title + one list block. */
 export function MeetingsPageSkeleton() {
   return (
-    <StudentPageContent className="space-y-6 animate-in fade-in duration-500 motion-reduce:animate-none">
-      <Skeleton className="h-8 w-36 rounded-lg" />
-      <Skeleton className="h-10 w-64 max-w-full rounded-lg" />
-      <Skeleton className="h-28 w-full rounded-lg" />
-      <Skeleton className="h-28 w-full rounded-lg" />
-    </StudentPageContent>
+    <CenteredSkeletonShell>
+      <div className="flex flex-col items-center gap-8">
+        <Skeleton className="h-7 w-32 rounded-lg" />
+        <Skeleton className="h-36 w-full rounded-lg" />
+      </div>
+    </CenteredSkeletonShell>
   );
 }
 
-/** Calm assessment loading — title + two dossier rows. */
+/** Assessment — title + two spaced dossier rows. */
 export function AssessmentPageSkeleton() {
   return (
-    <StudentPageContent className="space-y-6 animate-in fade-in duration-500 motion-reduce:animate-none">
-      <Skeleton className="h-8 w-40 rounded-lg" />
-      <Skeleton className="h-24 w-full max-w-4xl mx-auto rounded-lg" />
-      <div className="mx-auto max-w-4xl space-y-3">
-        <Skeleton className="h-20 w-full rounded-lg" />
-        <Skeleton className="h-20 w-full rounded-lg" />
+    <CenteredSkeletonShell>
+      <div className="flex flex-col items-center gap-8">
+        <Skeleton className="h-7 w-36 rounded-lg" />
+        <div className="flex w-full flex-col gap-5">
+          <Skeleton className="h-24 w-full rounded-lg" />
+          <Skeleton className="h-24 w-full rounded-lg" />
+        </div>
       </div>
-    </StudentPageContent>
+    </CenteredSkeletonShell>
   );
 }
