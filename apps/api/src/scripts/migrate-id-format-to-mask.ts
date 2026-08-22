@@ -10,10 +10,8 @@
  * `digitCount` but no `mask` yet, and only backfills an SRM-AP field that is
  * currently unset.
  *
- * facultyIdFormat is deliberately left untouched for SRM-AP if unset — there
- * was never a validated faculty-ID format to preserve (the pre-generalization
- * client only checked non-empty), and "unset" continues to mean exactly that;
- * this script must not invent one.
+ * SRM-AP facultyIdFormat is backfilled when unset — same mask as IIT Madras
+ * (`#{6}` / six-digit employee number).
  *
  * Usage:  pnpm --filter @srm-portal/api migrate-id-format-to-mask          (dry run)
  *         pnpm --filter @srm-portal/api migrate-id-format-to-mask --yes    (execute)
@@ -47,6 +45,12 @@ const SRM_WEBSITE = 'https://srmap.edu.in';
 const SRM_EXPECTED_STUDENTS = { min: 2500, max: 10000 };
 const SRM_EXPECTED_FACULTY = { min: 200, max: 500 };
 const SRM_MOBILE_COUNTRY_CODE = '+91';
+const SRM_FACULTY_ID_MASK = '#{6}';
+const SRM_FACULTY_ID_FORMAT = {
+  mask: SRM_FACULTY_ID_MASK,
+  pattern: buildIdFormatPattern(SRM_FACULTY_ID_MASK),
+  example: '103691',
+};
 
 /** Legacy shape, read via a loose type since IIdFormat no longer declares these fields. */
 function legacyFieldsOf(format: unknown): { prefix?: string; digitCount?: number } {
@@ -115,6 +119,7 @@ async function main(): Promise<void> {
     if (!srm.expectedStudentCount) patch.expectedStudentCount = SRM_EXPECTED_STUDENTS;
     if (!srm.expectedFacultyCount) patch.expectedFacultyCount = SRM_EXPECTED_FACULTY;
     if (!srm.mobileCountryCode) patch.mobileCountryCode = SRM_MOBILE_COUNTRY_CODE;
+    if (!srm.facultyIdFormat) patch.facultyIdFormat = SRM_FACULTY_ID_FORMAT;
 
     if (Object.keys(patch).length === 0) {
       console.log('All SRM-AP backfill fields are already set — nothing to do.');
