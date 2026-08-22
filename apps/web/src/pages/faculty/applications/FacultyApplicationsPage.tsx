@@ -165,6 +165,8 @@ export function FacultyApplicationsPage() {
 
   const activeFilterCount = (status !== 'all' ? 1 : 0) + (projectFilter ? 1 : 0);
   const hasFilters = activeFilterCount > 0 || !!q.trim();
+  const isApplicationsEmpty = (applications?.length ?? 0) === 0;
+  const showApplicationsFilters = tab === 'applications' && (isApplicationsEmpty ? hasFilters : true);
   const initialLoading = isLoading && applications === undefined;
 
   const tabs: Array<{ key: Tab; label: string; icon: any; count?: number }> = [
@@ -266,7 +268,8 @@ export function FacultyApplicationsPage() {
 
           {tab === 'applications' && (
             <>
-              <SurfaceCard static className="border-border/80 bg-surfaceAlt/40 p-4">
+              {showApplicationsFilters && (
+                <SurfaceCard static className="border-border/80 bg-surfaceAlt/40 p-4">
                 <div className="flex items-center gap-3">
                   <div className="relative min-w-0 flex-1 xl:flex-initial">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -312,7 +315,9 @@ export function FacultyApplicationsPage() {
                   </Button>
                 </div>
               </SurfaceCard>
+              )}
 
+              {showApplicationsFilters && (
               <MobileFilterSheet
                 open={mobileFiltersOpen}
                 onOpenChange={setMobileFiltersOpen}
@@ -347,6 +352,7 @@ export function FacultyApplicationsPage() {
                   },
                 ]}
               />
+              )}
 
               {filtered.length === 0 && (
                 <DashedEmptyRegion

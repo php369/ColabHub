@@ -4,7 +4,6 @@ import { toast } from 'sonner';
 import { api } from '../../../utils/api';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
-import { EmptyState } from '../../../components/ui/EmptyState';
 import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
 import { toastAfterClose } from '../../../hooks/ui/toastAfterClose';
 
@@ -63,55 +62,56 @@ export function FacultyJoinRequestsPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <UserCheck className="h-5 w-5 text-primary" />
-        <h2 className="text-lg font-semibold text-text">Join requests</h2>
-      </div>
-
-      {!isLoading && !requests?.length && (
+      {!isLoading && !requests?.length ? (
         <DashedEmptyRegion
           size="lg"
           icon={UserCheck}
           title="Nothing waiting on you"
           description="Once one of your assigned projects has a member vacancy, students requesting to join will need your approval here."
         />
-      )}
-
-      {requests?.map(r => (
-        <SurfaceCard key={r._id} static className="p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-text">{requestSummary(r)}</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {r.initiatorId?.studentId ? `${r.initiatorId.studentId} · ` : ''}
-                {r.initiatorId?.department ?? ''}
-              </p>
-              {r.message && <p className="mt-1 text-xs italic text-muted-foreground">"{r.message}"</p>}
-              <p className="mt-1 text-xs text-muted-foreground">
-                {new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-              </p>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Button
-                size="sm"
-                variant="primary"
-                loading={decide.isPending}
-                onClick={() => decide.mutate({ id: r._id, action: 'accept' })}
-              >
-                Accept
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                loading={decide.isPending}
-                onClick={() => decide.mutate({ id: r._id, action: 'decline' })}
-              >
-                Decline
-              </Button>
-            </div>
+      ) : (
+        <>
+          <div className="flex items-center gap-2">
+            <UserCheck className="h-5 w-5 text-primary" />
+            <h2 className="text-lg font-semibold text-text">Join requests</h2>
           </div>
-        </SurfaceCard>
-      ))}
+          {requests?.map(r => (
+            <SurfaceCard key={r._id} static className="p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-text">{requestSummary(r)}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {r.initiatorId?.studentId ? `${r.initiatorId.studentId} · ` : ''}
+                    {r.initiatorId?.department ?? ''}
+                  </p>
+                  {r.message && <p className="mt-1 text-xs italic text-muted-foreground">"{r.message}"</p>}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    loading={decide.isPending}
+                    onClick={() => decide.mutate({ id: r._id, action: 'accept' })}
+                  >
+                    Accept
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    loading={decide.isPending}
+                    onClick={() => decide.mutate({ id: r._id, action: 'decline' })}
+                  >
+                    Decline
+                  </Button>
+                </div>
+              </div>
+            </SurfaceCard>
+          ))}
+        </>
+      )}
     </div>
   );
 }

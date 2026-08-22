@@ -134,16 +134,13 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                 </SurfaceCard>
             )}
 
-            {/* Track workspace — timeline + mark distribution */}
+            {/* Track workspace — timeline + mark distribution (all active tracks) */}
             {tracks.length === 0 ? (
-                <EmptyState
-                    variant="not-yet-open"
-                    theme="indigo"
+                <DashedEmptyRegion
                     size="lg"
                     icon={GraduationCap}
-                    subtitle="Home"
-                    title="No supervised tracks yet"
-                    description="Once a student or group is assigned to one of your projects, their track workspace and mark distribution will appear here."
+                    title="No active tracks yet"
+                    description="Once the coordinator finalises tracks for the current term, your track workspace and mark distribution will appear here."
                 />
             ) : (
                 <Reveal delay={80}>
@@ -260,54 +257,70 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                 </Reveal>
             )}
 
-            {/* Always-visible action queues */}
+            {/* Always-visible action queues — title-less dashed empties match student Home */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <SectionCard
-                    title="Awaiting MoM review"
-                    icon={ClipboardCheck}
-                    onSeeAll={() => navigate('/dashboard/faculty/meetings?tab=logs&sub=pending')}
-                    hasItems={data.pendingMomApprovals.recent.length > 0}
-                >
-                    {data.pendingMomApprovals.recent.length === 0 ? (
-                        <DashedEmptyRegion
-                            icon={ClipboardCheck}
-                            title="Nothing pending review"
-                            description="Meeting minutes waiting for your approval will appear here."
-                        />
-                    ) : (
+                {data.pendingMomApprovals.recent.length === 0 ? (
+                    <DashedEmptyRegion
+                        icon={ClipboardCheck}
+                        title="Nothing pending review"
+                        description="Meeting minutes waiting for your approval will appear here."
+                    />
+                ) : (
+                    <SectionCard
+                        title="Awaiting MoM review"
+                        icon={ClipboardCheck}
+                        onSeeAll={() => navigate('/dashboard/faculty/meetings?tab=logs&sub=pending')}
+                        hasItems
+                    >
                         <MeetingRows
                             meetings={data.pendingMomApprovals.recent}
                             onClick={() => navigate('/dashboard/faculty/meetings?tab=logs&sub=pending')}
                         />
-                    )}
-                </SectionCard>
+                    </SectionCard>
+                )}
 
-                <SectionCard
-                    title="Upcoming meetings"
-                    icon={CalendarClock}
-                    onSeeAll={() => navigate('/dashboard/faculty/meetings?tab=meetings&sub=upcoming')}
-                    hasItems={data.meetings.upcoming.length > 0}
-                >
-                    {data.meetings.upcoming.length === 0 ? (
-                        <DashedEmptyRegion
-                            icon={CalendarClock}
-                            title="No meetings scheduled"
-                            description="Scheduled meetings with your students will appear here."
-                        />
-                    ) : (
+                {data.meetings.upcoming.length === 0 ? (
+                    <DashedEmptyRegion
+                        icon={CalendarClock}
+                        title="No meetings scheduled"
+                        description="Scheduled meetings with your students will appear here."
+                    />
+                ) : (
+                    <SectionCard
+                        title="Upcoming meetings"
+                        icon={CalendarClock}
+                        onSeeAll={() => navigate('/dashboard/faculty/meetings?tab=meetings&sub=upcoming')}
+                        hasItems
+                    >
                         <MeetingRows
                             meetings={data.meetings.upcoming}
                             onClick={() => navigate('/dashboard/faculty/meetings?tab=meetings&sub=upcoming')}
                             showDate
                         />
-                    )}
-                </SectionCard>
+                    </SectionCard>
+                )}
             </div>
 
-            <section>
-                <div className="mb-3 flex items-center justify-between gap-3">
-                    <h2 className="font-heading text-lg font-bold tracking-tight text-text">Pending applications</h2>
-                    {pendingApps > 0 && (
+            {pendingApps === 0 ? (
+                <DashedEmptyRegion
+                    icon={FileText}
+                    size="lg"
+                    title="No pending applications"
+                    description="When students apply to your projects, they will appear here for review."
+                    action={
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => navigate('/dashboard/faculty/applications')}
+                        >
+                            Open applications
+                        </Button>
+                    }
+                />
+            ) : (
+                <section>
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                        <h2 className="font-heading text-lg font-bold tracking-tight text-text">Pending applications</h2>
                         <Button
                             variant="ghost"
                             size="sm"
@@ -317,25 +330,7 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                             Review all
                             <ArrowRight className="h-3.5 w-3.5" />
                         </Button>
-                    )}
-                </div>
-                {pendingApps === 0 ? (
-                    <DashedEmptyRegion
-                        icon={FileText}
-                        size="lg"
-                        title="No pending applications"
-                        description="When students apply to your projects, they will appear here for review."
-                        action={
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => navigate('/dashboard/faculty/applications')}
-                            >
-                                Open applications
-                            </Button>
-                        }
-                    />
-                ) : (
+                    </div>
                     <SurfaceCard
                         className="flex cursor-pointer items-center justify-between gap-4 p-5"
                         onClick={() => navigate('/dashboard/faculty/applications?tab=applications&status=pending')}
@@ -353,13 +348,20 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                         </div>
                         <ArrowRight className="h-4 w-4 shrink-0 text-textSecondary" />
                     </SurfaceCard>
-                )}
-            </section>
+                </section>
+            )}
 
-            <section>
-                <div className="mb-3 flex items-center justify-between gap-3">
-                    <h2 className="font-heading text-lg font-bold tracking-tight text-text">Panel duties</h2>
-                    {panelCount > 0 && (
+            {panelCount === 0 ? (
+                <DashedEmptyRegion
+                    icon={MapPin}
+                    size="lg"
+                    title="No panel duties yet"
+                    description="External evaluation panels you sit on will appear here once assigned."
+                />
+            ) : (
+                <section>
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                        <h2 className="font-heading text-lg font-bold tracking-tight text-text">Panel duties</h2>
                         <Button
                             variant="ghost"
                             size="sm"
@@ -369,16 +371,7 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                             View panels
                             <ArrowRight className="h-3.5 w-3.5" />
                         </Button>
-                    )}
-                </div>
-                {panelCount === 0 ? (
-                    <DashedEmptyRegion
-                        icon={MapPin}
-                        size="lg"
-                        title="No panel duties yet"
-                        description="External evaluation panels you sit on will appear here once assigned."
-                    />
-                ) : (
+                    </div>
                     <SurfaceCard
                         className="flex cursor-pointer items-center justify-between gap-4 p-5"
                         onClick={() => navigate('/dashboard/faculty/panels')}
@@ -392,8 +385,8 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                         </div>
                         <ArrowRight className="h-4 w-4 shrink-0 text-textSecondary" />
                     </SurfaceCard>
-                )}
-            </section>
+                </section>
+            )}
         </div>
     );
 }

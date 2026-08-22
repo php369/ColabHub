@@ -147,6 +147,17 @@ describe('P9A.5 — faculty dashboard aggregate', () => {
       .expect(403);
   });
 
+  it('returns all active finalized tracks even when the faculty has no projects yet', async () => {
+    const faculty = await makeFaculty();
+    const track = await makeTrack();
+    const data = await facultyDashboard(faculty);
+    expect(data.tracks).toHaveLength(1);
+    expect(data.tracks[0].trackId).toBe(String(track._id));
+    expect(data.tracks[0].projectCount).toBe(0);
+    expect(data.tracks[0].supervisedGroupCount).toBe(0);
+    expect(data.tracks[0].dom.components).toHaveLength(2);
+  });
+
   it('reports zero-state correctly for a faculty with no supervision yet', async () => {
     const faculty = await makeFaculty();
     const data = await facultyDashboard(faculty);
@@ -157,7 +168,7 @@ describe('P9A.5 — faculty dashboard aggregate', () => {
     expect(data.panelDuties.assignmentCount).toBe(0);
   });
 
-  it('application/submission/assessment windows are scoped to tracks the faculty has a project on; proposal windows are system-wide', async () => {
+  it('application/submission/assessment windows are system-wide on active tracks, like proposal windows', async () => {
     const faculty = await makeFaculty();
     const trackA = await makeTrack(); // faculty has a project here
     const trackB = await makeTrack(); // faculty has no project here
@@ -185,7 +196,7 @@ describe('P9A.5 — faculty dashboard aggregate', () => {
       windowType: 'assessment', termId: trackA.termId, trackId: trackA._id, componentKey: 'review-1',
       startDate: new Date(now - 86400000), endDate: new Date(now + 86400000), createdBy: faculty._id,
     });
-    // Should never surface — faculty has no project on trackB.
+    // Surfaces on trackB too — faculty sees all active tracks on Home.
     await Window.create({
       windowType: 'application', termId: trackB.termId, trackId: trackB._id,
       startDate: new Date(now - 86400000), endDate: new Date(now + 86400000), createdBy: faculty._id,
@@ -197,9 +208,11 @@ describe('P9A.5 — faculty dashboard aggregate', () => {
       [String(trackA._id), String(trackB._id)].sort()
     );
 
-    expect(data.applicationWindows).toHaveLength(1);
-    expect(data.applicationWindows[0].trackId).toBe(String(trackA._id));
-    expect(data.applicationWindows[0].state).toBe('open');
+    expect(data.applicationWindows).toHaveLength(2);
+    expect(data.applicationWindows.map((w: any) => w.trackId).sort()).toEqual(
+      [String(trackA._id), String(trackB._id)].sort()
+    );
+    expect(data.applicationWindows.find((w: any) => w.trackId === String(trackA._id))?.state).toBe('open');
 
     expect(data.submissionWindows).toHaveLength(1);
     expect(data.submissionWindows[0].componentKey).toBe('review-1');

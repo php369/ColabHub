@@ -13,7 +13,6 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
-import { EmptyState } from '../../../components/ui/EmptyState';
 import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
 
 interface ExtensionRequest {
@@ -89,45 +88,52 @@ export function ExtensionRequestsPanel({ myProjects }: {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Maximize2 className="h-5 w-5 text-primary" />
-          <h2 className="text-lg font-semibold text-text">Group-size extension requests</h2>
-        </div>
-        <Button size="sm" variant="primary" onClick={() => setCreating(true)} disabled={assignedProjects.length === 0}>
-          <Plus className="mr-1 h-4 w-4" /> New request
-        </Button>
-      </div>
-
-      {!requests?.length && (
+      {!requests?.length ? (
         <DashedEmptyRegion
           size="lg"
           icon={Maximize2}
           title="No extension requests yet"
           description="Use one when a group needs to grow beyond the track's member cap."
+          action={assignedProjects.length > 0 ? (
+            <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
+              <Plus className="mr-1 h-4 w-4" /> New request
+            </Button>
+          ) : undefined}
         />
-      )}
-
-      {requests?.map(r => (
-        <SurfaceCard key={r._id} static className="p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-sm font-medium">
-                {r.projectId.title}
-                <span className="ml-2 font-mono text-xs text-muted-foreground">{r.projectId.projectId}</span>
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Cap {r.currentMaxSize} → <b>{r.requestedMaxSize}</b>
-                {' · '}
-                {new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-              </p>
-              <p className="mt-1 text-xs italic text-muted-foreground">"{r.reason}"</p>
-              {r.decisionNote && <p className="mt-1 text-xs text-muted-foreground">Coordinator note: {r.decisionNote}</p>}
+      ) : (
+        <>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Maximize2 className="h-5 w-5 text-primary" />
+              <h2 className="text-lg font-semibold text-text">Group-size extension requests</h2>
             </div>
-            <Badge variant={STATUS_VARIANT[r.status]}>{STATUS_LABEL[r.status]}</Badge>
+            <Button size="sm" variant="primary" onClick={() => setCreating(true)} disabled={assignedProjects.length === 0}>
+              <Plus className="mr-1 h-4 w-4" /> New request
+            </Button>
           </div>
-        </SurfaceCard>
-      ))}
+
+          {requests.map(r => (
+            <SurfaceCard key={r._id} static className="p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium">
+                    {r.projectId.title}
+                    <span className="ml-2 font-mono text-xs text-muted-foreground">{r.projectId.projectId}</span>
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Cap {r.currentMaxSize} → <b>{r.requestedMaxSize}</b>
+                    {' · '}
+                    {new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </p>
+                  <p className="mt-1 text-xs italic text-muted-foreground">"{r.reason}"</p>
+                  {r.decisionNote && <p className="mt-1 text-xs text-muted-foreground">Coordinator note: {r.decisionNote}</p>}
+                </div>
+                <Badge variant={STATUS_VARIANT[r.status]}>{STATUS_LABEL[r.status]}</Badge>
+              </div>
+            </SurfaceCard>
+          ))}
+        </>
+      )}
 
       <Dialog open={creating} onOpenChange={v => !v && setCreating(false)}>
         <DialogContent className="max-w-md">

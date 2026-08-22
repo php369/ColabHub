@@ -88,23 +88,23 @@ export function CarryForwardPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <History className="h-5 w-5 text-primary" />
-        <h2 className="text-lg font-semibold text-text">Carry-forward requests</h2>
-      </div>
-
       {isLoading ? (
         <SkeletonList count={2} />
-      ) : pending.length === 0 && decided.length === 0 && (
+      ) : pending.length === 0 && decided.length === 0 ? (
         <DashedEmptyRegion
           size="lg"
           icon={History}
           title="No continuation requests yet"
           description="When a former student asks to carry a completed project into this term, it will appear here."
         />
-      )}
+      ) : (
+        <>
+          <div className="flex items-center gap-2">
+            <History className="h-5 w-5 text-primary" />
+            <h2 className="text-lg font-semibold text-text">Carry-forward requests</h2>
+          </div>
 
-      {pending.map(req => (
+          {pending.map(req => (
         <SurfaceCard key={req._id} static className="p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
@@ -160,6 +160,8 @@ export function CarryForwardPanel() {
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
 
       <Dialog open={decision !== null} onOpenChange={v => !v && setDecision(null)}>

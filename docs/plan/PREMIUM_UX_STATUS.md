@@ -821,10 +821,12 @@ Owner screenshots: Home felt flat vs student; Applications tab empties floated w
 
 **Faculty Home redesign:**
 - `FacultyDashboard.tsx` — student-parity command centre: metric tiles, track selector (when multiple tracks), `TrackPathTimeline` + `TrackDomCard` (mark distribution) for the selected track, grading progress beside DOM, and always-visible dashed sections for MoM / meetings / pending applications / panel duties (never hide empties).
+- **Correction (2026-08-22):** `facultyDashboardService.ts` now returns **all finalized active tracks** (not only tracks with faculty projects) and system-wide application/submission/assessment windows — faculty Home track workspace loads regardless of supervision. Empty MoM/meetings/applications/panel sections are **title-less full-width dashed boxes** (student Recent applications pattern); track gate uses full-width `DashedEmptyRegion`, not centred `EmptyState`.
 
 **Applications empties + filters:**
 - `DashedEmptyRegion.tsx` — full-bleed dashed subsection empty (student Home pattern).
 - Applications / Join / Extensions / Carry-forward tabs use it; filter selects use `bg-surface` (not near-black `bg-background`).
+- **Correction:** Applications tab hides the filter bar when there are zero applications and no active filters/search; sub-tab panel titles hidden on empty (dashed-only).
 
 **Centring gates:**
 - `AssessmentPage.tsx` — empty roster via `StudentPageRoot` + `PageEmptyRegion`.
@@ -832,4 +834,5 @@ Owner screenshots: Home felt flat vs student; Applications tab empties floated w
 
 **Verification:**
 - `pnpm --filter web build:check` — green.
-- Owner re-verify on 5173.
+- API `facultyDashboardService` track/window scope updated; `p9a5/facultyDashboard.test.ts` adjusted.
+- Owner re-verify on 5173. **API change must be committed/deployed to Render before live verify.**
