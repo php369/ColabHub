@@ -23,6 +23,7 @@ import { useNavigate } from 'react-router-dom';
 // Types
 import { Window } from './types';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { toastAfterClose } from '../../../hooks/ui/toastAfterClose';
 
 export function ManageWindowsPage() {
     const navigate = useNavigate();
@@ -83,6 +84,7 @@ export function ManageWindowsPage() {
         if (!validateForm(selectedTrackComponents, editingWindow)) return;
 
         setFormLoading(true);
+        const wasEditing = !!editingWindow;
         const success = await createWindow(windowForm, editingWindow);
         setFormLoading(false);
 
@@ -90,6 +92,7 @@ export function ManageWindowsPage() {
             setShowCreationDrawer(false);
             setEditingWindow(null);
             resetForm();
+            toastAfterClose(wasEditing ? 'Window updated' : 'Window created');
         }
     };
 
@@ -152,13 +155,13 @@ export function ManageWindowsPage() {
     return (
         <>
             <PageHeader
-                title="Manage Windows"
-                description="Create and monitor assessment timelines."
+                title="Manage windows"
                 icon={<Calendar className="w-6 h-6" />}
+                iconVariant="bare"
                 breadcrumbItems={[
                     { label: 'Dashboard', path: '/dashboard' },
                     { label: rootLabel, path: basePath },
-                    { label: 'Manage Windows' },
+                    { label: 'Manage windows' },
                 ]}
                 // On mobile: a compact icon-only cluster inline with the title (same
                 // convention used across D9). The desktop split-CTA + selection pill

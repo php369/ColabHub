@@ -98,9 +98,7 @@ export function ExportsPage() {
     <>
       <PageHeader
         title="Exports"
-        description={grantOnly
-          ? 'Time-limited access to download institute data. Other pages stay locked.'
-          : 'Download academic packs as CSV or XLSX. Audit logs stay on Master Control.'}
+        iconVariant="bare"
         breadcrumbItems={grantOnly ? [{ label: 'Exports' }] : [
           { label: 'Dashboard', path: '/dashboard' },
           { label: rootLabel, path: basePath },

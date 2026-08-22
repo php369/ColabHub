@@ -175,9 +175,9 @@ export function PanelsPage() {
   return (
     <>
       <PageHeader
-        title="Evaluation Panels"
-        description="Tier-based 3-faculty panels for external evaluation — form, assign, publish."
+        title="Evaluation panels"
         icon={<Users className="w-6 h-6" />}
+        iconVariant="bare"
         breadcrumbItems={[
           { label: 'Dashboard', path: '/dashboard' },
           { label: rootLabel, path: basePath },
@@ -513,7 +513,7 @@ export function PanelsPage() {
 /** Shared overlay wrapper for the three small form modals. */
 function ModalShell({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
         className="w-full max-w-md rounded-xl bg-surface border border-border shadow-xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
         onClick={e => e.stopPropagation()}

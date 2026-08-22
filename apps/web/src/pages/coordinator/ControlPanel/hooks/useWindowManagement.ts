@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { toastAfterClose } from '../../../../hooks/ui/toastAfterClose';
 import { api } from '../../../../utils/api';
 import { useApiMutation } from '../../../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../../../lib/queryKeys';
@@ -70,8 +71,6 @@ export const useWindowManagement = (instituteId?: string | null) => {
     },
     {
       invalidates: [queryKeys.windows.all],
-      successMessage: (_data, { editingWindow }) =>
-        editingWindow ? 'Window updated successfully' : 'Window created successfully',
     }
   );
 
@@ -100,14 +99,14 @@ export const useWindowManagement = (instituteId?: string | null) => {
     },
     onSuccess: async ({ successful, failed }) => {
       if (successful > 0) {
-        toast.success(
+        toastAfterClose(
           failed === 0
-            ? `Successfully created ${successful} window${successful > 1 ? 's' : ''}`
-            : `Created ${successful} window${successful > 1 ? 's' : ''}, ${failed} failed`
+            ? `Created ${successful} window${successful > 1 ? 's' : ''}`
+            : `Created ${successful} window${successful > 1 ? 's' : ''}, ${failed} failed`,
         );
         await refreshWindows();
       } else {
-        toast.error('Failed to create any windows. Check for existing/overlapping windows.');
+        toast.error('Failed to create any windows. Check for existing or overlapping windows.');
       }
     },
     onError: (error: any) => {

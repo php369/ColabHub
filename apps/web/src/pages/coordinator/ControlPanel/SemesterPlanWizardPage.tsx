@@ -10,11 +10,11 @@ import { ConflictWarningModal } from './components/Modals/ConflictWarningModal';
 import { useWindowManagement, WindowPayload } from './hooks/useWindowManagement';
 import { useTermTracks } from './hooks/useTermTracks';
 import { convertLocalDateTimeToISO } from './utils/dateTimeUtils';
-import { ISTClock } from '../../../components/ui/ISTClock';
-import { withAlpha } from '../../../utils/color';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
+import { WizardShell } from './components/WizardShell';
+import { withAlpha } from '../../../utils/color';
 
 // Color Palette — Signal chart-hue family (see docs/design/SIGNAL_DESIGN_SYSTEM.md);
 // Application's purple matches the app-wide locked Application Phase nav accent.
@@ -599,132 +599,34 @@ export function SemesterPlanWizardPage() {
     return (
         <>
             <PageHeader
-                title="Setup Semester Plan"
-                description="Configure the entire semester schedule for a track in sequence."
+                title="Set up semester plan"
+                iconVariant="bare"
                 breadcrumbItems={[
                     { label: 'Dashboard', path: '/dashboard' },
                     { label: rootLabel, path: basePath },
-                    { label: 'Manage Windows', path: `${basePath}/windows` },
-                    { label: 'Setup Semester Plan' },
+                    { label: 'Manage windows', path: `${basePath}/windows` },
+                    { label: 'Set up semester plan' },
                 ]}
             />
-            <div className="md:h-[calc(100vh-260px)] flex flex-col md:flex-row gap-8 max-w-7xl mx-auto p-4 sm:p-6 md:p-8 md:overflow-hidden">
-
-            {/* Sidebar Stepper — full-height split-scroll on desktop; a plain
-                stacked block that scrolls with the page on mobile (360px), so
-                the fixed-viewport-height shell below never clips content. */}
-            <div
-                className="w-full md:w-80 flex-shrink-0 flex flex-col md:h-full md:overflow-y-auto pr-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
-                data-lenis-prevent
+            <WizardShell
+                steps={steps.map(s => ({ id: s.id, label: s.label, icon: s.icon, color: s.color }))}
+                currentStep={currentStep}
+                onStepClick={handleStepClick}
+                trackLabel={selectedTrackOption?.label}
+                onBack={handleBack}
+                onNext={handleNext}
+                backLabel={currentStep === 0 ? 'Cancel' : 'Back'}
+                nextLabel={loading ? 'Saving…' : currentStep === steps.length - 1 ? 'Create schedule' : 'Continue'}
+                nextLoading={loading}
             >
-                <div className="mb-8">
-                    <ISTClock />
-                </div>
+                {renderStepContent()}
+            </WizardShell>
 
-                <div className="space-y-1 relative flex-1">
-                    <div className="absolute left-6 top-4 bottom-8 w-0.5 bg-border" />
-
-                    {steps.map((step, index) => {
-                        const Icon = step.icon;
-                        const isActive = currentStep === index;
-                        const isCompleted = index < currentStep;
-                        const showColor = isActive || isCompleted;
-
-                        return (
-                            <button
-                                key={step.id}
-                                onClick={() => handleStepClick(index)}
-                                className={`
-                                                relative flex items-center gap-4 w-full p-3 rounded-xl transition-all duration-200 text-left group
-                                                ${isActive ? 'bg-surface shadow-sm ring-1 ring-border' : 'hover:bg-black/5 dark:hover:bg-white/5'}
-                                                ${isCompleted ? 'opacity-100' : isActive ? 'opacity-100' : 'opacity-60'}
-                                            `}
-                            >
-                                <div
-                                    className={`
-                                                    w-10 h-10 rounded-lg flex items-center justify-center transition-all duration-300
-                                                    ${isActive ? 'shadow-md scale-105' : ''}
-                                                    ${!showColor ? 'bg-surfaceAlt text-textSecondary' : ''}
-                                                `}
-                                    style={showColor ? { backgroundColor: step.color, color: 'white' } : {}}
-                                >
-                                    <Icon className="w-5 h-5" />
-                                </div>
-                                <div>
-                                    <p className={`font-semibold text-sm ${isActive ? 'text-text' : 'text-textSecondary'}`}>
-                                        {step.label}
-                                    </p>
-                                    <p className="text-xs text-textSecondary/70">
-                                        {step.description}
-                                    </p>
-                                </div>
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
-
-            {/* Main Content */}
-            <div className="flex-1 bg-surface rounded-2xl shadow-sm border border-border flex flex-col md:overflow-hidden md:h-full">
-                {/* Header */}
-                <div className="p-4 sm:p-8 border-b border-border flex items-center justify-between flex-shrink-0">
-                    <div>
-                        <h2 className="text-xl font-bold text-text">
-                            {steps[currentStep]?.label}
-                        </h2>
-                        <p className="text-sm text-textSecondary mt-1">
-                            Step {currentStep + 1} of {steps.length}
-                        </p>
-                    </div>
-                    <div className="text-right hidden md:block">
-                        <p className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Target Track</p>
-                        <p className="text-sm font-medium text-text">{selectedTrackOption?.label ?? 'Not Selected'}</p>
-                    </div>
-                </div>
-
-                {/* Step Body - Scrollable Area */}
-                <div className="flex-1 p-4 sm:p-8 overflow-y-auto custom-scrollbar">
-                    {renderStepContent()}
-                </div>
-
-                {/* Footer Actions */}
-                <div className="p-4 sm:p-6 bg-surfaceAlt border-t border-border flex items-center justify-between flex-shrink-0">
-                    <button
-                        onClick={handleBack}
-                        className="px-6 py-2.5 text-textSecondary hover:text-text font-medium transition-colors"
-                    >
-                        {currentStep === 0 ? 'Cancel' : 'Back'}
-                    </button>
-
-                    <button
-                        onClick={handleNext}
-                        disabled={loading}
-                        className={`
-                            group flex items-center gap-2 px-6 py-2.5 rounded-xl font-medium shadow-sm transition-all
-                            ${currentStep === steps.length - 1
-                                ? 'bg-success text-white hover:bg-success/90'
-                                : 'bg-primary text-white hover:bg-primary/90'
-                            }
-                            disabled:opacity-50 disabled:cursor-not-allowed
-                        `}
-                    >
-                        {loading ? 'Processing...' : (
-                            currentStep === steps.length - 1 ? 'Create Schedule' : 'Next Step'
-                        )}
-                        {!loading && currentStep < steps.length - 1 && (
-                            <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                        )}
-                    </button>
-                </div>
-            </div>
-
-            {/* Conflict Warning Modal */}
             <ConflictWarningModal
                 isOpen={showConflictModal}
                 onClose={() => setShowConflictModal(false)}
                 trackLabel={selectedTrackOption?.label ?? ''}
             />
-            </div>
         </>
     );
 }

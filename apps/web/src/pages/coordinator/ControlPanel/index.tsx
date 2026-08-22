@@ -64,7 +64,7 @@ function ControlPanelRoutes() {
     }
     return (
       <>
-        <PageHeader title={rootLabel} icon={<LayoutGrid className="w-6 h-6" />} />
+        <PageHeader title={rootLabel} icon={<LayoutGrid className="w-6 h-6" />} iconVariant="bare" />
         <div className="lg:px-6 lg:pb-6">
           <div className="max-w-6xl mx-auto">
             <EmptyState

@@ -30,7 +30,7 @@ export function ControlPanelHome() {
     if (windowsLoading) {
         return (
             <>
-                <PageHeader title={rootLabel} description="Manage semester windows, evaluation panels, extensions, exports, and analytics." actions={switchInstituteAction} />
+                <PageHeader title={rootLabel} iconVariant="bare" actions={switchInstituteAction} />
                 <div className="lg:px-6 lg:pb-6">
                     <div className="max-w-6xl mx-auto space-y-6">
                         <SkeletonStatRow count={3} className="lg:grid-cols-3" />
@@ -43,7 +43,7 @@ export function ControlPanelHome() {
 
     return (
         <>
-            <PageHeader title={rootLabel} description="Manage semester windows, evaluation panels, extensions, exports, and analytics." actions={switchInstituteAction} />
+            <PageHeader title={rootLabel} iconVariant="bare" actions={switchInstituteAction} />
 
             <div className="lg:px-6 lg:pb-6">
                 <div className="max-w-6xl mx-auto space-y-6">

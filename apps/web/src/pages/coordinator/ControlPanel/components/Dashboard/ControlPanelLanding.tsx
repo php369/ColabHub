@@ -1,21 +1,60 @@
-import { motion } from 'framer-motion';
-import { Maximize2, Download, BarChart3, Award } from 'lucide-react';
-import { CalendarIcon, UserCheckIcon, ChevronRightIcon } from '../../../../../components/ui/Icons';
+import {
+    Award,
+    BarChart3,
+    CalendarDays,
+    ChevronRight,
+    Download,
+    Maximize2,
+    UserCheck,
+    type LucideIcon,
+} from 'lucide-react';
+import { cn } from '../../../../../utils/cn';
+import { SurfaceCard } from '../../../../../components/ui/SurfaceCard';
+import { Reveal } from '../../../../../components/ui/Reveal';
 import { Window } from '../../types';
+
+interface HubTile {
+    id: string;
+    title: string;
+    description: string;
+    icon: LucideIcon;
+    statusLabel?: string;
+    statusValue?: string;
+    onClick: () => void;
+}
 
 interface ControlPanelLandingProps {
     onManageWindows: () => void;
-    /** P6: tier-based external evaluation panels */
     onManagePanels: () => void;
-    /** P3: group-size extension approvals */
     onManageExtensions?: () => void;
-    /** P8: roster + marks CSV/XLSX exports */
     onManageExports?: () => void;
-    /** P8: performance/mark-distribution/term-comparison analytics */
     onManageAnalytics?: () => void;
-    /** Dedicated Grade Release sub-page — moved off the home page (was an always-visible card up top). */
     onManageGrades?: () => void;
     windows: Window[];
+}
+
+function OpsHubTile({ title, description, icon: Icon, statusLabel, statusValue, onClick }: HubTile) {
+    return (
+        <SurfaceCard
+            onClick={onClick}
+            className="group flex h-full cursor-pointer flex-col p-5 transition-[border-color,background-color] duration-200 hover:border-primary/25"
+        >
+            <div className="mb-4 flex items-start justify-between gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors duration-200 group-hover:bg-primary/15">
+                    <Icon className="h-5 w-5" />
+                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-textSecondary transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-primary" />
+            </div>
+            <h3 className="text-base font-semibold text-text [text-wrap:pretty]">{title}</h3>
+            <p className="mt-1.5 flex-1 text-sm text-textSecondary [text-wrap:pretty]">{description}</p>
+            {statusLabel && statusValue && (
+                <div className="mt-4 border-t border-border pt-3">
+                    <p className="text-[10px] font-medium uppercase tracking-wide text-textSecondary">{statusLabel}</p>
+                    <p className="mt-0.5 text-sm font-medium text-text">{statusValue}</p>
+                </div>
+            )}
+        </SurfaceCard>
+    );
 }
 
 export function ControlPanelLanding({
@@ -25,10 +64,8 @@ export function ControlPanelLanding({
     onManageExports,
     onManageAnalytics,
     onManageGrades,
-    windows
+    windows,
 }: ControlPanelLandingProps) {
-
-    // Calculate Window Metrics
     const now = new Date();
 
     const activeWindowsCount = windows.filter(w => {
@@ -37,12 +74,8 @@ export function ControlPanelLanding({
         return now >= start && now <= end;
     }).length;
 
-    const upcomingWindowsCount = windows.filter(w => {
-        const start = new Date(w.startDate);
-        return now < start;
-    }).length;
+    const upcomingWindowsCount = windows.filter(w => now < new Date(w.startDate)).length;
 
-    // Find next approaching deadline (closest end date of an open window)
     const openWindows = windows.filter(w => {
         const start = new Date(w.startDate);
         const end = new Date(w.endDate);
@@ -53,242 +86,77 @@ export function ControlPanelLanding({
         .map(w => new Date(w.endDate))
         .sort((a, b) => a.getTime() - b.getTime())[0];
 
-    const deadlineText = nextDeadline
-        ? `Next deadline: ${nextDeadline.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+    const windowsStatus = nextDeadline
+        ? `Next closes ${nextDeadline.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
         : upcomingWindowsCount > 0
-            ? `${upcomingWindowsCount} upcoming windows`
-            : 'No active deadlines';
+            ? `${upcomingWindowsCount} upcoming`
+            : activeWindowsCount > 0
+                ? `${activeWindowsCount} active now`
+                : 'No windows scheduled';
+
+    const tiles: HubTile[] = [
+        {
+            id: 'windows',
+            title: 'Manage windows',
+            description: 'Configure proposal, application, and submission phases for each track.',
+            icon: CalendarDays,
+            statusLabel: 'Status',
+            statusValue: windowsStatus,
+            onClick: onManageWindows,
+        },
+        {
+            id: 'panels',
+            title: 'Evaluation panels',
+            description: 'Form external panels, assign groups, and publish evaluation schedules.',
+            icon: UserCheck,
+            onClick: onManagePanels,
+        },
+    ];
+
+    if (onManageExtensions) {
+        tiles.push({
+            id: 'extensions',
+            title: 'Size extensions',
+            description: 'Review faculty requests to raise a group member cap beyond track rules.',
+            icon: Maximize2,
+            onClick: onManageExtensions,
+        });
+    }
+    if (onManageExports) {
+        tiles.push({
+            id: 'exports',
+            title: 'Exports',
+            description: 'Download rosters and grade sheets as CSV or XLSX.',
+            icon: Download,
+            onClick: onManageExports,
+        });
+    }
+    if (onManageGrades) {
+        tiles.push({
+            id: 'grades',
+            title: 'Grade release',
+            description: 'Release final grades once a track\'s assessment cycle is complete.',
+            icon: Award,
+            onClick: onManageGrades,
+        });
+    }
+    if (onManageAnalytics) {
+        tiles.push({
+            id: 'analytics',
+            title: 'Analytics',
+            description: 'Faculty and student performance, mark distributions, and term trends.',
+            icon: BarChart3,
+            onClick: onManageAnalytics,
+        });
+    }
 
     return (
-        <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-        >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Manage Windows Card */}
-                <div
-                    onClick={onManageWindows}
-                    className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-1/30 transition-all duration-200 overflow-hidden isolate"
-                >
-                    <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
-                        <CalendarIcon className="w-32 h-32 text-chart-1" />
-                    </div>
-
-                    <div className="relative z-10">
-                        <div className="flex items-center justify-between mb-4">
-                            <div className="p-3 bg-chart-1/10 rounded-lg group-hover:bg-chart-1/15 transition-colors">
-                                <CalendarIcon className="w-8 h-8 text-chart-1" />
-                            </div>
-                            {activeWindowsCount > 0 && (
-                                <span className="px-3 py-1 bg-success/10 text-success text-xs font-bold uppercase tracking-wider rounded-full">
-                                    {activeWindowsCount} Active
-                                </span>
-                            )}
-                        </div>
-
-                        <h3 className="text-lg font-semibold text-text mb-2 group-hover:text-chart-1 transition-colors">
-                            Manage Windows
-                        </h3>
-                        <p className="text-textSecondary text-sm mb-6 max-w-xs">
-                            Configure semester phases, set timelines, and manage submission windows.
-                        </p>
-
-                        <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
-                            <div className="flex flex-col">
-                                <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Status</span>
-                                <span className="text-sm font-medium text-text">{deadlineText}</span>
-                            </div>
-                            <div className="p-2 bg-background rounded-full group-hover:bg-chart-1 group-hover:text-white transition-all text-textSecondary">
-                                <ChevronRightIcon className="w-5 h-5" />
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Evaluation Panels Card (P6) */}
-                <div
-                    onClick={onManagePanels}
-                    className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-4/30 transition-all duration-200 overflow-hidden isolate"
-                >
-                    <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
-                        <UserCheckIcon className="w-32 h-32 text-chart-4" />
-                    </div>
-
-                    <div className="relative z-10">
-                        <div className="flex items-center justify-between mb-4">
-                            <div className="p-3 rounded-lg transition-colors bg-chart-4/10 group-hover:bg-chart-4/15">
-                                <UserCheckIcon className="w-8 h-8 text-chart-4" />
-                            </div>
-                        </div>
-
-                        <h3 className="text-lg font-semibold mb-2 transition-colors text-text group-hover:text-chart-4">
-                            Evaluation Panels
-                        </h3>
-                        <p className="text-textSecondary text-sm mb-6 max-w-xs">
-                            Form tier-based external evaluation panels, auto-assign groups, and publish schedules.
-                        </p>
-
-                        <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
-                            <div className="flex flex-col">
-                                <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
-                                <span className="text-sm font-medium text-text">Manage Panels</span>
-                            </div>
-                            <div className="p-2 bg-background rounded-full group-hover:bg-chart-4 group-hover:text-white transition-all text-textSecondary">
-                                <ChevronRightIcon className="w-5 h-5" />
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Group-size Extension Approvals Card (P3) */}
-                {onManageExtensions && (
-                    <div
-                        onClick={onManageExtensions}
-                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-2/30 transition-all duration-200 overflow-hidden isolate"
-                    >
-                        <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
-                            <Maximize2 className="w-32 h-32 text-chart-2" />
-                        </div>
-
-                        <div className="relative z-10">
-                            <div className="flex items-center justify-between mb-4">
-                                <div className="p-3 bg-chart-2/10 rounded-lg group-hover:bg-chart-2/15 transition-colors">
-                                    <Maximize2 className="w-8 h-8 text-chart-2" />
-                                </div>
-                            </div>
-
-                            <h3 className="text-lg font-semibold text-text mb-2 group-hover:text-chart-2 transition-colors">
-                                Size Extensions
-                            </h3>
-                            <p className="text-textSecondary text-sm mb-6 max-w-xs">
-                                Review faculty requests to raise a group's member cap beyond the track rules.
-                            </p>
-
-                            <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
-                                <div className="flex flex-col">
-                                    <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
-                                    <span className="text-sm font-medium text-text">Review Requests</span>
-                                </div>
-                                <div className="p-2 bg-background rounded-full group-hover:bg-chart-2 group-hover:text-white transition-all text-textSecondary">
-                                    <ChevronRightIcon className="w-5 h-5" />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* Exports Card (P8) */}
-                {onManageExports && (
-                    <div
-                        onClick={onManageExports}
-                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-chart-3/30 transition-all duration-200 overflow-hidden isolate"
-                    >
-                        <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
-                            <Download className="w-32 h-32 text-chart-3" />
-                        </div>
-
-                        <div className="relative z-10">
-                            <div className="flex items-center justify-between mb-4">
-                                <div className="p-3 bg-chart-3/10 rounded-lg group-hover:bg-chart-3/15 transition-colors">
-                                    <Download className="w-8 h-8 text-chart-3" />
-                                </div>
-                            </div>
-
-                            <h3 className="text-lg font-semibold text-text mb-2 group-hover:text-chart-3 transition-colors">
-                                Exports
-                            </h3>
-                            <p className="text-textSecondary text-sm mb-6 max-w-xs">
-                                Download rosters and DOM-driven grade sheets as CSV or XLSX.
-                            </p>
-
-                            <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
-                                <div className="flex flex-col">
-                                    <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
-                                    <span className="text-sm font-medium text-text">Download Data</span>
-                                </div>
-                                <div className="p-2 bg-background rounded-full group-hover:bg-chart-3 group-hover:text-white transition-all text-textSecondary">
-                                    <ChevronRightIcon className="w-5 h-5" />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* Grade Release Card — moved off the home page into its own sub-page */}
-                {onManageGrades && (
-                    <div
-                        onClick={onManageGrades}
-                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-success/30 transition-all duration-200 overflow-hidden isolate"
-                    >
-                        <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
-                            <Award className="w-32 h-32 text-success" />
-                        </div>
-
-                        <div className="relative z-10">
-                            <div className="flex items-center justify-between mb-4">
-                                <div className="p-3 bg-success/10 rounded-lg group-hover:bg-success/15 transition-colors">
-                                    <Award className="w-8 h-8 text-success" />
-                                </div>
-                            </div>
-
-                            <h3 className="text-lg font-semibold text-text mb-2 group-hover:text-success transition-colors">
-                                Grade Release
-                            </h3>
-                            <p className="text-textSecondary text-sm mb-6 max-w-xs">
-                                Release final grades once a track's whole assessment cycle is complete.
-                            </p>
-
-                            <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
-                                <div className="flex flex-col">
-                                    <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
-                                    <span className="text-sm font-medium text-text">Manage Release</span>
-                                </div>
-                                <div className="p-2 bg-background rounded-full group-hover:bg-success group-hover:text-white transition-all text-textSecondary">
-                                    <ChevronRightIcon className="w-5 h-5" />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* Analytics Card (P8) */}
-                {onManageAnalytics && (
-                    <div
-                        onClick={onManageAnalytics}
-                        className="group relative bg-surface rounded-xl shadow-sm border border-border p-6 cursor-pointer hover:shadow-md hover:border-info/30 transition-all duration-200 overflow-hidden isolate"
-                    >
-                        <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity transform group-hover:scale-110 duration-500">
-                            <BarChart3 className="w-32 h-32 text-info" />
-                        </div>
-
-                        <div className="relative z-10">
-                            <div className="flex items-center justify-between mb-4">
-                                <div className="p-3 bg-info/10 rounded-lg group-hover:bg-info/15 transition-colors">
-                                    <BarChart3 className="w-8 h-8 text-info" />
-                                </div>
-                            </div>
-
-                            <h3 className="text-lg font-semibold text-text mb-2 group-hover:text-info transition-colors">
-                                Analytics
-                            </h3>
-                            <p className="text-textSecondary text-sm mb-6 max-w-xs">
-                                Faculty/student performance, mark distributions, term-over-term trends.
-                            </p>
-
-                            <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
-                                <div className="flex flex-col">
-                                    <span className="text-xs font-semibold text-textSecondary/70 uppercase tracking-wider">Action</span>
-                                    <span className="text-sm font-medium text-text">View Analytics</span>
-                                </div>
-                                <div className="p-2 bg-background rounded-full group-hover:bg-info group-hover:text-white transition-all text-textSecondary">
-                                    <ChevronRightIcon className="w-5 h-5" />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
-            </div>
-        </motion.div>
+        <div className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3')}>
+            {tiles.map((tile, i) => (
+                <Reveal key={tile.id} delay={i * 40}>
+                    <OpsHubTile {...tile} />
+                </Reveal>
+            ))}
+        </div>
     );
 }

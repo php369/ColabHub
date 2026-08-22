@@ -12,10 +12,10 @@ import { now, getLocalTimeZone, parseZonedDateTime } from '@internationalized/da
 import { ConflictWarningModal } from './components/Modals/ConflictWarningModal';
 
 import { WizardSkeleton } from './components/LoadingSkeletons';
-import { ISTClock } from '../../../components/ui/ISTClock';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
+import { WizardShell } from './components/WizardShell';
 
 // --- CONSTANTS & CONFIG ---
 
@@ -614,95 +614,41 @@ export function IndividualWindowWizardPage() {
     return (
         <>
             <PageHeader
-                title="Create Window"
-                description="Configure a single window for specific academic activities."
+                title="Create window"
+                iconVariant="bare"
                 breadcrumbItems={[
                     { label: 'Dashboard', path: '/dashboard' },
                     { label: rootLabel, path: basePath },
-                    { label: 'Manage Windows', path: `${basePath}/windows` },
-                    { label: 'Create Window' },
+                    { label: 'Manage windows', path: `${basePath}/windows` },
+                    { label: 'Create window' },
                 ]}
             />
-            <div className="md:h-[calc(100vh-260px)] flex flex-col md:flex-row gap-8 max-w-7xl mx-auto p-4 sm:p-6 md:p-8 md:overflow-hidden">
-            {/* Sidebar — stacked, page-scrolled block on mobile (360px) so
-                the fixed-viewport split-scroll shell never clips content. */}
-            <div className="w-full md:w-80 flex-shrink-0 flex flex-col md:h-full">
-                <div className="mb-8">
-                    <ISTClock />
-                </div>
-                <div className="space-y-1 relative flex-1">
-                    <div className="absolute left-6 top-4 bottom-80 w-0.5 bg-border" />
-                    {WIZARD_STEPS.map((step, index) => {
-                        const Icon = step.icon;
-                        const isActive = currentStep === index;
-                        const isCompleted = index < currentStep;
-                        const showColor = isActive || isCompleted;
-
-                        let stepColor = PHASE_COLORS.NEUTRAL;
-                        if (isActive || isCompleted) {
-                            if (index === 0 && selectedTrackId) stepColor = PHASE_COLORS.NEUTRAL;
-                            if (index > 0 && selectedWindowType) stepColor = getPhaseColor();
-                        }
-
-                        return (
-                            <button
-                                key={step.id}
-                                onClick={() => handleStepClick(index)}
-                                className={`
-                                    relative flex items-center gap-4 w-full p-3 rounded-xl transition-all duration-200 text-left
-                                    ${isActive ? 'bg-surface shadow-sm ring-1 ring-border' : 'hover:bg-black/5 dark:hover:bg-white/5'}
-                                `}
-                            >
-                                <div
-                                    className={`
-                                        w-10 h-10 rounded-lg flex items-center justify-center transition-all
-                                        ${showColor ? 'text-white shadow-md' : 'bg-surfaceAlt text-textSecondary'}
-                                    `}
-                                    style={showColor ? { backgroundColor: stepColor } : {}}
-                                >
-                                    {<Icon className="w-5 h-5" />}
-                                </div>
-                                <div>
-                                    <p className={`font-semibold text-sm ${isActive ? 'text-text' : 'text-textSecondary'}`}>{step.label}</p>
-                                </div>
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
-
-            {/* Main Content */}
-            <div className="flex-1 bg-surface rounded-2xl shadow-sm border border-border flex flex-col md:overflow-hidden md:h-full">
-                <div className="p-4 sm:p-8 border-b border-border flex items-center justify-between">
-                    <div>
-                        <h2 className="text-xl font-bold text-text">{WIZARD_STEPS[currentStep].label}</h2>
-                        <p className="text-sm text-textSecondary mt-1">{WIZARD_STEPS[currentStep].description}</p>
-                    </div>
-                </div>
-
-                <div className="flex-1 p-4 sm:p-8 overflow-y-auto custom-scrollbar">{renderStepContent()}</div>
-
-                <div className="p-4 sm:p-6 bg-surfaceAlt border-t border-border flex items-center justify-between">
-                    <button onClick={handleBack} className="px-6 py-2.5 text-textSecondary hover:text-text font-medium">
-                        {currentStep === 0 ? 'Cancel' : 'Back'}
-                    </button>
-                    <button
-                        onClick={handleNext}
-                        disabled={loading}
-                        className="px-8 py-2.5 text-white rounded-lg hover:opacity-90 font-medium shadow-lg transition-all disabled:opacity-50"
-                        style={{ backgroundColor: getPhaseColor() }}
-                    >
-                        {currentStep === WIZARD_STEPS.length - 1 ? (loading ? 'Creating...' : 'Create Window') : 'Next Step'}
-                    </button>
-                </div>
-            </div>
+            <WizardShell
+                steps={WIZARD_STEPS.map((step, index) => {
+                    let color = PHASE_COLORS.NEUTRAL;
+                    if (index < currentStep || index === currentStep) {
+                        if (index === 0 && selectedTrackId) color = PHASE_COLORS.NEUTRAL;
+                        if (index > 0 && selectedWindowType) color = getPhaseColor();
+                    }
+                    return { id: step.id, label: step.label, icon: step.icon, color };
+                })}
+                currentStep={currentStep}
+                onStepClick={handleStepClick}
+                trackLabel={selectedTrackOption?.label}
+                onBack={handleBack}
+                onNext={handleNext}
+                backLabel={currentStep === 0 ? 'Cancel' : 'Back'}
+                nextLabel={currentStep === WIZARD_STEPS.length - 1 ? (loading ? 'Creating…' : 'Create window') : 'Continue'}
+                nextLoading={loading}
+            >
+                {renderStepContent()}
+            </WizardShell>
 
             <ConflictWarningModal
                 isOpen={showConflictModal}
                 onClose={() => setShowConflictModal(false)}
                 trackLabel={selectedTrackOption?.label ?? ''}
             />
-            </div>
         </>
     );
 }

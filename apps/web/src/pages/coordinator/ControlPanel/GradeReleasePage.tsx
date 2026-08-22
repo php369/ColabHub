@@ -7,7 +7,7 @@ import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { PageHeader } from '../../../components/layout/PageHeader';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { EmptyState } from '../../../components/ui/EmptyState';
@@ -102,9 +102,9 @@ export function GradeReleasePage() {
   return (
     <>
       <PageHeader
-        title="Grade Release"
-        description="Release final grades once a track's entire assessment cycle is complete."
+        title="Grade release"
         icon={<Award className="w-6 h-6" />}
+        iconVariant="bare"
         breadcrumbItems={[
           { label: 'Dashboard', path: '/dashboard' },
           { label: rootLabel, path: basePath },
@@ -134,7 +134,7 @@ export function GradeReleasePage() {
             const isEligible = !!trackEligibility?.eligible;
 
             return (
-              <GlassCard key={trackId} className="p-5">
+              <SurfaceCard key={trackId} static className="p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
                   <div>
                     <h3 className="font-semibold text-text">{option.label}</h3>
@@ -170,7 +170,7 @@ export function GradeReleasePage() {
                     {isReleased ? 'Grades Released' : 'Release Final Grades'}
                   </Button>
                 </div>
-              </GlassCard>
+              </SurfaceCard>
             );
           })}
         </div>

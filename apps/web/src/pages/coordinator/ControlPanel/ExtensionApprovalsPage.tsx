@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Maximize2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toastAfterClose } from '../../../hooks/ui/toastAfterClose';
 import { api } from '../../../utils/api';
 import { useApiQuery, useApiMutation } from '../../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../../lib/queryKeys';
@@ -9,7 +9,7 @@ import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { PageHeader } from '../../../components/layout/PageHeader';
-import { GlassCard } from '../../../components/ui/GlassCard';
+import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
@@ -68,11 +68,13 @@ export function ExtensionApprovalsPage() {
     {
       invalidates: [queryKeys.extensions.all],
       onSuccess: (_d, vars) => {
-        toast.success(vars.action === 'approve'
-          ? `Cap raised to ${vars.request.requestedMaxSize} for that group`
-          : 'Request rejected');
         setDeciding(null);
         setNote('');
+        toastAfterClose(
+          vars.action === 'approve'
+            ? `Cap raised to ${vars.request.requestedMaxSize} for that group`
+            : 'Request rejected',
+        );
       },
     }
   );
@@ -80,9 +82,9 @@ export function ExtensionApprovalsPage() {
   return (
     <>
       <PageHeader
-        title="Size Extensions"
-        description="Review faculty requests to raise a group's member cap beyond the track rules."
+        title="Size extensions"
         icon={<Maximize2 className="w-6 h-6" />}
+        iconVariant="bare"
         breadcrumbItems={[
           { label: 'Dashboard', path: '/dashboard' },
           { label: rootLabel, path: basePath },
@@ -94,7 +96,7 @@ export function ExtensionApprovalsPage() {
               <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} className="w-[180px] h-9 bg-surface" />
             )}
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[140px] h-9 bg-background">
+              <SelectTrigger className="h-9 w-[140px] bg-surface">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -110,7 +112,13 @@ export function ExtensionApprovalsPage() {
 
       <div className="lg:px-6 lg:pb-6">
         <div className="max-w-6xl mx-auto space-y-4">
-      {isLoading && <GlassCard className="p-8 text-center text-sm text-muted-foreground">Loading…</GlassCard>}
+      {isLoading && (
+        <div className="space-y-3">
+          {[1, 2].map(i => (
+            <div key={i} className="h-24 animate-pulse rounded-lg border border-border bg-surfaceAlt/50" />
+          ))}
+        </div>
+      )}
 
       {!isLoading && isError && (
         <EmptyState
@@ -123,14 +131,20 @@ export function ExtensionApprovalsPage() {
 
       {!isLoading && !isError && !requests?.length && (
         <EmptyState
-          variant="empty"
-          title="No extension requests"
-          description={`There are no ${statusFilter || ''} extension requests right now.`}
+          variant={statusFilter === 'all' ? 'empty' : 'filtered-out'}
+          title={statusFilter === 'pending' ? 'No pending requests' : statusFilter === 'all' ? 'No extension requests' : `No ${statusFilter} requests`}
+          description={
+            statusFilter === 'pending'
+              ? 'Faculty size-extension requests will appear here when submitted.'
+              : statusFilter === 'all'
+                ? 'No group size extensions have been recorded yet.'
+                : 'Try another status filter to see more requests.'
+          }
         />
       )}
 
       {!isLoading && !isError && requests?.map(r => (
-        <GlassCard key={r._id} className="p-4">
+        <SurfaceCard key={r._id} static className="p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-sm font-medium">
@@ -159,7 +173,7 @@ export function ExtensionApprovalsPage() {
               </Badge>
             )}
           </div>
-        </GlassCard>
+        </SurfaceCard>
       ))}
         </div>
       </div>
@@ -186,10 +200,10 @@ export function ExtensionApprovalsPage() {
             <Button variant="outline" onClick={() => setDeciding(null)}>Cancel</Button>
             <Button
               variant={deciding?.action === 'approve' ? 'primary' : 'destructive'}
-              disabled={decide.isPending}
+              loading={decide.isPending}
               onClick={() => deciding && decide.mutate(deciding)}
             >
-              {decide.isPending ? 'Working…' : deciding?.action === 'approve' ? 'Approve' : 'Reject'}
+              {deciding?.action === 'approve' ? 'Approve' : 'Reject'}
             </Button>
           </DialogFooter>
         </DialogContent>

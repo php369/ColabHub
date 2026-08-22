@@ -11,6 +11,7 @@ import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { SkeletonList } from '../../../components/ui/skeletons';
 import { DistributionChart, TermComparisonChart, MarkDistribution, TermComparisonRow } from '../../../components/analytics/AnalyticsCharts';
 
 /**
@@ -109,7 +110,7 @@ export function AnalyticsPage() {
       <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
         <div className="flex items-center gap-2 text-lg font-semibold text-text"><Users className="w-5 h-5" /> Faculty Performance</div>
         {facultyQuery.isLoading ? (
-          <div className="py-8 text-center text-textSecondary text-sm">Loading…</div>
+          <div className="py-8"><SkeletonList count={3} /></div>
         ) : facultyQuery.isError ? (
           <EmptyState variant="error" size="sm" title="Couldn't load faculty performance"
             description="Something went wrong while fetching this track's data."
@@ -170,7 +171,7 @@ export function AnalyticsPage() {
       <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
         <div className="flex items-center gap-2 text-lg font-semibold text-text"><GraduationCap className="w-5 h-5" /> Student Performance</div>
         {studentQuery.isLoading ? (
-          <div className="py-8 text-center text-textSecondary text-sm">Loading…</div>
+          <div className="py-8"><SkeletonList count={3} /></div>
         ) : studentQuery.isError ? (
           <EmptyState variant="error" size="sm" title="Couldn't load student performance"
             description="Something went wrong while fetching this track's data."
@@ -245,7 +246,7 @@ export function AnalyticsPage() {
         {!selectedComponent ? (
           <p className="text-textSecondary text-sm">Select a component to see its distribution.</p>
         ) : distributionQuery.isLoading ? (
-          <p className="text-textSecondary text-sm">Loading…</p>
+          <SkeletonList count={2} />
         ) : distributionQuery.isError ? (
           <EmptyState variant="error" size="sm" title="Couldn't load the distribution"
             description="Something went wrong while fetching this component's marks."
@@ -271,7 +272,7 @@ export function AnalyticsPage() {
     <>
       <PageHeader
         title="Analytics"
-        description="Performance, mark distributions, and term-over-term comparisons."
+        iconVariant="bare"
         breadcrumbItems={[
           { label: 'Dashboard', path: '/dashboard' },
           { label: rootLabel, path: basePath },

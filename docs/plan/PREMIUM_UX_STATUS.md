@@ -16,7 +16,7 @@ legible, not a wall of text.
 | V2 | Public surfaces | DONE | 2026-08-11 | 797294c |
 | V3 | Institute onboarding + DNS verification + frozen-dashboard screens | TODO | | |
 | V4 | Student pages | DONE | 2026-08-11 | e901ab8 |
-| V5 | Faculty pages (Home, Projects, Applications, Assessment, Meetings, Panel Duties; Control Panel deferred) | DONE | 2026-08-22 | pending commit |
+| V5 | Faculty + Coordinator pages (Home, shared routes, Control Panel) | DONE | 2026-08-22 | pending commit |
 | V6 | Admin + Institute-admin pages | TODO | | |
 | V7 | View-only pages | TODO | | |
 | V8 | Shared surfaces (Profile+Settings merge, Notifications, etc.) | TODO | | |
@@ -852,3 +852,45 @@ Page “active” gates no longer key off content emptiness. They unlock from th
 - Submission / Assessment — first submission window started (pre-assignment empties stay in-page with header once the phase has begun)
 
 **Shared:** `apps/web/src/hooks/useTracksWindowPhase.ts`
+
+### V5 — Coordinator Home + Control Panel (2026-08-22)
+
+Coordinator and institute-admin/global-admin stats homes + full Control Panel subtree premium pass (deferred portion of V5).
+
+**C0 — Primitives:**
+- `DashboardPage.tsx` — bare `PageHeader` icon for all ops roles (coordinator, admin, institute-admin, view-only); calmer greeting punctuation.
+- `dialog.tsx` — `data-lenis-prevent` on `DialogContent` (fixes Create Window mouse-wheel scroll under Lenis); `rounded-lg`.
+- `ConflictWarningModal.tsx` — `bg-black/80 backdrop-blur-sm` parity; design-system buttons.
+- `LoadingSkeletons.tsx` — calm CP skeletons (windows, panels, wizards, extensions).
+- `toastAfterClose` wired on window create/edit modal, bulk wizard create, extension approve/reject.
+
+**C1 — Shared stats home (Coordinator / Institute-admin / Admin):**
+- `HeroMetrics.tsx` — StudentMetrics-parity tiles; removed fake `+12%` trend; sentence-case labels; `Reveal` entrances.
+- `ProgressSection.tsx` — quieter type; `EmptyState` for empty programme distribution; token-based donuts.
+- `WindowsTimeline.tsx` — `DashedEmptyRegion` empty; theme-safe marker rings; British dates.
+
+**C2 — Control Panel hub:**
+- `ControlPanelLanding.tsx` — `SurfaceCard` ops tiles (primary-led); no watermark icons / framer marketing tiles.
+- `ControlPanelHome.tsx` — bare header, no description flash during skeleton.
+
+**C3 — Windows + wizards:**
+- `ManageWindowsPage.tsx` — bare header; `toastAfterClose` on modal save.
+- `WindowCreationModal.tsx` — standard Dialog (modal=true); Lenis wheel scroll via shared Dialog contract.
+- `WizardShell.tsx` — compact shared chrome (slim header/footer, step rail, `data-lenis-prevent` scroll pane).
+- `SemesterPlanWizardPage.tsx` / `IndividualWindowWizardPage.tsx` — migrated to `WizardShell`; more content viewport.
+- `ISTClock.tsx` — compact chip variant for wizard rail.
+
+**C4 — Ops pages:**
+- `ExtensionApprovalsPage.tsx` — `SurfaceCard`; empty vs filtered-out; `bg-surface` selects; dialog `Button loading`.
+- `GradeReleasePage.tsx` — `SurfaceCard`; bare header.
+- `AnalyticsPage.tsx` — skeleton loaders; bare header.
+- `ExportsPage.tsx` / `PanelsPage.tsx` — bare headers; Panels modal blur `bg-black/80`.
+- All CP sub-pages — dropped long `PageHeader` descriptions; British sentence-case titles.
+
+**Carry-over (same batch):**
+- React Query window key split (`listByTrack` / `proposalOpen`) — Projects crash fix.
+- `TrackPathTimeline.tsx` — back-button scroll paging fix.
+
+**Verification:**
+- `pnpm --filter web build:check` — green (2026-08-22).
+- Live verify pending owner on 5173 (`__viewport.html`, coordinator Home + every CP route, Create Window wheel scroll, wizard slim chrome, light + dark).

@@ -20,7 +20,7 @@ export function CoordinatorDashboard() {
             <EmptyState
                 variant="error"
                 title="Couldn't load statistics"
-                description="We couldn't reach the data server."
+                description="We couldn't reach the server. Check your connection and try again."
                 action={
                     <Button onClick={() => fetchStats()} className="gap-2">
                         <RotateCw className="w-4 h-4" /> Retry

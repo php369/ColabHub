@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Clock } from 'lucide-react';
 
-export function ISTClock() {
+export function ISTClock({ compact = false }: { compact?: boolean }) {
     const [timeString, setTimeString] = useState('');
     const [dateString, setDateString] = useState('');
     const [dayString, setDayString] = useState('');
@@ -44,6 +44,18 @@ export function ISTClock() {
         const interval = setInterval(updateClock, 1000);
         return () => clearInterval(interval);
     }, []);
+
+    if (compact) {
+        return (
+            <div className="flex items-center gap-2 rounded-lg border border-border bg-surfaceAlt px-2.5 py-2">
+                <Clock className="h-3.5 w-3.5 shrink-0 text-warning" />
+                <div className="min-w-0">
+                    <p className="text-[10px] font-medium uppercase tracking-wide text-textSecondary">IST</p>
+                    <p className="font-mono text-xs font-semibold tabular-nums text-text">{timeString || '—'}</p>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="bg-surfaceAlt border border-border rounded-2xl p-4 shadow-sm relative overflow-hidden flex items-center gap-3">
