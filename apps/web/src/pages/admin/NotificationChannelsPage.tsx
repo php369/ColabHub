@@ -14,6 +14,7 @@ import { DashboardPageSkeleton } from '../../components/common/DashboardSkeleton
 import { useInstituteScope, useDefaultInstituteSelection, InstituteScopeProvider } from '../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../components/admin/InstituteSelect';
+import { cn } from '../../lib/utils';
 
 type ChannelRule = { inApp: boolean; email: boolean; lockInApp?: boolean; lockEmail?: boolean };
 
@@ -589,9 +590,9 @@ function EmailProviderControl({
 }) {
   if (!state) {
     return (
-      <div className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2">
-        <Server className="h-4 w-4 shrink-0 text-textSecondary" />
-        <span className="text-sm text-textSecondary">Loading provider…</span>
+      <div className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-surface px-3 text-sm text-textSecondary">
+        <Server className="h-3.5 w-3.5 shrink-0" />
+        Loading provider…
       </div>
     );
   }
@@ -603,20 +604,29 @@ function EmailProviderControl({
   const mismatch = state.override !== null && state.override !== state.live;
 
   return (
-    <div
-      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 ${mismatch ? 'border-warning/30 bg-warning/10' : 'border-border bg-surface'}`}
-      title="Switches which provider sends email — takes effect immediately, no redeploy needed"
-    >
-      {mismatch ? <AlertTriangle className="h-4 w-4 shrink-0 text-warning" /> : <Server className="h-4 w-4 shrink-0 text-textSecondary" />}
+    <div className="inline-flex items-center gap-2">
       <Select
         value={selectValue}
         disabled={isSaving}
         onValueChange={(v) => onChange(v === AUTO_VALUE ? null : (v as 'ses' | 'resend'))}
       >
-        <SelectTrigger className="h-7 w-auto min-w-[9rem] border-0 bg-transparent px-1 py-0 text-sm font-medium shadow-none">
-          <SelectValue />
+        <SelectTrigger
+          className={cn(
+            'h-8 w-auto min-w-[11rem] gap-2 bg-surface text-sm shadow-sm focus-visible:ring-primary',
+            mismatch && 'border-warning/30 bg-warning/10',
+          )}
+          title="Switches which provider sends email — takes effect immediately, no redeploy needed"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            {mismatch ? (
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />
+            ) : (
+              <Server className="h-3.5 w-3.5 shrink-0 text-textSecondary" />
+            )}
+            <SelectValue />
+          </div>
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent align="start">
           <SelectItem value={AUTO_VALUE}>Auto (recommended)</SelectItem>
           <SelectItem value="ses">Force Amazon SES</SelectItem>
           <SelectItem value="resend">Force Resend</SelectItem>
@@ -624,7 +634,7 @@ function EmailProviderControl({
       </Select>
       {isSaving && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-textSecondary" />}
       {mismatch && (
-        <span className="text-xs font-medium text-warning">— actually live: {PROVIDER_LABEL[state.live]}</span>
+        <span className="text-xs font-medium text-warning">Actually live: {PROVIDER_LABEL[state.live]}</span>
       )}
     </div>
   );
