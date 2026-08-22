@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell, Save, Loader2, Mail, Lock, ChevronDown, Maximize2, Minimize2, AlertTriangle, Server } from 'lucide-react';
+import { Bell, Save, Loader2, Mail, Lock, ChevronDown, Maximize2, Minimize2, AlertTriangle, Server, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
@@ -224,6 +224,29 @@ function NotificationChannelsPageInner() {
       },
     }
   );
+  const testEmailMutation = useApiMutation<{ to: string; provider: EmailVolume['provider']; status: string; errors: string[] }, { to?: string }>(
+    (vars) => api.post('/admin/test-email', vars),
+    {
+      invalidates: [queryKeys.admin.emailVolume()],
+      errorToast: false,
+      onSuccess: (data) => {
+        if (data.status === 'failed' || data.errors.length > 0) {
+          toast.error(`Test email failed via ${PROVIDER_LABEL[data.provider]}: ${data.errors[0] ?? 'unknown error'}`);
+          return;
+        }
+        // AWS's mailbox simulator addresses accept the send immediately (so this always reports
+        // "sent"), then generate the actual bounce/complaint event asynchronously via SNS a few
+        // seconds later — there's nowhere in this UI to watch that arrive yet, so point at logs.
+        const isSimulator = data.to.endsWith('@simulator.amazonses.com');
+        toast.success(
+          isSimulator
+            ? `Sent to ${data.to} via ${PROVIDER_LABEL[data.provider]} — check Render's logs in ~10-30s for the SNS bounce/complaint event`
+            : `Test email sent to ${data.to} via ${PROVIDER_LABEL[data.provider]} — check that inbox`
+        );
+      },
+      onError: (err) => toast.error(err.message || 'Could not send test email'),
+    }
+  );
 
   const [channels, setChannels] = useState<Record<string, ChannelRule>>({});
   const [dirty, setDirty] = useState(false);
@@ -340,6 +363,31 @@ function NotificationChannelsPageInner() {
                   onChange={(provider) => setProviderMutation.mutate({ provider })}
                   isSaving={setProviderMutation.isPending}
                 />
+                <Button
+                  variant="outline" size="sm" className="gap-2"
+                  onClick={() => testEmailMutation.mutate({})}
+                  disabled={testEmailMutation.isPending}
+                  title="Sends a real test email, through whichever provider is currently live, to your own account email"
+                >
+                  {testEmailMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                  Send test email
+                </Button>
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => testEmailMutation.mutate({ to: 'bounce@simulator.amazonses.com' })}
+                  disabled={testEmailMutation.isPending}
+                  title="Sends to AWS's SES mailbox simulator — generates a genuine hard-bounce SNS event without touching your real sending reputation. Only meaningful once SES is the live provider."
+                >
+                  Test bounce
+                </Button>
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => testEmailMutation.mutate({ to: 'complaint@simulator.amazonses.com' })}
+                  disabled={testEmailMutation.isPending}
+                  title="Sends to AWS's SES mailbox simulator — generates a genuine spam-complaint SNS event without touching your real sending reputation. Only meaningful once SES is the live provider."
+                >
+                  Test complaint
+                </Button>
                 {volume.failedCurrentMonth > 0 && (
                   <div className="inline-flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2" title="Emails that failed to send this month — check Render logs for the reason">
                     <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />

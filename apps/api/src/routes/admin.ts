@@ -22,6 +22,7 @@ import { listTemplateKeys } from '../services/notifications/templates';
 import { channelPolicyFor, clampChannelRule } from '../services/notifications/channelPolicy';
 import { getMonthlyEmailVolume, getCurrentMonthEmailCount, getCurrentMonthEmailFailureCount } from '../services/notifications/emailVolumeService';
 import { getEmailAdapter, isSesConfigured, isResendConfigured } from '../services/notifications/emailAdapter';
+import { sendNotification } from '../services/notifications/notificationService';
 import { PlatformEmailConfig } from '../models/PlatformEmailConfig';
 import {
   getEffectiveSystemConfig,
@@ -362,6 +363,53 @@ router.put('/email-provider', authenticate, authorize('admin'), asyncHandler(asy
 
   const adapter = await getEmailAdapter();
   res.json({ success: true, data: { override: doc.provider ?? null, live: adapter.mode } });
+}));
+
+const testEmailSchema = z.object({
+  // Defaults to the caller's own address when omitted — the common case (verifying whichever
+  // provider is currently live actually delivers to an inbox you can check).
+  to: z.string().email().optional(),
+}).strict();
+
+/**
+ * POST /admin/test-email — fires the real send path (sendNotification ->
+ * channelPolicy -> emailAdapter -> whichever provider is live) end to end,
+ * using the 'system.test' template that's existed since D17 specifically
+ * for this but had no route wired to it until now. This is the standard way
+ * to verify an email-provider change actually works: after flipping
+ * EMAIL_PROVIDER/the DB override, send yourself one of these and check both
+ * the response here AND your inbox — a 'sent' response only proves the
+ * provider *accepted* the request, not that a human ever sees it (SES
+ * sandbox mode, spam folder, a bounce that hasn't arrived via SNS yet, ...).
+ */
+router.post('/test-email', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const parsed = testEmailSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'to must be a valid email address if provided', details: parsed.error.errors },
+    });
+  }
+
+  const to = parsed.data.to ?? req.user!.email;
+  const adapter = await getEmailAdapter();
+  const result = await sendNotification({
+    email: to,
+    templateKey: 'admin.test-email',
+    data: { marker: `sent by ${req.user!.email} at ${new Date().toISOString()}` },
+    channels: ['email'],
+  });
+
+  const row = result.notifications[0];
+  res.json({
+    success: true,
+    data: {
+      to,
+      provider: adapter.mode,
+      status: row?.status ?? 'unknown',
+      errors: result.errors,
+    },
+  });
 }));
 
 /**

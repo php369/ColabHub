@@ -103,6 +103,14 @@ registerTemplate('system.test', (data) => ({
   html: `<p>Notification service is wired correctly. Marker: <b>${escapeHtml(data.marker ?? 'none')}</b></p>`,
 }));
 
+// POST /admin/test-email (D17 SES migration) — email-only by construction (see channelPolicy.ts's
+// EMAIL_ONLY set), since the whole point is verifying the live email provider actually delivers.
+registerTemplate('admin.test-email', (data) => ({
+  subject: 'ColabHub test email',
+  text: `This is a test email from ColabHub, sent to verify the email provider is working. ${data.marker ?? ''}`,
+  html: `<p>This is a test email from ColabHub, sent to verify the email provider is working.</p><p style="color:#666;font-size:12px">${escapeHtml(data.marker ?? '')}</p>`,
+}));
+
 // ---------------------------------------------------------------------------
 // P3 — application phase templates
 // ---------------------------------------------------------------------------

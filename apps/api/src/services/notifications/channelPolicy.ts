@@ -20,6 +20,7 @@ const EMAIL_ONLY = new Set([
   'enrollment.resume-link',
   'enrollment.payment-link',
   'billing.resume-link',
+  'admin.test-email',
 ]);
 
 const FORCED_BOTH = new Set([

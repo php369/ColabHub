@@ -297,5 +297,38 @@ describe('P8 Wave F — notification ops', () => {
         expect(res.body.error.code).toBe('VALIDATION_ERROR');
       });
     });
+
+    describe('POST /admin/test-email', () => {
+      it('requires admin, defaults "to" to the caller, and reports the live provider (log-only in this suite)', async () => {
+        const admin = await User.create({ name: 'Admin', email: uniqueEmail('admin'), googleId: `g-${++seq}`, role: 'admin' });
+        const student = await makeUser();
+        const adminToken = generateAccessToken({ userId: admin._id.toString(), email: admin.email, name: admin.name, role: 'admin' as any });
+        const studentToken = generateAccessToken({ userId: student._id.toString(), email: student.email, name: student.name, role: 'student' as any });
+
+        await request(app).post('/api/v1/admin/test-email').set('Authorization', `Bearer ${studentToken}`).expect(403);
+
+        const res = await request(app).post('/api/v1/admin/test-email').set('Authorization', `Bearer ${adminToken}`).send({}).expect(200);
+        expect(res.body.data.to).toBe(admin.email);
+        expect(res.body.data.provider).toBe('log-only');
+        expect(['sent', 'logged']).toContain(res.body.data.status);
+        expect(res.body.data.errors).toEqual([]);
+
+        const row = await Notification.findOne({ email: admin.email, templateKey: 'admin.test-email' });
+        expect(row).toBeTruthy();
+        expect(row?.channel).toBe('email');
+      });
+
+      it('accepts an explicit "to" address and rejects a malformed one', async () => {
+        const admin = await User.create({ name: 'Admin', email: uniqueEmail('admin'), googleId: `g-${++seq}`, role: 'admin' });
+        const adminToken = generateAccessToken({ userId: admin._id.toString(), email: admin.email, name: admin.name, role: 'admin' as any });
+
+        const ok = await request(app).post('/api/v1/admin/test-email').set('Authorization', `Bearer ${adminToken}`).send({ to: 'someone-else@example.com' }).expect(200);
+        expect(ok.body.data.to).toBe('someone-else@example.com');
+
+        const bad = await request(app).post('/api/v1/admin/test-email').set('Authorization', `Bearer ${adminToken}`).send({ to: 'not-an-email' });
+        expect(bad.status).toBe(400);
+        expect(bad.body.error.code).toBe('VALIDATION_ERROR');
+      });
+    });
   });
 });
