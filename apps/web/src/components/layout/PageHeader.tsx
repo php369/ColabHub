@@ -6,6 +6,11 @@ interface PageHeaderProps {
   title: string;
   description?: string;
   icon?: ReactNode;
+  /**
+   * `well` — hairline bordered icon box (default).
+   * `bare` — no box; icon sized to match the title (e.g. student Home greeting).
+   */
+  iconVariant?: 'well' | 'bare';
   breadcrumbItems?: { label: string; path?: string }[];
   actions?: ReactNode;
   /** Compact control pinned inline with the title row on mobile only (e.g. a collapsed search icon) — `actions` keeps its default stack-below-title behavior on mobile, this is for callers that need something to stay on the title's row instead. Hidden at `md:` and up (use `actions` for the desktop-visible equivalent). */
@@ -89,7 +94,7 @@ interface PageHeaderProps {
  * around to compete for the same sticky slot.
  */
 export const PageHeader = forwardRef<HTMLDivElement, PageHeaderProps>(function PageHeader(
-  { title, description, icon, breadcrumbItems, actions, mobileAction, actionsGrow, className },
+  { title, description, icon, iconVariant = 'well', breadcrumbItems, actions, mobileAction, actionsGrow, className },
   ref
 ) {
   return (
@@ -111,9 +116,15 @@ export const PageHeader = forwardRef<HTMLDivElement, PageHeaderProps>(function P
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0 flex-1">
               {icon && (
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-primary">
-                  {icon}
-                </div>
+                iconVariant === 'bare' ? (
+                  <span className="inline-flex shrink-0 items-center justify-center text-primary [&_svg]:h-7 [&_svg]:w-7 sm:[&_svg]:h-8 sm:[&_svg]:w-8 md:[&_svg]:h-9 md:[&_svg]:w-9">
+                    {icon}
+                  </span>
+                ) : (
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-primary">
+                    {icon}
+                  </div>
+                )
               )}
               <div className="min-w-0">
                 <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-text tracking-tight leading-tight md:!leading-[1.35] pb-0.5 line-clamp-2 md:truncate">{title}</h1>

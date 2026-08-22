@@ -11,14 +11,14 @@ import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { PageEmptyRegion } from '../../components/layout/PageEmptyRegion';
+import { PageEmptyRegion, StudentPageRoot } from '../../components/layout/PageEmptyRegion';
 import { PageHeader } from '../../components/layout/PageHeader';
-import { Skeleton } from '../../components/ui/skeleton';
 import { Reveal } from '../../components/ui/Reveal';
 import { DomComponent } from '../../types/track';
 import { useStudentTrackData } from './hooks/useStudentTrackData';
 import { SubmissionRecord, EvaluationComponent, formatDate } from './shared';
 import { cn } from '../../utils/cn';
+import { AssessmentPageSkeleton } from './StudentPageSkeletons';
 
 export function AssessmentPage() {
   const navigate = useNavigate();
@@ -47,71 +47,79 @@ export function AssessmentPage() {
 
   if (isError) {
     return (
-      <PageEmptyRegion>
-        <EmptyState
-          variant="error"
-          title="Couldn't load your assessments"
-          description="Something went wrong while fetching your grades and submissions."
-          action={
-            <Button onClick={() => refetch()} className="gap-2">
-              <RotateCw className="w-4 h-4" /> Retry
-            </Button>
-          }
-        />
-      </PageEmptyRegion>
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="error"
+            title="Couldn't load your assessments"
+            description="Something went wrong while fetching your grades and submissions."
+            action={
+              <Button onClick={() => refetch()} className="gap-2">
+                <RotateCw className="w-4 h-4" /> Retry
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 
   if (!activeEnrollment) {
     return (
-      <PageEmptyRegion>
-        <EmptyState
-          variant="not-yet-open"
-          theme="indigo"
-          size="lg"
-          icon={ShieldCheck}
-          subtitle="Assessment"
-          title="No active enrolment"
-          description="You don't have an active enrolment this term, so there are no assessments to show yet."
-        />
-      </PageEmptyRegion>
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="not-yet-open"
+            theme="indigo"
+            size="lg"
+            icon={ShieldCheck}
+            subtitle="Assessment"
+            title="No active enrolment"
+            description="You don't have an active enrolment this term, so there are no assessments to show yet."
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 
   if (!activeEnrollment.projectId) {
     return (
-      <PageEmptyRegion>
-        <EmptyState
-          variant="not-yet-open"
-          theme="indigo"
-          size="lg"
-          icon={Award}
-          subtitle="Assessment"
-          title="Assessment unlocks after project assignment"
-          description="Complete your application and wait for faculty approval — then your assessment journey begins here."
-          action={
-            <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
-              Go to Application
-            </Button>
-          }
-        />
-      </PageEmptyRegion>
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="not-yet-open"
+            theme="indigo"
+            size="lg"
+            icon={Award}
+            subtitle="Assessment"
+            title="Assessment unlocks after project assignment"
+            description="Complete your application and wait for faculty approval — then your assessment journey begins here."
+            action={
+              <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
+                Go to Application
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 
   if (components.length === 0) {
     return (
-      <PageEmptyRegion>
-        <EmptyState
-          variant="not-yet-open"
-          theme="indigo"
-          size="lg"
-          icon={Clock}
-          subtitle="Assessment"
-          title="Assessment structure pending"
-          description="Your track's assessment components haven't been configured yet."
-        />
-      </PageEmptyRegion>
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="not-yet-open"
+            theme="indigo"
+            size="lg"
+            icon={Clock}
+            subtitle="Assessment"
+            title="Assessment structure pending"
+            description="Your track's assessment components haven't been configured yet."
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 
@@ -122,28 +130,30 @@ export function AssessmentPage() {
 
   if (!hasAnySubmission && !hasAnyReleasedGrade) {
     return (
-      <PageEmptyRegion>
-        <EmptyState
-          variant="empty"
-          theme="indigo"
-          size="lg"
-          icon={Upload}
-          subtitle="Assessment"
-          title="No submissions yet"
-          description={
-            loadingSubmissions
-              ? 'Checking for submitted work…'
-              : 'Once you submit work for evaluation, your grades and feedback will appear here.'
-          }
-          action={
-            !loadingSubmissions ? (
-              <Button variant="primary" onClick={() => navigate('/dashboard/submission')}>
-                Go to Submissions
-              </Button>
-            ) : undefined
-          }
-        />
-      </PageEmptyRegion>
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="empty"
+            theme="indigo"
+            size="lg"
+            icon={Upload}
+            subtitle="Assessment"
+            title="No submissions yet"
+            description={
+              loadingSubmissions
+                ? 'Checking for submitted work…'
+                : 'Once you submit work for evaluation, your grades and feedback will appear here.'
+            }
+            action={
+              !loadingSubmissions ? (
+                <Button variant="primary" onClick={() => navigate('/dashboard/submission')}>
+                  Go to Submissions
+                </Button>
+              ) : undefined
+            }
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 
@@ -153,7 +163,7 @@ export function AssessmentPage() {
   const primaryEvaluation = evaluations[0];
 
   return (
-    <>
+    <StudentPageRoot>
       <PageHeader
         title="Assessment"
         actions={
@@ -265,7 +275,7 @@ export function AssessmentPage() {
           )}
         </div>
       </div>
-    </>
+    </StudentPageRoot>
   );
 }
 
@@ -487,23 +497,5 @@ function HistoryEntry({
         />
       )}
     </SurfaceCard>
-  );
-}
-
-function AssessmentPageSkeleton() {
-  return (
-    <div className="space-y-6 lg:px-6 lg:pb-6 animate-in fade-in duration-500 motion-reduce:animate-none">
-      <div className="space-y-3 border-b border-border pb-4">
-        <Skeleton className="h-8 w-48 rounded-lg" />
-        <Skeleton className="h-4 w-72 rounded-lg" />
-      </div>
-      <div className="max-w-4xl mx-auto space-y-4">
-        <Skeleton className="h-10 w-full rounded-lg" />
-        <Skeleton className="h-32 w-full rounded-lg" />
-        {[1, 2, 3].map(i => (
-          <Skeleton key={i} className="h-24 w-full rounded-lg" />
-        ))}
-      </div>
-    </div>
   );
 }

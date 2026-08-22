@@ -1,39 +1,44 @@
 import { Skeleton } from '../../components/ui/skeleton';
 import { StudentPageContent } from '../../components/layout/PageEmptyRegion';
 
-/** Submission portal loading — matches app content rail. */
+/** Calm submission loading — title + short rail + one panel. */
 export function SubmissionPageSkeleton() {
   return (
-    <StudentPageContent className="space-y-8 animate-in fade-in duration-500 motion-reduce:animate-none">
-      <div className="space-y-4">
-        <Skeleton className="h-8 w-48 rounded-lg" />
-      </div>
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,280px)_1fr]">
-        <div className="space-y-3">
-          {[1, 2, 3].map(i => (
-            <Skeleton key={i} className="h-14 w-full rounded-lg" />
-          ))}
+    <StudentPageContent className="space-y-6 animate-in fade-in duration-500 motion-reduce:animate-none">
+      <Skeleton className="h-8 w-40 rounded-lg" />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,220px)_1fr]">
+        <div className="space-y-2">
+          <Skeleton className="h-12 w-full rounded-lg" />
+          <Skeleton className="h-12 w-full rounded-lg" />
         </div>
-        <Skeleton className="h-[400px] w-full rounded-lg border border-border" />
+        <Skeleton className="h-56 w-full rounded-lg" />
       </div>
     </StudentPageContent>
   );
 }
 
-/** Meetings tabs loading — matches app content rail. */
+/** Calm meetings loading — title + one list block. */
 export function MeetingsPageSkeleton() {
   return (
-    <>
-      <div className="sticky top-0 z-20 -mx-4 lg:-mx-8 px-4 lg:px-14 -mt-6 lg:-mt-8 pt-6 lg:pt-14 pb-6 bg-surface">
-        <div className="max-w-6xl mx-auto">
-          <Skeleton className="h-9 w-40 rounded-lg" />
-        </div>
+    <StudentPageContent className="space-y-6 animate-in fade-in duration-500 motion-reduce:animate-none">
+      <Skeleton className="h-8 w-36 rounded-lg" />
+      <Skeleton className="h-10 w-64 max-w-full rounded-lg" />
+      <Skeleton className="h-28 w-full rounded-lg" />
+      <Skeleton className="h-28 w-full rounded-lg" />
+    </StudentPageContent>
+  );
+}
+
+/** Calm assessment loading — title + two dossier rows. */
+export function AssessmentPageSkeleton() {
+  return (
+    <StudentPageContent className="space-y-6 animate-in fade-in duration-500 motion-reduce:animate-none">
+      <Skeleton className="h-8 w-40 rounded-lg" />
+      <Skeleton className="h-24 w-full max-w-4xl mx-auto rounded-lg" />
+      <div className="mx-auto max-w-4xl space-y-3">
+        <Skeleton className="h-20 w-full rounded-lg" />
+        <Skeleton className="h-20 w-full rounded-lg" />
       </div>
-      <StudentPageContent className="space-y-6 animate-in fade-in duration-500 motion-reduce:animate-none">
-        <Skeleton className="h-10 w-full max-w-xs rounded-lg" />
-        <Skeleton className="h-32 w-full rounded-lg" />
-        <Skeleton className="h-24 w-full rounded-lg" />
-      </StudentPageContent>
-    </>
+    </StudentPageContent>
   );
 }

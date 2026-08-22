@@ -59,7 +59,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
     <Reveal>
       <div className="space-y-6">
         <div className="text-center max-w-2xl mx-auto">
-          <h2 className="font-heading text-2xl font-bold tracking-tight text-text sm:text-3xl [text-wrap:pretty]">
+          <h2 className="font-heading text-lg font-semibold tracking-tight text-text sm:text-xl [text-wrap:pretty]">
             How do you want to apply?
           </h2>
           <p className="mt-3 text-sm text-textSecondary">

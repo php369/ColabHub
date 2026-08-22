@@ -15,7 +15,7 @@ import { DomComponent } from '../../types/track';
 import { useStudentTrackData } from './hooks/useStudentTrackData';
 import { SubmissionRecord, EvaluationComponent, formatDate } from './shared';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { PageEmptyRegion } from '../../components/layout/PageEmptyRegion';
+import { PageEmptyRegion, StudentPageRoot } from '../../components/layout/PageEmptyRegion';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { SubmissionPageSkeleton } from './StudentPageSkeletons';
 import { ContextInfoRow, RepoChip, SubmissionProgress } from './components/SubmissionComponents';
@@ -198,74 +198,82 @@ export function SubmissionPage() {
   // failure never gets misread as "not enrolled."
   if (isError) {
     return (
-      <PageEmptyRegion>
-        <EmptyState
-          variant="error"
-          title="Couldn't load your submissions"
-          description="Something went wrong while fetching your submission data."
-          action={
-            <Button onClick={() => refetch()} className="gap-2">
-              <RotateCw className="w-4 h-4" /> Retry
-            </Button>
-          }
-        />
-      </PageEmptyRegion>
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="error"
+            title="Couldn't load your submissions"
+            description="Something went wrong while fetching your submission data."
+            action={
+              <Button onClick={() => refetch()} className="gap-2">
+                <RotateCw className="w-4 h-4" /> Retry
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 
   if (!activeEnrollment) {
     return (
-      <PageEmptyRegion>
-        <EmptyState
-          variant="not-yet-open"
-          theme="indigo"
-          size="lg"
-          icon={FileUp}
-          subtitle="Submissions"
-          title="No active enrolment"
-          description="You don't have an active enrolment this term."
-          subDescription="Once you're enrolled in a track, the submission portal will unlock here."
-        />
-      </PageEmptyRegion>
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="not-yet-open"
+            theme="indigo"
+            size="lg"
+            icon={FileUp}
+            subtitle="Submissions"
+            title="No active enrolment"
+            description="You don't have an active enrolment this term."
+            subDescription="Once you're enrolled in a track, the submission portal will unlock here."
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 
   if (!activeEnrollment.projectId) {
     return (
-      <PageEmptyRegion>
-        <EmptyState
-          variant="not-yet-open"
-          theme="indigo"
-          size="lg"
-          icon={FileUp}
-          subtitle="Submissions"
-          title="Complete your application first"
-          description="You need an approved project assignment before you can submit work."
-          subDescription="Finish your application and wait for faculty approval — then submissions will unlock here."
-          action={
-            <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
-              Go to Application
-            </Button>
-          }
-        />
-      </PageEmptyRegion>
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="not-yet-open"
+            theme="indigo"
+            size="lg"
+            icon={FileUp}
+            subtitle="Submissions"
+            title="Complete your application first"
+            description="You need an approved project assignment before you can submit work."
+            subDescription="Finish your application and wait for faculty approval — then submissions will unlock here."
+            action={
+              <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
+                Go to Application
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 
   if (components.length === 0) {
     return (
-      <PageEmptyRegion>
-        <EmptyState
-          variant="not-yet-open"
-          theme="indigo"
-          size="lg"
-          icon={FileUp}
-          subtitle="Submissions"
-          title="Submission structure pending"
-          description="Your track's assessment components haven't been configured yet."
-          subDescription="Check back once your coordinator finalises the term's assessment structure."
-        />
-      </PageEmptyRegion>
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="not-yet-open"
+            theme="indigo"
+            size="lg"
+            icon={FileUp}
+            subtitle="Submissions"
+            title="Submission structure pending"
+            description="Your track's assessment components haven't been configured yet."
+            subDescription="Check back once your coordinator finalises the term's assessment structure."
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 
@@ -274,7 +282,7 @@ export function SubmissionPage() {
   }
 
   return (
-    <>
+    <StudentPageRoot>
       <PageHeader
         title="Submissions"
         icon={<Shield className="w-6 h-6" />}
@@ -383,7 +391,7 @@ export function SubmissionPage() {
         </div>
         </div>
       </div>
-    </>
+    </StudentPageRoot>
   );
 }
 

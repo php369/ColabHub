@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { RotateCcw, GraduationCap, RotateCw } from 'lucide-react';
+import { RotateCcw, GraduationCap, RotateCw, Lock } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../../components/ui/EmptyState';
-import { PageEmptyRegion } from '../../../components/layout/PageEmptyRegion';
+import { PageEmptyRegion, StudentPageRoot } from '../../../components/layout/PageEmptyRegion';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -42,59 +42,82 @@ export function ApplicationPhasePage() {
 
   if (enrollmentsLoading || (trackId && stateLoading)) {
     return (
-      <>
+      <StudentPageRoot>
         <PageHeader title="Applications" />
         <div className="lg:px-6 lg:pb-6">
           <div className="max-w-6xl mx-auto">
             <ApplicationPhaseSkeleton />
           </div>
         </div>
-      </>
+      </StudentPageRoot>
     );
   }
 
-  // A failed fetch is a distinct state from "not enrolled" (VD2) — checked
-  // before the enrollment-count check below so it isn't misread as one.
   if (enrollmentsError || stateError) {
     return (
-      <PageEmptyRegion>
-        <EmptyState
-          variant="error"
-          title="Couldn't load your application"
-          description="Something went wrong while fetching your application status."
-          action={
-            <Button onClick={() => (enrollmentsError ? refetchEnrollments() : refetchState())} className="gap-2">
-              <RotateCw className="w-4 h-4" /> Retry
-            </Button>
-          }
-        />
-      </PageEmptyRegion>
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="error"
+            title="Couldn't load your application"
+            description="Something went wrong while fetching your application status."
+            action={
+              <Button onClick={() => (enrollmentsError ? refetchEnrollments() : refetchState())} className="gap-2">
+                <RotateCw className="w-4 h-4" /> Retry
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 
   if (!enrollments?.length || !activeEnrollment || !trackId) {
     return (
-      <PageEmptyRegion>
-        <EmptyState
-          variant="not-yet-open"
-          theme="indigo"
-          size="lg"
-          icon={GraduationCap}
-          subtitle="Applications"
-          title="No active enrolment"
-          description="You are not enrolled in any track for the current term."
-          subDescription="Contact your coordinator if you believe this is an error."
-        />
-      </PageEmptyRegion>
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="not-yet-open"
+            theme="indigo"
+            size="lg"
+            icon={GraduationCap}
+            subtitle="Applications"
+            title="No active enrolment"
+            description="You are not enrolled in any track for the current term."
+            subDescription="Contact your coordinator if you believe this is an error."
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 
   const isAccepted = !!state?.enrollment.projectId
     || state?.applications.some(a => a.status === 'approved');
   const windowOpen = windowStatus?.isOpen ?? false;
+  const hasPath = !!state?.enrollment.applicationPath;
+
+  // Window closed and no path yet — same empty-card gate as Submission/Assessment
+  // (no PathChoice chrome, no Closed chip, no dimmed cards).
+  if (!hasPath && !windowOpen) {
+    return (
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="not-yet-open"
+            theme="indigo"
+            size="lg"
+            icon={Lock}
+            subtitle="Applications"
+            title="Applications aren't open yet"
+            description="You'll be able to choose a path and apply once the application window opens for this term."
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
+    );
+  }
 
   return (
-    <>
+    <StudentPageRoot>
       <PageHeader
         title="Applications"
         mobileAction={
@@ -106,7 +129,7 @@ export function ApplicationPhasePage() {
               <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', windowOpen ? 'bg-success' : 'bg-warning')} />
               {windowOpen ? 'Active' : 'Closed'}
             </span>
-            {state?.enrollment.applicationPath && !isAccepted && (
+            {hasPath && !isAccepted && (
               <Button variant="outline" size="sm" className="h-8 px-2" onClick={() => setShowRestart(true)}>
                 <RotateCcw className="mr-1 h-3.5 w-3.5" /> Restart
               </Button>
@@ -132,7 +155,7 @@ export function ApplicationPhasePage() {
               <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', windowOpen ? 'bg-success' : 'bg-warning')} />
               {windowOpen ? 'Active' : 'Closed'}
             </span>
-            {state?.enrollment.applicationPath && !isAccepted && (
+            {hasPath && !isAccepted && (
               <Button variant="outline" size="sm" onClick={() => setShowRestart(true)}>
                 <RotateCcw className="mr-1 h-4 w-4" /> Restart
               </Button>
@@ -143,11 +166,11 @@ export function ApplicationPhasePage() {
 
       <div className="lg:px-6 lg:pb-6">
         <div className="max-w-6xl mx-auto space-y-6">
-          {state && state.enrollment.applicationPath && (
+          {state && hasPath && (
             <ApplicationProgressStrip state={state} isAccepted={isAccepted} />
           )}
 
-          {!state?.enrollment.applicationPath && (
+          {!hasPath && (
             <PathChoice
               trackId={trackId}
               groupRules={state?.track.groupRules}
@@ -159,8 +182,8 @@ export function ApplicationPhasePage() {
             <GroupFormation trackId={trackId} state={state} windowOpen={windowOpen} />
           )}
 
-          {state?.enrollment.applicationPath && (state.enrollment.applicationPath === 'solo' || state.group || isAccepted) && (
-            <ApplicationWorkspace trackId={trackId} state={state} windowOpen={windowOpen} />
+          {hasPath && (state!.enrollment.applicationPath === 'solo' || state!.group || isAccepted) && (
+            <ApplicationWorkspace trackId={trackId} state={state!} windowOpen={windowOpen} />
           )}
         </div>
       </div>
@@ -180,7 +203,7 @@ export function ApplicationPhasePage() {
         confirmText="Delete everything and restart"
         destructive
       />
-    </>
+    </StudentPageRoot>
   );
 }
 

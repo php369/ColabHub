@@ -90,15 +90,16 @@ export const THEMES = {
   },
 } as const;
 
-// Role-based Navigation — primary accent only (FRONTEND_DESIGN_GUIDE §1).
-// One OKLCH hue per nav item; active item uses the "single lamp" effect in Sidebar.
-const PRIMARY_NAV = 'oklch(51% 0.19 262)';
+// Role-based Navigation — per-route accents drive ShellBackdrop spheres
+// (docs/design/SIGNAL_DESIGN_SYSTEM.md "Per-page nav accent set"). One OKLCH
+// hue per nav CONCEPT; only the active item is tinted (Sidebar "single lamp").
+// Do NOT flatten to a single primary — identical colours collapse the sphere cluster.
 const studentNavigation = [
-  { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: PRIMARY_NAV },
-  { label: 'Applications', path: ROUTES.APPLICATION, icon: 'Users', color: PRIMARY_NAV },
-  { label: 'Submission', path: ROUTES.SUBMISSION, icon: 'Upload', color: PRIMARY_NAV },
-  { label: 'Assessment', path: ROUTES.ASSESSMENT, icon: 'FileText', color: PRIMARY_NAV },
-  { label: 'Meetings', path: ROUTES.MEETINGS, icon: 'Calendar', color: PRIMARY_NAV },
+  { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: 'oklch(51% 0.19 262)' },
+  { label: 'Applications', path: ROUTES.APPLICATION, icon: 'Users', color: 'oklch(55% 0.18 300)' },
+  { label: 'Submission', path: ROUTES.SUBMISSION, icon: 'Upload', color: 'oklch(58% 0.13 165)' },
+  { label: 'Assessment', path: ROUTES.ASSESSMENT, icon: 'FileText', color: 'oklch(65% 0.15 75)' },
+  { label: 'Meetings', path: ROUTES.MEETINGS, icon: 'Calendar', color: 'oklch(58% 0.15 200)' },
 ];
 
 export const ROLE_NAVIGATION = {

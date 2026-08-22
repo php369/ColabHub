@@ -16,7 +16,7 @@ import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/Textarea';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
-import { PageEmptyRegion } from '../../components/layout/PageEmptyRegion';
+import { PageEmptyRegion, StudentPageRoot } from '../../components/layout/PageEmptyRegion';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
 import { MeetingTypeFilter, MeetingTypeFilterValue } from '../../components/meetings/MeetingTypeFilter';
 import { MomPdfViewer } from '../../components/meetings/MomPdfViewer';
@@ -165,11 +165,68 @@ export function MeetingsPage() {
 
   if (initializing) return <MeetingsPageSkeleton />;
 
+  // Full empty cards (no PageHeader / tabs) — same gate pattern as Submission/Assessment.
+  if (!meetingsUnlocked) {
+    return (
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="not-yet-open"
+            theme="indigo"
+            size="lg"
+            icon={Lock}
+            subtitle="Meetings"
+            title="Meetings aren't open yet"
+            description="You'll be able to schedule meetings with your faculty mentor and your group once the application window opens for this term."
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
+    );
+  }
+
+  if (meetingsQuery.isError) {
+    return (
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="error"
+            title="Couldn't load meetings"
+            description="Something went wrong while fetching your meetings."
+            action={<Button onClick={() => meetingsQuery.refetch()}>Retry</Button>}
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
+    );
+  }
+
+  if (showStageEmpty) {
+    return (
+      <StudentPageRoot>
+        <PageEmptyRegion>
+          <EmptyState
+            variant="not-yet-open"
+            theme="indigo"
+            size="lg"
+            icon={Calendar}
+            subtitle="Meetings"
+            title="Meetings unlock after project assignment"
+            description="Once you're assigned a project (and in a group, for internal meetings), you can schedule faculty syncs and group meets here."
+            action={
+              <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
+                Go to Application
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
+    );
+  }
+
   return (
-    <>
+    <StudentPageRoot>
       <PageHeader
         title="Meetings"
-        mobileAction={meetingsUnlocked && canSchedule ? (
+        mobileAction={canSchedule ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="icon" className="bg-primary text-primary-foreground shadow-sm hover:bg-primary/90" aria-label="Schedule meeting">
@@ -186,7 +243,7 @@ export function MeetingsPage() {
             </DropdownMenuContent>
           </DropdownMenu>
         ) : undefined}
-        actions={meetingsUnlocked && canSchedule ? (
+        actions={canSchedule ? (
           <div className="hidden md:flex">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -216,46 +273,7 @@ export function MeetingsPage() {
         </TabsList>
 
         <TabsContent value="upcoming" className="focus-visible:outline-none space-y-8">
-          {!meetingsUnlocked ? (
-            <PageEmptyRegion variant="belowHeader">
-              <EmptyState
-                variant="not-yet-open"
-                theme="indigo"
-                size="lg"
-                icon={Lock}
-                subtitle="Meetings"
-                title="Meetings aren't open yet"
-                description="You'll be able to schedule meetings with your faculty mentor and your group once the application window opens for this term."
-              />
-            </PageEmptyRegion>
-          ) : meetingsQuery.isError ? (
-            <PageEmptyRegion variant="belowHeader">
-              <EmptyState
-                variant="error"
-                title="Couldn't load meetings"
-                description="Something went wrong while fetching your meetings."
-                action={<Button onClick={() => meetingsQuery.refetch()}>Retry</Button>}
-              />
-            </PageEmptyRegion>
-          ) : showStageEmpty ? (
-            <PageEmptyRegion variant="belowHeader">
-              <EmptyState
-                variant="not-yet-open"
-                theme="indigo"
-                size="lg"
-                icon={Calendar}
-                subtitle="Meetings"
-                title="Meetings unlock after project assignment"
-                description="Once you're assigned a project (and in a group, for internal meetings), you can schedule faculty syncs and group meets here."
-                action={
-                  <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
-                    Go to Application
-                  </Button>
-                }
-              />
-            </PageEmptyRegion>
-          ) : (
-            <>
+          <>
               <MeetingTypeFilter value={typeFilter} onChange={setTypeFilter} />
 
               {showFaculty && (
@@ -317,8 +335,7 @@ export function MeetingsPage() {
                   )}
                 </section>
               )}
-            </>
-          )}
+          </>
         </TabsContent>
 
         <TabsContent value="past" className="focus-visible:outline-none space-y-4">
@@ -434,7 +451,7 @@ export function MeetingsPage() {
           onClose={() => setMomViewer(null)}
         />
       )}
-    </>
+    </StudentPageRoot>
   );
 }
 

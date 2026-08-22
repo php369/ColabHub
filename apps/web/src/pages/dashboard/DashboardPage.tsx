@@ -143,7 +143,8 @@ export function DashboardPage() {
     <>
       <PageHeader
         title={isStudent ? `Hey, ${studentGreetingName}` : `Welcome back, ${user?.name?.split(' ').slice(0, 4).join(' ')}!`}
-        icon={isStudent ? <GraduationCap className="w-6 h-6" /> : <Rocket className="w-6 h-6" />}
+        icon={isStudent ? <GraduationCap /> : <Rocket className="w-6 h-6" />}
+        iconVariant={isStudent ? 'bare' : 'well'}
         actions={
           <div className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3.5 py-2.5 transition-[border-color] duration-200 hover:border-primary/25">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10">

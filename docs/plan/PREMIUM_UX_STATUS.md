@@ -731,3 +731,29 @@ Completes the remaining student UX items deferred from the subpage pass.
 **Verification:**
 - `pnpm --filter web build:check` — green (2026-08-22 final pass).
 - No student `GlassCard`, `Confetti`, `rounded-2xl`, or `shadow-primary` remnants under `pages/student/`.
+
+### V4 correction pass — sidebar spheres, empty gates, centering (2026-08-22)
+
+Owner feedback after the student polish: sidebar spheres vanished, Application/Meetings still showed locked chrome instead of empty cards, empties sat high in the app card, Home icon was boxed, PathChoice H2 matched PageHeader size, skeletons felt cluttered.
+
+**Sidebar (critical revert):**
+- `constants.ts` — restored per-route student nav accents (Home indigo, Applications purple, Submission teal, Assessment gold, Meetings cyan). Flattening to `PRIMARY_NAV` had collapsed `ShellBackdrop` spheres (keyed by colour). ThemeToggle left as landing-aligned instant Sun/Moon.
+
+**EmptyState + centering:**
+- `EmptyState.tsx` — `md`/`lg` use dashed hairline border; bare icon (no filled well).
+- `PageEmptyRegion.tsx` — `flex-1` fill of app card; added `StudentPageRoot` (`flex min-h-full flex-col`) so empties centre in the framed canvas.
+
+**Gates (match Submission/Assessment):**
+- `ApplicationPhasePage.tsx` — when enrolled but window closed and no path: full empty card only (no PathChoice / Closed chip).
+- `MeetingsPage.tsx` — locked / pre-assignment / error: full empty card only (no PageHeader / tabs).
+
+**Home + type hierarchy:**
+- `PageHeader` — `iconVariant="bare"`; student Home uses bare GraduationCap sized to the title.
+- `PathChoice.tsx` — heading `text-lg sm:text-xl` so it sits under Applications.
+
+**Skeletons:**
+- `StudentPageSkeletons.tsx` — calm Submission / Meetings / Assessment shells; Assessment uses the shared skeleton.
+
+**Verification:**
+- `pnpm --filter web build:check` — green.
+- Live verify pending owner on 5173 (`__viewport.html`, light + dark). Faculty V5 remains blocked until this pass is accepted.

@@ -37,10 +37,6 @@ const VARIANT_DEFAULTS: Record<EmptyStateVariant, { icon: LucideIcon; theme: Emp
   'filtered-out': { icon: FilterX, theme: 'slate' },
 };
 
-// Themes map onto the app's real semantic/brand tokens rather than raw
-// Tailwind hues — several names collapse onto the same token (there's no
-// dedicated token per hue), which is fine: callers pick a theme for its
-// semantic meaning (error vs warning vs neutral), not a specific shade.
 const THEME_ICON_COLOR: Record<EmptyStateTheme, string> = {
   slate: 'text-muted-foreground',
   amber: 'text-warning',
@@ -73,9 +69,7 @@ export function EmptyState({
   if (size === 'sm') {
     return (
       <div className={cn('flex flex-col items-center justify-center text-center py-10 px-6 gap-3', className)}>
-        <div className={cn('p-3 rounded-xl bg-surfaceAlt', iconColor)}>
-          <Icon className="w-5 h-5" />
-        </div>
+        <Icon className={cn('h-5 w-5', iconColor)} />
         <div className="space-y-1">
           {subtitle && (
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">{subtitle}</p>
@@ -94,20 +88,18 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'w-full max-w-lg mx-auto rounded-lg border border-border bg-surface',
-        size === 'lg' ? 'p-10' : 'p-8',
+        'w-full max-w-lg mx-auto rounded-lg border border-dashed border-border bg-surface/40',
+        size === 'lg' ? 'p-10 sm:p-12' : 'p-8',
         className
       )}
     >
       <div className="flex flex-col items-center text-center gap-4">
-        <div className={cn('p-4 rounded-lg bg-surfaceAlt', iconColor)}>
-          <Icon className="w-8 h-8" />
-        </div>
+        <Icon className={cn(size === 'lg' ? 'h-9 w-9' : 'h-8 w-8', iconColor)} strokeWidth={1.5} />
         <div className="space-y-2">
           {subtitle && (
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">{subtitle}</p>
           )}
-          <h2 className="text-xl font-semibold text-text font-heading">
+          <h2 className="text-xl font-semibold text-text font-heading [text-wrap:pretty]">
             {title}
           </h2>
           <p className="text-textSecondary max-w-sm mx-auto">
