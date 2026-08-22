@@ -65,9 +65,13 @@ export function useApplicationWindow(trackId: string | undefined) {
       const windows = res.success ? (res.data ?? []) : [];
       const now = Date.now();
       const appWindow = windows.find((w: any) => w.windowType === 'application');
+      const start = appWindow ? +new Date(appWindow.startDate) : NaN;
+      const end = appWindow ? +new Date(appWindow.endDate) : NaN;
       return {
         window: appWindow ?? null,
-        isOpen: !!appWindow && now >= +new Date(appWindow.startDate) && now <= +new Date(appWindow.endDate),
+        isOpen: !!appWindow && now >= start && now <= end,
+        /** True from startDate onward for the rest of the term (page activation). */
+        hasOpened: !!appWindow && start <= now,
       };
     },
   });

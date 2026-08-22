@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { GraduationCap } from 'lucide-react';
 import { api } from '../../utils/api';
 import { toast } from 'sonner';
@@ -33,6 +33,20 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
     const tracks: TrackSummary[] = dashboardData?.tracks ?? [];
     const applications = (dashboardData?.applications ?? []) as Parameters<typeof ApplicationsSection>[0]['applications'];
     const [memberToRemove, setMemberToRemove] = useState<{ groupId: string; id: string; name: string } | null>(null);
+    const [selectedEnrollmentId, setSelectedEnrollmentId] = useState<string | null>(null);
+
+    const activeEnrollmentId = useMemo(() => {
+        if (selectedEnrollmentId && tracks.some(t => t.enrollmentId === selectedEnrollmentId)) {
+            return selectedEnrollmentId;
+        }
+        return tracks[0]?.enrollmentId ?? null;
+    }, [tracks, selectedEnrollmentId]);
+
+    const selectedTrack = tracks.find(t => t.enrollmentId === activeEnrollmentId) ?? null;
+    const trackPickerOptions = tracks.map(t => ({
+        value: t.enrollmentId,
+        label: t.trackLabel || t.trackCode || 'Your track',
+    }));
 
     const userId = user?.id ?? user?._id;
     const groupCount = tracks.filter(t => t.group).length;
@@ -102,28 +116,26 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                     description="You don't have an active enrolment in any track this term yet."
                     subDescription="When eligibility is uploaded for a track, it will appear here."
                 />
-            ) : (
-                <div className="space-y-6">
-                    {tracks.map((track, i) => (
-                        <TrackWorkspace
-                            key={track.enrollmentId}
-                            track={track}
-                            userId={userId}
-                            delay={i * 80}
-                            onNavigateToApplication={() => navigate('/dashboard/application')}
-                            suppressApplicationCta={
-                                !!priorityAction &&
-                                priorityAction.href === '/dashboard/application' &&
-                                !track.applicationPath &&
-                                !track.group
-                            }
-                            onRequestRemoveMember={(id, name) =>
-                                track.group && setMemberToRemove({ groupId: track.group._id, id, name })
-                            }
-                        />
-                    ))}
-                </div>
-            )}
+            ) : selectedTrack ? (
+                <TrackWorkspace
+                    key={selectedTrack.enrollmentId}
+                    track={selectedTrack}
+                    userId={userId}
+                    trackPickerOptions={trackPickerOptions}
+                    selectedTrackKey={activeEnrollmentId ?? undefined}
+                    onTrackPickerChange={setSelectedEnrollmentId}
+                    onNavigateToApplication={() => navigate('/dashboard/application')}
+                    suppressApplicationCta={
+                        !!priorityAction &&
+                        priorityAction.href === '/dashboard/application' &&
+                        !selectedTrack.applicationPath &&
+                        !selectedTrack.group
+                    }
+                    onRequestRemoveMember={(id, name) =>
+                        selectedTrack.group && setMemberToRemove({ groupId: selectedTrack.group._id, id, name })
+                    }
+                />
+            ) : null}
 
             {!hasAssignedProject && (
                 <ApplicationsSection applications={applications} />

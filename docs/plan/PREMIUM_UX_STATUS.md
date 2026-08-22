@@ -836,3 +836,19 @@ Owner screenshots: Home felt flat vs student; Applications tab empties floated w
 - `pnpm --filter web build:check` — green.
 - API `facultyDashboardService` track/window scope updated; `p9a5/facultyDashboard.test.ts` adjusted.
 - Owner re-verify on 5173. **API change must be committed/deployed to Render before live verify.**
+
+### V5 follow-up — window-based page activation (2026-08-22)
+
+Page “active” gates no longer key off content emptiness. They unlock from the relevant window’s **startDate** onward for the rest of the term (`hasOpened` / `useTracksWindowPhase`).
+
+**Faculty:**
+- Projects — proposal window started
+- Applications / Meetings — application window started
+- Assessment — first submission window started (empty roster → dashed in-page empty, not chrome-less gate)
+- Panel Duties — still content-only (unchanged)
+
+**Student:**
+- Applications / Meetings — application window started
+- Submission / Assessment — first submission window started (pre-assignment empties stay in-page with header once the phase has begun)
+
+**Shared:** `apps/web/src/hooks/useTracksWindowPhase.ts`

@@ -16,6 +16,7 @@ import { useStudentTrackData } from './hooks/useStudentTrackData';
 import { SubmissionRecord, EvaluationComponent, formatDate } from './shared';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageEmptyRegion, StudentPageRoot } from '../../components/layout/PageEmptyRegion';
+import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { SubmissionPageSkeleton } from './StudentPageSkeletons';
 import { ContextInfoRow, RepoChip, SubmissionProgress } from './components/SubmissionComponents';
@@ -52,7 +53,10 @@ export function SubmissionPage() {
     refetch,
   } = useStudentTrackData();
 
-  const { loading: loadingWindows, isOpen, findWindow } = useTrackWindows(trackId);
+  const { loading: loadingWindows, isOpen, findWindow, windows } = useTrackWindows(trackId);
+  const submissionPhaseStarted = windows.some(
+    w => w.windowType === 'submission' && new Date(w.startDate) <= new Date()
+  );
 
   const [selectedComponentKey, setSelectedComponentKey] = useState<string | null>(null);
 
@@ -234,7 +238,11 @@ export function SubmissionPage() {
     );
   }
 
-  if (!activeEnrollment.projectId) {
+  if (loadingWindows) {
+    return <SubmissionPageSkeleton />;
+  }
+
+  if (!submissionPhaseStarted) {
     return (
       <StudentPageRoot>
         <PageEmptyRegion>
@@ -242,18 +250,35 @@ export function SubmissionPage() {
             variant="not-yet-open"
             theme="indigo"
             size="lg"
-            icon={FileUp}
+            icon={Lock}
             subtitle="Submissions"
-            title="Complete your application first"
-            description="You need an approved project assignment before you can submit work."
-            subDescription="Finish your application and wait for faculty approval — then submissions will unlock here."
-            action={
-              <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
-                Go to Application
-              </Button>
-            }
+            title="Submissions aren't open yet"
+            description="You'll be able to submit work once the first submission window opens for this term."
           />
         </PageEmptyRegion>
+      </StudentPageRoot>
+    );
+  }
+
+  if (!activeEnrollment.projectId) {
+    return (
+      <StudentPageRoot>
+        <PageHeader title="Submissions" icon={<Shield className="w-6 h-6" />} />
+        <div className="lg:px-6 lg:pb-6">
+          <div className="mx-auto max-w-6xl">
+            <DashedEmptyRegion
+              size="lg"
+              icon={FileUp}
+              title="Complete your application first"
+              description="You need an approved project assignment before you can submit work."
+              action={
+                <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
+                  Go to Application
+                </Button>
+              }
+            />
+          </div>
+        </div>
       </StudentPageRoot>
     );
   }
@@ -261,24 +286,19 @@ export function SubmissionPage() {
   if (components.length === 0) {
     return (
       <StudentPageRoot>
-        <PageEmptyRegion>
-          <EmptyState
-            variant="not-yet-open"
-            theme="indigo"
-            size="lg"
-            icon={FileUp}
-            subtitle="Submissions"
-            title="Submission structure pending"
-            description="Your track's assessment components haven't been configured yet."
-            subDescription="Check back once your coordinator finalises the term's assessment structure."
-          />
-        </PageEmptyRegion>
+        <PageHeader title="Submissions" icon={<Shield className="w-6 h-6" />} />
+        <div className="lg:px-6 lg:pb-6">
+          <div className="mx-auto max-w-6xl">
+            <DashedEmptyRegion
+              size="lg"
+              icon={FileUp}
+              title="Submission structure pending"
+              description="Your track's assessment components haven't been configured yet. Check back once your coordinator finalises the term's assessment structure."
+            />
+          </div>
+        </div>
       </StudentPageRoot>
     );
-  }
-
-  if (loadingWindows) {
-    return <SubmissionPageSkeleton />;
   }
 
   return (

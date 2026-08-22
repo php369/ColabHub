@@ -17,6 +17,7 @@ import { Textarea } from '../../components/ui/Textarea';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { PageEmptyRegion, StudentPageRoot } from '../../components/layout/PageEmptyRegion';
+import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { MeetingDateTimePicker } from '../../components/ui/MeetingDateTimePicker';
 import { MeetingTypeFilter, MeetingTypeFilterValue } from '../../components/meetings/MeetingTypeFilter';
 import { MomPdfViewer } from '../../components/meetings/MomPdfViewer';
@@ -107,7 +108,6 @@ export function MeetingsPage() {
   const showInternal = typeFilter !== 'faculty';
   const canSchedule = !!faculty || !!inGroup;
   const hasUpcomingContent = activeSupervisor.length > 0 || openRequests.length > 0 || activeInternal.length > 0;
-  const showStageEmpty = meetingsUnlocked && !canSchedule && !hasUpcomingContent;
 
   // Gate empties resolve from track + windows alone; only load meetings when scheduling is possible.
   const needsMeetingsData = meetingsUnlocked && canSchedule;
@@ -199,25 +199,27 @@ export function MeetingsPage() {
     );
   }
 
-  if (showStageEmpty) {
+  // Application window has started but student can't schedule yet — page stays
+  // active with an in-page empty (not a full chrome-less gate).
+  if (meetingsUnlocked && !canSchedule && !hasUpcomingContent) {
     return (
       <StudentPageRoot>
-        <PageEmptyRegion>
-          <EmptyState
-            variant="not-yet-open"
-            theme="indigo"
-            size="lg"
-            icon={Calendar}
-            subtitle="Meetings"
-            title="Meetings unlock after project assignment"
-            description="Once you're assigned a project (and in a group, for internal meetings), you can schedule faculty syncs and group meets here."
-            action={
-              <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
-                Go to Application
-              </Button>
-            }
-          />
-        </PageEmptyRegion>
+        <PageHeader title="Meetings" />
+        <div className="lg:px-6 lg:pb-6">
+          <div className="mx-auto max-w-6xl">
+            <DashedEmptyRegion
+              size="lg"
+              icon={Calendar}
+              title="Meetings unlock after project assignment"
+              description="Once you're assigned a project (and in a group, for internal meetings), you can schedule faculty syncs and group meets here."
+              action={
+                <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
+                  Go to Application
+                </Button>
+              }
+            />
+          </div>
+        </div>
       </StudentPageRoot>
     );
   }

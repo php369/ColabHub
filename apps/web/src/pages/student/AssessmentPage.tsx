@@ -12,6 +12,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageEmptyRegion, StudentPageRoot } from '../../components/layout/PageEmptyRegion';
+import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Reveal } from '../../components/ui/Reveal';
 import { DomComponent } from '../../types/track';
@@ -19,6 +20,8 @@ import { useStudentTrackData } from './hooks/useStudentTrackData';
 import { SubmissionRecord, EvaluationComponent, formatDate } from './shared';
 import { cn } from '../../utils/cn';
 import { AssessmentPageSkeleton } from './StudentPageSkeletons';
+import { useTrackWindows } from '../../hooks/useTrackWindows';
+import { Lock } from 'lucide-react';
 
 export function AssessmentPage() {
   const navigate = useNavigate();
@@ -29,6 +32,7 @@ export function AssessmentPage() {
     setSelectedEnrollmentId,
     activeEnrollment,
     track,
+    trackId,
     components,
     evaluations,
     submissionByComponent,
@@ -38,10 +42,15 @@ export function AssessmentPage() {
     refetch,
   } = useStudentTrackData();
 
+  const { loading: windowsLoading, windows } = useTrackWindows(trackId);
+  const submissionPhaseStarted = windows.some(
+    w => w.windowType === 'submission' && new Date(w.startDate) <= new Date()
+  );
+
   const [historyOpen, setHistoryOpen] = useState(false);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
-  if (initializing) {
+  if (initializing || windowsLoading) {
     return <AssessmentPageSkeleton />;
   }
 
@@ -82,7 +91,7 @@ export function AssessmentPage() {
     );
   }
 
-  if (!activeEnrollment.projectId) {
+  if (!submissionPhaseStarted) {
     return (
       <StudentPageRoot>
         <PageEmptyRegion>
@@ -90,17 +99,35 @@ export function AssessmentPage() {
             variant="not-yet-open"
             theme="indigo"
             size="lg"
-            icon={Award}
+            icon={Lock}
             subtitle="Assessment"
-            title="Assessment unlocks after project assignment"
-            description="Complete your application and wait for faculty approval — then your assessment journey begins here."
-            action={
-              <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
-                Go to Application
-              </Button>
-            }
+            title="Assessment isn't open yet"
+            description="You'll be able to view grades and feedback once the first submission window opens for this term."
           />
         </PageEmptyRegion>
+      </StudentPageRoot>
+    );
+  }
+
+  if (!activeEnrollment.projectId) {
+    return (
+      <StudentPageRoot>
+        <PageHeader title="Assessment" />
+        <div className="lg:px-6 lg:pb-6">
+          <div className="mx-auto max-w-6xl">
+            <DashedEmptyRegion
+              size="lg"
+              icon={Award}
+              title="Assessment unlocks after project assignment"
+              description="Complete your application and wait for faculty approval — then your assessment journey begins here."
+              action={
+                <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
+                  Go to Application
+                </Button>
+              }
+            />
+          </div>
+        </div>
       </StudentPageRoot>
     );
   }
@@ -108,17 +135,17 @@ export function AssessmentPage() {
   if (components.length === 0) {
     return (
       <StudentPageRoot>
-        <PageEmptyRegion>
-          <EmptyState
-            variant="not-yet-open"
-            theme="indigo"
-            size="lg"
-            icon={Clock}
-            subtitle="Assessment"
-            title="Assessment structure pending"
-            description="Your track's assessment components haven't been configured yet."
-          />
-        </PageEmptyRegion>
+        <PageHeader title="Assessment" />
+        <div className="lg:px-6 lg:pb-6">
+          <div className="mx-auto max-w-6xl">
+            <DashedEmptyRegion
+              size="lg"
+              icon={Clock}
+              title="Assessment structure pending"
+              description="Your track's assessment components haven't been configured yet."
+            />
+          </div>
+        </div>
       </StudentPageRoot>
     );
   }
@@ -131,28 +158,28 @@ export function AssessmentPage() {
   if (!hasAnySubmission && !hasAnyReleasedGrade) {
     return (
       <StudentPageRoot>
-        <PageEmptyRegion>
-          <EmptyState
-            variant="empty"
-            theme="indigo"
-            size="lg"
-            icon={Upload}
-            subtitle="Assessment"
-            title="No submissions yet"
-            description={
-              loadingSubmissions
-                ? 'Checking for submitted work…'
-                : 'Once you submit work for evaluation, your grades and feedback will appear here.'
-            }
-            action={
-              !loadingSubmissions ? (
-                <Button variant="primary" onClick={() => navigate('/dashboard/submission')}>
-                  Go to Submissions
-                </Button>
-              ) : undefined
-            }
-          />
-        </PageEmptyRegion>
+        <PageHeader title="Assessment" />
+        <div className="lg:px-6 lg:pb-6">
+          <div className="mx-auto max-w-6xl">
+            <DashedEmptyRegion
+              size="lg"
+              icon={Upload}
+              title="No submissions yet"
+              description={
+                loadingSubmissions
+                  ? 'Checking for submitted work…'
+                  : 'Once you submit work for evaluation, your grades and feedback will appear here.'
+              }
+              action={
+                !loadingSubmissions ? (
+                  <Button variant="primary" onClick={() => navigate('/dashboard/submission')}>
+                    Go to Submissions
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        </div>
       </StudentPageRoot>
     );
   }

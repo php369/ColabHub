@@ -86,11 +86,12 @@ export function ApplicationPhasePage() {
   const isAccepted = !!state?.enrollment.projectId
     || state?.applications.some(a => a.status === 'approved');
   const windowOpen = windowStatus?.isOpen ?? false;
+  const applicationPhaseStarted = windowStatus?.hasOpened ?? false;
   const hasPath = !!state?.enrollment.applicationPath;
 
-  // Window closed and no path yet — same empty-card gate as Submission/Assessment
-  // (no PathChoice chrome, no Closed chip, no dimmed cards).
-  if (!hasPath && !windowOpen) {
+  // Page unlocks when the application window has started (stays active for the
+  // rest of the term). Before that — full empty gate, no chrome.
+  if (!hasPath && !applicationPhaseStarted) {
     return (
       <StudentPageRoot>
         <PageEmptyRegion>
