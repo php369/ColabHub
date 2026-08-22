@@ -313,7 +313,11 @@ function NotificationChannelsPageInner() {
   };
 
   const switchInstituteAction = isAdminScope ? (
-    <InstituteSelect institutes={institutes} value={instituteId} onChange={switchInstitute} />
+    institutesLoading ? (
+      <SkeletonChip tall className="w-full sm:w-[220px]" />
+    ) : (
+      <InstituteSelect institutes={institutes} value={instituteId} onChange={switchInstitute} />
+    )
   ) : undefined;
 
   if (!instituteId) {
@@ -341,16 +345,24 @@ function NotificationChannelsPageInner() {
         description="Choose what lands in the portal and what also sends email. Billing failures and one-time links cannot be turned off."
         icon={<Bell className="w-6 h-6" />}
         mobileAction={
-          <Button onClick={save} disabled={!dirty || saving} size="icon" aria-label="Save">
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          </Button>
+          loading ? (
+            <SkeletonChip tall className="w-10 shrink-0 rounded-lg" />
+          ) : (
+            <Button onClick={save} disabled={!dirty || saving} size="icon" className="h-10 w-10" aria-label="Save">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            </Button>
+          )
         }
         actions={
           <div className="flex items-center gap-2">
             <div className="hidden md:block">{switchInstituteAction}</div>
-            <Button onClick={save} disabled={!dirty || saving} className="hidden md:flex gap-2">
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
-            </Button>
+            {loading ? (
+              <SkeletonChip tall className="hidden w-[5.25rem] md:block" />
+            ) : (
+              <Button onClick={save} disabled={!dirty || saving} size="md" className="hidden md:flex gap-2">
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
+              </Button>
+            )}
           </div>
         }
       />
@@ -409,12 +421,14 @@ function NotificationChannelsPageInner() {
                 )}
               </div>
             ) : <div />}
-            {!loading && !channelsQuery.isError && (
+            {loading ? (
+              <SkeletonChip className="w-[7.5rem]" />
+            ) : !channelsQuery.isError ? (
               <Button variant="outline" size="sm" onClick={toggleExpandAll} className="gap-2">
                 {allExpanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
                 {allExpanded ? 'Collapse all' : 'Expand all'}
               </Button>
-            )}
+            ) : null}
           </div>
 
           {loading ? (
@@ -583,11 +597,12 @@ function humanizeKey(key: string): string {
 }
 
 /** Glassy pulse chip — same treatment as the sidebar institute name placeholder. */
-function ToolbarSkeletonChip({ className }: { className?: string }) {
+function SkeletonChip({ className, tall = false }: { className?: string; tall?: boolean }) {
   return (
     <div
       className={cn(
-        'h-8 rounded-md border border-border bg-black/5 animate-pulse dark:bg-white/10',
+        tall ? 'h-10' : 'h-8',
+        'rounded-md border border-border bg-black/5 animate-pulse dark:bg-white/10',
         className,
       )}
       aria-hidden
@@ -598,11 +613,11 @@ function ToolbarSkeletonChip({ className }: { className?: string }) {
 function NotificationOpsToolbarSkeleton() {
   return (
     <div className="flex flex-wrap items-center gap-2" aria-busy="true" aria-label="Loading email controls">
-      <ToolbarSkeletonChip className="w-[14rem]" />
-      <ToolbarSkeletonChip className="w-[11rem]" />
-      <ToolbarSkeletonChip className="w-[7.75rem]" />
-      <ToolbarSkeletonChip className="w-[6.5rem]" />
-      <ToolbarSkeletonChip className="w-[7.5rem]" />
+      <SkeletonChip className="w-[14rem]" />
+      <SkeletonChip className="w-[11rem]" />
+      <SkeletonChip className="w-[7.75rem]" />
+      <SkeletonChip className="w-[6.5rem]" />
+      <SkeletonChip className="w-[7.5rem]" />
     </div>
   );
 }
