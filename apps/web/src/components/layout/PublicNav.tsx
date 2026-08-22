@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Menu, X, Sun, Moon } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { useTheme } from '../../hooks/ui/useTheme';
 import { ROUTES } from '../../utils/constants';
+import { ThemeToggle } from '../ui/ThemeToggle';
 import { RAIL, PUBLIC_NAV_LINKS } from '../../utils/publicLayout';
 import { cn } from '../../utils/cn';
 
@@ -26,7 +26,6 @@ interface PublicNavProps {
  */
 export function PublicNav({ onSectionClick, elevated = false, className }: PublicNavProps) {
   const { isAuthenticated } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -50,17 +49,6 @@ export function PublicNav({ onSectionClick, elevated = false, className }: Publi
     onSectionClick(id);
   };
 
-  const themeToggle = (
-    <button
-      type="button"
-      onClick={toggleTheme}
-      aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-      className="flex h-9 w-9 items-center justify-center rounded-full text-textSecondary transition-colors hover:bg-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-    >
-      {isDark ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
-    </button>
-  );
-
   return (
     <header className={cn('relative z-40', elevated && 'border-b border-border bg-background', className)}>
       <nav className={cn(RAIL, 'flex h-20 items-center justify-between')}>
@@ -80,7 +68,7 @@ export function PublicNav({ onSectionClick, elevated = false, className }: Publi
               {link.label}
             </a>
           ))}
-          {themeToggle}
+          <ThemeToggle />
           <a
             href={loginPath}
             onClick={(e) => go(e, loginPath)}
@@ -91,7 +79,7 @@ export function PublicNav({ onSectionClick, elevated = false, className }: Publi
         </div>
 
         <div className="flex items-center gap-1 md:hidden">
-          {themeToggle}
+          <ThemeToggle />
           <button
             type="button"
             aria-expanded={menuOpen}
