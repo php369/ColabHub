@@ -153,6 +153,7 @@ export const queryKeys = {
     /** G9: instituteId is the admin's picked institute for this page (required — no cross-institute view). */
     notificationChannels: (instituteId?: string | null) => ['admin', 'notification-channels', instituteId ?? 'none'] as const,
     emailVolume: () => ['admin', 'email-volume'] as const,
+    emailProvider: () => ['admin', 'email-provider'] as const,
     institutes: () => ['admin', 'institutes'] as const,
     /** M5: promo-code management panel — list + per-code redemptions. */
     promoCodes: () => ['admin', 'promo-codes'] as const,

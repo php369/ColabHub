@@ -20,7 +20,9 @@ import { User } from '../models/User';
 import { SystemConfig } from '../models/SystemConfig';
 import { listTemplateKeys } from '../services/notifications/templates';
 import { channelPolicyFor, clampChannelRule } from '../services/notifications/channelPolicy';
-import { getMonthlyEmailVolume, getCurrentMonthEmailCount } from '../services/notifications/emailVolumeService';
+import { getMonthlyEmailVolume, getCurrentMonthEmailCount, getCurrentMonthEmailFailureCount } from '../services/notifications/emailVolumeService';
+import { getEmailAdapter, isSesConfigured, isResendConfigured } from '../services/notifications/emailAdapter';
+import { PlatformEmailConfig } from '../models/PlatformEmailConfig';
 import {
   getEffectiveSystemConfig,
   invalidateSystemConfigCache,
@@ -268,15 +270,98 @@ router.put('/notification-channels', authenticate, authorize('admin'), asyncHand
 
 /**
  * GET /admin/email-volume
- * Sent-mail counter (D19) — monthly history + current-month count, so
- * admin can watch volume against the Resend quota from Master Control.
+ * Sent-mail counter (D19) — monthly history + current-month count, so admin
+ * can watch volume against provider capacity from Master Control. Also
+ * surfaces the live provider (`ses`/`resend`/`log-only`) and this month's
+ * failure count: with no automatic SES->Resend fallback (emailAdapter.ts),
+ * these two numbers ARE how anyone notices "SES stopped working" or "someone
+ * flipped EMAIL_PROVIDER during an incident and forgot to flip it back."
  */
 router.get('/email-volume', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
-  const [monthly, currentMonth] = await Promise.all([
+  const [monthly, currentMonth, failedCurrentMonth, adapter] = await Promise.all([
     getMonthlyEmailVolume(),
     getCurrentMonthEmailCount(),
+    getCurrentMonthEmailFailureCount(),
+    getEmailAdapter(),
   ]);
-  res.json({ success: true, data: { monthly, currentMonth } });
+  res.json({ success: true, data: { monthly, currentMonth, failedCurrentMonth, provider: adapter.mode } });
+}));
+
+const emailProviderSchema = z.object({
+  // null explicitly clears the override (falls back to EMAIL_PROVIDER env var / auto-detect) —
+  // distinct from omitting the field, which zod would treat as a validation error instead.
+  provider: z.enum(['ses', 'resend']).nullable(),
+}).strict();
+
+/**
+ * GET/PUT /admin/email-provider — the no-redeploy provider switch (see
+ * emailAdapter.ts's getEmailAdapter() for the full precedence chain this
+ * feeds into). `override` is the admin's stored choice; `live` is what's
+ * actually resolved right now. The PUT below rejects a provider whose
+ * credentials aren't configured on this deployment, so the two should
+ * normally agree — GET still returns both because they CAN still drift
+ * (e.g. someone removes AWS_SES_* from Render after the override was set),
+ * and the UI surfaces that mismatch rather than silently trusting the
+ * stored intent.
+ */
+router.get('/email-provider', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
+  const [doc, adapter] = await Promise.all([
+    PlatformEmailConfig.findById('singleton').lean(),
+    getEmailAdapter(),
+  ]);
+  res.json({ success: true, data: { override: doc?.provider ?? null, live: adapter.mode } });
+}));
+
+router.put('/email-provider', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const parsed = emailProviderSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'provider must be "ses", "resend", or null', details: parsed.error.errors },
+    });
+  }
+
+  // An override for a provider with no credentials configured on this deployment would silently
+  // resolve to log-only (resolveAdapter()'s own fallback) — real emails stop sending, and nothing
+  // in the UI would surface that unless someone happens to look at this exact page. There's no
+  // legitimate reason to accept a write that can't work: the admin can't paste credentials from
+  // here, so reject it up front instead of letting it degrade quietly.
+  if (parsed.data.provider === 'ses' && !isSesConfigured()) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'PROVIDER_NOT_CONFIGURED', message: 'AWS_SES_REGION/AWS_SES_ACCESS_KEY_ID/AWS_SES_SECRET_ACCESS_KEY are not set on this deployment — configure them on Render first' },
+    });
+  }
+  if (parsed.data.provider === 'resend' && !isResendConfigured()) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'PROVIDER_NOT_CONFIGURED', message: 'RESEND_API_KEY is not set on this deployment — configure it on Render first' },
+    });
+  }
+
+  const existing = await PlatformEmailConfig.findById('singleton').lean();
+  const before = existing?.provider ?? null;
+
+  const update = parsed.data.provider === null
+    ? { $unset: { provider: '' } }
+    : { $set: { provider: parsed.data.provider } };
+  const doc = await PlatformEmailConfig.findOneAndUpdate(
+    { _id: 'singleton' },
+    update,
+    { upsert: true, new: true },
+  );
+
+  await audit({
+    req,
+    action: 'platform.email-provider-override-update',
+    entity: 'PlatformEmailConfig',
+    entityId: 'singleton',
+    before: { provider: before },
+    after: { provider: doc.provider ?? null },
+  });
+
+  const adapter = await getEmailAdapter();
+  res.json({ success: true, data: { override: doc.provider ?? null, live: adapter.mode } });
 }));
 
 /**

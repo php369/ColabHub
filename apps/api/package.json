@@ -41,6 +41,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1090.0",
+    "@aws-sdk/client-sesv2": "^3.1115.0",
     "@aws-sdk/s3-request-presigner": "^3.1090.0",
     "@sentry/node": "^10.66.0",
     "@signpdf/placeholder-pdf-lib": "^3.3.0",

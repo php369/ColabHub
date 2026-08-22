@@ -85,6 +85,11 @@ export function createApp(): Express {
   // re-serialized JSON object — registered ahead of the global express.json() below, same
   // precedent as the eligibility override above.
   app.use('/api/v1/billing/webhook', express.raw({ type: 'application/json', limit: '1mb' }));
+  // SNS POSTs its notification as a JSON string, but under Content-Type text/plain (not
+  // application/json) — express.json() below would silently skip it, leaving req.body empty.
+  // routes/sesEvents.ts JSON.parses this itself after signature verification; type: () => true
+  // means it's captured regardless of exactly what Content-Type SNS sends.
+  app.use('/api/v1/ses-events', express.text({ type: () => true, limit: '1mb' }));
   app.use(express.json({ limit: config.JSON_BODY_LIMIT }));
   app.use(express.urlencoded({ extended: true, limit: config.JSON_BODY_LIMIT }));
 

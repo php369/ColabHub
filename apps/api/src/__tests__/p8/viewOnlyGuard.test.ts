@@ -50,6 +50,7 @@ import instituteRoutes from '../../routes/institutes';
 import mobileVerificationRoutes from '../../routes/mobileVerification';
 import billingRoutes from '../../routes/billing';
 import promoCodeRoutes from '../../routes/promoCodes';
+import sesEventsRoutes from '../../routes/sesEvents';
 
 process.env.RESEND_API_KEY = '';
 
@@ -76,6 +77,7 @@ const MOUNTS: Array<[string, any]> = [
   ['/api/v1/mobile-verification', mobileVerificationRoutes],
   ['/api/v1/billing', billingRoutes],
   ['/api/v1/promo-codes', promoCodeRoutes],
+  ['/api/v1/ses-events', sesEventsRoutes],
 ];
 
 /**
@@ -138,6 +140,11 @@ function getMountedApiPrefixes(): string[] {
  *    authorization is HMAC signature verification (X-Razorpay-Signature),
  *    not a role check; an unsigned/wrongly-signed request already gets
  *    rejected with 400, just not via this test's 401/403 vocabulary.
+ *  - POST /ses-events/ (SES migration): unauthenticated by design, same
+ *    category as billing/webhook above — Amazon SNS has no portal user JWT
+ *    to send. The route's own authorization is RSA signature verification
+ *    against the message itself (snsSignatureVerifier.ts), not a role
+ *    check; an unsigned/wrongly-signed request gets rejected with 403.
  *
  *  google-calendar and notifications are deliberately NOT allowlisted —
  *  both routers carry their own view-only role block (router.use, see
@@ -172,6 +179,7 @@ const ALLOWLIST = new Set<string>([
   // same trust model as the onboarding/:token/* routes above (unguessable token is the
   // authorization, not a session), so a view-only actor's session token is irrelevant here.
   'POST /api/v1/billing/resume/:token',
+  'POST /api/v1/ses-events/',
 ]);
 
 describe('P8 Wave D — view-only zero-write guard', () => {

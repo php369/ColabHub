@@ -57,6 +57,13 @@ export const userRateLimiter = rateLimit({
       return true;
     }
 
+    // Deliberately NOT skipped for /api/v1/ses-events, unlike the Razorpay webhook above:
+    // snsSignatureVerifier.ts fetches the signing cert BEFORE checking the signature, so an
+    // unauthenticated flood of POSTs each with a distinct (still trusted-host-matching)
+    // SigningCertURL would trigger one outbound fetch per request if this limiter didn't apply.
+    // The 200/min global cap bounds that amplification; legitimate SNS bounce/complaint volume
+    // is far below it.
+
     // Skip for admins (optional - be careful with this)
     if (req.user?.role === 'admin' && process.env.SKIP_ADMIN_RATE_LIMIT === 'true') {
       return true;

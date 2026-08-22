@@ -11,6 +11,9 @@ process.env.R2_ACCESS_KEY_ID = 'test-r2-access-key';
 process.env.R2_SECRET_ACCESS_KEY = 'test-r2-secret-key';
 process.env.R2_BUCKET = 'test-bucket';
 process.env.FRONTEND_URL = 'http://localhost:3000';
+// EMAIL_FROM has no schema default (see config/environment.ts) — a real value is required to
+// parse at all, distinct from RESEND_API_KEY/AWS_SES_*/EMAIL_PROVIDER below, which stay log-only.
+process.env.EMAIL_FROM = 'Test Sender <test@example.com>';
 // D28/Phase 10: fixed throwaway test cert (see __tests__/utils/testSigningCert.ts) — must be set
 // before config/environment.ts's zod parse runs, same reasoning as the vars above.
 process.env.MOM_SIGNING_CERT_P12_BASE64 = require('./utils/testSigningCert').TEST_SIGNING_CERT.p12Base64;
@@ -38,6 +41,10 @@ process.env.PROVIDER_ADDRESS_PIN = '400001';
 // instead of exercising the log-only code paths these suites assert against. Explicitly delete
 // rather than set to '' so a stray falsy-string edge case can't reintroduce the leak.
 delete process.env.RESEND_API_KEY;
+delete process.env.EMAIL_PROVIDER;
+delete process.env.AWS_SES_REGION;
+delete process.env.AWS_SES_ACCESS_KEY_ID;
+delete process.env.AWS_SES_SECRET_ACCESS_KEY;
 delete process.env.MSG91_AUTH_KEY;
 delete process.env.MSG91_TEMPLATE_ID;
 delete process.env.MSG91_SENDER_ID;

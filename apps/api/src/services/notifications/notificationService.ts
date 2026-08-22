@@ -139,7 +139,7 @@ export async function sendNotification(params: SendNotificationParams): Promise<
         status: 'pending',
       });
 
-      const adapter = getEmailAdapter();
+      const adapter = await getEmailAdapter();
       const sendResult = await adapter.send({
         to,
         subject: rendered.subject,
@@ -149,6 +149,9 @@ export async function sendNotification(params: SendNotificationParams): Promise<
 
       doc.status = sendResult.loggedOnly ? 'logged' : 'sent';
       doc.sentAt = new Date();
+      // Lets routes/sesEvents.ts match an async SES bounce/complaint notification
+      // back to this row later — absent for log-only sends (no real provider id exists).
+      if (sendResult.id) doc.providerId = sendResult.id;
       await doc.save();
       result.notifications.push(doc);
     } catch (error) {

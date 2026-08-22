@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell, Save, Loader2, Mail, Lock, ChevronDown, Maximize2, Minimize2 } from 'lucide-react';
+import { Bell, Save, Loader2, Mail, Lock, ChevronDown, Maximize2, Minimize2, AlertTriangle, Server } from 'lucide-react';
+import { toast } from 'sonner';
 import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { Button } from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
@@ -18,7 +20,35 @@ type ChannelRule = { inApp: boolean; email: boolean; lockInApp?: boolean; lockEm
 interface EmailVolume {
   monthly: Array<{ month: string; count: number }>;
   currentMonth: number;
+  failedCurrentMonth: number;
+  /** Which adapter is actually live right now (emailAdapter.ts) — there's no
+   * automatic SES->Resend fallback, so this is how a flipped-and-forgotten
+   * EMAIL_PROVIDER override (or SES misconfiguration falling back to
+   * log-only) gets noticed here instead of staying invisible. */
+  provider: 'ses' | 'resend' | 'log-only';
 }
+
+const PROVIDER_LABEL: Record<EmailVolume['provider'], string> = {
+  ses: 'Amazon SES',
+  resend: 'Resend',
+  'log-only': 'Log-only — no provider configured',
+};
+
+/** GET/PUT /admin/email-provider — the no-redeploy switch (emailAdapter.ts's
+ * getEmailAdapter() precedence: this DB override beats EMAIL_PROVIDER beats
+ * auto-detection). `override` is the admin's stored choice (null = none,
+ * i.e. "Auto"); `live` is what's actually resolved right now, which can
+ * differ from `override` if the chosen provider's credentials aren't
+ * actually configured on Render (falls back to log-only). */
+interface EmailProviderState {
+  override: 'ses' | 'resend' | null;
+  live: EmailVolume['provider'];
+}
+
+/** Radix's Select rejects an empty-string item value, so "no override" is
+ * represented as this sentinel on the wire between the control and the API
+ * call, not sent to the backend as a literal string. */
+const AUTO_VALUE = 'auto';
 
 interface EventMeta {
   key: string;
@@ -65,7 +95,7 @@ const EVENT_GROUPS: EventGroup[] = [
   {
     id: 'meetings',
     title: 'Meetings',
-    blurb: 'Scheduling, attendance, and minutes. Email is off by default to save Resend volume.',
+    blurb: 'Scheduling, attendance, and minutes. Email is off by default to save send volume.',
     events: [
       { key: 'meeting.scheduled', title: 'Meeting scheduled', when: 'A meeting is placed on the calendar.' },
       { key: 'meeting.edited', title: 'Meeting updated', when: 'Time or details change.' },
@@ -176,6 +206,25 @@ function NotificationChannelsPageInner() {
   const volume = volumeQuery.data ?? null;
   const loading = channelsQuery.isLoading;
 
+  const providerQuery = useApiQuery<EmailProviderState>(
+    queryKeys.admin.emailProvider(),
+    () => api.get('/admin/email-provider'),
+    { staleTime: staleTimes.live } // a control surface another admin/tab may have just changed
+  );
+  const setProviderMutation = useApiMutation<EmailProviderState, { provider: 'ses' | 'resend' | null }>(
+    (vars) => api.put('/admin/email-provider', vars),
+    {
+      invalidates: [queryKeys.admin.emailProvider(), queryKeys.admin.emailVolume()],
+      onSuccess: (data) => {
+        toast.success(
+          data.override === null
+            ? 'Email provider set to Auto'
+            : `Email provider forced to ${PROVIDER_LABEL[data.override]}`
+        );
+      },
+    }
+  );
+
   const [channels, setChannels] = useState<Record<string, ChannelRule>>({});
   const [dirty, setDirty] = useState(false);
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
@@ -280,10 +329,24 @@ function NotificationChannelsPageInner() {
           <div className="flex md:hidden">{switchInstituteAction}</div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             {volume ? (
-              <div className="inline-flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2">
-                <Mail className="h-4 w-4 shrink-0 text-chart-3" />
-                <span className="text-sm font-semibold tabular-nums text-text">{volume.currentMonth.toLocaleString()}</span>
-                <span className="text-sm text-textSecondary">emails sent this month</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2">
+                  <Mail className="h-4 w-4 shrink-0 text-chart-3" />
+                  <span className="text-sm font-semibold tabular-nums text-text">{volume.currentMonth.toLocaleString()}</span>
+                  <span className="text-sm text-textSecondary">emails sent this month</span>
+                </div>
+                <EmailProviderControl
+                  state={providerQuery.data ?? null}
+                  onChange={(provider) => setProviderMutation.mutate({ provider })}
+                  isSaving={setProviderMutation.isPending}
+                />
+                {volume.failedCurrentMonth > 0 && (
+                  <div className="inline-flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2" title="Emails that failed to send this month — check Render logs for the reason">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
+                    <span className="text-sm font-semibold tabular-nums text-warning">{volume.failedCurrentMonth.toLocaleString()}</span>
+                    <span className="text-sm text-warning">failed this month</span>
+                  </div>
+                )}
               </div>
             ) : <div />}
             {!loading && !channelsQuery.isError && (
@@ -457,4 +520,64 @@ function ChannelToggle({
 function humanizeKey(key: string): string {
   const last = key.split('.').pop() ?? key;
   return last.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/**
+ * The no-redeploy provider switch (see GET/PUT /admin/email-provider and
+ * emailAdapter.ts's getEmailAdapter()). Auto = no DB override, defers to
+ * Render's EMAIL_PROVIDER env var / auto-detection — the normal state.
+ * Forcing SES or Resend here takes effect on the very next email sent —
+ * emailAdapter.ts reads this uncached, precisely so the switch is instant
+ * on every server instance, not just whichever one served this PUT. No
+ * Render redeploy and no service restart, so it's safe to flip during peak
+ * traffic.
+ */
+function EmailProviderControl({
+  state, onChange, isSaving,
+}: {
+  state: EmailProviderState | null;
+  onChange: (provider: 'ses' | 'resend' | null) => void;
+  isSaving: boolean;
+}) {
+  if (!state) {
+    return (
+      <div className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2">
+        <Server className="h-4 w-4 shrink-0 text-textSecondary" />
+        <span className="text-sm text-textSecondary">Loading provider…</span>
+      </div>
+    );
+  }
+
+  const selectValue = state.override ?? AUTO_VALUE;
+  // The admin's chosen override may not match what's actually resolving right now — e.g. forcing
+  // SES with no AWS_SES_* credentials on Render falls back to log-only. Flag that mismatch rather
+  // than let the dropdown quietly disagree with the "emails sent this month" number next to it.
+  const mismatch = state.override !== null && state.override !== state.live;
+
+  return (
+    <div
+      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 ${mismatch ? 'border-warning/30 bg-warning/10' : 'border-border bg-surface'}`}
+      title="Switches which provider sends email — takes effect immediately, no redeploy needed"
+    >
+      {mismatch ? <AlertTriangle className="h-4 w-4 shrink-0 text-warning" /> : <Server className="h-4 w-4 shrink-0 text-textSecondary" />}
+      <Select
+        value={selectValue}
+        disabled={isSaving}
+        onValueChange={(v) => onChange(v === AUTO_VALUE ? null : (v as 'ses' | 'resend'))}
+      >
+        <SelectTrigger className="h-7 w-auto min-w-[9rem] border-0 bg-transparent px-1 py-0 text-sm font-medium shadow-none">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={AUTO_VALUE}>Auto (recommended)</SelectItem>
+          <SelectItem value="ses">Force Amazon SES</SelectItem>
+          <SelectItem value="resend">Force Resend</SelectItem>
+        </SelectContent>
+      </Select>
+      {isSaving && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-textSecondary" />}
+      {mismatch && (
+        <span className="text-xs font-medium text-warning">— actually live: {PROVIDER_LABEL[state.live]}</span>
+      )}
+    </div>
+  );
 }

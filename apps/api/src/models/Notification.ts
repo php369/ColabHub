@@ -20,11 +20,21 @@ export interface INotification extends Document {
    * pick up an immediate-mode row that's mid-dispatch (both would otherwise
    * sit at 'pending' between create() and the adapter call, and the digest
    * job would race the immediate send for the same row).
+   * 'bounced'/'complained' are set after the fact by routes/sesEvents.ts,
+   * once SES's async SNS bounce/complaint notification arrives for a row
+   * that already reached 'sent' — never set at send time. Only hard bounces
+   * and complaints move a row here (a soft/transient bounce is usually a
+   * full mailbox, not a reason to mark the send itself as bad).
    */
-  status: 'pending' | 'sent' | 'failed' | 'logged' | 'digest-pending' | 'digest-claimed';
+  status: 'pending' | 'sent' | 'failed' | 'logged' | 'digest-pending' | 'digest-claimed' | 'bounced' | 'complained';
   /** Set only while status is 'digest-claimed' — identifies which digest run claimed this row. */
   claimToken?: string;
   error?: string;
+  /** Provider message id from EmailSendResult.id (SES MessageId today) — lets
+   * routes/sesEvents.ts match an async bounce/complaint notification back to
+   * the row it's about. Absent for in-app rows and for rows sent before this
+   * field existed. */
+  providerId?: string;
   sentAt?: Date;
   readAt?: Date;
   createdAt: Date;
@@ -41,12 +51,13 @@ const NotificationSchema = new Schema<INotification>({
   data: { type: Schema.Types.Mixed },
   status: {
     type: String,
-    enum: ['pending', 'sent', 'failed', 'logged', 'digest-pending', 'digest-claimed'],
+    enum: ['pending', 'sent', 'failed', 'logged', 'digest-pending', 'digest-claimed', 'bounced', 'complained'],
     required: true,
     default: 'pending',
   },
   claimToken: { type: String, maxlength: 100 },
   error: { type: String, maxlength: 2000 },
+  providerId: { type: String, maxlength: 200, index: true, sparse: true },
   sentAt: { type: Date },
   readAt: { type: Date },
 }, {

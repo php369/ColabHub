@@ -35,6 +35,7 @@ export { PromoCode } from './PromoCode';
 export { PaymentRecord } from './PaymentRecord';
 export { RazorpayWebhookEvent } from './RazorpayWebhookEvent';
 export { PlatformBillingConfig } from './PlatformBillingConfig';
+export { PlatformEmailConfig } from './PlatformEmailConfig';
 
 // Export types separately
 export type { IUser, UserRole } from './User';
@@ -72,6 +73,7 @@ export type { IPromoCode, PromoDiscountType, PromoDuration, PromoRedemptionScope
 export type { IPaymentRecord, PaymentRecordStatus, BilledTo, IInvoiceAddressee, IInvoicePayer } from './PaymentRecord';
 export type { IRazorpayWebhookEvent } from './RazorpayWebhookEvent';
 export type { IPlatformBillingConfig } from './PlatformBillingConfig';
+export type { IPlatformEmailConfig } from './PlatformEmailConfig';
 
 // Re-export mongoose types for convenience
 export { Types as MongooseTypes } from 'mongoose';

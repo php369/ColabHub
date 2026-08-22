@@ -58,13 +58,34 @@ const envSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.string().transform(Number).default('900000'), // 15 minutes
   RATE_LIMIT_MAX_REQUESTS: z.string().transform(Number).default('100'),
 
-  // Email (Resend, D17) — absent key means the notification service runs log-only
+  // Email — Amazon SES is the default provider (D17, migrated off Resend for cost — Resend's
+  // flat $20/mo Pro tier vs. SES's ~$0.10/1000 pay-as-you-go). Resend stays wired as a MANUAL
+  // kill-switch only (EMAIL_PROVIDER=resend), never an automatic per-send fallback — see
+  // emailAdapter.ts's getEmailAdapter() for why: an automatic fallback can't tell a transient
+  // SES blip from a permanent misconfiguration (bad IAM key, wrong region), and silently
+  // succeeding on Resend in the latter case would mask the failure indefinitely while quietly
+  // burning Resend's free tier — worse than a loud, visible failure. EMAIL_PROVIDER left unset
+  // auto-selects SES when its credentials are present, else Resend, else log-only.
+  EMAIL_PROVIDER: z.enum(['ses', 'resend']).optional(),
+  AWS_SES_REGION: z.string().optional().transform(v => v || undefined),
+  AWS_SES_ACCESS_KEY_ID: z.string().optional().transform(v => v || undefined),
+  AWS_SES_SECRET_ACCESS_KEY: z.string().optional().transform(v => v || undefined),
   RESEND_API_KEY: z.string().optional().transform(v => v || undefined),
-  EMAIL_FROM: z.string().default('Project Portal <onboarding@resend.dev>'),
+  // No default: SES rejects any "From" that isn't a verified identity in the account, so a
+  // leftover Resend-domain placeholder here would make every SES send fail with a confusing
+  // provider error instead of an obvious config error at boot. Must be the verified
+  // domain/address from SES (or Resend's) setup.
+  EMAIL_FROM: z.string().min(1, 'EMAIL_FROM is required (must be a verified sender identity)'),
   // MD11/MD12: the contact address shown ON invoices (provider block + hosted invoice page) —
   // deliberately separate from EMAIL_FROM, which is the transactional-notification sender and
   // may be a no-reply/onboarding address unsuited for someone replying about a bill.
   INVOICE_EMAIL: z.string().optional().transform(v => v || undefined),
+  // SES bounce/complaint events arrive via an SNS HTTPS subscription (see
+  // routes/sesEvents.ts) — every inbound message is cryptographically signature-verified
+  // regardless of this var, but pinning the expected TopicArn additionally stops a *different*
+  // legitimate AWS account from subscribing this same public URL to their own topic and mixing
+  // unrelated bounce data into ours. Absent means any correctly-signed AWS SNS topic is accepted.
+  SES_EVENTS_SNS_TOPIC_ARN: z.string().optional().transform(v => v || undefined),
 
   // Input hardening (P0): global JSON body limit; large uploads go through multer
   JSON_BODY_LIMIT: z.string().default('1mb'),
@@ -178,9 +199,14 @@ export const {
   BCRYPT_ROUNDS,
   RATE_LIMIT_WINDOW_MS,
   RATE_LIMIT_MAX_REQUESTS,
+  EMAIL_PROVIDER,
+  AWS_SES_REGION,
+  AWS_SES_ACCESS_KEY_ID,
+  AWS_SES_SECRET_ACCESS_KEY,
   RESEND_API_KEY,
   EMAIL_FROM,
   INVOICE_EMAIL,
+  SES_EVENTS_SNS_TOPIC_ARN,
   JSON_BODY_LIMIT,
   MOM_SIGNING_CERT_P12_BASE64,
   MOM_SIGNING_CERT_PASSPHRASE,
