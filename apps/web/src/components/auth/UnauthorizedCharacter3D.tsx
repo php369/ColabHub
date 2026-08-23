@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
-import { Sparkles, ShieldX, Key, Search, HelpCircle, Lock } from 'lucide-react';
+import { Sparkles, ShieldX, Key, Search, HelpCircle } from 'lucide-react';
 
 interface UnauthorizedCharacter3DProps {
   onInteraction?: () => void;
@@ -232,12 +232,6 @@ export function UnauthorizedCharacter3D({ onInteraction }: UnauthorizedCharacter
             </motion.div>
           </div>
         </motion.div>
-
-        {/* Floating Action Hint */}
-        <div className="absolute -bottom-1 z-30 text-[11px] font-medium text-slate-400 dark:text-slate-500 flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 px-3 py-1 rounded-full border border-slate-200 dark:border-slate-700">
-          <Lock className="w-3 h-3 text-amber-500" />
-          <span>Click character to interact!</span>
-        </div>
       </motion.div>
     </div>
   );

@@ -99,7 +99,11 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
       set({ isLoading: true });
 
       try {
-        const response = await apiClient.post('/auth/google', credentials);
+        // The Google authorization code is single-use — retries: 0 so a transient
+        // server error never resends it (a resend after the code is already
+        // consumed fails with invalid_grant, surfacing as a misleading
+        // "OAuth configuration error" instead of the original transient failure).
+        const response = await apiClient.post('/auth/google', credentials, undefined, 0);
 
         if (response.success && response.data) {
           const { token, refreshToken, user } = response.data as any;
