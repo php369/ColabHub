@@ -12,7 +12,9 @@ import { StudentEvaluation } from '../models/StudentEvaluation';
 import { Panel } from '../models/Panel';
 import { PanelAssignment } from '../models/PanelAssignment';
 import { Window } from '../models/Window';
+import { User } from '../models/User';
 import { classifyWindow, WindowState } from '../utils/windowState';
+import { STALE_MEETING_WEEKS } from './instituteTrackHealthService';
 
 /**
  * Faculty home aggregate (P9A.5, item 20) — one read-only endpoint so the
@@ -83,6 +85,18 @@ export interface FacultyDashboardWindow {
   state: WindowState;
 }
 
+/**
+ * A "supervision unit" is one group or one solo student under this faculty —
+ * distinct from `gradingProgress`'s roster below, which is intentionally
+ * per-student. Meeting cadence is naturally per-unit (a group meets together).
+ */
+export interface FacultyDashboardStaleUnit {
+  unitId: string;
+  trackId: string;
+  label: string;
+  lastMeetingDate: Date | null;
+}
+
 export interface FacultyDashboardData {
   tracks: FacultyDashboardTrack[];
   proposalWindows: FacultyDashboardProposalWindow[];
@@ -102,6 +116,9 @@ export interface FacultyDashboardData {
   };
   pendingRescheduleCount: number;
   pendingMeetingRequestCount: number;
+  /** Accepted applications (solo or group) with no supervisor meeting logged
+   * in the last STALE_MEETING_WEEKS weeks. */
+  staleSupervision: { count: number; total: number; units: FacultyDashboardStaleUnit[] };
 }
 
 export async function getFacultyDashboard(
@@ -131,7 +148,7 @@ export async function getFacultyDashboard(
   const [supervisedGroups, soloEnrollments, pendingAppAgg, momPending, upcomingMeetings, facultyMeetingIds, proposalWindowDocs, otherWindowDocs] = await Promise.all([
     trackIds.length
       ? Group.find({ assignedFacultyId: facultyId, trackId: { $in: trackIds } })
-        .select('_id trackId members assignedProjectId')
+        .select('_id trackId members assignedProjectId groupCode groupName')
       : [],
     trackIds.length
       ? Enrollment.find({
@@ -166,7 +183,7 @@ export async function getFacultyDashboard(
       : [],
   ]);
 
-  const [pendingMomTotal, upcomingTotal, pendingReschedule, pendingMeetingRequests, publishedPanels, panelAssignments] = await Promise.all([
+  const [pendingMomTotal, upcomingTotal, pendingReschedule, pendingMeetingRequests, publishedPanels, panelAssignments, supervisorMeetings] = await Promise.all([
     MeetingLog.countDocuments({ facultyId, status: 'mom-submitted' }),
     MeetingLog.countDocuments({ facultyId, status: 'scheduled', meetingDate: { $gte: new Date() } }),
     RescheduleRequest.countDocuments({ meetingId: { $in: facultyMeetingIds.map(m => m._id) }, status: 'pending' }),
@@ -177,6 +194,9 @@ export async function getFacultyDashboard(
         ? PanelAssignment.find({ panelId: { $in: panels.map(p => p._id) } }).sort({ date: 1 }).select('date')
         : []
     ),
+    // Stale-supervision check below: every non-cancelled supervisor meeting,
+    // not just upcoming/pending ones.
+    MeetingLog.find({ facultyId, type: 'supervisor', status: { $ne: 'cancelled' } }).select('groupId studentId meetingDate'),
   ]);
 
   // Per-track supervised counts.
@@ -299,6 +319,40 @@ export async function getFacultyDashboard(
     projectTitle: m.projectId?.title,
   });
 
+  // Stale supervision — accepted applications (solo or group) with no
+  // supervisor meeting logged in the last STALE_MEETING_WEEKS weeks. One
+  // "unit" per group and per solo student, distinct from gradingProgress's
+  // per-student roster above.
+  const soloUserIds = [...new Set(soloEnrollments.map(e => String(e.userId)))];
+  const soloUsers = soloUserIds.length ? await User.find({ _id: { $in: soloUserIds } }).select('name') : [];
+  const soloNameById = new Map(soloUsers.map(u => [String(u._id), u.name]));
+
+  const supervisionUnits = [
+    ...supervisedGroups
+      .filter(g => g.assignedProjectId)
+      .map(g => ({ unitId: String(g._id), trackId: String(g.trackId), label: g.groupName || g.groupCode, key: `group:${g._id}` })),
+    ...soloEnrollments.map(e => ({
+      unitId: String(e._id),
+      trackId: String(e.trackId),
+      label: soloNameById.get(String(e.userId)) || 'Student',
+      key: `solo:${e.userId}`,
+    })),
+  ];
+
+  const lastMeetingByKey = new Map<string, Date>();
+  supervisorMeetings.forEach(m => {
+    const key = m.groupId ? `group:${m.groupId}` : `solo:${m.studentId}`;
+    const existing = lastMeetingByKey.get(key);
+    if (!existing || m.meetingDate > existing) lastMeetingByKey.set(key, m.meetingDate);
+  });
+  const staleCutoff = new Date(Date.now() - STALE_MEETING_WEEKS * 7 * 24 * 60 * 60 * 1000);
+  const staleUnits: FacultyDashboardStaleUnit[] = supervisionUnits
+    .filter(u => {
+      const last = lastMeetingByKey.get(u.key);
+      return !last || last < staleCutoff;
+    })
+    .map(u => ({ unitId: u.unitId, trackId: u.trackId, label: u.label, lastMeetingDate: lastMeetingByKey.get(u.key) ?? null }));
+
   return {
     tracks: dashboardTracks,
     proposalWindows,
@@ -325,5 +379,10 @@ export async function getFacultyDashboard(
     },
     pendingRescheduleCount: pendingReschedule,
     pendingMeetingRequestCount: pendingMeetingRequests,
+    staleSupervision: {
+      count: staleUnits.length,
+      total: supervisionUnits.length,
+      units: staleUnits,
+    },
   };
 }

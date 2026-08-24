@@ -1,34 +1,55 @@
-import { useStats } from '../coordinator/ControlPanel/hooks/useStats';
-import { StatsCards } from '../coordinator/ControlPanel/components/Dashboard/StatsCards';
+import { useQuery } from '@tanstack/react-query';
+import { CreditCard, Users, RotateCw } from 'lucide-react';
+import { api } from '../../utils/api';
+import { queryKeys, staleTimes } from '../../lib/queryKeys';
+import { useApiQuery } from '../../hooks/api/useApiQuery';
+import { useInstituteTrackHealth } from '../../hooks/api/useInstituteTrackHealth';
+import { TrackHealthRollup } from './TrackHealthRollup';
+import { SurfaceCard } from '../../components/ui/SurfaceCard';
+import { Badge } from '../../components/ui/Badge';
 import { SkeletonStatRow } from '../../components/ui/skeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
-import { RotateCw } from 'lucide-react';
+import { formatPlanSeatLabel } from '../../utils/pricing';
+
+interface BillingStatusSummary {
+    plan?: 'standard' | 'institution';
+    seatLimit?: number;
+    expectedStudentCount?: { min: number; max: number };
+    accessState?: string;
+    billingStatus?: string;
+    nextBillingDate?: string;
+}
+
+const ACCESS_STATE_META: Record<string, { label: string; variant: 'default' | 'success' | 'warning' | 'error' }> = {
+    active: { label: 'Active', variant: 'success' },
+    'frozen-pending-dns': { label: 'Awaiting DNS setup', variant: 'warning' },
+    overdue: { label: 'Payment overdue', variant: 'warning' },
+    'suspended-non-payment': { label: 'Suspended — payment', variant: 'error' },
+    cancelled: { label: 'Cancelled', variant: 'default' },
+};
 
 /**
- * M3: institute-admin's own Home — institute-scoped stats, reusing the exact
- * StatsCards pattern AdminDashboard.tsx uses (docs/plan/MONETIZATION_PLAN.md
- * M3 explicitly calls for this reuse). `/control/stats` already resolves to
- * the caller's own instituteId for any non-'admin' role (M1), so this needs
- * no institute-admin-specific query param — unlike AdminDashboard, there's no
- * InstituteFleetSection: that's the global admin's cross-institute view
- * (GD8), and an institute-admin only ever has the one institute.
+ * Institute-admin's Home — the shared institute-wide Track Health Rollup
+ * (identical scope to coordinator's, see TrackHealthRollup.tsx), plus the
+ * two things only an institute-admin can act on: billing status and recent
+ * institute activity.
  */
 export function InstituteAdminDashboard() {
-    const { stats, statsLoading, statsError, fetchStats } = useStats();
+    const { data, isLoading, isError, refetch } = useInstituteTrackHealth(true);
 
-    if (statsLoading) {
+    if (isLoading) {
         return <SkeletonStatRow count={4} />;
     }
 
-    if (statsError) {
+    if (isError) {
         return (
             <EmptyState
                 variant="error"
-                title="Couldn't load statistics"
+                title="Couldn't load track health"
                 description="We couldn't reach the data server."
                 action={
-                    <Button onClick={() => fetchStats()} className="gap-2">
+                    <Button onClick={() => refetch()} className="gap-2">
                         <RotateCw className="w-4 h-4" /> Retry
                     </Button>
                 }
@@ -38,7 +59,77 @@ export function InstituteAdminDashboard() {
 
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
-            <StatsCards stats={stats} />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <BillingSummaryCard />
+                <RecentActivityCard />
+            </div>
+            <TrackHealthRollup data={data ?? null} />
         </div>
+    );
+}
+
+function BillingSummaryCard() {
+    const { data: billing, isLoading } = useApiQuery<BillingStatusSummary>(
+        queryKeys.billing.status(),
+        () => api.get('/billing/status'),
+        { staleTime: staleTimes.standard }
+    );
+
+    if (isLoading || !billing) return null;
+
+    const seatLabel = formatPlanSeatLabel({
+        plan: billing.plan,
+        seatLimit: billing.seatLimit,
+        expectedStudentCount: billing.expectedStudentCount,
+    });
+    const accessState = billing.accessState ?? 'active';
+    const accessMeta = ACCESS_STATE_META[accessState] ?? { label: accessState, variant: 'default' as const };
+
+    return (
+        <SurfaceCard static className="flex items-center justify-between gap-4 p-5">
+            <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <CreditCard className="h-4 w-4" />
+                </div>
+                <div>
+                    <p className="text-sm font-semibold text-text">{billing.plan === 'institution' ? 'Institution plan' : 'Standard plan'} · {seatLabel}</p>
+                    <p className="text-xs text-textSecondary">
+                        {billing.nextBillingDate
+                            ? `Next billing on ${new Date(billing.nextBillingDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+                            : 'Billing details'}
+                    </p>
+                </div>
+            </div>
+            <Badge variant={accessMeta.variant} size="sm">
+                {accessMeta.label}
+            </Badge>
+        </SurfaceCard>
+    );
+}
+
+function RecentActivityCard() {
+    // /control/users/stats returns its fields directly (no {success,data}
+    // envelope, unlike most endpoints) — cast rather than route through
+    // useApiQuery's unwrap, which expects that envelope.
+    const { data, isLoading } = useQuery<{ recentSignups: number }>({
+        queryKey: queryKeys.control.userStats(),
+        queryFn: async () => (await api.get('/control/users/stats')) as unknown as { recentSignups: number },
+        staleTime: staleTimes.standard,
+    });
+
+    if (isLoading || !data) return null;
+
+    return (
+        <SurfaceCard static className="flex items-center gap-3 p-5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Users className="h-4 w-4" />
+            </div>
+            <div>
+                <p className="text-sm font-semibold text-text">
+                    {data.recentSignups} new {data.recentSignups === 1 ? 'account' : 'accounts'} this week
+                </p>
+                <p className="text-xs text-textSecondary">Across your institute</p>
+            </div>
+        </SurfaceCard>
     );
 }

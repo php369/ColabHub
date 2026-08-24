@@ -55,6 +55,13 @@ export interface FacultyDashboardMeeting {
   projectTitle?: string;
 }
 
+export interface FacultyDashboardStaleUnit {
+  unitId: string;
+  trackId: string;
+  label: string;
+  lastMeetingDate: string | null;
+}
+
 export interface FacultyDashboardData {
   tracks: FacultyDashboardTrack[];
   proposalWindows: FacultyDashboardProposalWindow[];
@@ -68,6 +75,7 @@ export interface FacultyDashboardData {
   meetings: { upcoming: FacultyDashboardMeeting[]; upcomingCount: number };
   pendingRescheduleCount: number;
   pendingMeetingRequestCount: number;
+  staleSupervision: { count: number; total: number; units: FacultyDashboardStaleUnit[] };
 }
 
 /** /users/faculty-dashboard (P9A.5) — the faculty home action-queue aggregate. */

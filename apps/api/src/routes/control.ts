@@ -16,6 +16,7 @@ import { Panel } from '../models/Panel';
 import { getTrackGradeReleaseEligibility } from '../services/gradeReleaseEligibilityService';
 import { audit } from '../services/auditService';
 import { getTermIdsForInstitute, getInstituteIdForTrack } from '../services/instituteService';
+import { getInstituteTrackHealth } from '../services/instituteTrackHealthService';
 import mongoose from 'mongoose';
 
 const router: Router = Router();
@@ -735,6 +736,41 @@ router.get('/stats', authenticate, isCoordinatorAdminOrViewOnly, async (req: Req
 });
 
 /**
+ * @route   GET /api/v1/control/track-health
+ * @desc    Institute-wide, per-active-track lifecycle rollup (proposal /
+ *          application / submission / evaluation / meetings) — the shared
+ *          Home dashboard for institute-admin and coordinator. Both roles
+ *          have identical institute-wide scope (isCoordinator carries no
+ *          per-track assignment), so unlike /stats there's no admin
+ *          cross-institute fallback: this is a heavier roster×component
+ *          aggregation, and no in-scope caller invokes it as admin.
+ * @access  Private (Coordinator, Institute-Admin, Admin)
+ */
+router.get('/track-health', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
+  try {
+    const scopeInstituteId = req.user!.role === 'admin'
+      ? (req.query.instituteId as string | undefined)
+      : req.user!.instituteId;
+
+    if (!scopeInstituteId) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' }
+      });
+    }
+
+    const data = await getInstituteTrackHealth(scopeInstituteId);
+    res.json({ success: true, data });
+  } catch (error: any) {
+    logger.error('Get track health error:', error);
+    res.status(500).json({
+      success: false,
+      error: { code: 'GET_TRACK_HEALTH_FAILED', message: 'Failed to get track health' }
+    });
+  }
+});
+
+/**
  * @route   GET /api/v1/control/users/stats
  * @desc    Get user statistics
  * @access  Private (Coordinator, Admin)
@@ -750,6 +786,7 @@ router.get('/users/stats', authenticate, isCoordinatorAdminOrViewOnly, async (re
     const scopeInstituteId = req.user!.role === 'admin' ? undefined : req.user!.instituteId;
     const scopeQuery = scopeInstituteId ? { instituteId: scopeInstituteId } : {};
     const panelFilter = scopeInstituteId ? { termId: { $in: await getTermIdsForInstitute(scopeInstituteId) } } : {};
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     const [
       totalUsers,
@@ -757,7 +794,8 @@ router.get('/users/stats', authenticate, isCoordinatorAdminOrViewOnly, async (re
       totalFaculty,
       totalCoordinators,
       totalExternalEvaluators,
-      totalAdmins
+      totalAdmins,
+      recentSignups
     ] = await Promise.all([
       User.countDocuments(scopeQuery),
       User.countDocuments({ ...scopeQuery, role: 'student' }),
@@ -765,7 +803,9 @@ router.get('/users/stats', authenticate, isCoordinatorAdminOrViewOnly, async (re
       User.countDocuments({ ...scopeQuery, isCoordinator: true }),
       // Panelists (P6): distinct faculty currently sitting on any evaluation panel
       Panel.distinct('members.facultyId', panelFilter).then(ids => ids.length),
-      User.countDocuments({ ...scopeQuery, role: 'admin' })
+      User.countDocuments({ ...scopeQuery, role: 'admin' }),
+      // Institute-admin's "recent activity" widget — last 7 days, own institute only.
+      User.countDocuments({ ...scopeQuery, createdAt: { $gte: sevenDaysAgo } })
     ]);
 
     res.json({
@@ -774,7 +814,8 @@ router.get('/users/stats', authenticate, isCoordinatorAdminOrViewOnly, async (re
       totalFaculty,
       totalCoordinators,
       totalExternalEvaluators,
-      totalAdmins
+      totalAdmins,
+      recentSignups
     });
   } catch (error: any) {
     logger.error('Get user stats error:', error);
