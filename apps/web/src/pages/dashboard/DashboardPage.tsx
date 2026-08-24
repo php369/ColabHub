@@ -10,7 +10,6 @@ import { getAcademicYear } from '../../utils/academicYear';
 import { useApiQuery } from '../../hooks/api/useApiQuery';
 import { useDashboardData, useInvalidateDashboard } from '../../hooks/api/useDashboardData';
 import { useFacultyDashboard } from '../../hooks/api/useFacultyDashboard';
-import { useMyEvaluations } from '../../hooks/api/useMyEvaluations';
 import { displayNameForGreeting } from '../../utils/displayName';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 
@@ -102,9 +101,6 @@ export function DashboardPage() {
   const dashboardQuery = useDashboardData(!!user && isStudent);
   const dashboardData = (dashboardQuery.data ?? null) as DashboardData | null;
   const facultyQuery = useFacultyDashboard(!!user && isFaculty);
-  // Supplementary — deliberately not part of the loading/error gate below,
-  // the results card just doesn't render until it lands.
-  const evaluationsQuery = useMyEvaluations(!!user && isStudent);
   const invalidateDashboard = useInvalidateDashboard();
 
   useEffect(() => {
@@ -176,7 +172,6 @@ export function DashboardPage() {
               <StudentDashboard
                 user={user}
                 dashboardData={dashboardData}
-                evaluations={evaluationsQuery.data}
                 refreshData={invalidateDashboard}
               />
             )}

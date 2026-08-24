@@ -2,10 +2,9 @@ import { useMemo, useState, type ComponentType } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     FileText, CalendarClock, Users, ClipboardCheck, Video, RefreshCcw,
-    GraduationCap, ArrowRight, MapPin, Inbox, BarChart3, UserX, ChevronUp,
+    GraduationCap, ArrowRight, MapPin, Inbox, BarChart3,
 } from 'lucide-react';
 import { SurfaceCard } from '../../components/ui/SurfaceCard';
-import { MetricTile } from '../../components/ui/MetricTile';
 import { Progress } from '../../components/ui/Progress';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
@@ -30,7 +29,6 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
     const navigate = useNavigate();
     const tracks = data?.tracks ?? [];
     const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
-    const [showStale, setShowStale] = useState(false);
 
     const activeTrackId = selectedTrackId && tracks.some(t => t.trackId === selectedTrackId)
         ? selectedTrackId
@@ -84,12 +82,11 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
     const pendingMom = data.pendingMomApprovals.total;
     const upcomingCount = data.meetings.upcomingCount;
     const panelCount = data.panelDuties.assignmentCount;
-    const staleCount = data.staleSupervision.count;
 
     return (
         <div className="space-y-8 pb-4 animate-in fade-in slide-in-from-bottom-2 duration-500 motion-reduce:animate-none">
             {/* Metrics — always visible */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 sm:gap-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
                 <MetricTile
                     icon={FileText}
                     label="Pending applications"
@@ -118,42 +115,7 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                     onClick={() => navigate('/dashboard/faculty/panels')}
                     delay={150}
                 />
-                <MetricTile
-                    icon={UserX}
-                    label="Overdue check-ins"
-                    value={staleCount}
-                    onClick={staleCount > 0 ? () => setShowStale(v => !v) : undefined}
-                    delay={200}
-                />
             </div>
-
-            {showStale && staleCount > 0 && (
-                <SurfaceCard static className="p-4 sm:p-5">
-                    <div className="mb-3 flex items-center justify-between">
-                        <p className="text-sm font-semibold text-text">No recent meeting logged</p>
-                        <button
-                            type="button"
-                            onClick={() => setShowStale(false)}
-                            className="text-textSecondary hover:text-text"
-                            aria-label="Collapse"
-                        >
-                            <ChevronUp className="h-4 w-4" />
-                        </button>
-                    </div>
-                    <ul className="space-y-1.5">
-                        {data.staleSupervision.units.map(u => (
-                            <li key={u.unitId} className="flex items-center justify-between text-sm">
-                                <span className="text-text">{u.label}</span>
-                                <span className="text-xs text-textSecondary">
-                                    {u.lastMeetingDate
-                                        ? `Last met ${new Date(u.lastMeetingDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
-                                        : 'No meeting logged yet'}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
-                </SurfaceCard>
-            )}
 
             {(data.pendingRescheduleCount > 0 || data.pendingMeetingRequestCount > 0) && (
                 <SurfaceCard
@@ -417,6 +379,49 @@ export function FacultyDashboard({ data }: FacultyDashboardProps) {
                 </section>
             )}
         </div>
+    );
+}
+
+function MetricTile({
+    icon: Icon,
+    label,
+    value,
+    onClick,
+    delay = 0,
+}: {
+    icon: ComponentType<{ className?: string }>;
+    label: string;
+    value: number;
+    onClick: () => void;
+    delay?: number;
+}) {
+    return (
+        <Reveal delay={delay}>
+            <button
+                type="button"
+                onClick={onClick}
+                className="group relative w-full overflow-hidden rounded-lg border border-border bg-surface p-4 text-left transition-[border-color] duration-200 hover:border-primary/30 sm:p-5"
+            >
+                <div
+                    aria-hidden
+                    className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                    style={{
+                        background: 'radial-gradient(circle at 100% 0%, color-mix(in oklch, var(--primary) 8%, transparent) 0%, transparent 55%)',
+                    }}
+                />
+                <div className="relative">
+                    <div className="mb-3 flex items-center justify-between">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                            <Icon className="h-4 w-4" />
+                        </div>
+                        <span className="font-heading text-2xl font-bold tabular-nums leading-none text-text sm:text-3xl">
+                            {value}
+                        </span>
+                    </div>
+                    <p className="text-xs font-medium text-textSecondary">{label}</p>
+                </div>
+            </button>
+        </Reveal>
     );
 }
 

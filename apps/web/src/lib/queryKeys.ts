@@ -183,14 +183,10 @@ export const queryKeys = {
   control: {
     all: ['control'] as const,
     stats: () => ['control', 'stats'] as const,
-    /** Institute-wide, per-active-track lifecycle rollup — institute-admin/coordinator Home. */
-    trackHealth: () => ['control', 'track-health'] as const,
     panels: (trackId: string) => ['control', 'panels', trackId] as const,
     exports: () => ['control', 'exports'] as const,
     /** PanelsPage's swap-modal candidate pool — instituteId is the admin ControlPanel picker's selection (G8; undefined for every other role, server-scoped to their own institute). */
     facultyPool: (instituteId?: string | null) => ['control', 'faculty-pool', instituteId ?? 'own'] as const,
-    /** Institute-admin's users/stats aggregate (recentSignups etc.), same server-scoping as stats(). */
-    userStats: () => ['control', 'users-stats'] as const,
   },
 
   /** M3: institute-admin's own Billing page. */

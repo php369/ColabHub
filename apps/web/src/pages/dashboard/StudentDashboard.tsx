@@ -13,7 +13,6 @@ import { StudentMetrics } from './studentHome/StudentMetrics';
 import { TrackWorkspace } from './studentHome/TrackWorkspace';
 import type { TrackSummary } from './studentHome/types';
 import { getPriorityAction } from './studentHome/utils';
-import type { StudentEvaluationRecord } from '../../hooks/api/useMyEvaluations';
 
 interface StudentDashboardProps {
     user: { id?: string; _id?: string } | null;
@@ -22,8 +21,6 @@ interface StudentDashboardProps {
         applications?: unknown[];
         studentStatus?: { applicationsCount?: number; approvedApplications?: number };
     } | null;
-    /** Published, visibility-gated evaluation results — undefined while loading. */
-    evaluations?: StudentEvaluationRecord[];
     refreshData: () => void;
 }
 
@@ -31,7 +28,7 @@ interface StudentDashboardProps {
  * Student home — lifecycle-aware command centre. One workspace per active
  * track enrollment (D3: a student can hold more than one at once).
  */
-export function StudentDashboard({ user, dashboardData, evaluations, refreshData }: StudentDashboardProps) {
+export function StudentDashboard({ user, dashboardData, refreshData }: StudentDashboardProps) {
     const navigate = useNavigate();
     const tracks: TrackSummary[] = dashboardData?.tracks ?? [];
     const applications = (dashboardData?.applications ?? []) as Parameters<typeof ApplicationsSection>[0]['applications'];
@@ -123,7 +120,6 @@ export function StudentDashboard({ user, dashboardData, evaluations, refreshData
                 <TrackWorkspace
                     key={selectedTrack.enrollmentId}
                     track={selectedTrack}
-                    evaluation={evaluations?.find(e => e.trackId === selectedTrack.trackId)}
                     userId={userId}
                     trackPickerOptions={trackPickerOptions}
                     selectedTrackKey={activeEnrollmentId ?? undefined}
