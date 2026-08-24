@@ -5,10 +5,11 @@ import { useAuthStore } from '../../stores/authStore';
 import { LoginLayout } from '../../components/auth/LoginLayout';
 import { UnauthorizedCharacter3D } from '../../components/auth/UnauthorizedCharacter3D';
 import { ROUTES } from '../../utils/constants';
-import { consumeReturnTo } from '../../utils/googleOAuth';
+import { consumeReturnTo, consumeIsResume } from '../../utils/googleOAuth';
 import { ContactLink } from '../../components/ui/ContactLink';
 import { CheckCircle2, RefreshCw, Mail, Home } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { toast } from 'sonner';
 
 interface AuthError {
   message: string;
@@ -62,6 +63,12 @@ export function AuthCallbackPage() {
 
         // Show success state for 2 seconds before redirecting
         setAuthState('success');
+
+        // Only surface this after a "Resume session" click from the inactivity
+        // overlay — a fresh sign-in has nothing to "welcome back" to yet.
+        if (consumeIsResume()) {
+          toast.info('Welcome back — your progress was saved.');
+        }
 
         const returnTo = consumeReturnTo();
         const signedIn = useAuthStore.getState().user;

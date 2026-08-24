@@ -277,13 +277,6 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     }, [user, restored]);
 
     useEffect(() => {
-        if (restored && (draft.stepIndex > 0 || draft.firstName || draft.mobileNumber)) {
-            toast.info('Welcome back — your progress was saved.');
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
-    useEffect(() => {
         if (otpCooldownSec <= 0) return undefined;
         const timer = setInterval(() => {
             setOtpCooldownSec((s) => {

@@ -9,8 +9,9 @@ import { sessionAuthority } from '../lib/sessionAuthority';
  */
 
 export const AUTH_RETURN_TO_KEY = 'auth_return_to';
+export const AUTH_RESUME_KEY = 'auth_is_resume';
 
-export function redirectToGoogleLogin(options: { rememberMe?: boolean; returnTo?: string } = {}): void {
+export function redirectToGoogleLogin(options: { rememberMe?: boolean; returnTo?: string; isResume?: boolean } = {}): void {
   if (!GOOGLE_CLIENT_ID) {
     console.error('Google Client ID is not configured');
     return;
@@ -47,6 +48,12 @@ export function redirectToGoogleLogin(options: { rememberMe?: boolean; returnTo?
     sessionStorage.removeItem(AUTH_RETURN_TO_KEY);
   }
 
+  if (options.isResume) {
+    sessionStorage.setItem(AUTH_RESUME_KEY, 'true');
+  } else {
+    sessionStorage.removeItem(AUTH_RESUME_KEY);
+  }
+
   const params = new URLSearchParams(oauthParams);
   window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 }
@@ -57,4 +64,12 @@ export function consumeReturnTo(): string | null {
   const value = sessionStorage.getItem(AUTH_RETURN_TO_KEY);
   sessionStorage.removeItem(AUTH_RETURN_TO_KEY);
   return value && value.startsWith(ROUTES.DASHBOARD) ? value : null;
+}
+
+/** Read-and-clear whether this login was a "Resume session" click from the
+ *  inactivity overlay, as opposed to a fresh sign-in from the login page. */
+export function consumeIsResume(): boolean {
+  const value = sessionStorage.getItem(AUTH_RESUME_KEY);
+  sessionStorage.removeItem(AUTH_RESUME_KEY);
+  return value === 'true';
 }

@@ -18,6 +18,7 @@ export function SessionExpiredOverlay() {
   const handleResumeSession = () => {
     redirectToGoogleLogin({
       returnTo: `${window.location.pathname}${window.location.search}`,
+      isResume: true,
     });
   };
 
