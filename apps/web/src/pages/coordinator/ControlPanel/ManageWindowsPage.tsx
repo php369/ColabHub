@@ -7,7 +7,7 @@ import { WindowsList } from './components/WindowManagement/WindowsList';
 import { WindowCreationModal } from './components/WindowManagement/WindowCreationModal';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Button } from '../../../components/ui/Button';
-import { formatDateForDisplay } from './utils/dateTimeUtils';
+import { formatDateForDisplay, formatToLocalDateTime } from './utils/dateTimeUtils';
 
 // Hooks
 import { useWindowManagement } from './hooks/useWindowManagement';
@@ -37,6 +37,10 @@ export function ManageWindowsPage() {
     const [formLoading, setFormLoading] = useState(false);
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [selectedWindowIds, setSelectedWindowIds] = useState<string[]>([]);
+    const [windowToEnd, setWindowToEnd] = useState<Window | null>(null);
+    const [windowToReopen, setWindowToReopen] = useState<Window | null>(null);
+    const [reopenEndDate, setReopenEndDate] = useState('');
+    const [actionLoading, setActionLoading] = useState(false);
 
     const { instituteId, isAdminScope, setInstituteId } = useInstituteScope();
     // Admin-only fetch (GET /institutes/admin) — same guard as every other
@@ -54,6 +58,8 @@ export function ManageWindowsPage() {
         createWindow,
         deleteWindow,
         deleteMultipleWindows,
+        endWindowNow,
+        reopenWindow,
         prepareEditWindow
     } = useWindowManagement(instituteId);
 
@@ -131,6 +137,32 @@ export function ManageWindowsPage() {
             setShowDeleteModal(false);
             setWindowToDelete(null);
         }
+    };
+
+    const handleEndWindow = (window: Window) => {
+        setWindowToEnd(window);
+    };
+
+    const confirmEndWindow = async () => {
+        if (!windowToEnd) return;
+        setActionLoading(true);
+        const success = await endWindowNow(windowToEnd._id);
+        setActionLoading(false);
+        if (success) setWindowToEnd(null);
+    };
+
+    const handleReopenWindow = (window: Window) => {
+        setWindowToReopen(window);
+        // Default to a week from now — the coordinator adjusts before confirming.
+        setReopenEndDate(formatToLocalDateTime(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)));
+    };
+
+    const confirmReopenWindow = async () => {
+        if (!windowToReopen || !reopenEndDate) return;
+        setActionLoading(true);
+        const success = await reopenWindow(windowToReopen._id, new Date(reopenEndDate).toISOString());
+        setActionLoading(false);
+        if (success) setWindowToReopen(null);
     };
 
     const handleSelectWindow = (id: string, selected: boolean) => {
@@ -281,6 +313,8 @@ export function ManageWindowsPage() {
                 onShowInactiveToggle={setShowInactiveWindows}
                 onEditWindow={handleEditWindow}
                 onDeleteWindow={handleDeleteWindow}
+                onEndWindow={handleEndWindow}
+                onReopenWindow={handleReopenWindow}
                 onCreateWindow={() => navigate('../individual')}
                 selectedIds={selectedWindowIds}
                 onSelectChange={handleSelectWindow}
@@ -367,6 +401,83 @@ export function ManageWindowsPage() {
                                 </p>
                             </div>
                         )}
+                    </div>
+                }
+            />
+
+            {/* End now — closes an open window at this moment so another can open. */}
+            <ConfirmDialog
+                open={!!windowToEnd}
+                onOpenChange={(open) => {
+                    if (actionLoading) return;
+                    if (!open) setWindowToEnd(null);
+                }}
+                onConfirm={confirmEndWindow}
+                title="End this window now?"
+                confirmText="End window"
+                description={
+                    <div className="space-y-3 text-left">
+                        <p>
+                            This closes the window immediately, at the current time, instead of waiting
+                            for its scheduled end. Anything it gates stops being available right away.
+                        </p>
+                        {windowToEnd && (
+                            <div className="rounded-lg border bg-muted/40 p-3 text-xs space-y-1">
+                                <div className="text-sm font-medium text-foreground capitalize">
+                                    {windowToEnd.windowType.replace('_', ' ')}
+                                </div>
+                                <div className="text-muted-foreground">
+                                    Was scheduled to end {formatDateForDisplay(windowToEnd.endDate)}
+                                </div>
+                            </div>
+                        )}
+                        <p className="text-xs text-textSecondary">
+                            You can reopen it later — the run it just finished is kept on record.
+                        </p>
+                    </div>
+                }
+            />
+
+            {/* Reopen — starts a fresh run on a closed window. */}
+            <ConfirmDialog
+                open={!!windowToReopen}
+                onOpenChange={(open) => {
+                    if (actionLoading) return;
+                    if (!open) setWindowToReopen(null);
+                }}
+                onConfirm={confirmReopenWindow}
+                title="Reopen this window?"
+                confirmText="Reopen window"
+                description={
+                    <div className="space-y-3 text-left">
+                        <p>
+                            The window reopens now and runs until the time you choose. Its previous run
+                            is kept on record rather than overwritten.
+                        </p>
+                        {windowToReopen && (
+                            <div className="rounded-lg border bg-muted/40 p-3 text-xs space-y-1">
+                                <div className="text-sm font-medium text-foreground capitalize">
+                                    {windowToReopen.windowType.replace('_', ' ')}
+                                </div>
+                                <div className="text-muted-foreground">
+                                    Previous run ended {formatDateForDisplay(windowToReopen.endDate)}
+                                </div>
+                            </div>
+                        )}
+                        <label className="block space-y-1">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-textSecondary">
+                                New end date
+                            </span>
+                            <input
+                                type="datetime-local"
+                                value={reopenEndDate}
+                                onChange={(e) => setReopenEndDate(e.target.value)}
+                                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text"
+                            />
+                        </label>
+                        <p className="text-xs text-textSecondary">
+                            Only one window can be open per track — end the current one first if this is refused.
+                        </p>
                     </div>
                 }
             />

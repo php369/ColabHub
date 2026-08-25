@@ -50,66 +50,6 @@ export class WindowService {
   }
 
   /**
-   * Delete all ended windows (windows that have passed their end date)
-   * @returns Number of deleted windows
-   */
-  static async deleteEndedWindows(): Promise<{ deleted: number }> {
-    try {
-      logger.info('Starting deleteEndedWindows process...');
-
-      // First update all window statuses to ensure accuracy
-      const updateResult = await this.updateWindowStatuses();
-      logger.info(`Updated ${updateResult.updated} window statuses before deletion`);
-
-      const now = new Date();
-
-      // Only delete windows that have ended (past their end date)
-      // This excludes upcoming windows which are also inactive but haven't started yet
-      const endedWindowsQuery = { endDate: { $lt: now } };
-
-      // Get count of ended windows before deletion
-      const endedCount = await Window.countDocuments(endedWindowsQuery);
-      logger.info(`Found ${endedCount} ended windows to delete`);
-
-      if (endedCount === 0) {
-        logger.info('No ended windows to delete');
-        return { deleted: 0 };
-      }
-
-      // Delete all ended windows
-      const result = await Window.deleteMany(endedWindowsQuery);
-
-      logger.info(`Successfully deleted ${result.deletedCount} ended windows`);
-
-      return { deleted: result.deletedCount };
-    } catch (error) {
-      logger.error('Error deleting ended windows:', error);
-      logger.error('Error details:', {
-        name: (error as Error).name,
-        message: (error as Error).message,
-        stack: (error as Error).stack
-      });
-      throw error;
-    }
-  }
-
-  /**
-   * Get count of ended windows (windows that have passed their end date)
-   */
-  static async getEndedWindowsCount(): Promise<number> {
-    try {
-      // First update statuses
-      await this.updateWindowStatuses();
-
-      const now = new Date();
-      return await Window.countDocuments({ endDate: { $lt: now } });
-    } catch (error) {
-      logger.error('Error getting ended windows count:', error);
-      throw error;
-    }
-  }
-
-  /**
    * Check if a specific window is active for a track (and optionally one DOM component)
    */
   static async isWindowActive(
@@ -193,11 +133,20 @@ export class WindowService {
   }
 
   /**
-   * Update a window
+   * Update a window.
+   *
+   * Deliberately load-modify-save rather than findByIdAndUpdate: the latter
+   * bypasses Mongoose pre-save hooks, which meant neither the "end must be
+   * after start" validator nor the `isActive` recompute ever ran on this path —
+   * an end-before-start window could be persisted through it.
    */
   static async updateWindow(windowId: string, updateData: any) {
     try {
-      const window = await Window.findByIdAndUpdate(windowId, updateData, { new: true });
+      const window = await Window.findById(windowId);
+      if (!window) return null;
+
+      Object.assign(window, updateData);
+      await window.save();
       return window;
     } catch (error) {
       logger.error('Error updating window:', error);
@@ -313,8 +262,6 @@ export class WindowService {
 // look closed; re-thrown as a 500 by others, e.g. GET /windows?trackId=).
 // Found and fixed in P5 while wiring the report pipeline's window guard.
 export const updateWindowStatuses = WindowService.updateWindowStatuses.bind(WindowService);
-export const deleteEndedWindows = WindowService.deleteEndedWindows.bind(WindowService);
-export const getEndedWindowsCount = WindowService.getEndedWindowsCount.bind(WindowService);
 export const isWindowActive = WindowService.isWindowActive.bind(WindowService);
 export const hasWindowOpened = WindowService.hasWindowOpened.bind(WindowService);
 export const createWindow = WindowService.createWindow.bind(WindowService);

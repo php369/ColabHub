@@ -1,9 +1,8 @@
-import { Edit2, Trash2 } from 'lucide-react';
+import { Edit2, Trash2, StopCircle, RotateCcw } from 'lucide-react';
 import { Window } from '../../types';
 import { getWindowStatus } from '../../utils/windowHelpers';
 import { formatDateForDisplay } from '../../utils/dateTimeUtils';
 import { AnimatedCheckbox } from './AnimatedCheckbox';
-import { useUserRole } from '../../../../../stores/authStore';
 
 interface WindowCardProps {
   window: Window;
@@ -11,15 +10,19 @@ interface WindowCardProps {
   componentName?: string;
   onEdit: (window: Window) => void;
   onDelete: (window: Window) => void;
+  onEndNow: (window: Window) => void;
+  onReopen: (window: Window) => void;
   isSelected?: boolean;
   onSelect?: (id: string, selected: boolean) => void;
 }
 
-export function WindowCard({ window, trackLabel, componentName, onEdit, onDelete, isSelected, onSelect }: WindowCardProps) {
+export function WindowCard({
+  window, trackLabel, componentName, onEdit, onDelete, onEndNow, onReopen, isSelected, onSelect,
+}: WindowCardProps) {
   const { isActive, hasEnded, isUpcoming } = getWindowStatus(window);
-  const userRole = useUserRole();
-  const isAdmin = userRole === 'admin';
-  const canEdit = !hasEnded || isAdmin;
+  // Ended windows are editable by coordinators too, not just admins — correcting
+  // or reopening a closed window is a normal end-of-term operation.
+  const previousRuns = window.previousRuns ?? [];
 
   return (
     <div
@@ -95,15 +98,46 @@ export function WindowCard({ window, trackLabel, componentName, onEdit, onDelete
               <span className="font-medium text-text">{formatDateForDisplay(window.endDate)}</span>
             </div>
           </div>
+
+          {/* Earlier runs, when this window has been reopened at least once. */}
+          {previousRuns.length > 0 && (
+            <div className="mt-2 pt-2 border-t border-border/60">
+              {previousRuns.map((run, i) => (
+                <div key={i} className="flex items-center gap-2 text-xs text-textSecondary">
+                  <span className="font-semibold text-textSecondary/70 uppercase tracking-wider">
+                    Run {i + 1}
+                  </span>
+                  <span>
+                    {formatDateForDisplay(run.startDate)} — {formatDateForDisplay(run.endDate)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
       <div className="flex items-center gap-2 self-end sm:self-center shrink-0 sm:pl-4 sm:border-l sm:border-border">
         <button
-          onClick={() => onEdit(window)}
-          disabled={!canEdit}
+          onClick={() => onEndNow(window)}
+          disabled={!isActive}
+          className="p-2 text-textSecondary hover:text-warning hover:bg-warning/10 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+          title={isActive ? 'End this window now' : 'Only an open window can be ended'}
+        >
+          <StopCircle className="w-4 h-4" />
+        </button>
+        <button
+          onClick={() => onReopen(window)}
+          disabled={!hasEnded}
           className="p-2 text-textSecondary hover:text-primary hover:bg-primary/10 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-          title={!canEdit ? 'Cannot edit ended window' : 'Edit window'}
+          title={hasEnded ? 'Reopen this window' : 'Only a closed window can be reopened'}
+        >
+          <RotateCcw className="w-4 h-4" />
+        </button>
+        <button
+          onClick={() => onEdit(window)}
+          className="p-2 text-textSecondary hover:text-primary hover:bg-primary/10 rounded-lg transition-all"
+          title="Edit window"
         >
           <Edit2 className="w-4 h-4" />
         </button>

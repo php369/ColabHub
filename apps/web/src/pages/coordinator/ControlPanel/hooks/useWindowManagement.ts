@@ -155,6 +155,42 @@ export const useWindowManagement = (instituteId?: string | null) => {
     }
   };
 
+  const endWindowMutation = useApiMutation<unknown, string>(
+    (windowId) => api.post(`/control/windows/${windowId}/end`, {}),
+    {
+      invalidates: [queryKeys.windows.all],
+      successMessage: 'Window ended',
+    }
+  );
+
+  /** Close an open window at this moment, freeing the track for another. */
+  const endWindowNow = async (windowId: string) => {
+    try {
+      await endWindowMutation.mutateAsync(windowId);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const reopenWindowMutation = useApiMutation<unknown, { windowId: string; endDate: string }>(
+    ({ windowId, endDate }) => api.post(`/control/windows/${windowId}/reopen`, { endDate }),
+    {
+      invalidates: [queryKeys.windows.all],
+      successMessage: 'Window reopened',
+    }
+  );
+
+  /** Start a fresh run on a closed window; the finished run is archived server-side. */
+  const reopenWindow = async (windowId: string, endDate: string) => {
+    try {
+      await reopenWindowMutation.mutateAsync({ windowId, endDate });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const prepareEditWindow = (window: Window): WindowForm => {
     const startDate = new Date(window.startDate);
     const endDate = new Date(window.endDate);
@@ -177,12 +213,16 @@ export const useWindowManagement = (instituteId?: string | null) => {
       upsertWindowMutation.isPending ||
       bulkCreateMutation.isPending ||
       deleteWindowMutation.isPending ||
-      deleteMultipleWindowsMutation.isPending,
+      deleteMultipleWindowsMutation.isPending ||
+      endWindowMutation.isPending ||
+      reopenWindowMutation.isPending,
     refreshWindows,
     createWindow,
     createWindowsBulk,
     deleteWindow,
     deleteMultipleWindows,
+    endWindowNow,
+    reopenWindow,
     prepareEditWindow,
   };
 };

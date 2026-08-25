@@ -16,6 +16,12 @@ import { Panel } from '../models/Panel';
 import { getTrackGradeReleaseEligibility } from '../services/gradeReleaseEligibilityService';
 import { audit } from '../services/auditService';
 import { getTermIdsForInstitute, getInstituteIdForTrack } from '../services/instituteService';
+import {
+  assertWindowSchedulable,
+  schedulingErrorResponse,
+  endWindowNow,
+  reopenWindow,
+} from '../services/windowSchedulingService';
 import mongoose from 'mongoose';
 
 const router: Router = Router();
@@ -55,6 +61,17 @@ async function resolveWindowScopeInstituteId(req: Request): Promise<string | und
     return req.query.instituteId as string | undefined;
   }
   return req.user?.instituteId;
+}
+
+/**
+ * G8 institute gate for a track-scoped window action — admin is cross-institute,
+ * everyone else is pinned to their own institute. Same rule the create/update
+ * window handlers apply inline; extracted so the end/reopen actions can reuse it.
+ */
+async function assertTrackVisibleToCaller(trackId: string, req: Request): Promise<boolean> {
+  if (req.user!.role === 'admin') return true;
+  const owningInstituteId = await getInstituteIdForTrack(trackId);
+  return !!owningInstituteId && owningInstituteId === req.user!.instituteId;
 }
 
 /**
@@ -179,33 +196,15 @@ router.post('/windows', authenticate, isCoordinatorOrAdmin, async (req: Request,
       });
     }
 
-    // Check for overlapping windows
-    const query: any = {
-      windowType,
+    // Scheduling rules (one window per track/type/component, no overlap on the
+    // track) live in windowSchedulingService — never re-implemented per route.
+    await assertWindowSchedulable({
       trackId,
-      $or: [
-        { startDate: { $lte: new Date(endDate) }, endDate: { $gte: new Date(startDate) } }
-      ]
-    };
-
-    // Only add componentKey to query if it's provided
-    if (componentKey) {
-      query.componentKey = componentKey;
-    } else {
-      query.componentKey = { $in: [null, undefined] };
-    }
-
-    const overlapping = await Window.findOne(query);
-
-    if (overlapping) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'WINDOW_OVERLAP',
-          message: 'Window overlaps with existing window'
-        }
-      });
-    }
+      windowType,
+      componentKey,
+      startDate: new Date(startDate),
+      endDate: new Date(endDate),
+    });
 
     const window = new Window({
       windowType,
@@ -225,6 +224,10 @@ router.post('/windows', authenticate, isCoordinatorOrAdmin, async (req: Request,
       data: window
     });
   } catch (error: any) {
+    const scheduling = schedulingErrorResponse(error);
+    if (scheduling) {
+      return res.status(scheduling.status).json(scheduling.body);
+    }
     logger.error('Create window error:', error);
     logger.error('Error details:', {
       name: error.name,
@@ -272,19 +275,22 @@ router.put('/windows/:id', authenticate, isCoordinatorOrAdmin, async (req: Reque
       }
     }
 
-    // Validate dates if provided
-    if (startDate && endDate && new Date(endDate) <= new Date(startDate)) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'INVALID_DATES',
-          message: 'End date must be after start date'
-        }
-      });
-    }
+    // Editing corrects the CURRENT run in place; it never archives a run. Only
+    // the explicit /reopen action does that.
+    const nextStart = startDate ? new Date(startDate) : window.startDate;
+    const nextEnd = endDate ? new Date(endDate) : window.endDate;
 
-    if (startDate) window.startDate = new Date(startDate);
-    if (endDate) window.endDate = new Date(endDate);
+    await assertWindowSchedulable({
+      windowId: window._id,
+      trackId: window.trackId,
+      windowType: window.windowType,
+      componentKey: window.componentKey,
+      startDate: nextStart,
+      endDate: nextEnd,
+    });
+
+    window.startDate = nextStart;
+    window.endDate = nextEnd;
 
     await window.save();
 
@@ -294,6 +300,10 @@ router.put('/windows/:id', authenticate, isCoordinatorOrAdmin, async (req: Reque
       data: window
     });
   } catch (error: any) {
+    const scheduling = schedulingErrorResponse(error);
+    if (scheduling) {
+      return res.status(scheduling.status).json(scheduling.body);
+    }
     logger.error('Update window error:', error);
     res.status(400).json({
       success: false,
@@ -301,6 +311,101 @@ router.put('/windows/:id', authenticate, isCoordinatorOrAdmin, async (req: Reque
         code: 'UPDATE_WINDOW_FAILED',
         message: error.message || 'Failed to update window'
       }
+    });
+  }
+});
+
+/**
+ * @route   POST /api/v1/control/windows/:id/end
+ * @desc    End an open window immediately (endDate = now), so another window on
+ *          the track can be opened. Only valid while the window is open.
+ * @access  Private (Coordinator, Institute-Admin, Admin)
+ */
+router.post('/windows/:id/end', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
+  try {
+    const existing = await Window.findById(req.params.id).select('trackId').lean();
+    if (!existing || !(await assertTrackVisibleToCaller(existing.trackId.toString(), req))) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'WINDOW_NOT_FOUND', message: 'Window not found' }
+      });
+    }
+
+    const before = await Window.findById(req.params.id).lean();
+    const window = await endWindowNow(req.params.id);
+
+    await audit({
+      req,
+      action: 'window.end',
+      entity: 'Window',
+      entityId: window._id,
+      before,
+      after: window.toJSON(),
+      termId: window.termId,
+    });
+
+    res.json({ success: true, message: 'Window ended', data: window });
+  } catch (error: any) {
+    const scheduling = schedulingErrorResponse(error);
+    if (scheduling) {
+      return res.status(scheduling.status).json(scheduling.body);
+    }
+    logger.error('End window error:', error);
+    res.status(400).json({
+      success: false,
+      error: { code: 'END_WINDOW_FAILED', message: error.message || 'Failed to end window' }
+    });
+  }
+});
+
+/**
+ * @route   POST /api/v1/control/windows/:id/reopen
+ * @desc    Reopen a closed window: archives the finished run into previousRuns
+ *          and starts a new one at now. Requires no other window to be open on
+ *          the track (end that one first).
+ * @access  Private (Coordinator, Institute-Admin, Admin)
+ */
+router.post('/windows/:id/reopen', authenticate, isCoordinatorOrAdmin, async (req: Request, res: Response) => {
+  try {
+    const { endDate } = req.body;
+    if (!endDate) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'MISSING_REQUIRED_FIELDS', message: 'endDate is required' }
+      });
+    }
+
+    const existing = await Window.findById(req.params.id).select('trackId').lean();
+    if (!existing || !(await assertTrackVisibleToCaller(existing.trackId.toString(), req))) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'WINDOW_NOT_FOUND', message: 'Window not found' }
+      });
+    }
+
+    const before = await Window.findById(req.params.id).lean();
+    const window = await reopenWindow(req.params.id, new Date(endDate));
+
+    await audit({
+      req,
+      action: 'window.reopen',
+      entity: 'Window',
+      entityId: window._id,
+      before,
+      after: window.toJSON(),
+      termId: window.termId,
+    });
+
+    res.json({ success: true, message: 'Window reopened', data: window });
+  } catch (error: any) {
+    const scheduling = schedulingErrorResponse(error);
+    if (scheduling) {
+      return res.status(scheduling.status).json(scheduling.body);
+    }
+    logger.error('Reopen window error:', error);
+    res.status(400).json({
+      success: false,
+      error: { code: 'REOPEN_WINDOW_FAILED', message: error.message || 'Failed to reopen window' }
     });
   }
 });

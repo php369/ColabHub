@@ -1,5 +1,15 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
+/**
+ * One completed open period of a window, archived when the window is reopened.
+ * Called a "run", never a "phase" — proposal/application/submission/assessment
+ * are the phases, and overloading that word here would be actively confusing.
+ */
+export interface IWindowRun {
+  startDate: Date;
+  endDate: Date;
+}
+
 export interface IWindow extends Document {
   _id: mongoose.Types.ObjectId;
   windowType: 'proposal' | 'application' | 'submission' | 'assessment';
@@ -7,8 +17,20 @@ export interface IWindow extends Document {
   trackId: mongoose.Types.ObjectId; // TermTrack the window belongs to
   /** DOM component key from the track (for submission/assessment windows) */
   componentKey?: string;
+  /**
+   * The CURRENT run. Every consumer in the codebase reads these two fields as a
+   * single interval (classifyWindow, isWindowActive, deadline reminders, the
+   * /stats deadline query) — reopening archives the old interval into
+   * `previousRuns` rather than widening these, so all of that keeps working.
+   */
   startDate: Date;
   endDate: Date;
+  /**
+   * Append-only history of earlier runs, oldest first. Absent on windows that
+   * have never been reopened. A record, never a gate: overlap validation
+   * deliberately ignores it (see windowSchedulingService).
+   */
+  previousRuns?: IWindowRun[];
   isActive: boolean; // Computed based on current time
   createdBy: mongoose.Types.ObjectId; // Coordinator
   createdAt: Date;
@@ -44,6 +66,18 @@ const WindowSchema = new Schema<IWindow>({
   endDate: {
     type: Date,
     required: true
+  },
+  previousRuns: {
+    type: [
+      new Schema<IWindowRun>(
+        {
+          startDate: { type: Date, required: true },
+          endDate: { type: Date, required: true }
+        },
+        { _id: false }
+      )
+    ],
+    default: undefined
   },
   isActive: {
     type: Boolean,

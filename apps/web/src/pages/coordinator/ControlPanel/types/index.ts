@@ -71,14 +71,23 @@ export interface TrackOption {
   label: string; // e.g. "UROP — 2026-27 Odd Semester"
 }
 
+/** One completed open period, archived when the window was reopened. */
+export interface WindowRun {
+  startDate: string;
+  endDate: string;
+}
+
 export interface Window {
   _id: string;
   windowType: WindowType;
   termId: string;
   trackId: string;
   componentKey?: string;
+  /** The current run — startDate/endDate always describe the live interval. */
   startDate: string;
   endDate: string;
+  /** Earlier runs, oldest first; absent unless the window has been reopened. */
+  previousRuns?: WindowRun[];
   isActive?: boolean;
   createdBy?: { _id: string; name: string; email: string } | string;
 }

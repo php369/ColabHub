@@ -13,6 +13,10 @@ import {
 import { Window } from '../models/Window';
 import { audit } from '../services/auditService';
 import { getInstituteIdForTrack } from '../services/instituteService';
+import {
+    assertWindowSchedulable,
+    schedulingErrorResponse,
+} from '../services/windowSchedulingService';
 import { logger } from '../utils/logger';
 
 /** G8: non-admin coordinators may only touch windows on their own institute's tracks. */
@@ -181,6 +185,15 @@ router.post('/', authenticate, authorize('coordinator', 'institute-admin'), asyn
             return;
         }
 
+        // Same scheduling rules as /control/windows — one shared validator.
+        await assertWindowSchedulable({
+            trackId: track._id,
+            windowType,
+            componentKey,
+            startDate: new Date(startDate),
+            endDate: new Date(endDate),
+        });
+
         const window = await createWindow({
             windowType,
             termId: track.termId,
@@ -197,20 +210,13 @@ router.post('/', authenticate, authorize('coordinator', 'institute-admin'), asyn
             message: 'Window created successfully',
         });
     } catch (error: any) {
-        logger.error('Error creating window:', error);
-
-        if (error.message?.includes('overlap')) {
-            res.status(409).json({
-                success: false,
-                error: {
-                    code: 'WINDOW_OVERLAP',
-                    message: error.message,
-                    timestamp: new Date().toISOString(),
-                },
-            });
+        const scheduling = schedulingErrorResponse(error);
+        if (scheduling) {
+            res.status(scheduling.status).json(scheduling.body);
             return;
         }
 
+        logger.error('Error creating window:', error);
         res.status(500).json({
             success: false,
             error: {
@@ -251,6 +257,24 @@ router.put('/:id', authenticate, authorize('coordinator', 'institute-admin'), as
             return;
         }
 
+        // Date changes go through the shared scheduling rules. `previousRuns` is
+        // never writable from here — only the /reopen action archives a run.
+        delete updates.previousRuns;
+        delete updates.isActive;
+
+        const nextStart = updates.startDate ? new Date(updates.startDate) : before.startDate;
+        const nextEnd = updates.endDate ? new Date(updates.endDate) : before.endDate;
+        if (updates.startDate || updates.endDate) {
+            await assertWindowSchedulable({
+                windowId: id,
+                trackId: before.trackId,
+                windowType: before.windowType,
+                componentKey: before.componentKey,
+                startDate: nextStart,
+                endDate: nextEnd,
+            });
+        }
+
         const window = await updateWindow(id, updates);
 
         if (!window) {
@@ -281,6 +305,11 @@ router.put('/:id', authenticate, authorize('coordinator', 'institute-admin'), as
             message: 'Window updated successfully',
         });
     } catch (error) {
+        const scheduling = schedulingErrorResponse(error);
+        if (scheduling) {
+            res.status(scheduling.status).json(scheduling.body);
+            return;
+        }
         logger.error('Error updating window:', error);
         res.status(500).json({
             success: false,

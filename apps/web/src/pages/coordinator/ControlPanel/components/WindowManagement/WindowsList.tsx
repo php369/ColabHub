@@ -17,6 +17,8 @@ interface WindowsListProps {
   onShowInactiveToggle: (show: boolean) => void;
   onEditWindow: (window: Window) => void;
   onDeleteWindow: (window: Window) => void;
+  onEndWindow: (window: Window) => void;
+  onReopenWindow: (window: Window) => void;
   onCreateWindow: () => void;
   selectedIds?: string[];
   onSelectChange?: (id: string, selected: boolean) => void;
@@ -31,6 +33,8 @@ export function WindowsList({
   onShowInactiveToggle,
   onEditWindow,
   onDeleteWindow,
+  onEndWindow,
+  onReopenWindow,
   onCreateWindow,
   selectedIds = [],
   onSelectChange,
@@ -201,6 +205,8 @@ export function WindowsList({
                               : undefined}
                             onEdit={onEditWindow}
                             onDelete={onDeleteWindow}
+                            onEndNow={onEndWindow}
+                            onReopen={onReopenWindow}
                             isSelected={selectedIds.includes(window._id)}
                             onSelect={onSelectChange}
                           />
