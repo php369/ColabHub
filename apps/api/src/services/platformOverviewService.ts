@@ -71,8 +71,8 @@ export async function getPlatformOverview(): Promise<PlatformOverview> {
     sumPaid(startOfLastMonth, startOfThisMonth),
     Institute.countDocuments({ status: 'active' }),
     Institute.countDocuments({ status: 'active', approvedAt: { $gte: thirtyDaysAgo } }),
-    // lastSeen is written at login, so this is "signed in recently" — the UI
-    // must not claim more than that.
+    // lastSeen is refreshed on authenticated requests (activityTracker), so
+    // this is genuine activity rather than just logins.
     User.countDocuments({ lastSeen: { $gte: sevenDaysAgo } }),
     User.countDocuments({ lastSeen: { $gte: thirtyDaysAgo } }),
     Institute.find({ accessState: { $in: ATTENTION_STATES } }).select('name accessState'),

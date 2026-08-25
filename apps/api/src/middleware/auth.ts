@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { verifyAccessToken, extractTokenFromHeader } from '../services/jwtService';
 import { getAuthContext } from '../services/roleService';
+import { touchLastSeen } from '../services/activityTracker';
 import type { EffectiveRole } from '../services/authService';
 import { getInstituteByIdCached, getEffectiveAccessState } from '../services/instituteService';
 import { isBillingDeskOpen, isExportGrantActive } from '../services/paymentGateway/billingLifecycle';
@@ -63,6 +64,11 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
     }
 
     req.user = { ...ctx };
+
+    // Bookkeeping only — heavily throttled in-process, never awaited, and it
+    // must never affect whether this request succeeds. Hooked here rather than
+    // in optionalAuth: this path means the caller deliberately used the app.
+    touchLastSeen(ctx.id);
 
     // M1/MD2: re-derived every request, never trusted from a client claim or
     // a stale value — same discipline as G14's isDnsVerificationComplete.

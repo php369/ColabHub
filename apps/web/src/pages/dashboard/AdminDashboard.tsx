@@ -136,9 +136,8 @@ export function AdminDashboard() {
                         <p className="font-heading text-2xl font-bold tabular-nums text-text sm:text-3xl">
                             {overview.activeUsers.weekly}
                         </p>
-                        {/* lastSeen is written at login, so this is sign-ins, not sessions. */}
                         <p className="mt-1 text-xs text-textSecondary">
-                            Signed in this week · {overview.activeUsers.monthly} this month
+                            Active this week · {overview.activeUsers.monthly} this month
                         </p>
                     </SurfaceCard>
                 </Reveal>
