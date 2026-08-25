@@ -7,7 +7,7 @@ import { UnauthorizedCharacter3D } from '../../components/auth/UnauthorizedChara
 import { ROUTES } from '../../utils/constants';
 import { consumeReturnTo, consumeIsResume } from '../../utils/googleOAuth';
 import { ContactLink } from '../../components/ui/ContactLink';
-import { CheckCircle2, RefreshCw, Mail, Home } from 'lucide-react';
+import { CheckCircle2, RefreshCw, Mail, Home, WifiOff } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 
@@ -93,7 +93,19 @@ export function AuthCallbackPage() {
         let code: string | undefined;
         let details: any;
 
-        if (err instanceof Error) {
+        // A pure network failure (request never reached the server — the
+        // authorization code is still unused) is not an authorization problem.
+        // Most common cause: DNS hasn't reconnected yet right after the device
+        // wakes from sleep. Surface this honestly instead of the "not
+        // authorized" messaging, which reads as if the account was rejected.
+        const isNetworkFailure = err instanceof Error
+          && (err.message.includes('Failed to fetch') || err.message.includes('NetworkError') || err.message.includes('network'));
+
+        if (isNetworkFailure) {
+          errorMessage = 'Connection problem';
+          guidance = 'We couldn\'t reach the server — this usually happens right after your device wakes up and the network is still reconnecting. Please check your connection and try again.';
+          code = 'NETWORK_ERROR';
+        } else if (err instanceof Error) {
           try {
             // Try to parse JSON error response
             const errorData = JSON.parse(err.message);
@@ -202,11 +214,17 @@ export function AuthCallbackPage() {
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
               className="w-full max-w-sm mx-auto text-center space-y-6"
             >
-              <UnauthorizedCharacter3D />
+              {error.code === 'NETWORK_ERROR' ? (
+                <div className="w-16 h-16 mx-auto rounded-full bg-warning/10 flex items-center justify-center">
+                  <WifiOff className="w-7 h-7 text-warning" />
+                </div>
+              ) : (
+                <UnauthorizedCharacter3D />
+              )}
 
               <div className="space-y-1.5">
                 <h2 className="text-xl font-bold text-text tracking-tight">
-                  Not authorized
+                  {error.code === 'NETWORK_ERROR' ? 'Connection problem' : 'Not authorized'}
                 </h2>
                 <p className="text-textSecondary text-sm leading-relaxed">
                   {error.guidance || 'Your account isn\'t on the authorized list for this portal.'}

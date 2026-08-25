@@ -98,13 +98,41 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
     login: async (credentials: LoginCredentials) => {
       set({ isLoading: true });
 
-      try {
-        // The Google authorization code is single-use — retries: 0 so a transient
-        // server error never resends it (a resend after the code is already
-        // consumed fails with invalid_grant, surfacing as a misleading
-        // "OAuth configuration error" instead of the original transient failure).
-        const response = await apiClient.post('/auth/google', credentials, undefined, 0);
+      // The Google authorization code is single-use, so once a request for it
+      // reaches our server, it must never be resent (apiClient's own 5xx
+      // auto-retry is disabled below via retries: 0) — a resend after Google's
+      // token endpoint already consumed the code fails with invalid_grant,
+      // surfacing as a misleading "OAuth configuration error" instead of the
+      // original failure. A pure network failure is different: the request
+      // never left the browser (classic right-after-wake-from-sleep DNS not
+      // resolved yet — net::ERR_NAME_NOT_RESOLVED), so the code is still
+      // unused and a couple of short retries here are safe.
+      const isNetworkFailure = (error: any) =>
+        typeof error?.message === 'string' &&
+        (error.message.includes('Failed to fetch') || error.message.includes('NetworkError') || error.message.includes('network'));
 
+      let response;
+      let attempt = 0;
+      // eslint-disable-next-line no-constant-condition
+      while (true) {
+        try {
+          response = await apiClient.post('/auth/google', credentials, undefined, 0);
+          break;
+        } catch (error: any) {
+          if (attempt < 2 && isNetworkFailure(error)) {
+            attempt += 1;
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+            continue;
+          }
+          set({ isLoading: false });
+          if (error?.response?.data) {
+            throw new Error(JSON.stringify(error.response.data));
+          }
+          throw error;
+        }
+      }
+
+      try {
         if (response.success && response.data) {
           const { token, refreshToken, user } = response.data as any;
 
