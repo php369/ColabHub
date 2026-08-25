@@ -37,7 +37,7 @@ export interface TrackSummary {
 export interface TrackPathStep {
     id: string;
     label: string;
-    windowType: 'application' | 'submission' | 'assessment';
+    windowType: 'proposal' | 'application' | 'submission' | 'assessment';
     componentKey?: string;
     componentName?: string;
     /** Present only when the coordinator has scheduled this window. */

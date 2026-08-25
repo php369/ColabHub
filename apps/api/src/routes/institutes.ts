@@ -20,6 +20,7 @@ import {
   getEffectiveAccessState,
   DNS_VERIFICATION_TXT_PREFIX,
 } from '../services/instituteService';
+import { getPlatformOverview } from '../services/platformOverviewService';
 import {
   invalidateSystemConfigCache,
   DEFAULT_RESEARCH_AREAS,
@@ -159,6 +160,16 @@ router.get('/admin', authenticate, authorize('admin'), asyncHandler(async (_req:
 router.get('/admin/fleet-stats', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
   const stats = await getInstituteFleetStats();
   res.json({ success: true, data: { stats } });
+}));
+
+/**
+ * GET /institutes/admin/platform-overview — global admin home: revenue, growth,
+ * institutes needing attention, and the sign-up funnel. Cross-institute by
+ * definition.
+ */
+router.get('/admin/platform-overview', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
+  const overview = await getPlatformOverview();
+  res.json({ success: true, data: overview });
 }));
 
 /**

@@ -12,7 +12,9 @@ import { StudentEvaluation } from '../models/StudentEvaluation';
 import { Panel } from '../models/Panel';
 import { PanelAssignment } from '../models/PanelAssignment';
 import { Window } from '../models/Window';
+import { User } from '../models/User';
 import { classifyWindow, WindowState } from '../utils/windowState';
+import { STALE_MEETING_WEEKS } from './trackHealthService';
 
 /**
  * Faculty home aggregate (P9A.5, item 20) — one read-only endpoint so the
@@ -102,6 +104,13 @@ export interface FacultyDashboardData {
   };
   pendingRescheduleCount: number;
   pendingMeetingRequestCount: number;
+  /** Accepted applications (solo or group) with no supervisor meeting logged
+   *  in the last STALE_MEETING_WEEKS weeks. */
+  staleSupervision: {
+    count: number;
+    total: number;
+    units: Array<{ unitId: string; trackId: string; label: string; lastMeetingDate: Date | null }>;
+  };
 }
 
 export async function getFacultyDashboard(
@@ -131,7 +140,7 @@ export async function getFacultyDashboard(
   const [supervisedGroups, soloEnrollments, pendingAppAgg, momPending, upcomingMeetings, facultyMeetingIds, proposalWindowDocs, otherWindowDocs] = await Promise.all([
     trackIds.length
       ? Group.find({ assignedFacultyId: facultyId, trackId: { $in: trackIds } })
-        .select('_id trackId members assignedProjectId')
+        .select('_id trackId members assignedProjectId groupCode groupName')
       : [],
     trackIds.length
       ? Enrollment.find({
@@ -178,6 +187,12 @@ export async function getFacultyDashboard(
         : []
     ),
   ]);
+
+  // Stale supervision — every non-cancelled supervisor meeting, not just the
+  // upcoming/pending ones the queries above count.
+  const supervisorMeetings = await MeetingLog.find({
+    facultyId, type: 'supervisor', status: { $ne: 'cancelled' },
+  }).select('groupId studentId meetingDate');
 
   // Per-track supervised counts.
   const groupCountByTrack = new Map<string, number>();
@@ -299,6 +314,51 @@ export async function getFacultyDashboard(
     projectTitle: m.projectId?.title,
   });
 
+  // One unit per supervised group or solo student — deliberately distinct from
+  // the per-student roster gradingProgress uses above, since meeting cadence is
+  // a property of the accepted application, not of each member.
+  const soloUserIds = [...new Set(soloEnrollments.map(e => String(e.userId)))];
+  const soloUsers = soloUserIds.length
+    ? await User.find({ _id: { $in: soloUserIds } }).select('name')
+    : [];
+  const soloNameById = new Map(soloUsers.map(u => [String(u._id), u.name]));
+
+  const supervisionUnits = [
+    ...supervisedGroups
+      .filter(g => g.assignedProjectId)
+      .map(g => ({
+        unitId: String(g._id),
+        trackId: String(g.trackId),
+        label: (g as any).groupName || (g as any).groupCode || 'Group',
+        key: `group:${g._id}`,
+      })),
+    ...soloEnrollments.map(e => ({
+      unitId: String(e._id),
+      trackId: String(e.trackId),
+      label: soloNameById.get(String(e.userId)) || 'Student',
+      key: `solo:${e.userId}`,
+    })),
+  ];
+
+  const lastMeetingByKey = new Map<string, Date>();
+  supervisorMeetings.forEach(m => {
+    const key = m.groupId ? `group:${m.groupId}` : `solo:${m.studentId}`;
+    const seen = lastMeetingByKey.get(key);
+    if (!seen || m.meetingDate > seen) lastMeetingByKey.set(key, m.meetingDate);
+  });
+  const staleCutoff = new Date(Date.now() - STALE_MEETING_WEEKS * 7 * 24 * 60 * 60 * 1000);
+  const staleUnits = supervisionUnits
+    .filter(u => {
+      const last = lastMeetingByKey.get(u.key);
+      return !last || last < staleCutoff;
+    })
+    .map(u => ({
+      unitId: u.unitId,
+      trackId: u.trackId,
+      label: u.label,
+      lastMeetingDate: lastMeetingByKey.get(u.key) ?? null,
+    }));
+
   return {
     tracks: dashboardTracks,
     proposalWindows,
@@ -325,5 +385,10 @@ export async function getFacultyDashboard(
     },
     pendingRescheduleCount: pendingReschedule,
     pendingMeetingRequestCount: pendingMeetingRequests,
+    staleSupervision: {
+      count: staleUnits.length,
+      total: supervisionUnits.length,
+      units: staleUnits,
+    },
   };
 }

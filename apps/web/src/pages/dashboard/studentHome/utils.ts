@@ -35,9 +35,7 @@ export function buildTrackPathSteps(
 ): TrackPathStep[] {
     const slots = getStudentWorkflowSlots(track.dom.components);
     const windowByKey = new Map(
-        track.windows
-            .filter(w => w.windowType !== 'proposal')
-            .map(w => [workflowSlotKey(w.windowType as TrackPathStep['windowType'], w.componentKey), w])
+        track.windows.map(w => [workflowSlotKey(w.windowType, w.componentKey), w])
     );
 
     return slots.map(slot => {

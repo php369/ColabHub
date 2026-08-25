@@ -9,10 +9,10 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { StudentPanelCard } from './StudentPanelCard';
 import { ApplicationsSection } from './studentHome/ApplicationsSection';
 import { PriorityAction } from './studentHome/PriorityAction';
-import { StudentMetrics } from './studentHome/StudentMetrics';
 import { TrackWorkspace } from './studentHome/TrackWorkspace';
 import type { TrackSummary } from './studentHome/types';
 import { getPriorityAction } from './studentHome/utils';
+import type { StudentEvaluationRecord } from '../../hooks/api/useMyEvaluations';
 
 interface StudentDashboardProps {
     user: { id?: string; _id?: string } | null;
@@ -21,6 +21,8 @@ interface StudentDashboardProps {
         applications?: unknown[];
         studentStatus?: { applicationsCount?: number; approvedApplications?: number };
     } | null;
+    /** Published, visibility-gated results — undefined while loading. */
+    evaluations?: StudentEvaluationRecord[];
     refreshData: () => void;
 }
 
@@ -28,7 +30,7 @@ interface StudentDashboardProps {
  * Student home — lifecycle-aware command centre. One workspace per active
  * track enrollment (D3: a student can hold more than one at once).
  */
-export function StudentDashboard({ user, dashboardData, refreshData }: StudentDashboardProps) {
+export function StudentDashboard({ user, dashboardData, evaluations, refreshData }: StudentDashboardProps) {
     const navigate = useNavigate();
     const tracks: TrackSummary[] = dashboardData?.tracks ?? [];
     const applications = (dashboardData?.applications ?? []) as Parameters<typeof ApplicationsSection>[0]['applications'];
@@ -49,7 +51,6 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
     }));
 
     const userId = user?.id ?? user?._id;
-    const groupCount = tracks.filter(t => t.group).length;
     const priorityAction = getPriorityAction(tracks);
 
     const handleRemoveMember = async (groupId: string, memberId: string) => {
@@ -70,7 +71,6 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
         }
     };
 
-    const showMetrics = tracks.length > 0 || applications.length > 0;
     const hasAssignedProject = tracks.some(t => t.project);
 
     return (
@@ -96,15 +96,6 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
 
             <StudentPanelCard />
 
-            {showMetrics && (
-                <StudentMetrics
-                    trackCount={tracks.length}
-                    groupCount={groupCount}
-                    applicationCount={dashboardData?.studentStatus?.applicationsCount ?? applications.length}
-                    approvedCount={dashboardData?.studentStatus?.approvedApplications ?? 0}
-                />
-            )}
-
             {tracks.length === 0 ? (
                 <EmptyState
                     variant="not-yet-open"
@@ -120,6 +111,7 @@ export function StudentDashboard({ user, dashboardData, refreshData }: StudentDa
                 <TrackWorkspace
                     key={selectedTrack.enrollmentId}
                     track={selectedTrack}
+                    evaluation={evaluations?.find(e => e.trackId === selectedTrack.trackId)}
                     userId={userId}
                     trackPickerOptions={trackPickerOptions}
                     selectedTrackKey={activeEnrollmentId ?? undefined}

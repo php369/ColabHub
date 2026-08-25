@@ -1,5 +1,5 @@
 import {
-    ArrowRight, Award, Crown, GraduationCap, MapPin, User, Users, X,
+    ArrowRight, Award, Crown, GraduationCap, MapPin, Sparkles, User, Users, X,
 } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
@@ -11,6 +11,7 @@ import { TrackPathTimeline } from './TrackPathTimeline';
 import { TrackPickerSelect, type TrackPickerOption } from './TrackPickerSelect';
 import type { TrackSummary } from './types';
 import { canRemoveGroupMembers, getLeaderId } from './utils';
+import type { StudentEvaluationRecord } from '../../../hooks/api/useMyEvaluations';
 
 function TeamCapacityRing({ current, max }: { current: number; max: number }) {
     const size = 40;
@@ -72,6 +73,8 @@ interface TrackWorkspaceProps {
     trackPickerOptions?: TrackPickerOption[];
     selectedTrackKey?: string;
     onTrackPickerChange?: (value: string) => void;
+    /** Published results for this track, once marks are released. */
+    evaluation?: StudentEvaluationRecord;
 }
 
 export function TrackWorkspace({
@@ -84,6 +87,7 @@ export function TrackWorkspace({
     trackPickerOptions,
     selectedTrackKey,
     onTrackPickerChange,
+    evaluation,
 }: TrackWorkspaceProps) {
     const trackName = track.trackLabel || track.trackCode || 'Your track';
     const isPreFormation = !track.applicationPath && !track.group;
@@ -187,7 +191,7 @@ export function TrackWorkspace({
                                 <TrackDomCard dom={track.dom} />
                             </div>
 
-                            {(track.faculty || track.project) && (
+                            {(track.faculty || track.project || evaluation) && (
                                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                                     {track.faculty && (
                                         <SurfaceCard static>
@@ -209,7 +213,7 @@ export function TrackWorkspace({
                                     )}
 
                                     {track.project && (
-                                        <SurfaceCard static className={cn(!track.faculty && 'lg:col-span-2')}>
+                                        <SurfaceCard static className={cn(!track.faculty && !evaluation && 'lg:col-span-2')}>
                                             <div className="mb-4 flex items-center gap-2">
                                                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
                                                     <Award className="h-4 w-4" />
@@ -223,6 +227,37 @@ export function TrackWorkspace({
                                             <p className="mt-1.5 text-sm leading-relaxed text-textSecondary line-clamp-3">
                                                 {track.project.brief}
                                             </p>
+                                        </SurfaceCard>
+                                    )}
+
+                                    {/* Results, once the coordinator releases marks. The
+                                        backend already applies the track's visibility rule,
+                                        so anything present here is meant to be seen. */}
+                                    {evaluation && evaluation.components.length > 0 && (
+                                        <SurfaceCard static className={cn(!track.faculty && !track.project && 'lg:col-span-2')}>
+                                            <div className="mb-4 flex items-center gap-2">
+                                                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                                    <Sparkles className="h-4 w-4" />
+                                                </div>
+                                                <h3 className="text-sm font-semibold text-text">Your results</h3>
+                                                {typeof evaluation.total === 'number' && (
+                                                    <span className="ml-auto font-heading text-base font-bold tabular-nums text-text">
+                                                        {evaluation.total}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <ul className="space-y-1.5">
+                                                {evaluation.components.map(c => (
+                                                    <li key={c.componentKey} className="flex items-center justify-between gap-3 text-sm">
+                                                        <span className="truncate text-textSecondary">{c.name}</span>
+                                                        <span className="shrink-0 font-medium text-text">
+                                                            {c.absent
+                                                                ? 'Absent'
+                                                                : `${c.convert}${c.convertedWeight ? ` / ${c.convertedWeight}` : ''}`}
+                                                        </span>
+                                                    </li>
+                                                ))}
+                                            </ul>
                                         </SurfaceCard>
                                     )}
                                 </div>

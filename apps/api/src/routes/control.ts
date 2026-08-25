@@ -22,6 +22,7 @@ import {
   endWindowNow,
   reopenWindow,
 } from '../services/windowSchedulingService';
+import { getTrackHealth } from '../services/trackHealthService';
 import mongoose from 'mongoose';
 
 const router: Router = Router();
@@ -840,6 +841,57 @@ router.get('/stats', authenticate, isCoordinatorAdminOrViewOnly, async (req: Req
 });
 
 /**
+ * @route   GET /api/v1/control/track-health
+ * @desc    Per-active-track lifecycle rollup (one phase block for the currently
+ *          open window, plus meetings) — the shared Home card.
+ *          `?scope=me` narrows to the caller's own faculty work; default
+ *          'total' is institute-wide. Faculty may only ever request 'me'.
+ * @access  Private (Faculty, Coordinator, Institute-Admin, Admin)
+ */
+router.get('/track-health', authenticate, async (req: Request, res: Response) => {
+  try {
+    const role = req.user!.role;
+    const isStaff = role === 'admin' || role === 'institute-admin' || role === 'faculty' || req.user!.isCoordinator;
+    if (!isStaff) {
+      return res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'Not available for this role' }
+      });
+    }
+
+    // Plain faculty have no institute-wide view; coordinators/admins default to it.
+    const isPlainFaculty = role === 'faculty' && !req.user!.isCoordinator;
+    const requestedScope = req.query.scope === 'me' ? 'me' : 'total';
+    const scope = isPlainFaculty ? 'me' : requestedScope;
+
+    const scopeInstituteId = role === 'admin'
+      ? (req.query.instituteId as string | undefined)
+      : req.user!.instituteId;
+
+    if (!scopeInstituteId) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' }
+      });
+    }
+
+    const data = await getTrackHealth({
+      instituteId: scopeInstituteId,
+      scope,
+      facultyId: scope === 'me' ? req.user!.id : undefined,
+    });
+
+    res.json({ success: true, data });
+  } catch (error: any) {
+    logger.error('Get track health error:', error);
+    res.status(500).json({
+      success: false,
+      error: { code: 'GET_TRACK_HEALTH_FAILED', message: 'Failed to load track health' }
+    });
+  }
+});
+
+/**
  * @route   GET /api/v1/control/users/stats
  * @desc    Get user statistics
  * @access  Private (Coordinator, Admin)
@@ -856,13 +908,16 @@ router.get('/users/stats', authenticate, isCoordinatorAdminOrViewOnly, async (re
     const scopeQuery = scopeInstituteId ? { instituteId: scopeInstituteId } : {};
     const panelFilter = scopeInstituteId ? { termId: { $in: await getTermIdsForInstitute(scopeInstituteId) } } : {};
 
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
     const [
       totalUsers,
       totalStudents,
       totalFaculty,
       totalCoordinators,
       totalExternalEvaluators,
-      totalAdmins
+      totalAdmins,
+      recentSignups
     ] = await Promise.all([
       User.countDocuments(scopeQuery),
       User.countDocuments({ ...scopeQuery, role: 'student' }),
@@ -870,7 +925,9 @@ router.get('/users/stats', authenticate, isCoordinatorAdminOrViewOnly, async (re
       User.countDocuments({ ...scopeQuery, isCoordinator: true }),
       // Panelists (P6): distinct faculty currently sitting on any evaluation panel
       Panel.distinct('members.facultyId', panelFilter).then(ids => ids.length),
-      User.countDocuments({ ...scopeQuery, role: 'admin' })
+      User.countDocuments({ ...scopeQuery, role: 'admin' }),
+      // Institute-admin's "recent activity" line.
+      User.countDocuments({ ...scopeQuery, createdAt: { $gte: sevenDaysAgo } })
     ]);
 
     res.json({
@@ -879,7 +936,8 @@ router.get('/users/stats', authenticate, isCoordinatorAdminOrViewOnly, async (re
       totalFaculty,
       totalCoordinators,
       totalExternalEvaluators,
-      totalAdmins
+      totalAdmins,
+      recentSignups
     });
   } catch (error: any) {
     logger.error('Get user stats error:', error);

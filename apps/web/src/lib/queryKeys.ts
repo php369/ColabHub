@@ -166,6 +166,8 @@ export const queryKeys = {
     promoCodes: () => ['admin', 'promo-codes'] as const,
     promoCodeRedemptions: (id: string) => ['admin', 'promo-codes', id, 'redemptions'] as const,
     instituteFleetStats: () => ['admin', 'institute-fleet-stats'] as const,
+    /** Global admin home: revenue, growth, attention list, sign-up funnel. */
+    platformOverview: () => ['admin', 'platform-overview'] as const,
     feedback: (filters?: Record<string, string>) => ['admin', 'feedback', filters ?? {}] as const,
     /** G10: Master Control's institute filter threads through every tab's own query key below. */
     users: (filters?: Record<string, string>) => ['admin', 'users', filters ?? {}] as const,
@@ -183,6 +185,12 @@ export const queryKeys = {
   control: {
     all: ['control'] as const,
     stats: () => ['control', 'stats'] as const,
+    /** Shared Home card. Scope and admin's institute pick both vary the result. */
+    trackHealth: (scope: string, instituteId?: string | null) =>
+      ['control', 'track-health', scope, instituteId ?? 'own'] as const,
+    /** Institute-admin's recent-activity counts. */
+    userStats: (instituteId?: string | null) =>
+      ['control', 'users-stats', instituteId ?? 'own'] as const,
     panels: (trackId: string) => ['control', 'panels', trackId] as const,
     exports: () => ['control', 'exports'] as const,
     /** PanelsPage's swap-modal candidate pool — instituteId is the admin ControlPanel picker's selection (G8; undefined for every other role, server-scoped to their own institute). */

@@ -55,6 +55,14 @@ export interface FacultyDashboardMeeting {
   projectTitle?: string;
 }
 
+/** One accepted application (group or solo student) under this faculty. */
+export interface FacultyStaleUnit {
+  unitId: string;
+  trackId: string;
+  label: string;
+  lastMeetingDate: string | null;
+}
+
 export interface FacultyDashboardData {
   tracks: FacultyDashboardTrack[];
   proposalWindows: FacultyDashboardProposalWindow[];
@@ -68,6 +76,7 @@ export interface FacultyDashboardData {
   meetings: { upcoming: FacultyDashboardMeeting[]; upcomingCount: number };
   pendingRescheduleCount: number;
   pendingMeetingRequestCount: number;
+  staleSupervision: { count: number; total: number; units: FacultyStaleUnit[] };
 }
 
 /** /users/faculty-dashboard (P9A.5) — the faculty home action-queue aggregate. */

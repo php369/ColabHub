@@ -1,28 +1,37 @@
-import { useStats } from '../coordinator/ControlPanel/hooks/useStats';
-import { StatsCards } from '../coordinator/ControlPanel/components/Dashboard/StatsCards';
+import { useState } from 'react';
+import { RotateCw } from 'lucide-react';
+import { useTrackHealth, type TrackHealthScope } from '../../hooks/api/useTrackHealth';
+import { useFacultyDashboard } from '../../hooks/api/useFacultyDashboard';
+import { TrackCard } from './trackCard/TrackCard';
+import { FacultyActionCards } from './FacultyActionCards';
 import { SkeletonStatRow } from '../../components/ui/skeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
-import { RotateCw } from 'lucide-react';
 
+/**
+ * Coordinator home — the same institute-wide track card institute admins see,
+ * plus a toggle down to their own faculty work, and the faculty worklist
+ * underneath. `isCoordinator` is a flat institute-wide flag with no per-track
+ * assignment, so the oversight view is genuinely institute-wide; the toggle
+ * exists because a coordinator is also a supervising faculty member.
+ */
 export function CoordinatorDashboard() {
-    const { stats, statsLoading, statsError, fetchStats } = useStats();
+    const [scope, setScope] = useState<TrackHealthScope>('total');
+    const { data, isLoading, isError, refetch } = useTrackHealth(true, scope);
+    const facultyQuery = useFacultyDashboard(true);
 
-    // First-ever load only: a shaped skeleton instead of the old
-    // "Failed to load statistics" frame flashing before the fetch even
-    // started (O4). O2: a failed fetch is a distinct state from "no data yet."
-    if (statsLoading) {
+    if (isLoading) {
         return <SkeletonStatRow count={4} />;
     }
 
-    if (statsError) {
+    if (isError) {
         return (
             <EmptyState
                 variant="error"
-                title="Couldn't load statistics"
+                title="Couldn't load track health"
                 description="We couldn't reach the server. Check your connection and try again."
                 action={
-                    <Button onClick={() => fetchStats()} className="gap-2">
+                    <Button onClick={() => refetch()} className="gap-2">
                         <RotateCw className="w-4 h-4" /> Retry
                     </Button>
                 }
@@ -31,8 +40,9 @@ export function CoordinatorDashboard() {
     }
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-500">
-            <StatsCards stats={stats} />
+        <div className="space-y-8 animate-in fade-in duration-500">
+            <TrackCard data={data ?? null} scope={scope} onScopeChange={setScope} />
+            {facultyQuery.data && <FacultyActionCards data={facultyQuery.data} />}
         </div>
     );
 }
