@@ -72,7 +72,6 @@ const FeedbackPage = lazy(() => import('./pages/admin/FeedbackPage').then(m => (
 const NotificationChannelsPage = lazy(() => import('./pages/admin/NotificationChannelsPage').then(m => ({ default: m.NotificationChannelsPage })));
 const InstituteEnrolmentsPage = lazy(() => import('./pages/admin/InstituteEnrolmentsPage').then(m => ({ default: m.InstituteEnrolmentsPage })));
 const PromoCodesPage = lazy(() => import('./pages/admin/PromoCodesPage').then(m => ({ default: m.PromoCodesPage })));
-const AdminCheckoutPage = lazy(() => import('./pages/admin/billing/AdminCheckoutPage').then(m => ({ default: m.AdminCheckoutPage })));
 const InstituteOnboardingPage = lazy(() => import('./pages/public/InstituteOnboardingPage').then(m => ({ default: m.InstituteOnboardingPage })));
 const InstituteEnrollLandingPage = lazy(() => import('./pages/public/InstituteEnrollLandingPage').then(m => ({ default: m.InstituteEnrollLandingPage })));
 const ProfilePage = lazy(() => import('./pages/profile/ProfilePage').then(m => ({ default: m.ProfilePage })));
@@ -246,11 +245,6 @@ function DashboardRoutes() {
       <Route path="/admin/promo-codes" element={
         <AuthGuard requiredRole="admin">
           <PromoCodesPage />
-        </AuthGuard>
-      } />
-      <Route path="/admin/billing/checkout" element={
-        <AuthGuard requiredRole="admin">
-          <AdminCheckoutPage />
         </AuthGuard>
       } />
       {/* View-only routes (G11) */}

@@ -817,7 +817,7 @@ router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response
         : undefined,
       pointOfContactName: institute.pointOfContact?.name,
       // M2: so the payment step can show a read-only summary of what was collected on the
-      // form, same as AdminCheckoutPage's own display-only panel.
+      // form, as a display-only panel.
       billToUniversity: institute.billToUniversity,
       legalName: institute.legalName,
       gstin: institute.gstin,

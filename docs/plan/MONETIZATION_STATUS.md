@@ -877,3 +877,27 @@ log-only-logging/dead-code decisions, the JWT-rotation decision, the groups-expo
 institute-switcher gap, and the picker-persistence bug found during the user's own verification pass —
 is now covered, fixed, or explicitly resolved with the user's input. Third advisor consult (mandatory
 pre-DONE checkpoint) is complete. Visual verification is done. This row is `DONE`.
+
+---
+
+## Post-M8 cleanup — M4's throwaway admin checkout removed (2026-08-26)
+
+M4's evidence above recorded `pages/admin/billing/AdminCheckoutPage.tsx` at
+`/dashboard/admin/billing/checkout` as a "throwaway entry point (M2 replaces the trigger, not the
+checkout surface itself)". That prediction turned out to be **half right**: M2 replaced the trigger
+*and* the surface. M2 built a fully independent checkout —
+`pages/public/instituteOnboarding/InstituteOnboardingCheckout.tsx` (tokenized/public, shell-free,
+funnel theme, promo field, legal nav) — which shares nothing with the admin page beyond the
+`razorpayCheckout` / `addressFormat` utils. The admin page had since sat orphaned: routed but
+linked from nowhere, reachable only by typing the URL.
+
+Removed this pass: the component file, its `lazy()` import, and its `<Route>` in `App.tsx`; the
+now-empty `pages/admin/billing/` directory; and a stale comment reference in
+`routes/institutes.ts`. The **endpoint** `POST /billing/checkout` is deliberately kept — it is
+still the live continuation/honor-period path called by `pages/billing/BillingPortalPage.tsx`.
+Every checkout/billing purpose is now served by a real, wired surface: onboarding checkout
+(M2), hosted billing portal + invoices (M8).
+
+Both builds green after removal: `npx tsc -p apps/api/tsconfig.build.json` clean;
+`pnpm --filter web build:check` clean. Web-only + one API comment — no behavior change, no
+redeploy strictly required for the API.
