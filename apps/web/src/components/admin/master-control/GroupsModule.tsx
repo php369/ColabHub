@@ -11,6 +11,7 @@ import { apiClient } from '@/utils/api';
 import { useApiQuery } from '@/hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '@/lib/queryKeys';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { DashedEmptyRegion } from '@/components/ui/DashedEmptyRegion';
 import {
     Table,
     TableBody,
@@ -31,6 +32,7 @@ import {
 import { MobileFilterSheet } from '@/components/ui/MobileFilterSheet';
 import { MobileDetailSheet } from '@/components/ui/MobileDetailSheet';
 import { StickyModuleHeader } from './StickyModuleHeader';
+import { ModuleScrollTable } from './ModuleScrollTable';
 
 interface MemberRef {
     _id: string;
@@ -184,11 +186,21 @@ const GroupsModule = ({ instituteId, stickyOffset }: GroupsModuleProps) => {
             </StickyModuleHeader>
 
             {!instituteId ? (
-                <EmptyState variant="not-yet-open" title="Select an institute"
-                    description="Choose an institute from the filter above to view its groups." />
+                <DashedEmptyRegion
+                    variant="not-yet-open"
+                    size="lg"
+                    className="hidden min-h-[280px] flex-1 md:flex"
+                    title="Select an institute"
+                    description="Choose an institute from the filter above to view its groups."
+                />
             ) : !overviewQuery.isLoading && !hasActiveTerm ? (
-                <EmptyState variant="not-yet-open" title="No active term"
-                    description="There's no active term to show groups for yet." />
+                <DashedEmptyRegion
+                    variant="not-yet-open"
+                    size="lg"
+                    className="hidden min-h-[280px] flex-1 md:flex"
+                    title="No active term"
+                    description="There's no active term to show groups for yet."
+                />
             ) : (
                 <>
                     <MobileFilterSheet
@@ -216,56 +228,42 @@ const GroupsModule = ({ instituteId, stickyOffset }: GroupsModuleProps) => {
                         ]}
                     />
 
-                    <div className="hidden md:block rounded-xl border border-border bg-surface overflow-hidden shadow-sm">
-                        <Table>
-                            <TableHeader className="bg-surfaceAlt/50">
-                                <TableRow>
-                                    <TableHead className="w-[35%] pl-6">Group</TableHead>
-                                    <TableHead className="w-[30%]">Leader</TableHead>
-                                    <TableHead className="w-[15%]">Members</TableHead>
-                                    <TableHead className="w-[20%] pr-6">Status</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {loading ? (
-                                    <TableRow>
-                                        <TableCell colSpan={4} className="h-48 text-center text-textSecondary">Loading groups...</TableCell>
-                                    </TableRow>
-                                ) : groupsQuery.isError ? (
-                                    <TableRow>
-                                        <TableCell colSpan={4}>
-                                            <EmptyState variant="error" size="sm" title="Couldn't load groups"
-                                                description="Something went wrong while fetching groups."
-                                                action={<Button size="sm" onClick={() => groupsQuery.refetch()}>Retry</Button>} />
-                                        </TableCell>
-                                    </TableRow>
-                                ) : filteredGroups.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell colSpan={4}>
-                                            <EmptyState variant={localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
-                                                title="No groups found" description="No groups match your current filters." />
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    filteredGroups.map((g) => (
-                                        <TableRow key={g._id} className="group hover:bg-surfaceAlt/50 cursor-pointer" onClick={() => setDetailGroup(g)}>
-                                            <TableCell className="pl-6">
-                                                <div className="font-bold text-text line-clamp-1">{g.groupName || `Group ${g.groupCode}`}</div>
-                                                <div className="text-xs text-textSecondary mt-0.5">{g.groupCode}</div>
-                                            </TableCell>
-                                            <TableCell className="text-sm text-text">{memberName(g.leaderId) || 'Unassigned'}</TableCell>
-                                            <TableCell className="text-sm text-textSecondary">{g.members.length}</TableCell>
-                                            <TableCell className="pr-6">
-                                                <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${getStatusColor(g.status)} capitalize inline-block`}>
-                                                    {g.status}
-                                                </span>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
+                    <ModuleScrollTable
+                        state={
+                            loading ? 'loading'
+                                : groupsQuery.isError ? 'error'
+                                    : filteredGroups.length === 0 ? 'empty'
+                                        : 'ready'
+                        }
+                        emptyVariant={localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'}
+                        emptyTitle="No groups found"
+                        emptyDescription="No groups match your current filters."
+                        onRetry={() => groupsQuery.refetch()}
+                        header={(
+                            <TableRow>
+                                <TableHead className="w-[35%]">Group</TableHead>
+                                <TableHead className="w-[30%]">Leader</TableHead>
+                                <TableHead className="w-[15%]">Members</TableHead>
+                                <TableHead className="w-[20%]">Status</TableHead>
+                            </TableRow>
+                        )}
+                    >
+                        {filteredGroups.map((g) => (
+                            <TableRow key={g._id} className="group cursor-pointer hover:bg-surfaceAlt/50" onClick={() => setDetailGroup(g)}>
+                                <TableCell>
+                                    <div className="font-bold text-text line-clamp-1">{g.groupName || `Group ${g.groupCode}`}</div>
+                                    <div className="text-xs text-textSecondary mt-0.5">{g.groupCode}</div>
+                                </TableCell>
+                                <TableCell className="text-sm text-text">{memberName(g.leaderId) || 'Unassigned'}</TableCell>
+                                <TableCell className="text-sm text-textSecondary">{g.members.length}</TableCell>
+                                <TableCell>
+                                    <span className={`inline-block rounded-lg border px-2.5 py-1 text-xs font-bold capitalize ${getStatusColor(g.status)}`}>
+                                        {g.status}
+                                    </span>
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </ModuleScrollTable>
 
                     <div className="md:hidden space-y-3">
                         {loading ? (

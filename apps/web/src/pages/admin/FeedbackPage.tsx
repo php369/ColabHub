@@ -25,7 +25,7 @@ import { Sheet, SheetContent, SheetTitle } from '../../components/ui/Sheet';
 import { MobileFilterSheet } from '../../components/ui/MobileFilterSheet';
 import { Label } from '../../components/ui/label';
 import { PageHeader } from '../../components/layout/PageHeader';
-import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
+import { FeedbackPageSkeleton } from './AdminPageSkeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { useInstituteScope } from '../../hooks/useInstituteScope';
@@ -193,7 +193,7 @@ export function FeedbackPage() {
   ].filter(Boolean).length;
 
   if (loading) {
-    return <DashboardPageSkeleton />;
+    return <FeedbackPageSkeleton />;
   }
 
   return (

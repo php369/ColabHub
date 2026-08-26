@@ -20,6 +20,7 @@ import { NotificationBell } from '../notifications/NotificationBell';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { TOUCH_TARGET_CLASS } from '../ui/responsive';
 import { ROUTES, getRoleNavColors, getActiveNavColorIndex } from '../../utils/constants';
+import { cn } from '../../utils/cn';
 import { RouteTransitionProvider } from '../../contexts/RouteTransitionContext';
 import { NavItemPositionsProvider, useNavItemPositions } from '../../contexts/NavItemPositionsContext';
 
@@ -65,6 +66,9 @@ function AppLayoutInner({ children }: AppLayoutProps) {
   // access, so the bell that drives both is simply not shown to them.
   const showNotificationBell = user?.role !== 'view-only';
   const location = useLocation();
+  const isFillHeightRoute =
+    location.pathname === ROUTES.MASTER_CONTROL
+    || location.pathname === ROUTES.VIEW_ONLY_REGISTRY;
   // Google's OAuth redirect lands here even mid-onboarding (Calendar connection
   // is now a mandatory onboarding step, before user.name is set) — this one
   // route must still mount so it can finish the token exchange and hand back
@@ -93,7 +97,7 @@ function AppLayoutInner({ children }: AppLayoutProps) {
   // Initialize Lenis for smooth scrolling on the container
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReducedMotion || !scrollContainerRef.current) {
+    if (prefersReducedMotion || !scrollContainerRef.current || isFillHeightRoute) {
       return;
     }
 
@@ -135,7 +139,7 @@ function AppLayoutInner({ children }: AppLayoutProps) {
       lenisRef.current = null;
       resizeObserver?.disconnect();
     };
-  }, [isMobile]);
+  }, [isMobile, isFillHeightRoute]);
 
   return (
     <div
@@ -268,7 +272,10 @@ function AppLayoutInner({ children }: AppLayoutProps) {
           >
             <div
               ref={scrollContainerRef}
-              className="flex-1 overflow-y-auto"
+              className={cn(
+                'flex-1',
+                isFillHeightRoute ? 'overflow-hidden' : 'overflow-y-auto'
+              )}
             >
               {/* D9 fix (round 4): dropped the special mobile `pb-*` override
                   entirely — even the trimmed pb-20 (80px, previous round)
@@ -283,7 +290,11 @@ function AppLayoutInner({ children }: AppLayoutProps) {
                   Design's FAB spec explicitly overlaps content by design),
                   and symmetric margins were the more visible, repeatedly-
                   reported problem. */}
-              <div className={`relative mx-auto flex min-h-full w-full max-w-7xl flex-col ${isMobile ? 'px-4 py-6' : 'p-8'}`}>
+              <div className={cn(
+                'relative mx-auto flex w-full max-w-7xl flex-col',
+                isMobile ? 'px-4 py-6' : 'p-8',
+                isFillHeightRoute ? 'h-full min-h-0' : 'min-h-full'
+              )}>
                 {showOverdueBanner && (
                   <div className="mb-6 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-chart-3/30 bg-chart-3/10 px-4 py-3 text-sm text-text">
                     <p>

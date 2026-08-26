@@ -167,38 +167,19 @@ export function TabNav({ tabs, activeTab, onSelect }: { tabs: ModuleTab[]; activ
         const container = containerRef.current;
         if (!el || !container) return;
         const mobileLike = container.clientWidth < 640;
+        const overflowing = container.scrollWidth > container.clientWidth + 1;
 
-        // Left-biased initial rest position for the first tab (D9 fix #3):
-        // scrolling to 0 puts the first pill near the container's own left
-        // inset (the `px-[32%]` below) instead of dead-center, so the next
-        // pill's edge is visible as a scroll affordance. Mobile-only (see the
-        // scroll handler above for why) and one-time; a no-op anyway once the
-        // row doesn't overflow (nothing to scroll to 0).
         if (mobileLike && !hasInteractedRef.current && tabs[0]?.id === activeTab) {
             container.scrollTo({ left: 0, behavior: 'auto' });
             return;
         }
 
-        // D9 fix (round 4): center the selected tab at every width, not just
-        // mobile. Round 3 special-cased `!mobileLike` to `inline: 'nearest'`
-        // (only scroll if the tab is *fully* out of view) specifically to
-        // stop fighting the idle-auto-select handler above — but `'nearest'`
-        // also means a tab that's merely *partially* clipped or sitting in
-        // the fade-dimmed edge zone (not fully hidden) never gets scrolled
-        // at all, which is what "User Management/Project Registry don't move
-        // in, stay faded, only Meetings/Audit Logs (fully off-screen) scroll"
-        // actually was. The real fix for the original "stuck on Groups" bug
-        // was scoping *idle-auto-select* to mobileLike (done above) — once
-        // that's the only thing gated, `!mobileLike`'s `activeTab` only ever
-        // changes from an explicit tap, so there's no competing behavior
-        // left for a full re-center to fight, and centering is what actually
-        // pulls a tab out of the dimmed edge zone into full visibility.
+        // Desktop: never re-center on tab change — it shifts the whole module laterally.
+        if (!mobileLike || !overflowing) return;
+
         const containerRect = container.getBoundingClientRect();
         const rect = el.getBoundingClientRect();
         const dist = Math.abs((rect.left + rect.width / 2) - (containerRect.left + containerRect.width / 2));
-        // Skip scrollIntoView if already centered — avoids a redundant no-op
-        // scroll, and (for mobileLike specifically) avoids re-triggering the
-        // idle-select handler on every settle from the scroll this itself causes.
         if (dist > 4) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }, [activeTab, tabs]);
 
@@ -232,7 +213,7 @@ export function TabNav({ tabs, activeTab, onSelect }: { tabs: ModuleTab[]; activ
             // snapping there only fights it. `sm:snap-none` turns snapping
             // off for exactly the regime where it was blocking every
             // programmatic scroll.
-            className="flex h-auto w-full max-w-full items-center justify-start sm:justify-start gap-2 overflow-x-auto scrollbar-hide rounded-none border-none bg-transparent p-0 snap-x snap-mandatory sm:snap-none scroll-smooth px-[32%] sm:px-16 md:px-8 lg:px-2 xl:px-0"
+            className="flex h-auto min-h-10 w-full max-w-full items-center justify-start sm:justify-start gap-2 overflow-x-auto overflow-y-visible scrollbar-hide rounded-none border-none bg-transparent p-0 snap-x snap-mandatory sm:snap-none scroll-smooth px-[32%] sm:px-0 md:px-0 lg:px-0"
         >
             {tabs.map((tab) => (
                 <TabsTrigger

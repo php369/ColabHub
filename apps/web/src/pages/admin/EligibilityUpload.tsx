@@ -4,7 +4,7 @@ import { Users, GraduationCap, Eye, UploadCloud, AlertCircle, Check, Download, A
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { PageHeader } from '../../components/layout/PageHeader';
-import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
+import { EligibilityUploadSkeleton } from './AdminPageSkeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
@@ -326,7 +326,7 @@ function EligibilityUploadInner() {
     // only renders while that pick is still in flight or genuinely empty.
     if (!instituteId) {
         if (institutesLoading) {
-            return <DashboardPageSkeleton />;
+            return <EligibilityUploadSkeleton />;
         }
         return (
             <>
@@ -349,7 +349,7 @@ function EligibilityUploadInner() {
     // covers the lazy-chunk load, not this component's own data fetch, so a
     // bare `return null` here flashed blank on every visit (O4).
     if (loading) {
-        return <DashboardPageSkeleton />;
+        return <EligibilityUploadSkeleton />;
     }
 
     if (existingUsersQuery.isError) {

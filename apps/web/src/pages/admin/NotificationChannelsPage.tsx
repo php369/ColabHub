@@ -10,7 +10,7 @@ import { Checkbox } from '../../components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
-import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
+import { NotificationChannelsSkeleton } from './AdminPageSkeletons';
 import { useInstituteScope, useDefaultInstituteSelection, InstituteScopeProvider } from '../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../components/admin/InstituteSelect';
@@ -321,7 +321,7 @@ function NotificationChannelsPageInner() {
   ) : undefined;
 
   if (!instituteId) {
-    if (institutesLoading) return <DashboardPageSkeleton />;
+    if (institutesLoading) return <NotificationChannelsSkeleton />;
     return (
       <>
         <PageHeader title="Notifications" icon={<Bell className="w-6 h-6" />} />

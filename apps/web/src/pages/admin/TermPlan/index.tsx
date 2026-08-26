@@ -2,7 +2,7 @@ import { Routes, Route } from 'react-router-dom';
 import { CalendarRange } from 'lucide-react';
 import { useRouteTransitionLocation } from '../../../contexts/RouteTransitionContext';
 import { PageHeader } from '../../../components/layout/PageHeader';
-import { DashboardPageSkeleton } from '../../../components/common/DashboardSkeletons';
+import { TermPlanListSkeleton } from '../AdminPageSkeletons';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { useInstituteScope, useDefaultInstituteSelection, InstituteScopeProvider } from '../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
@@ -51,7 +51,7 @@ function AdminTermPlanRoutes() {
 
   if (!scope.instituteId) {
     if (loading) {
-      return <DashboardPageSkeleton />;
+      return <TermPlanListSkeleton />;
     }
     return (
       <>

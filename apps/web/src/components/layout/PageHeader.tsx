@@ -28,6 +28,11 @@ interface PageHeaderProps {
    * only where `actions` needs to responsively fill the row instead of wrapping to its own line
    * below the title at in-between widths. */
   actionsGrow?: boolean;
+  /**
+   * Fill-height pages (Master Control): no sticky bleed, symmetric vertical rhythm,
+   * title aligns with the same top margin as scrolling pages without extra offset.
+   */
+  fillHeight?: boolean;
   className?: string;
 }
 
@@ -94,12 +99,14 @@ interface PageHeaderProps {
  * around to compete for the same sticky slot.
  */
 export const PageHeader = forwardRef<HTMLDivElement, PageHeaderProps>(function PageHeader(
-  { title, description, icon, iconVariant = 'well', breadcrumbItems, actions, mobileAction, actionsGrow, className },
+  { title, description, icon, iconVariant = 'well', breadcrumbItems, actions, mobileAction, actionsGrow, fillHeight, className },
   ref
 ) {
   return (
     <div ref={ref} className={cn(
-      'sticky top-0 z-20 -mx-4 lg:-mx-8 px-4 lg:px-14 -mt-6 lg:-mt-8 pt-6 lg:pt-14 pb-6 bg-surface',
+      fillHeight
+        ? 'shrink-0 z-20 bg-surface pb-4 lg:px-6'
+        : 'sticky top-0 z-20 -mx-4 lg:-mx-8 px-4 lg:px-14 -mt-6 lg:-mt-8 pt-6 lg:pt-14 pb-6 bg-surface',
       className
     )}>
       <div className="max-w-6xl mx-auto">

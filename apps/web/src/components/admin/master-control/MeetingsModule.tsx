@@ -36,6 +36,7 @@ import {
 import { MobileFilterSheet } from '@/components/ui/MobileFilterSheet';
 import { MobileDetailSheet } from '@/components/ui/MobileDetailSheet';
 import { StickyModuleHeader } from './StickyModuleHeader';
+import { ModuleScrollTable } from './ModuleScrollTable';
 
 interface PopulatedRef {
     _id: string;
@@ -227,62 +228,48 @@ const MeetingsModule = ({ instituteId, stickyOffset }: MeetingsModuleProps) => {
                 ]}
             />
 
-            <div className="hidden md:block rounded-xl border border-border bg-surface overflow-hidden shadow-sm">
-                <Table>
-                    <TableHeader className="bg-surfaceAlt/50">
-                        <TableRow>
-                            <TableHead className="w-[25%] pl-6">Participant</TableHead>
-                            <TableHead className="w-[20%]">Faculty</TableHead>
-                            <TableHead className="w-[20%]">Project</TableHead>
-                            <TableHead className="w-[15%]">Date</TableHead>
-                            <TableHead className="w-[20%] pr-6">Status</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {loading ? (
-                            <TableRow>
-                                <TableCell colSpan={5} className="h-48 text-center text-textSecondary">Loading meetings...</TableCell>
-                            </TableRow>
-                        ) : meetingsQuery.isError ? (
-                            <TableRow>
-                                <TableCell colSpan={5}>
-                                    <EmptyState variant="error" size="sm" title="Couldn't load meetings"
-                                        description="Something went wrong while fetching meetings."
-                                        action={<Button size="sm" onClick={() => meetingsQuery.refetch()}>Retry</Button>} />
-                                </TableCell>
-                            </TableRow>
-                        ) : filteredMeetings.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={5}>
-                                    <EmptyState variant={localSearch || activeFilterCount > 0 ? 'filtered-out' : 'empty'} size="sm"
-                                        title="No meetings found" description="No meetings match your current filters." />
-                                </TableCell>
-                            </TableRow>
-                        ) : (
-                            filteredMeetings.map((m) => (
-                                <TableRow key={m._id} className="group hover:bg-surfaceAlt/50 cursor-pointer" onClick={() => setDetailMeeting(m)}>
-                                    <TableCell className="py-3 pl-6">
-                                        <div className="flex items-center gap-2">
-                                            {m.groupId && typeof m.groupId === 'object' ? <Users className="w-4 h-4 text-textSecondary flex-shrink-0" /> : <User className="w-4 h-4 text-textSecondary flex-shrink-0" />}
-                                            <span className="font-bold text-text line-clamp-1">{participantLabel(m)}</span>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="py-3 text-sm text-text"><span className="block line-clamp-1">{facultyLabel(m)}</span></TableCell>
-                                    <TableCell className="py-3 text-sm text-text"><span className="block line-clamp-1">{projectLabel(m)}</span></TableCell>
-                                    <TableCell className="py-3 text-xs text-textSecondary">
-                                        {m.meetingDate ? new Date(m.meetingDate).toLocaleDateString() : '—'}
-                                    </TableCell>
-                                    <TableCell className="py-3 pr-6">
-                                        <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${getStatusColor(m.status)} capitalize inline-flex items-center w-fit`}>
-                                            {m.status}
-                                        </span>
-                                    </TableCell>
-                                </TableRow>
-                            ))
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
+            <ModuleScrollTable
+                state={
+                    loading ? 'loading'
+                        : meetingsQuery.isError ? 'error'
+                            : filteredMeetings.length === 0 ? 'empty'
+                                : 'ready'
+                }
+                emptyVariant={localSearch || activeFilterCount > 0 ? 'filtered-out' : 'empty'}
+                emptyTitle="No meetings found"
+                emptyDescription="No meetings match your current filters."
+                onRetry={() => meetingsQuery.refetch()}
+                header={(
+                    <TableRow>
+                        <TableHead className="w-[25%]">Participant</TableHead>
+                        <TableHead className="w-[20%]">Faculty</TableHead>
+                        <TableHead className="w-[20%]">Project</TableHead>
+                        <TableHead className="w-[15%]">Date</TableHead>
+                        <TableHead className="w-[20%]">Status</TableHead>
+                    </TableRow>
+                )}
+            >
+                {filteredMeetings.map((m) => (
+                    <TableRow key={m._id} className="group cursor-pointer hover:bg-surfaceAlt/50" onClick={() => setDetailMeeting(m)}>
+                        <TableCell className="py-3">
+                            <div className="flex items-center gap-2">
+                                {m.groupId && typeof m.groupId === 'object' ? <Users className="w-4 h-4 text-textSecondary flex-shrink-0" /> : <User className="w-4 h-4 text-textSecondary flex-shrink-0" />}
+                                <span className="font-bold text-text line-clamp-1">{participantLabel(m)}</span>
+                            </div>
+                        </TableCell>
+                        <TableCell className="py-3 text-sm text-text"><span className="block line-clamp-1">{facultyLabel(m)}</span></TableCell>
+                        <TableCell className="py-3 text-sm text-text"><span className="block line-clamp-1">{projectLabel(m)}</span></TableCell>
+                        <TableCell className="py-3 text-xs text-textSecondary">
+                            {m.meetingDate ? new Date(m.meetingDate).toLocaleDateString() : '—'}
+                        </TableCell>
+                        <TableCell className="py-3">
+                            <span className={`inline-flex w-fit items-center rounded-lg border px-2.5 py-1 text-xs font-bold capitalize ${getStatusColor(m.status)}`}>
+                                {m.status}
+                            </span>
+                        </TableCell>
+                    </TableRow>
+                ))}
+            </ModuleScrollTable>
 
             <div className="md:hidden space-y-3">
                 {loading ? (

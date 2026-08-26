@@ -6,7 +6,7 @@ import {
     Shield,
     User,
     Mail,
-    Check,
+    CheckCircle2,
     Loader2,
     Trash2,
     Filter,
@@ -57,6 +57,7 @@ import {
 } from "@/components/ui/select";
 import { MobileFilterSheet } from '@/components/ui/MobileFilterSheet';
 import { StickyModuleHeader } from './StickyModuleHeader';
+import { ModuleScrollTable } from './ModuleScrollTable';
 import { MobileDetailSheet } from '@/components/ui/MobileDetailSheet';
 import { useActiveInstitutes } from '@/hooks/useActiveInstitutes';
 import { useActiveTracks } from '@/hooks/useActiveTracks';
@@ -323,109 +324,90 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                 ]}
             />
 
-            <div className="hidden min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-surface md:block">
-                <Table>
-                    <TableHeader className="sticky top-0 z-[1] bg-surface">
-                        <TableRow>
-                            <TableHead className="w-[30%]">User</TableHead>
-                            <TableHead className="w-[20%]">Role</TableHead>
-                            <TableHead className="w-[20%]">Email</TableHead>
-                            <TableHead className="w-[15%]">Joined</TableHead>
-                            <TableHead className="w-[15%] text-right">Actions</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {loading ? (
-                            <TableRow>
-                                <TableCell colSpan={5} className="h-48 text-center">
-                                    <div className="flex flex-col items-center gap-2 text-textSecondary">
-                                        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                                        <p>Loading users...</p>
-                                    </div>
-                                </TableCell>
-                            </TableRow>
-                        ) : usersQuery.isError ? (
-                            <TableRow>
-                                <TableCell colSpan={5}>
-                                    <EmptyState variant="error" size="sm" title="Couldn't load users"
-                                        description="Something went wrong while fetching the user list."
-                                        action={<Button size="sm" onClick={() => usersQuery.refetch()}>Retry</Button>} />
-                                </TableCell>
-                            </TableRow>
-                        ) : filteredUsers.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={5}>
-                                    <EmptyState variant={localSearch || selectedRole !== 'all' ? 'filtered-out' : 'empty'} size="sm"
-                                        title="No users found" description="No users match your current filters." />
-                                </TableCell>
-                            </TableRow>
-                        ) : (
-                            filteredUsers.map((user) => (
-                                <TableRow key={user._id} className="group hover:bg-surfaceAlt/50 transition-colors">
-                                    <TableCell>
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-surfaceAlt text-base font-semibold text-textSecondary">
-                                                {user.name?.charAt(0) || <User className="w-5 h-5" />}
-                                            </div>
-                                            <div>
-                                                <div className="font-bold text-text">{user.name || 'Unknown User'}</div>
-                                                <div className="text-xs text-textSecondary flex items-center gap-1.5">
-                                                    <Mail className="w-3 h-3" /> {user.email}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <span className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-medium capitalize ${getRoleColor(user)}`}>
-                                            {getDisplayRole(user)}
-                                        </span>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex w-fit items-center gap-1.5 text-xs font-medium text-success">
-                                            <Check className="h-3.5 w-3.5" /> Verified
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="text-sm text-textSecondary">
-                                        {user.name ? (
-                                            user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'
-                                        ) : (
-                                            <span className="text-warning italic text-xs">Yet to finish onboarding</span>
-                                        )}
-                                    </TableCell>
-                                    <TableCell className="text-right">
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" className="h-8 w-8 p-0 text-textSecondary hover:text-text">
-                                                    <MoreHorizontal className="w-4 h-4" />
-                                                </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end">
-                                                <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                                                {!readOnly && (
-                                                    <DropdownMenuItem onClick={() => { setCurrentUser(user); setNewRole(user.role); setIsEditModalOpen(true); }}>
-                                                        <Shield className="mr-2 h-4 w-4" /> Manage Role
-                                                    </DropdownMenuItem>
-                                                )}
-                                                <DropdownMenuItem onClick={() => navigator.clipboard.writeText(user.email)}>
-                                                    <Mail className="mr-2 h-4 w-4" /> Copy Email
-                                                </DropdownMenuItem>
-                                                {!readOnly && (
-                                                    <>
-                                                        <DropdownMenuSeparator />
-                                                        <DropdownMenuItem className="text-error focus:bg-error/10" onClick={() => handleDeleteUserClick(user._id)}>
-                                                            <Trash2 className="mr-2 h-4 w-4" /> Delete User
-                                                        </DropdownMenuItem>
-                                                    </>
-                                                )}
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    </TableCell>
-                                </TableRow>
-                            ))
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
+            <ModuleScrollTable
+                state={
+                    loading ? 'loading'
+                        : usersQuery.isError ? 'error'
+                            : filteredUsers.length === 0 ? 'empty'
+                                : 'ready'
+                }
+                emptyVariant={localSearch || selectedRole !== 'all' ? 'filtered-out' : 'empty'}
+                emptyTitle="No users found"
+                emptyDescription="No users match your current filters."
+                onRetry={() => usersQuery.refetch()}
+                header={(
+                    <TableRow>
+                        <TableHead className="w-[26%]">User</TableHead>
+                        <TableHead className="w-[14%]">Role</TableHead>
+                        <TableHead className="w-[24%]">Email</TableHead>
+                        <TableHead className="w-[12%]">Verified</TableHead>
+                        <TableHead className="w-[14%]">Joined</TableHead>
+                        <TableHead className="w-[10%] text-right">Actions</TableHead>
+                    </TableRow>
+                )}
+            >
+                {filteredUsers.map((user) => (
+                    <TableRow key={user._id} className="group hover:bg-surfaceAlt/50 transition-colors">
+                        <TableCell>
+                            <div className="flex items-center gap-3">
+                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-surfaceAlt text-base font-semibold text-textSecondary">
+                                    {user.name?.charAt(0) || <User className="w-5 h-5" />}
+                                </div>
+                                <div className="font-bold text-text">{user.name || 'Unknown User'}</div>
+                            </div>
+                        </TableCell>
+                        <TableCell>
+                            <span className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-medium capitalize ${getRoleColor(user)}`}>
+                                {getDisplayRole(user)}
+                            </span>
+                        </TableCell>
+                        <TableCell className="text-sm text-textSecondary">
+                            {user.email}
+                        </TableCell>
+                        <TableCell>
+                            <div className="flex w-fit items-center gap-1.5 text-xs font-medium text-success">
+                                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
+                                Verified
+                            </div>
+                        </TableCell>
+                        <TableCell className="text-sm text-textSecondary">
+                            {user.name ? (
+                                user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'
+                            ) : (
+                                <span className="text-warning italic text-xs">Yet to finish onboarding</span>
+                            )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" className="h-8 w-8 p-0 text-textSecondary hover:text-text">
+                                        <MoreHorizontal className="w-4 h-4" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                                    {!readOnly && (
+                                        <DropdownMenuItem onClick={() => { setCurrentUser(user); setNewRole(user.role); setIsEditModalOpen(true); }}>
+                                            <Shield className="mr-2 h-4 w-4" /> Manage Role
+                                        </DropdownMenuItem>
+                                    )}
+                                    <DropdownMenuItem onClick={() => navigator.clipboard.writeText(user.email)}>
+                                        <Mail className="mr-2 h-4 w-4" /> Copy Email
+                                    </DropdownMenuItem>
+                                    {!readOnly && (
+                                        <>
+                                            <DropdownMenuSeparator />
+                                            <DropdownMenuItem className="text-error focus:bg-error/10" onClick={() => handleDeleteUserClick(user._id)}>
+                                                <Trash2 className="mr-2 h-4 w-4" /> Delete User
+                                            </DropdownMenuItem>
+                                        </>
+                                    )}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </TableCell>
+                    </TableRow>
+                ))}
+            </ModuleScrollTable>
 
             <div className="min-h-0 flex-1 space-y-3 overflow-auto md:hidden">
                 {loading ? (
@@ -533,7 +515,7 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                             <div className="rounded-xl border border-border p-3">
                                 <div className="text-[10px] font-bold text-textSecondary uppercase tracking-wider mb-1.5">Email Status</div>
                                 <div className="flex items-center gap-1.5 text-xs font-medium text-success bg-success/10 px-2 py-1 rounded-md border border-success/20 w-fit">
-                                    <Check className="w-3.5 h-3.5" /> Verified
+                                    <CheckCircle2 className="w-3.5 h-3.5" /> Verified
                                 </div>
                             </div>
                         </div>

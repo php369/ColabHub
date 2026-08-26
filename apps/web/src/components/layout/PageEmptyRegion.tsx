@@ -53,3 +53,24 @@ export function StudentPageRoot({ children, className }: { children: ReactNode; 
     </div>
   );
 }
+
+/** Standard admin / ops content rail below PageHeader (56px horizontal alignment). */
+export function AdminPageContent({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('lg:px-6 lg:pb-6', className)}>
+      <div className="mx-auto w-full max-w-6xl">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Fill-height page root — table modules scroll internally; the app card must not.
+ * Pair with PageHeader `fillHeight` and AppLayout fill-height route detection.
+ */
+export function FillHeightPageRoot({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', className)}>
+      {children}
+    </div>
+  );
+}

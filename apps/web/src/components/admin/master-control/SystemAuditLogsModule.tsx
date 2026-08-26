@@ -31,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { MobileFilterSheet } from '@/components/ui/MobileFilterSheet';
 import { DateRangePickerField } from '@/components/ui/CompactDateRangePicker';
 import { StickyModuleHeader } from './StickyModuleHeader';
+import { ModuleScrollTable } from './ModuleScrollTable';
 import { MobileDetailSheet } from '@/components/ui/MobileDetailSheet';
 
 interface AuditLogEntry {
@@ -292,104 +293,86 @@ const SystemAuditLogsModule = ({ instituteId, stickyOffset }: AuditLogsProps) =>
                 ]}
             />
 
-            <div className="hidden md:block rounded-xl border border-border bg-surface overflow-hidden shadow-sm">
-                <Table>
-                    <TableHeader className="bg-surfaceAlt/50">
-                        <TableRow>
-                            <TableHead className="w-8" />
-                            <TableHead>Action</TableHead>
-                            <TableHead>Actor</TableHead>
-                            <TableHead>Entity</TableHead>
-                            <TableHead className="text-right">Timestamp</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {loading ? (
-                            <TableRow>
-                                <TableCell colSpan={5} className="h-48 text-center text-textSecondary">
-                                    <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
-                                    Loading logs...
+            <ModuleScrollTable
+                state={
+                    loading ? 'loading'
+                        : logsQuery.isError ? 'error'
+                            : logs.length === 0 ? 'empty'
+                                : 'ready'
+                }
+                emptyVariant={actorEmailFilter || entityFilter || actionFilter || dateFrom || dateTo ? 'filtered-out' : 'empty'}
+                emptyTitle="No logs found"
+                emptyDescription="No audit events match your current filters."
+                onRetry={() => logsQuery.refetch()}
+                header={(
+                    <TableRow>
+                        <TableHead className="w-8" />
+                        <TableHead>Action</TableHead>
+                        <TableHead>Actor</TableHead>
+                        <TableHead>Entity</TableHead>
+                        <TableHead className="text-right">Timestamp</TableHead>
+                    </TableRow>
+                )}
+            >
+                {logs.map((log) => {
+                    const expanded = expandedId === log._id;
+                    const hasDiff = log.before !== undefined || log.after !== undefined;
+                    return (
+                        <React.Fragment key={log._id}>
+                            <TableRow
+                                className={`group hover:bg-surfaceAlt/50 ${hasDiff ? 'cursor-pointer' : ''}`}
+                                onClick={() => hasDiff && setExpandedId(expanded ? null : log._id)}
+                            >
+                                <TableCell>
+                                    {hasDiff && (expanded ? <ChevronDown className="w-4 h-4 text-textSecondary" /> : <ChevronRight className="w-4 h-4 text-textSecondary" />)}
+                                </TableCell>
+                                <TableCell>
+                                    <div className="flex items-center gap-3">
+                                        <div className="rounded-lg bg-surfaceAlt p-2 transition-colors group-hover:bg-surface">
+                                            {getActionIcon(log.action)}
+                                        </div>
+                                        <span className="font-mono text-xs font-bold text-textSecondary">{log.action}</span>
+                                    </div>
+                                </TableCell>
+                                <TableCell>
+                                    <div className="font-medium text-text">
+                                        {log.actor?.kind === 'system' ? 'System' : (log.actor?.email || 'Unknown')}
+                                    </div>
+                                    {log.actor?.role && <div className="text-xs capitalize text-textSecondary">{log.actor.role}</div>}
+                                </TableCell>
+                                <TableCell>
+                                    <Badge variant="outline" className="border-border bg-surfaceAlt text-textSecondary">
+                                        {log.entity}{log.entityId ? ` · ${log.entityId.slice(-6)}` : ''}
+                                    </Badge>
+                                </TableCell>
+                                <TableCell className="text-right text-sm text-textSecondary">
+                                    {new Date(log.createdAt).toLocaleString()}
                                 </TableCell>
                             </TableRow>
-                        ) : logsQuery.isError ? (
-                            <TableRow>
-                                <TableCell colSpan={5}>
-                                    <EmptyState variant="error" size="sm" title="Couldn't load audit logs"
-                                        description="Something went wrong while fetching the audit log."
-                                        action={<Button size="sm" onClick={() => logsQuery.refetch()}>Retry</Button>} />
-                                </TableCell>
-                            </TableRow>
-                        ) : logs.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={5}>
-                                    <EmptyState
-                                        variant={actorEmailFilter || entityFilter || actionFilter || dateFrom || dateTo ? 'filtered-out' : 'empty'}
-                                        size="sm" title="No logs found" description="No audit events match your current filters." />
-                                </TableCell>
-                            </TableRow>
-                        ) : (
-                            logs.map((log) => {
-                                const expanded = expandedId === log._id;
-                                const hasDiff = log.before !== undefined || log.after !== undefined;
-                                return (
-                                    <React.Fragment key={log._id}>
-                                        <TableRow
-                                            className={`group hover:bg-surfaceAlt/50 ${hasDiff ? 'cursor-pointer' : ''}`}
-                                            onClick={() => hasDiff && setExpandedId(expanded ? null : log._id)}
-                                        >
-                                            <TableCell>
-                                                {hasDiff && (expanded ? <ChevronDown className="w-4 h-4 text-textSecondary" /> : <ChevronRight className="w-4 h-4 text-textSecondary" />)}
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="flex items-center gap-3">
-                                                    <div className="p-2 bg-surfaceAlt rounded-lg group-hover:bg-surface transition-colors">
-                                                        {getActionIcon(log.action)}
-                                                    </div>
-                                                    <span className="font-mono text-xs font-bold text-textSecondary">{log.action}</span>
-                                                </div>
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="font-medium text-text">
-                                                    {log.actor?.kind === 'system' ? 'System' : (log.actor?.email || 'Unknown')}
-                                                </div>
-                                                {log.actor?.role && <div className="text-xs text-textSecondary capitalize">{log.actor.role}</div>}
-                                            </TableCell>
-                                            <TableCell>
-                                                <Badge variant="outline" className="bg-surfaceAlt text-textSecondary border-border">
-                                                    {log.entity}{log.entityId ? ` · ${log.entityId.slice(-6)}` : ''}
-                                                </Badge>
-                                            </TableCell>
-                                            <TableCell className="text-right text-sm text-textSecondary">
-                                                {new Date(log.createdAt).toLocaleString()}
-                                            </TableCell>
-                                        </TableRow>
-                                        {expanded && (
-                                            <TableRow>
-                                                <TableCell colSpan={5} className="bg-surfaceAlt/70">
-                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-2">
-                                                        <div>
-                                                            <div className="text-xs font-bold text-textSecondary uppercase mb-1">Before</div>
-                                                            <pre className="text-xs bg-surface border border-border rounded-lg p-3 overflow-auto max-h-64">
-                                                                {log.before !== undefined ? JSON.stringify(log.before, null, 2) : '—'}
-                                                            </pre>
-                                                        </div>
-                                                        <div>
-                                                            <div className="text-xs font-bold text-textSecondary uppercase mb-1">After</div>
-                                                            <pre className="text-xs bg-surface border border-border rounded-lg p-3 overflow-auto max-h-64">
-                                                                {log.after !== undefined ? JSON.stringify(log.after, null, 2) : '—'}
-                                                            </pre>
-                                                        </div>
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        )}
-                                    </React.Fragment>
-                                );
-                            })
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
+                            {expanded && (
+                                <TableRow>
+                                    <TableCell colSpan={5} className="bg-surfaceAlt/70">
+                                        <div className="grid grid-cols-1 gap-4 p-2 md:grid-cols-2">
+                                            <div>
+                                                <div className="mb-1 text-xs font-bold uppercase text-textSecondary">Before</div>
+                                                <pre className="max-h-64 overflow-auto rounded-lg border border-border bg-surface p-3 text-xs">
+                                                    {log.before !== undefined ? JSON.stringify(log.before, null, 2) : '—'}
+                                                </pre>
+                                            </div>
+                                            <div>
+                                                <div className="mb-1 text-xs font-bold uppercase text-textSecondary">After</div>
+                                                <pre className="max-h-64 overflow-auto rounded-lg border border-border bg-surface p-3 text-xs">
+                                                    {log.after !== undefined ? JSON.stringify(log.after, null, 2) : '—'}
+                                                </pre>
+                                            </div>
+                                        </div>
+                                    </TableCell>
+                                </TableRow>
+                            )}
+                        </React.Fragment>
+                    );
+                })}
+            </ModuleScrollTable>
 
             <div className="md:hidden space-y-3">
                 {loading ? (

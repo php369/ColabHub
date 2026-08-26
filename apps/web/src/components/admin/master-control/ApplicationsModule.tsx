@@ -36,6 +36,7 @@ import {
 import { MobileFilterSheet } from '@/components/ui/MobileFilterSheet';
 import { MobileDetailSheet } from '@/components/ui/MobileDetailSheet';
 import { StickyModuleHeader } from './StickyModuleHeader';
+import { ModuleScrollTable } from './ModuleScrollTable';
 
 interface PopulatedRef {
     _id: string;
@@ -195,67 +196,53 @@ const ApplicationsModule = ({ instituteId, stickyOffset }: ApplicationsModulePro
                 ]}
             />
 
-            <div className="hidden md:block rounded-xl border border-border bg-surface overflow-hidden shadow-sm">
-                <Table>
-                    <TableHeader className="bg-surfaceAlt/50">
-                        <TableRow>
-                            <TableHead className="w-[30%] pl-6">Applicant</TableHead>
-                            <TableHead className="w-[30%]">Project</TableHead>
-                            <TableHead className="w-[15%]">Semester</TableHead>
-                            <TableHead className="w-[15%]">Status</TableHead>
-                            <TableHead className="w-[10%] text-right pr-6">Submitted</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {loading ? (
-                            <TableRow>
-                                <TableCell colSpan={5} className="h-48 text-center text-textSecondary">Loading applications...</TableCell>
-                            </TableRow>
-                        ) : applicationsQuery.isError ? (
-                            <TableRow>
-                                <TableCell colSpan={5}>
-                                    <EmptyState variant="error" size="sm" title="Couldn't load applications"
-                                        description="Something went wrong while fetching applications."
-                                        action={<Button size="sm" onClick={() => applicationsQuery.refetch()}>Retry</Button>} />
-                                </TableCell>
-                            </TableRow>
-                        ) : filteredApplications.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={5}>
-                                    <EmptyState variant={localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
-                                        title="No applications found" description="No applications match your current filters." />
-                                </TableCell>
-                            </TableRow>
-                        ) : (
-                            filteredApplications.map((app) => (
-                                <TableRow key={app._id} className="group hover:bg-surfaceAlt/50 cursor-pointer" onClick={() => setDetailApp(app)}>
-                                    <TableCell className="pl-6">
-                                        <div className="flex items-center gap-2">
-                                            {app.groupId && typeof app.groupId === 'object' ? <Users className="w-4 h-4 text-textSecondary flex-shrink-0" /> : <User className="w-4 h-4 text-textSecondary flex-shrink-0" />}
-                                            <span className="font-bold text-text line-clamp-1">{applicantLabel(app)}</span>
-                                        </div>
-                                        <div className="text-xs text-textSecondary mt-0.5">{app.department}</div>
-                                    </TableCell>
-                                    <TableCell className="text-sm text-text"><span className="block line-clamp-1">{projectLabel(app)}</span></TableCell>
-                                    <TableCell className="text-sm text-textSecondary">Sem {app.semester}</TableCell>
-                                    <TableCell>
-                                        <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${getStatusColor(app.status)} capitalize inline-flex items-center gap-1.5 w-fit`}>
-                                            {app.status === 'approved' && <CheckCircle2 className="w-3 h-3" />}
-                                            {app.status === 'pending' && <Clock className="w-3 h-3" />}
-                                            {app.status === 'rejected' && <XCircle className="w-3 h-3" />}
-                                            {app.status === 'released' && <Send className="w-3 h-3" />}
-                                            {app.status}
-                                        </span>
-                                    </TableCell>
-                                    <TableCell className="text-right text-xs text-textSecondary pr-6">
-                                        {app.submittedAt ? new Date(app.submittedAt).toLocaleDateString() : '—'}
-                                    </TableCell>
-                                </TableRow>
-                            ))
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
+            <ModuleScrollTable
+                state={
+                    loading ? 'loading'
+                        : applicationsQuery.isError ? 'error'
+                            : filteredApplications.length === 0 ? 'empty'
+                                : 'ready'
+                }
+                emptyVariant={localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'}
+                emptyTitle="No applications found"
+                emptyDescription="No applications match your current filters."
+                onRetry={() => applicationsQuery.refetch()}
+                header={(
+                    <TableRow>
+                        <TableHead className="w-[30%]">Applicant</TableHead>
+                        <TableHead className="w-[30%]">Project</TableHead>
+                        <TableHead className="w-[15%]">Semester</TableHead>
+                        <TableHead className="w-[15%]">Status</TableHead>
+                        <TableHead className="w-[10%] text-right">Submitted</TableHead>
+                    </TableRow>
+                )}
+            >
+                {filteredApplications.map((app) => (
+                    <TableRow key={app._id} className="group cursor-pointer hover:bg-surfaceAlt/50" onClick={() => setDetailApp(app)}>
+                        <TableCell>
+                            <div className="flex items-center gap-2">
+                                {app.groupId && typeof app.groupId === 'object' ? <Users className="w-4 h-4 text-textSecondary flex-shrink-0" /> : <User className="w-4 h-4 text-textSecondary flex-shrink-0" />}
+                                <span className="font-bold text-text line-clamp-1">{applicantLabel(app)}</span>
+                            </div>
+                            <div className="text-xs text-textSecondary mt-0.5">{app.department}</div>
+                        </TableCell>
+                        <TableCell className="text-sm text-text"><span className="block line-clamp-1">{projectLabel(app)}</span></TableCell>
+                        <TableCell className="text-sm text-textSecondary">Sem {app.semester}</TableCell>
+                        <TableCell>
+                            <span className={`inline-flex w-fit items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold capitalize ${getStatusColor(app.status)}`}>
+                                {app.status === 'approved' && <CheckCircle2 className="w-3 h-3" />}
+                                {app.status === 'pending' && <Clock className="w-3 h-3" />}
+                                {app.status === 'rejected' && <XCircle className="w-3 h-3" />}
+                                {app.status === 'released' && <Send className="w-3 h-3" />}
+                                {app.status}
+                            </span>
+                        </TableCell>
+                        <TableCell className="text-right text-xs text-textSecondary">
+                            {app.submittedAt ? new Date(app.submittedAt).toLocaleDateString() : '—'}
+                        </TableCell>
+                    </TableRow>
+                ))}
+            </ModuleScrollTable>
 
             <div className="md:hidden space-y-3">
                 {loading ? (

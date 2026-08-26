@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/select";
 import { MobileFilterSheet } from '@/components/ui/MobileFilterSheet';
 import { StickyModuleHeader } from './StickyModuleHeader';
+import { ModuleScrollTable } from './ModuleScrollTable';
 import { MobileDetailSheet } from '@/components/ui/MobileDetailSheet';
 import { useIsMobile } from '@/hooks/useIsMobile';
 
@@ -373,103 +374,80 @@ const ProjectRegistryModule = ({ instituteId, stickyOffset }: ProjectRegistryPro
                 ]}
             />
 
-            {/* Table (md:+) vs. stacked cards (below md:) — D9: a 5-column table with
-                badges/avatars/a dropdown menu doesn't work as a horizontal-scroll
-                fallback either, it needs a genuinely different layout on a phone,
-                not a shrunk one. */}
-            <div className="hidden md:block rounded-xl border border-border bg-surface overflow-hidden shadow-sm">
-                <Table>
-                    {/* ... Header ... */}
-                    <TableHeader className="bg-surfaceAlt/50">
-                        <TableRow>
-                            <TableHead className="w-[30%] pl-6">Project Details</TableHead>
-                            <TableHead className="w-[10%]">Type</TableHead>
-                            <TableHead className="w-[30%]">Faculty lead</TableHead>
-                            <TableHead className="w-[15%]">Status</TableHead>
-                            <TableHead className="w-[15%] pr-6 text-right">Actions</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {loading ? (
-                            <TableRow>
-                                <TableCell colSpan={5} className="h-48 text-center text-textSecondary">Loading projects...</TableCell>
-                            </TableRow>
-                        ) : projectsQuery.isError ? (
-                            <TableRow>
-                                <TableCell colSpan={5}>
-                                    <EmptyState variant="error" size="sm" title="Couldn't load projects"
-                                        description="Something went wrong while fetching the project registry."
-                                        action={<Button size="sm" onClick={() => projectsQuery.refetch()}>Retry</Button>} />
-                                </TableCell>
-                            </TableRow>
-                        ) : filteredProjects.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={5}>
-                                    <EmptyState variant={localSearch || statusFilter !== 'all' || typeFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
-                                        title="No projects found" description="No projects match your current filters." />
-                                </TableCell>
-                            </TableRow>
-                        ) : (
-                            filteredProjects.map((project) => (
-                                <TableRow key={project._id} className="group hover:bg-surfaceAlt/50">
-                                    <TableCell className="pl-6">
-                                        <div className="space-y-1">
-                                            <div className="font-bold text-text line-clamp-1 text-base">{project.title}</div>
-                                            <div className="text-xs text-textSecondary line-clamp-1">{project.department}</div>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex justify-center">
-                                            <Badge variant="outline" className="font-bold tracking-wider border-0 bg-chart-4/10 text-chart-4">
-                                                {typeLabel(project)}
-                                            </Badge>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex items-center justify-center gap-2">
-                                            <div className="w-6 h-6 rounded-full bg-chart-4/10 flex items-center justify-center text-chart-4 text-[10px] font-bold ring-1 ring-chart-4/20">
-                                                {project.faculty?.name?.charAt(0) || <User className="w-3 h-3" />}
-                                            </div>
-                                            <span className="text-sm font-medium text-text capitalize">
-                                                {project.faculty?.name?.toLowerCase() || 'Unknown'}
-                                            </span>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex justify-center gap-2 items-center">
-                                            <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${getStatusColor(project.status)} capitalize flex items-center gap-1.5 w-fit shadow-sm`}>
-                                                {project.status === 'published' && <CheckCircle2 className="w-3 h-3" />}
-                                                {project.status === 'pending' && <Clock className="w-3 h-3" />}
-                                                {project.status === 'rejected' && <XCircle className="w-3 h-3" />}
-                                                {project.status}
-                                            </span>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="pr-6 text-right">
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" className="h-8 w-8 p-0 text-textSecondary">
-                                                    <MoreHorizontal className="w-4 h-4" />
-                                                </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end">
-                                                <DropdownMenuLabel>Admin Controls</DropdownMenuLabel>
-                                                <DropdownMenuItem onClick={() => { setSelectedProject(project); setIsDetailsOpen(true); }}>
-                                                    <Eye className="mr-2 h-4 w-4" /> View Details
-                                                </DropdownMenuItem>
-                                                <DropdownMenuSeparator />
-                                                <DropdownMenuItem className="text-error">
-                                                    <XCircle className="mr-2 h-4 w-4" /> Delete Project
-                                                </DropdownMenuItem>
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    </TableCell>
-                                </TableRow>
-                            ))
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
+            <ModuleScrollTable
+                state={
+                    loading ? 'loading'
+                        : projectsQuery.isError ? 'error'
+                            : filteredProjects.length === 0 ? 'empty'
+                                : 'ready'
+                }
+                emptyVariant={localSearch || statusFilter !== 'all' || typeFilter !== 'all' ? 'filtered-out' : 'empty'}
+                emptyTitle="No projects found"
+                emptyDescription="No projects match your current filters."
+                onRetry={() => projectsQuery.refetch()}
+                header={(
+                    <TableRow>
+                        <TableHead className="w-[30%]">Project details</TableHead>
+                        <TableHead className="w-[12%]">Type</TableHead>
+                        <TableHead className="w-[28%]">Faculty lead</TableHead>
+                        <TableHead className="w-[15%]">Status</TableHead>
+                        <TableHead className="w-[15%] text-right">Actions</TableHead>
+                    </TableRow>
+                )}
+            >
+                {filteredProjects.map((project) => (
+                    <TableRow key={project._id} className="group hover:bg-surfaceAlt/50">
+                        <TableCell>
+                            <div className="space-y-1">
+                                <div className="font-bold text-text line-clamp-1 text-base">{project.title}</div>
+                                <div className="text-xs text-textSecondary line-clamp-1">{project.department}</div>
+                            </div>
+                        </TableCell>
+                        <TableCell>
+                            <Badge variant="outline" className="font-bold tracking-wider border-0 bg-chart-4/10 text-chart-4">
+                                {typeLabel(project)}
+                            </Badge>
+                        </TableCell>
+                        <TableCell>
+                            <div className="flex items-center gap-2">
+                                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-chart-4/10 text-[10px] font-bold text-chart-4 ring-1 ring-chart-4/20">
+                                    {project.faculty?.name?.charAt(0) || <User className="w-3 h-3" />}
+                                </div>
+                                <span className="text-sm font-medium capitalize text-text">
+                                    {project.faculty?.name?.toLowerCase() || 'Unknown'}
+                                </span>
+                            </div>
+                        </TableCell>
+                        <TableCell>
+                            <span className={`inline-flex w-fit items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold capitalize shadow-sm ${getStatusColor(project.status)}`}>
+                                {project.status === 'published' && <CheckCircle2 className="w-3 h-3" />}
+                                {project.status === 'pending' && <Clock className="w-3 h-3" />}
+                                {project.status === 'rejected' && <XCircle className="w-3 h-3" />}
+                                {project.status}
+                            </span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" className="h-8 w-8 p-0 text-textSecondary">
+                                        <MoreHorizontal className="w-4 h-4" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuLabel>Admin Controls</DropdownMenuLabel>
+                                    <DropdownMenuItem onClick={() => { setSelectedProject(project); setIsDetailsOpen(true); }}>
+                                        <Eye className="mr-2 h-4 w-4" /> View Details
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem className="text-error">
+                                        <XCircle className="mr-2 h-4 w-4" /> Delete Project
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </TableCell>
+                    </TableRow>
+                ))}
+            </ModuleScrollTable>
 
             <div className="md:hidden space-y-3">
                 {loading ? (

@@ -13,6 +13,15 @@ import { AuthGuard } from './components/auth/AuthGuard';
 import { SessionExpiredOverlay } from './components/auth/SessionExpiredOverlay';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageLoader } from './components/common/PageLoader';
+import {
+  EligibilityUploadSkeleton,
+  FeedbackPageSkeleton,
+  PromoCodesPageSkeleton,
+  InstituteEnrolmentsSkeleton,
+  NotificationChannelsSkeleton,
+  TermPlanListSkeleton,
+  MasterControlPageSkeleton,
+} from './pages/admin/AdminPageSkeletons';
 import { SRMPageLoader } from './components/common/SRMPageLoader';
 import { ScrollProvider } from './components/ui/ScrollProvider';
 import { PublicRouteThemeGuard } from './components/routing/PublicRouteThemeGuard';
@@ -209,22 +218,30 @@ function DashboardRoutes() {
           and the M4 admin-only checkout throwaway stay admin-only (MD7 exclusions). */}
       <Route path="/admin/eligibility" element={
         <AuthGuard requiredRole={['admin', 'institute-admin']}>
-          <EligibilityUpload />
+          <Suspense fallback={<EligibilityUploadSkeleton />}>
+            <EligibilityUpload />
+          </Suspense>
         </AuthGuard>
       } />
       <Route path="/admin/feedback" element={
         <AuthGuard requiredRole={['admin', 'coordinator']}>
-          <FeedbackPage />
+          <Suspense fallback={<FeedbackPageSkeleton />}>
+            <FeedbackPage />
+          </Suspense>
         </AuthGuard>
       } />
       <Route path="/admin/system" element={
         <AuthGuard requiredRole={['admin', 'institute-admin']}>
-          <MasterControlPage />
+          <Suspense fallback={<MasterControlPageSkeleton />}>
+            <MasterControlPage />
+          </Suspense>
         </AuthGuard>
       } />
       <Route path="/admin/terms/*" element={
         <AuthGuard requiredRole={['admin', 'institute-admin']}>
-          <AdminTermPlan />
+          <Suspense fallback={<TermPlanListSkeleton />}>
+            <AdminTermPlan />
+          </Suspense>
         </AuthGuard>
       } />
       <Route path="/admin/control/*" element={
@@ -234,17 +251,23 @@ function DashboardRoutes() {
       } />
       <Route path="/admin/notification-channels" element={
         <AuthGuard requiredRole="admin">
-          <NotificationChannelsPage />
+          <Suspense fallback={<NotificationChannelsSkeleton />}>
+            <NotificationChannelsPage />
+          </Suspense>
         </AuthGuard>
       } />
       <Route path="/admin/institutes" element={
         <AuthGuard requiredRole="admin">
-          <InstituteEnrolmentsPage />
+          <Suspense fallback={<InstituteEnrolmentsSkeleton />}>
+            <InstituteEnrolmentsPage />
+          </Suspense>
         </AuthGuard>
       } />
       <Route path="/admin/promo-codes" element={
         <AuthGuard requiredRole="admin">
-          <PromoCodesPage />
+          <Suspense fallback={<PromoCodesPageSkeleton />}>
+            <PromoCodesPage />
+          </Suspense>
         </AuthGuard>
       } />
       {/* View-only routes (G11) */}
@@ -265,7 +288,9 @@ function DashboardRoutes() {
       } />
       <Route path="/view-only/registry" element={
         <AuthGuard requiredRole="view-only">
-          <InstituteRegistryPage />
+          <Suspense fallback={<MasterControlPageSkeleton />}>
+            <InstituteRegistryPage />
+          </Suspense>
         </AuthGuard>
       } />
 
