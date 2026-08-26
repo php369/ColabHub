@@ -12,7 +12,6 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useActiveInstitutes } from '@/hooks/useActiveInstitutes';
 import { useAuthStore } from '@/stores/authStore';
-import { useInstituteInfo } from '@/pages/legal/useInstituteInfo';
 import UserManagementModule from '@/components/admin/master-control/UserManagementModule';
 import ProjectRegistryModule from '@/components/admin/master-control/ProjectRegistryModule';
 import SystemAuditLogsModule from '@/components/admin/master-control/SystemAuditLogsModule';
@@ -35,7 +34,6 @@ export function MasterControlPage() {
     const [activeTab, setActiveTab] = useState('users');
     const user = useAuthStore((state) => state.user);
     const isInstituteAdmin = user?.role === 'institute-admin';
-    const { instituteName } = useInstituteInfo();
     const [instituteFilter, setInstituteFilter] = useState<string>('all');
     const { institutes } = useActiveInstitutes(!isInstituteAdmin);
     const selectedInstituteId = isInstituteAdmin ? user?.instituteId : (instituteFilter === 'all' ? undefined : instituteFilter);
@@ -47,13 +45,12 @@ export function MasterControlPage() {
             tabs={moduleTabs}
             activeTab={activeTab}
             onTabChange={setActiveTab}
+            // Institute-admin already sees their own institution name clearly in the
+            // Sidebar — repeating it as a static badge here was redundant. The global
+            // admin's institute filter Select stays: that one is a functional control,
+            // not a label.
             actions={
-                isInstituteAdmin ? (
-                    <div className="flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-3.5 text-sm text-textSecondary">
-                        <Building2 className="h-4 w-4 shrink-0" />
-                        <span className="max-w-[180px] truncate">{instituteName}</span>
-                    </div>
-                ) : (
+                isInstituteAdmin ? undefined : (
                     <Select value={instituteFilter} onValueChange={setInstituteFilter}>
                         <SelectTrigger className="h-10 w-full bg-surface sm:w-[220px]">
                             <div className="flex min-w-0 items-center gap-2">

@@ -100,9 +100,12 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
     // M3/MD13: when the *viewer* is an institute-admin (not the global admin), selecting
     // 'institute-admin' in the role dropdown below must go through the atomic transfer flow
     // (POST /admin/institute-admin/transfer), never a plain PATCH .../role — see
-    // handleUpdateRole/handleConfirmTransfer.
-    const viewerRole = useAuthStore((state) => state.user?.role);
-    const isInstituteAdminViewer = viewerRole === 'institute-admin';
+    // handleUpdateRole/handleConfirmTransfer. That only applies to a *different* target,
+    // though — editing their own row (MD14's self coordinator-flag toggle) must not
+    // misfire into a self-transfer attempt, so every check below also compares against
+    // the viewer's own id.
+    const viewer = useAuthStore((state) => state.user);
+    const isInstituteAdminViewer = viewer?.role === 'institute-admin';
     const [isTransferConfirmOpen, setIsTransferConfirmOpen] = useState(false);
 
     // P9A.7: shared with MasterControlPage's stats and
@@ -128,10 +131,18 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
     // MD14: global-admin path for granting/revoking coordinator access on an
     // institute-admin, independent of the role dropdown above (which would
     // otherwise demote them to faculty — see PATCH .../role's 'coordinator'
-    // pseudo-role). The institute-admin's own self-service equivalent lives
-    // in their Sidebar profile menu, not here.
+    // pseudo-role).
     const coordinatorFlagMutation = useApiMutation<unknown, { userId: string; isCoordinator: boolean }>(
         ({ userId, isCoordinator }) => apiClient.patch(`/admin/users/${userId}/coordinator-flag`, { isCoordinator }),
+        { invalidates: [queryKeys.admin.users()] }
+    );
+
+    // MD14: an institute-admin editing their *own* row uses this self-only
+    // endpoint instead — the admin endpoint above is global-admin-only and
+    // would 403 for them. Same checkbox in the same modal either way; only
+    // which mutation fires depends on who's looking at whom.
+    const selfCoordinatorFlagMutation = useApiMutation<unknown, boolean>(
+        (isCoordinator) => apiClient.patch('/institutes/me/coordinator-flag', { isCoordinator }),
         { invalidates: [queryKeys.admin.users()] }
     );
 
@@ -143,9 +154,13 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
         (targetUserId) => apiClient.post('/admin/institute-admin/transfer', { targetUserId }),
     );
 
+    const isEditingSelf = !!currentUser && currentUser._id === viewer?.id;
+
     const handleUpdateRole = async () => {
         if (!currentUser || !newRole) return;
-        if (isInstituteAdminViewer && newRole === 'institute-admin') {
+        // The institute-admin transfer flow only makes sense for a *different*
+        // target — editing their own row never means "transfer to myself".
+        if (isInstituteAdminViewer && newRole === 'institute-admin' && !isEditingSelf) {
             setIsEditModalOpen(false);
             setIsTransferConfirmOpen(true);
             return;
@@ -155,12 +170,14 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                 const res = await updateRoleMutation.mutateAsync({ userId: currentUser._id, role: newRole });
                 if (res?.warning) toast.warning(res.warning);
             }
-            // MD14: only reachable for the global admin (isInstituteAdminViewer's
-            // 'institute-admin' selection always routes to the transfer confirm
-            // above instead) — safe to apply whenever the checkbox differs from
-            // what the user already has.
-            if (newRole === 'institute-admin' && !isInstituteAdminViewer && grantCoordinator !== !!currentUser.isCoordinator) {
-                await coordinatorFlagMutation.mutateAsync({ userId: currentUser._id, isCoordinator: grantCoordinator });
+            if (newRole === 'institute-admin' && grantCoordinator !== !!currentUser.isCoordinator) {
+                if (isInstituteAdminViewer) {
+                    // Only reachable when isEditingSelf (the checkbox below is hidden
+                    // otherwise) — the self endpoint ignores any target id anyway.
+                    await selfCoordinatorFlagMutation.mutateAsync(grantCoordinator);
+                } else {
+                    await coordinatorFlagMutation.mutateAsync({ userId: currentUser._id, isCoordinator: grantCoordinator });
+                }
             }
             setIsEditModalOpen(false);
         } catch {
@@ -261,6 +278,11 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
         // silently hide a capability the checkbox above can grant.
         if (user.role === 'institute-admin' && user.isCoordinator) return 'Institute-admin + Coordinator';
         return formatRole(user.role);
+    };
+
+    const getDisplayName = (user: UserData) => {
+        const base = user.name || 'Unknown User';
+        return user._id === viewer?.id ? `${base} (You)` : base;
     };
 
     return (
@@ -378,7 +400,7 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-surfaceAlt text-base font-semibold text-textSecondary">
                                     {user.name?.charAt(0) || <User className="w-5 h-5" />}
                                 </div>
-                                <div className="font-bold text-text">{user.name || 'Unknown User'}</div>
+                                <div className="font-bold text-text">{getDisplayName(user)}</div>
                             </div>
                         </TableCell>
                         <TableCell>
@@ -467,7 +489,7 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                                         {user.name?.charAt(0) || <User className="w-5 h-5" />}
                                     </div>
                                     <div className="min-w-0">
-                                        <div className="font-bold text-text truncate">{user.name || 'Unknown User'}</div>
+                                        <div className="font-bold text-text truncate">{getDisplayName(user)}</div>
                                         <div className="text-xs text-textSecondary flex items-center gap-1.5 truncate">
                                             <Mail className="w-3 h-3 flex-shrink-0" /> <span className="truncate">{user.email}</span>
                                         </div>
@@ -523,7 +545,7 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                             <div className="w-14 h-14 rounded-full bg-surfaceAlt flex items-center justify-center text-textSecondary font-bold text-xl flex-shrink-0">
                                 {detailUser.name?.charAt(0) || <User className="w-7 h-7" />}
                             </div>
-                            <div className="min-w-0 font-bold text-text text-lg break-words">{detailUser.name || 'Unknown User'}</div>
+                            <div className="min-w-0 font-bold text-text text-lg break-words">{getDisplayName(detailUser)}</div>
                         </div>
                         <div className="rounded-xl border border-border p-3 flex items-center gap-2.5">
                             <Mail className="w-4 h-4 text-textSecondary flex-shrink-0" />
@@ -606,9 +628,13 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                                 Warning: Changing to 'student' will revoke all administrative privileges.
                             </p>
                         </div>
-                        {/* MD14: dual-role toggle — global admin only, only meaningful
-                            while the base role stays/becomes institute-admin. */}
-                        {!isInstituteAdminViewer && newRole === 'institute-admin' && (
+                        {/* MD14: dual-role toggle — the global admin can grant/revoke it for
+                            anyone; an institute-admin viewer only ever sees it on their own
+                            row (there's no route for them to touch another institute-admin's
+                            flag, and MD13 means there's normally no other institute-admin in
+                            their own list anyway). Only meaningful while the base role
+                            stays/becomes institute-admin. */}
+                        {(!isInstituteAdminViewer || isEditingSelf) && newRole === 'institute-admin' && (
                             <div className="flex items-start gap-2.5 rounded-lg border border-border p-3">
                                 <Checkbox
                                     checked={grantCoordinator}
@@ -616,9 +642,13 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                                     className="mt-0.5"
                                 />
                                 <div className="space-y-0.5">
-                                    <label className="text-sm font-medium text-text">Also grant Coordinator access</label>
+                                    <label className="text-sm font-medium text-text">
+                                        {isEditingSelf ? 'Also become a Coordinator' : 'Also grant Coordinator access'}
+                                    </label>
                                     <p className="text-xs text-textSecondary">
-                                        Lets this institute-admin switch to a Coordinator dashboard alongside their admin console.
+                                        {isEditingSelf
+                                            ? 'Lets you switch to a Coordinator dashboard alongside your admin console.'
+                                            : 'Lets this institute-admin switch to a Coordinator dashboard alongside their admin console.'}
                                     </p>
                                 </div>
                             </div>
@@ -628,10 +658,10 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                         <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>Cancel</Button>
                         <Button
                             onClick={handleUpdateRole}
-                            disabled={updateRoleMutation.isPending || coordinatorFlagMutation.isPending}
+                            disabled={updateRoleMutation.isPending || coordinatorFlagMutation.isPending || selfCoordinatorFlagMutation.isPending}
                             className="bg-primary hover:bg-primary/90 text-primary-foreground"
                         >
-                            {(updateRoleMutation.isPending || coordinatorFlagMutation.isPending) ? (
+                            {(updateRoleMutation.isPending || coordinatorFlagMutation.isPending || selfCoordinatorFlagMutation.isPending) ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
                             ) : (
                                 'Update Role'
