@@ -46,7 +46,7 @@ function OpsHubTile({ title, description, icon: Icon, statusLabel, statusValue, 
                 </div>
                 <ChevronRight className="h-4 w-4 shrink-0 text-textSecondary transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-primary" />
             </div>
-            <h3 className="text-base font-semibold text-text [text-wrap:pretty]">{title}</h3>
+            <h3 className="font-heading text-lg font-bold tracking-tight text-text sm:text-xl [text-wrap:pretty]">{title}</h3>
             <p className="mt-1.5 flex-1 text-sm text-textSecondary [text-wrap:pretty]">{description}</p>
             {statusLabel && statusValue && (
                 <div className="mt-4 border-t border-border pt-3">

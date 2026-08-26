@@ -15,7 +15,7 @@ import { WizardSkeleton } from './components/LoadingSkeletons';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
-import { WizardShell } from './components/WizardShell';
+import { WizardShell, WizardStepContent } from './components/WizardShell';
 import { PHASE_COLORS } from './utils/phaseColors';
 
 // --- CONSTANTS & CONFIG ---
@@ -329,7 +329,8 @@ export function IndividualWindowWizardPage() {
         // 1. Track
         if (step.id === 'track') {
             return (
-                <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
+                <WizardStepContent className="animate-in fade-in slide-in-from-right-4 duration-300">
+                    <div className="space-y-6">
                     <div className="grid md:grid-cols-3 gap-4">
                         {trackOptions.map((option) => {
                             const slots = getWorkflowSlots(option.track.dom.components);
@@ -405,7 +406,8 @@ export function IndividualWindowWizardPage() {
                             </div>
                         </div>
                     )}
-                </div>
+                    </div>
+                </WizardStepContent>
             );
         }
 
@@ -419,7 +421,8 @@ export function IndividualWindowWizardPage() {
             ];
 
             return (
-                <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
+                <WizardStepContent className="animate-in fade-in slide-in-from-right-4 duration-300">
+                    <div className="space-y-6">
                     <div className="p-4 bg-info/10 border border-info/20 rounded-lg flex items-start gap-3">
                         <AlertCircle className="w-5 h-5 text-info mt-0.5 shrink-0" />
                         <div>
@@ -500,15 +503,17 @@ export function IndividualWindowWizardPage() {
                     {(errors.windowType || errors.componentKey) && (
                         <p className="text-error flex items-center gap-2"><AlertCircle className="w-4 h-4" /> {errors.windowType || errors.componentKey}</p>
                     )}
-                </div>
+                    </div>
+                </WizardStepContent>
             );
         }
 
         // 3. Dates (Duration)
         if (step.id === 'dates') {
             return (
-                <div className="max-w-xl animate-in fade-in slide-in-from-right-4 duration-300">
-                    <div className="mb-4">
+                <WizardStepContent className="animate-in fade-in slide-in-from-right-4 duration-300">
+                    <div className="space-y-6">
+                    <div>
                         {suggestionMessage && (
                             <div className="p-3 bg-info/10 text-info text-sm rounded-lg border border-info/20 flex items-start gap-2">
                                 <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -517,7 +522,7 @@ export function IndividualWindowWizardPage() {
                         )}
                     </div>
 
-                    <div className="bg-surface p-6 rounded-xl border border-border shadow-sm relative overflow-hidden">
+                    <div className="bg-surface p-6 rounded-xl border border-border shadow-sm relative overflow-hidden max-w-xl">
                         <div className="absolute left-0 top-0 bottom-0 w-1" style={{ backgroundColor: getPhaseColor() }} />
                         <DateRangePickerField
                             label="Select Duration"
@@ -530,14 +535,15 @@ export function IndividualWindowWizardPage() {
                             color={getPhaseColor()}
                         />
                     </div>
-                </div>
+                    </div>
+                </WizardStepContent>
             );
         }
 
         // 4. Preview
         if (step.id === 'preview') {
             return (
-                <div className="max-w-2xl animate-in fade-in slide-in-from-right-4 duration-300">
+                <WizardStepContent className="animate-in fade-in slide-in-from-right-4 duration-300">
                     <div className="bg-surface rounded-xl border border-border overflow-hidden shadow-sm">
                         <div className="p-6 border-b border-border bg-surfaceAlt/50">
                             <h3 className="font-semibold text-lg text-text">Summary</h3>
@@ -596,7 +602,7 @@ export function IndividualWindowWizardPage() {
                             </div>
                         </div>
                     </div>
-                </div>
+                </WizardStepContent>
             );
         }
     };

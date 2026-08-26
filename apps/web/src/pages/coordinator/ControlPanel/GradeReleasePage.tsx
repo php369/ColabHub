@@ -12,7 +12,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
-import { SkeletonList } from '../../../components/ui/skeletons';
+import { GradeReleaseSkeleton } from './components/LoadingSkeletons';
 import { TrackOption } from './types';
 import { toast } from 'sonner';
 import { cn } from '../../../utils/cn';
@@ -102,7 +102,7 @@ export function GradeReleasePage() {
 
       <div className="lg:px-6 lg:pb-6">
         <div className="mx-auto max-w-6xl space-y-4">
-          {(tracksLoading || eligibilityLoading) && <SkeletonList count={2} />}
+          {(tracksLoading || eligibilityLoading) && <GradeReleaseSkeleton />}
 
           {!tracksLoading && !eligibilityLoading && trackOptions.length === 0 && (
             <DashedEmptyRegion

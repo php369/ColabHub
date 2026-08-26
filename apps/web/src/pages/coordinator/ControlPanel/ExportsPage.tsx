@@ -5,6 +5,7 @@ import { api } from '../../../utils/api';
 import { Button } from '../../../components/ui/Button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { useTermTracks } from './hooks/useTermTracks';
+import { ExportsPageSkeleton } from './components/LoadingSkeletons';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
@@ -109,7 +110,11 @@ export function ExportsPage() {
       />
 
       <div className="lg:px-6 lg:pb-6">
-        <div className="mx-auto max-w-6xl space-y-10">
+        <div className="mx-auto max-w-6xl">
+          {tracksLoading && trackOptions.length === 0 ? (
+            <ExportsPageSkeleton />
+          ) : (
+        <div className="space-y-10">
           {grantOnly && (
             <div className="rounded-lg border border-chart-3/30 bg-chart-3/10 px-4 py-3 text-sm text-text">
               Export access {grantUntil ? `expires ${grantUntil}` : 'is time-limited'}. Sign out when you are done.
@@ -180,6 +185,8 @@ export function ExportsPage() {
               ))}
             </div>
           </section>
+        </div>
+          )}
         </div>
       </div>
     </>

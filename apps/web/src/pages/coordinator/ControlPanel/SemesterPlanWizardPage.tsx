@@ -13,7 +13,7 @@ import { convertLocalDateTimeToISO } from './utils/dateTimeUtils';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
-import { WizardShell } from './components/WizardShell';
+import { WizardShell, WizardStepContent } from './components/WizardShell';
 import { withAlpha } from '../../../utils/color';
 import { PHASE_COLORS } from './utils/phaseColors';
 
@@ -434,7 +434,8 @@ export function SemesterPlanWizardPage() {
         // 1. Track Selection
         if (step.kind === 'track') {
             return (
-                <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
+                <WizardStepContent className="animate-in fade-in slide-in-from-right-4 duration-300">
+                <div className="space-y-6">
                     {tracksLoading ? (
                         <p className="text-sm text-textSecondary">Loading finalized tracks...</p>
                     ) : trackOptions.length === 0 ? (
@@ -478,6 +479,7 @@ export function SemesterPlanWizardPage() {
                         </p>
                     )}
                 </div>
+                </WizardStepContent>
             );
         }
 
@@ -488,7 +490,8 @@ export function SemesterPlanWizardPage() {
             const errorKey = step.kind;
 
             return (
-                <div className="max-w-xl space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
+                <WizardStepContent className="animate-in fade-in slide-in-from-right-4 duration-300">
+                <div className="space-y-6 max-w-xl">
                     <div className="bg-surfaceAlt/50 p-6 rounded-xl border border-border relative overflow-hidden">
                         <div className="absolute left-0 top-0 bottom-0 w-1" style={{ backgroundColor: step.color }} />
                         <DateRangePickerField
@@ -502,6 +505,7 @@ export function SemesterPlanWizardPage() {
                         />
                     </div>
                 </div>
+                </WizardStepContent>
             );
         }
 
@@ -515,7 +519,8 @@ export function SemesterPlanWizardPage() {
             };
 
             return (
-                <div className="max-w-xl space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
+                <WizardStepContent className="animate-in fade-in slide-in-from-right-4 duration-300">
+                <div className="space-y-6 max-w-xl">
                     <div className="flex items-center gap-2">
                         <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wide border ${step.component?.kind === 'external' ? 'bg-warning/10 text-warning border-warning/20' : 'bg-info/10 text-info border-info/20'}`}>
                             {step.component?.kind === 'external' ? 'External' : 'Internal'}
@@ -563,6 +568,7 @@ export function SemesterPlanWizardPage() {
                         />
                     </div>
                 </div>
+                </WizardStepContent>
             );
         }
 
@@ -570,8 +576,8 @@ export function SemesterPlanWizardPage() {
         if (step.kind === 'preview') {
             const sorted = [...components].sort((a, b) => a.order - b.order);
             return (
-                <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300 h-full flex flex-col">
-                    <div className="flex-1 overflow-y-auto pr-2 space-y-4" data-lenis-prevent>
+                <WizardStepContent className="animate-in fade-in slide-in-from-right-4 duration-300">
+                    <div className="space-y-4">
                         <TimelineItem label="Proposal Phase" dateRange={proposal} color={PHASE_COLORS.PROPOSAL} />
                         <TimelineItem label="Application Phase" dateRange={application} color={PHASE_COLORS.APPLICATION} />
                         {sorted.map(component => (
@@ -583,7 +589,7 @@ export function SemesterPlanWizardPage() {
                             />
                         ))}
                     </div>
-                </div>
+                </WizardStepContent>
             );
         }
     };

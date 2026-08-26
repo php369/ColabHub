@@ -10,6 +10,7 @@ import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { ControlPanelScopeBar } from './components/ControlPanelScopeBar';
+import { ExtensionsSkeleton } from './components/LoadingSkeletons';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -115,13 +116,7 @@ export function ExtensionApprovalsPage() {
 
       <div className="lg:px-6 lg:pb-6">
         <div className="max-w-6xl mx-auto space-y-4">
-      {isLoading && (
-        <div className="space-y-3">
-          {[1, 2].map(i => (
-            <div key={i} className="h-24 animate-pulse rounded-lg border border-border bg-surfaceAlt/50" />
-          ))}
-        </div>
-      )}
+      {isLoading && <ExtensionsSkeleton />}
 
       {!isLoading && isError && (
         <EmptyState

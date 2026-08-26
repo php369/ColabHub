@@ -11,6 +11,7 @@ import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
+import { AnalyticsPageSkeleton } from './components/LoadingSkeletons';
 import { SkeletonList } from '../../../components/ui/skeletons';
 import { DistributionChart, TermComparisonChart, MarkDistribution, TermComparisonRow } from '../../../components/analytics/AnalyticsCharts';
 
@@ -39,7 +40,7 @@ export function AnalyticsPage() {
   // Admin-only fetch (GET /institutes/admin) — same guard as every other
   // gated Control Panel surface.
   const { institutes } = useActiveInstitutes(isAdminScope);
-  const { trackOptions } = useTermTracks(instituteId);
+  const { trackOptions, loading: tracksLoading } = useTermTracks(instituteId);
   const [selectedTrackId, setSelectedTrackId] = useState('');
   const [selectedComponent, setSelectedComponent] = useState('');
 
@@ -310,7 +311,7 @@ export function AnalyticsPage() {
 
       <div className="lg:px-6 lg:pb-6">
         <div className="max-w-6xl mx-auto">
-          {content}
+          {tracksLoading && trackOptions.length === 0 ? <AnalyticsPageSkeleton /> : content}
         </div>
       </div>
     </>

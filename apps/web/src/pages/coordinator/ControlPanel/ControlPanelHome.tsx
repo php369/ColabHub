@@ -6,7 +6,7 @@ import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { ControlPanelLanding } from './components/Dashboard/ControlPanelLanding';
 import { PageHeader } from '../../../components/layout/PageHeader';
-import { SkeletonStatRow, SkeletonList } from '../../../components/ui/skeletons';
+import { ControlPanelHubSkeleton } from './components/LoadingSkeletons';
 
 export function ControlPanelHome() {
     const navigate = useNavigate();
@@ -32,9 +32,8 @@ export function ControlPanelHome() {
             <>
                 <PageHeader title={rootLabel} iconVariant="bare" actions={switchInstituteAction} />
                 <div className="lg:px-6 lg:pb-6">
-                    <div className="max-w-6xl mx-auto space-y-6">
-                        <SkeletonStatRow count={3} className="lg:grid-cols-3" />
-                        <SkeletonList count={3} />
+                    <div className="max-w-6xl mx-auto">
+                        <ControlPanelHubSkeleton />
                     </div>
                 </div>
             </>
