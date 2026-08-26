@@ -8,6 +8,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/skeleton';
 import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
+import { cn } from '../../../utils/cn';
 
 interface PromoCodeRow {
     _id: string;
@@ -46,7 +47,7 @@ function PromoOverviewSkeleton() {
 }
 
 /** Active promo codes strip for global admin home. */
-export function AdminPromoOverview() {
+export function AdminPromoOverview({ className }: { className?: string }) {
     const navigate = useNavigate();
     const query = useApiQuery<{ promoCodes: PromoCodeRow[] }>(
         queryKeys.admin.promoCodes(),
@@ -57,8 +58,8 @@ export function AdminPromoOverview() {
     const active = (query.data?.promoCodes ?? []).filter(isOpenPromo).slice(0, 3);
 
     return (
-        <div className="flex w-full flex-col rounded-xl border border-border bg-surface p-4 sm:p-5">
-            <div className="mb-4 flex items-start justify-between gap-3">
+        <div className={cn('flex h-full w-full flex-col rounded-xl border border-border bg-surface p-4 sm:p-5', className)}>
+            <div className="mb-4 flex shrink-0 items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                     <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-warning/12 text-warning">
                         <Percent className="h-4 w-4" />
@@ -81,6 +82,7 @@ export function AdminPromoOverview() {
                 </Button>
             </div>
 
+            <div className="min-h-0 flex-1">
             {query.isLoading ? (
                 <PromoOverviewSkeleton />
             ) : active.length === 0 ? (
@@ -117,6 +119,7 @@ export function AdminPromoOverview() {
                     ))}
                 </ul>
             )}
+            </div>
         </div>
     );
 }

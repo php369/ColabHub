@@ -32,9 +32,9 @@ function OverviewCardHeaderSkeleton({ titleWidth }: { titleWidth: string }) {
 
 function FeedbackOverviewCardSkeleton() {
     return (
-        <div className="flex w-full flex-col rounded-xl border border-border bg-surface p-4 sm:p-5">
+        <div className="flex h-full w-full flex-col rounded-xl border border-border bg-surface p-4 sm:p-5">
             <OverviewCardHeaderSkeleton titleWidth="w-36" />
-            <div className="space-y-2">
+            <div className="min-h-0 flex-1 space-y-2">
                 {[1, 2, 3].map(i => (
                     <div key={i} className="flex gap-3 rounded-lg border border-border/60 bg-surfaceAlt/30 p-3">
                         <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
@@ -51,9 +51,9 @@ function FeedbackOverviewCardSkeleton() {
 
 function PromoOverviewCardSkeleton() {
     return (
-        <div className="flex w-full flex-col rounded-xl border border-border bg-surface p-4 sm:p-5">
+        <div className="flex h-full w-full flex-col rounded-xl border border-border bg-surface p-4 sm:p-5">
             <OverviewCardHeaderSkeleton titleWidth="w-32" />
-            <div className="space-y-2">
+            <div className="min-h-0 flex-1 space-y-2">
                 {[1, 2].map(i => (
                     <Skeleton key={i} className="h-[52px] w-full rounded-lg" />
                 ))}
@@ -122,17 +122,17 @@ export function AdminHomeSkeleton() {
     return (
         <div className="space-y-8 animate-in fade-in duration-500 motion-reduce:animate-none">
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-stretch">
-                <div className="flex min-h-0 flex-col gap-4">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="flex min-h-0 flex-col gap-4 xl:h-full">
+                    <div className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-3">
                         {[1, 2, 3].map(i => (
                             <FeaturedMetricTileSkeleton key={i} />
                         ))}
                     </div>
-                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-5 lg:items-start">
-                        <div className="lg:col-span-3">
+                    <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-5 lg:items-stretch">
+                        <div className="flex lg:col-span-3">
                             <FeedbackOverviewCardSkeleton />
                         </div>
-                        <div className="lg:col-span-2">
+                        <div className="flex lg:col-span-2">
                             <PromoOverviewCardSkeleton />
                         </div>
                     </div>
