@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-    IndianRupee, Building2, Users, ChevronRight, RotateCw, TrendingUp,
-    AlertTriangle, CalendarRange, GraduationCap, FolderKanban, CreditCard,
+    Building2, ChevronRight, RotateCw, TrendingUp,
+    AlertTriangle, CalendarRange, GraduationCap, FolderKanban, CreditCard, Users,
 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
@@ -17,12 +17,8 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
 import { InstituteSelect } from '../../components/admin/InstituteSelect';
 import { formatPlanSeatLabel } from '../../utils/pricing';
-import {
-    AdminHomeSkeleton,
-    CompactMetricStrip,
-    OnboardingPipeline,
-    TrackCardSkeleton,
-} from './homeSkeletons';
+import { AdminHomeSkeleton, TrackCardSkeleton } from './homeSkeletons';
+import { AdminPlatformHero, InstituteMetricGrid } from './adminHome';
 
 interface PlatformOverview {
     revenue: { thisMonth: number; lastMonth: number };
@@ -49,8 +45,7 @@ function formatRupees(paise: number): string {
 }
 
 /**
- * Global admin home — platform KPIs beside onboarding pipeline, then
- * per-institute detail behind a picker.
+ * Global admin home — platform overview hero, then per-institute detail.
  */
 export function AdminDashboard() {
     const navigate = useNavigate();
@@ -89,10 +84,6 @@ export function AdminDashboard() {
     const overview = overviewQuery.data;
     if (!overview) return null;
 
-    const revenueDelta = overview.revenue.thisMonth - overview.revenue.lastMonth;
-    const revenueUp = revenueDelta >= 0;
-    const funnelTotal = overview.onboardingFunnel.reduce((sum, s) => sum + s.count, 0);
-
     const planLabel = selected
         ? formatPlanSeatLabel({ plan: selected.plan, seatLimit: selected.seatLimit })
         : '';
@@ -100,53 +91,7 @@ export function AdminDashboard() {
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500 motion-reduce:animate-none">
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-stretch lg:gap-5">
-                <CompactMetricStrip
-                    layout="column"
-                    className="h-full"
-                    metrics={[
-                        {
-                            icon: IndianRupee,
-                            value: formatRupees(overview.revenue.thisMonth),
-                            label: 'Collected this month',
-                            hint: `${formatRupees(overview.revenue.lastMonth)} last month`,
-                            delta: revenueDelta !== 0
-                                ? { value: `${revenueUp ? '+' : '−'}${formatRupees(Math.abs(revenueDelta))}`, positive: revenueUp }
-                                : undefined,
-                        },
-                        {
-                            icon: Building2,
-                            value: overview.institutes.active,
-                            label: 'Live institutes',
-                            hint: overview.institutes.newThisMonth > 0
-                                ? `+${overview.institutes.newThisMonth} in 30 days`
-                                : undefined,
-                        },
-                        {
-                            icon: Users,
-                            value: overview.activeUsers.weekly,
-                            label: 'Active this week',
-                            hint: `${overview.activeUsers.monthly} this month`,
-                        },
-                    ]}
-                />
-
-                <div className="flex min-h-[220px] flex-col rounded-lg border border-border bg-surface p-4 sm:p-5">
-                    <h2 className="mb-4 font-heading text-base font-bold tracking-tight text-text">
-                        Onboarding pipeline
-                    </h2>
-                    {funnelTotal === 0 ? (
-                        <DashedEmptyRegion
-                            className="min-h-0 flex-1 border-0 bg-transparent py-6"
-                            icon={Building2}
-                            title="No institutes in onboarding"
-                            description="New sign-ups appear here as they move through DNS verification and billing."
-                        />
-                    ) : (
-                        <OnboardingPipeline stages={overview.onboardingFunnel} className="flex-1" />
-                    )}
-                </div>
-            </div>
+            <AdminPlatformHero overview={overview} formatRupees={formatRupees} />
 
             {overview.needsAttention.length > 0 && (
                 <section>
@@ -181,8 +126,8 @@ export function AdminDashboard() {
             )}
 
             <section>
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="font-heading text-base font-bold tracking-tight text-text">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="font-heading text-lg font-bold tracking-tight text-text">
                         Institute detail
                     </h2>
                     {fleet.length > 0 && (
@@ -195,7 +140,7 @@ export function AdminDashboard() {
                             }))}
                             value={selectedInstituteId ?? null}
                             onChange={setInstituteId}
-                            className="h-9 w-[min(100%,220px)] bg-surface"
+                            className="h-9 w-[min(100%,240px)] bg-surface"
                         />
                     )}
                 </div>
@@ -208,18 +153,14 @@ export function AdminDashboard() {
                     />
                 ) : selected ? (
                     <>
-                        <CompactMetricStrip
-                            className="mb-4"
+                        <InstituteMetricGrid
+                            className="mb-5"
                             metrics={[
                                 { icon: Users, value: selected.userCount, label: 'Users' },
                                 { icon: CalendarRange, value: selected.activeTermCount, label: 'Active terms' },
                                 { icon: GraduationCap, value: selected.activeTrackCount, label: 'Active tracks' },
                                 { icon: FolderKanban, value: selected.projectCount, label: 'Total projects' },
-                                {
-                                    icon: TrendingUp,
-                                    value: selected.recentSignups,
-                                    label: 'New this week',
-                                },
+                                { icon: TrendingUp, value: selected.recentSignups, label: 'New this week' },
                                 {
                                     icon: CreditCard,
                                     value: planName,
