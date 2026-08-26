@@ -147,6 +147,11 @@ function DashboardRoutes() {
   return (
     <Routes location={location}>
       <Route path="/" element={<DashboardPage />} />
+      {/* V10: /assessments and /submissions were the deleted generic list pages —
+          send old bookmarks/history entries to the current singular routes rather
+          than falling through to the "Invalid route!" catch-all. */}
+      <Route path="/assessments" element={<Navigate to={ROUTES.ASSESSMENT} replace />} />
+      <Route path="/submissions" element={<Navigate to={ROUTES.SUBMISSION} replace />} />
       <Route path="/notifications" element={<NotificationsPage />} />
       <Route path="/profile" element={<ProfilePage />} />
       <Route path="/settings" element={<SettingsPage />} />

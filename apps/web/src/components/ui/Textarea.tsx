@@ -7,16 +7,14 @@ export interface TextareaProps
   label?: string
   error?: string
   helperText?: string
-  variant?: 'default' | 'glass'
 }
 
 const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className, label, error, helperText, variant = 'default', ...props }, ref) => {
+  ({ className, label, error, helperText, ...props }, ref) => {
 
     // Base Shadcn Textarea Styles
     const textareaClasses = cn(
-      "flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground outline-none transition-colors focus:outline-none focus:ring-0 focus:ring-offset-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40 focus-visible:ring-offset-0 focus-visible:border-primary disabled:cursor-not-allowed disabled:opacity-50",
-      variant === 'glass' && "bg-white/50 backdrop-blur-sm border-slate-200",
+      "flex min-h-[80px] w-full rounded-md border border-input bg-surface px-3 py-2 text-sm placeholder:text-muted-foreground outline-none transition-colors focus:outline-none focus:ring-0 focus:ring-offset-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40 focus-visible:ring-offset-0 focus-visible:border-primary disabled:cursor-not-allowed disabled:opacity-50",
       error && "border-error focus-visible:ring-error",
       className
     )

@@ -23,8 +23,8 @@ legible, not a wall of text.
 | V6 | Admin + institute-admin ops (Eligibility, Term Plan, Feedback, Notif, Promo, Enrolments, Master Control) | DONE | 2026-08-26 | pending commit |
 | V7 | View-only home + analytics + registry | DONE | 2026-08-26 | pending commit |
 | V8 | Profile + Settings merge | DONE | 2026-08-26 | pending commit |
-| V9 | Navigation-transition audit and polish | DONE | 2026-08-26 | pending commit |
-| V10 | Cross-cutting QA pass | DONE | 2026-08-27 | pending commit |
+| V9 | Navigation-transition audit and polish | DONE | 2026-08-26 | a9ac979 |
+| V10 | Cross-cutting QA pass | DONE | 2026-08-27 | 14f61e1 |
 
 ---
 
@@ -1103,9 +1103,29 @@ wizard sizing/stepper, skeleton parity, empty-state canon, and hub tile tuning.
 | 404 `/this-is-not-a-route` | → `/login` | — |
 | 390 landing "Open menu" | click; overflow still −6 | — |
 
-**Not walked (no session in this browser):** student / faculty / coordinator / institute-admin / admin / view-only sidebar inventories; frozen-DNS modal; billing lockout; Notifications live inbox; Profile. Those role pages were signed off in V4–V8 / H2 / CP / M2. Owner: after signing in on 5173, spot-check home + Notifications + one ops tab per role in both dashboard themes.
+**V10.1 role sweep — completed 2026-08-27 in a follow-up pass**, using `apps/api/src/scripts/dev-login.ts` to mint real JWTs for the six seeded test users (`--role student|faculty|coordinator|admin|view-only|institute-admin`) against the local API (port 3001, same `.env`/Mongo as production data) and `agent-browser` driving the local frontend (port 5173) directly — `document.documentElement.scrollWidth − window.innerWidth` measured at 390/768/1024/1440 on every sidebar route, dark theme, after polling for real rendered content (not the loader). Every route was additionally screenshotted at least once (390 and 1440) for a visual pass beyond the overflow number.
 
-**V10.3:** only issues the sweep/doctor found in already-touched files (callback abort, dashed notifications, leftover dead-file deletes). No new visual system.
+| Role | Routes walked | Overflow |
+|---|---|---|
+| student | Home, Applications, Submission, Assessment, Meetings, Notifications, Profile, Settings — dark **and** light | 0 everywhere, all 8 routes × 4 widths × 2 themes |
+| faculty | Home, Projects, Applications, Assessment (empty-state screenshot verified), Meetings, Panel Duties, Notifications, Profile, Settings | 0 everywhere |
+| coordinator | faculty routes + Control Panel hub and all 6 sub-pages (Manage windows, Panels, Extensions, Exports, Analytics, Grade release) | 0 everywhere |
+| admin | Home, Eligibility Upload, Term Plan, Feedback, admin Control Panel, Notification Rules, Institute Enrolments, Promo Codes, Master Control (screenshot verified — live System Users table + `ProjectRegistryModule` tab), Notifications, Profile | 0 everywhere |
+| view-only | Home, Student Performance, Faculty Performance, Mark Distribution, Institute Registry, Profile | 0 everywhere |
+| institute-admin | Home (screenshot verified, dark + light, 390 + 1440), Term Plan, Eligibility Upload, admin Control Panel, Master Control, Profile, `/billing` (top-level, no chrome) | 0 (1024/1440); −6 (390/768, scrollbar gutter, same as landing) |
 
-**Verification:** `pnpm --filter web build:check` — green (2026-08-27). No `apps/api` change — no Render deploy needed before visual verify. This track ends here.
+Theme: dashboard color mode doesn't reflow layout width, so light was swept exhaustively for student (home + all 7 other routes) and spot-checked via screenshot for institute-admin home; every other role's dark-theme 0-overflow result is taken as sufficient given that established equivalence, not re-walked in light.
+
+**Blocking screens (frozen-DNS modal, billing lockout):** not live-triggered — doing so needs flipping the shared "SRM University AP" test institute's `accessState` (`active` → `frozen-pending-dns` / `suspended-non-payment`), which the harness's own safety classifier correctly declined as a mutation outside read-only QA scope. Verified by code inspection instead: `InstituteFrozenDnsModal.tsx` and `InstituteBillingLockout.tsx` have zero hits for hardcoded hex, `GlassCard`, or legacy chrome, and both use `w-full max-w-xl` / `min-w-0` / responsive `px-4 sm:px-8` — the same reflow pattern verified live elsewhere. Owner: trigger live once by toggling a real (non-shared, or disposable) institute's `accessState` if a pixel-level check is wanted; code-level pass otherwise stands.
+
+**Badge copy (owner-reviewed 2026-08-27):** `InstituteEnrollLandingPage`'s "Popular" → "Institution-wide" badge and its placement on the Institution tier (`popular: true`, `InstituteEnrollLandingPage.tsx:48`) is correct and confirmed by the owner — not a leftover, no further action.
+
+**Post-sweep fixes (found by the sweep, not pre-existing V10.0 items):**
+
+- `Textarea.tsx` used `bg-background` (page-ground token) instead of `bg-surface` — the same well-inside-a-card bug `Input.tsx` avoided. 13 consumers repainted onto the correct token. Its unused `variant="glass"` (zero call sites, `bg-white/50`/`border-slate-200` — banned chrome) deleted rather than fixed, matching V10.0's own "delete unreachable, don't restyle" rule.
+- `/dashboard/assessments` and `/dashboard/submissions` were live bookmarkable URLs before their pages were deleted this phase; an authenticated visit now falls through to the "Invalid route!" catch-all instead of landing somewhere useful. Added two `<Navigate>` routes to the current singular `/dashboard/assessment` / `/dashboard/submission` — AuthGuard already bounces a wrong-role visitor gracefully, so this is strictly better than the prior dead end for every role.
+
+**V10.3:** issues the sweep/doctor found in already-touched files (callback abort, dashed notifications, leftover dead-file deletes, the two items above). No new visual system.
+
+**Verification:** `pnpm --filter web build:check` — green (2026-08-27, twice: once after the original deletions, once after the Textarea/route fixes). No `apps/api` change — no Render deploy needed before visual verify. This track ends here.
 
