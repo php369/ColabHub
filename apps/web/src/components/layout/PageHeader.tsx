@@ -105,7 +105,7 @@ export const PageHeader = forwardRef<HTMLDivElement, PageHeaderProps>(function P
   return (
     <div ref={ref} className={cn(
       fillHeight
-        ? 'shrink-0 z-20 bg-surface pb-4 lg:px-6'
+        ? 'shrink-0 z-20 -mt-6 lg:-mt-8 bg-surface pt-6 lg:pt-14 pb-6 lg:px-6'
         : 'sticky top-0 z-20 -mx-4 lg:-mx-8 px-4 lg:px-14 -mt-6 lg:-mt-8 pt-6 lg:pt-14 pb-6 bg-surface',
       className
     )}>

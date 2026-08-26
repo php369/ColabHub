@@ -11,13 +11,9 @@ import { apiClient } from '@/utils/api';
 import { useApiQuery } from '@/hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '@/lib/queryKeys';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { DashedEmptyRegion } from '@/components/ui/DashedEmptyRegion';
 import {
-    Table,
-    TableBody,
     TableCell,
     TableHead,
-    TableHeader,
     TableRow
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/Button';
@@ -127,6 +123,35 @@ const GroupsModule = ({ instituteId, stickyOffset }: GroupsModuleProps) => {
     }), [groups, localSearch, statusFilter]);
 
     const hasActiveTerm = !!overviewQuery.data?.activeTerm;
+    const toolbarDisabled = !instituteId || !hasActiveTerm || loading;
+
+    const tableState = !instituteId
+        ? 'empty'
+        : loading
+            ? 'loading'
+            : !hasActiveTerm
+                ? 'empty'
+                : groupsQuery.isError
+                    ? 'error'
+                    : filteredGroups.length === 0
+                        ? 'empty'
+                        : 'ready';
+
+    const emptyVariant = !instituteId || !hasActiveTerm
+        ? 'not-yet-open'
+        : (localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty');
+
+    const emptyTitle = !instituteId
+        ? 'Select an institute'
+        : !hasActiveTerm
+            ? 'No active term'
+            : 'No groups found';
+
+    const emptyDescription = !instituteId
+        ? 'Choose an institute from the filter above to view its groups.'
+        : !hasActiveTerm
+            ? 'There\'s no active term to show groups for yet.'
+            : 'No groups match your current filters.';
 
     return (
         <div className="flex h-full min-h-0 flex-col">
@@ -139,162 +164,137 @@ const GroupsModule = ({ instituteId, stickyOffset }: GroupsModuleProps) => {
                         </span>
                     </div>
 
-                    {hasActiveTerm && (
-                        <div className="flex items-center gap-3">
-                            <div className="relative flex-1 min-w-0 xl:flex-initial">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
-                                <Input
-                                    placeholder="Search groups..."
-                                    value={localSearch}
-                                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLocalSearch(e.target.value)}
-                                    className="pl-9 w-full xl:w-64 h-10 bg-surface"
-                                />
-                            </div>
-
-                            <div className="hidden xl:flex items-center gap-3">
-                                <Select value={statusFilter} onValueChange={setStatusFilter}>
-                                    <SelectTrigger className="w-[150px] h-10 bg-surface">
-                                        <SelectValue placeholder="Status" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">All Status</SelectItem>
-                                        <SelectItem value="forming">Forming</SelectItem>
-                                        <SelectItem value="complete">Complete</SelectItem>
-                                        <SelectItem value="applied">Applied</SelectItem>
-                                        <SelectItem value="approved">Approved</SelectItem>
-                                        <SelectItem value="frozen">Frozen</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-
-                            <Button
-                                variant="outline"
-                                className="xl:hidden h-10 px-3 flex-shrink-0 relative"
-                                onClick={() => setMobileFiltersOpen(true)}
-                                aria-label="Open filters"
-                            >
-                                <Filter className="w-4 h-4" />
-                                {statusFilter !== 'all' && (
-                                    <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
-                                        1
-                                    </span>
-                                )}
-                            </Button>
+                    <div className="flex items-center gap-3">
+                        <div className="relative flex-1 min-w-0 xl:flex-initial">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
+                            <Input
+                                placeholder="Search groups..."
+                                value={localSearch}
+                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLocalSearch(e.target.value)}
+                                className="pl-9 w-full xl:w-64 h-10 bg-surface"
+                                disabled={toolbarDisabled}
+                            />
                         </div>
-                    )}
+
+                        <Select value={statusFilter} onValueChange={setStatusFilter} disabled={toolbarDisabled}>
+                            <SelectTrigger className="hidden xl:flex w-[150px] h-10 bg-surface flex-shrink-0">
+                                <div className="flex items-center gap-2">
+                                    <Filter className="w-4 h-4 text-textSecondary" />
+                                    <SelectValue placeholder="Status" />
+                                </div>
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">All Status</SelectItem>
+                                <SelectItem value="forming">Forming</SelectItem>
+                                <SelectItem value="complete">Complete</SelectItem>
+                                <SelectItem value="applied">Applied</SelectItem>
+                                <SelectItem value="approved">Approved</SelectItem>
+                                <SelectItem value="frozen">Frozen</SelectItem>
+                            </SelectContent>
+                        </Select>
+
+                        <Button
+                            variant="outline"
+                            className="xl:hidden h-10 px-3 flex-shrink-0 relative"
+                            onClick={() => setMobileFiltersOpen(true)}
+                            aria-label="Open filters"
+                            disabled={toolbarDisabled}
+                        >
+                            <Filter className="w-4 h-4" />
+                            {statusFilter !== 'all' && (
+                                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
+                                    1
+                                </span>
+                            )}
+                        </Button>
+                    </div>
                 </div>
             </StickyModuleHeader>
 
-            {!instituteId ? (
-                <DashedEmptyRegion
-                    variant="not-yet-open"
-                    size="lg"
-                    className="hidden min-h-[280px] flex-1 md:flex"
-                    title="Select an institute"
-                    description="Choose an institute from the filter above to view its groups."
-                />
-            ) : !overviewQuery.isLoading && !hasActiveTerm ? (
-                <DashedEmptyRegion
-                    variant="not-yet-open"
-                    size="lg"
-                    className="hidden min-h-[280px] flex-1 md:flex"
-                    title="No active term"
-                    description="There's no active term to show groups for yet."
-                />
-            ) : (
-                <>
-                    <MobileFilterSheet
-                        open={mobileFiltersOpen}
-                        onOpenChange={setMobileFiltersOpen}
-                        title="Filter Groups"
-                        onApply={() => setMobileFiltersOpen(false)}
-                        onClear={() => setStatusFilter('all')}
-                        categories={[
-                            {
-                                id: 'status',
-                                label: 'Status',
-                                type: 'radio',
-                                value: statusFilter,
-                                onChange: setStatusFilter,
-                                options: [
-                                    { value: 'all', label: 'All Status' },
-                                    { value: 'forming', label: 'Forming' },
-                                    { value: 'complete', label: 'Complete' },
-                                    { value: 'applied', label: 'Applied' },
-                                    { value: 'approved', label: 'Approved' },
-                                    { value: 'frozen', label: 'Frozen' },
-                                ],
-                            },
-                        ]}
-                    />
+            <MobileFilterSheet
+                open={mobileFiltersOpen}
+                onOpenChange={setMobileFiltersOpen}
+                title="Filter Groups"
+                onApply={() => setMobileFiltersOpen(false)}
+                onClear={() => setStatusFilter('all')}
+                categories={[
+                    {
+                        id: 'status',
+                        label: 'Status',
+                        type: 'radio',
+                        value: statusFilter,
+                        onChange: setStatusFilter,
+                        options: [
+                            { value: 'all', label: 'All Status' },
+                            { value: 'forming', label: 'Forming' },
+                            { value: 'complete', label: 'Complete' },
+                            { value: 'applied', label: 'Applied' },
+                            { value: 'approved', label: 'Approved' },
+                            { value: 'frozen', label: 'Frozen' },
+                        ],
+                    },
+                ]}
+            />
 
-                    <ModuleScrollTable
-                        state={
-                            loading ? 'loading'
-                                : groupsQuery.isError ? 'error'
-                                    : filteredGroups.length === 0 ? 'empty'
-                                        : 'ready'
-                        }
-                        emptyVariant={localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'}
-                        emptyTitle="No groups found"
-                        emptyDescription="No groups match your current filters."
-                        onRetry={() => groupsQuery.refetch()}
-                        header={(
-                            <TableRow>
-                                <TableHead className="w-[35%]">Group</TableHead>
-                                <TableHead className="w-[30%]">Leader</TableHead>
-                                <TableHead className="w-[15%]">Members</TableHead>
-                                <TableHead className="w-[20%]">Status</TableHead>
-                            </TableRow>
-                        )}
-                    >
-                        {filteredGroups.map((g) => (
-                            <TableRow key={g._id} className="group cursor-pointer hover:bg-surfaceAlt/50" onClick={() => setDetailGroup(g)}>
-                                <TableCell>
-                                    <div className="font-bold text-text line-clamp-1">{g.groupName || `Group ${g.groupCode}`}</div>
-                                    <div className="text-xs text-textSecondary mt-0.5">{g.groupCode}</div>
-                                </TableCell>
-                                <TableCell className="text-sm text-text">{memberName(g.leaderId) || 'Unassigned'}</TableCell>
-                                <TableCell className="text-sm text-textSecondary">{g.members.length}</TableCell>
-                                <TableCell>
-                                    <span className={`inline-block rounded-lg border px-2.5 py-1 text-xs font-bold capitalize ${getStatusColor(g.status)}`}>
-                                        {g.status}
-                                    </span>
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </ModuleScrollTable>
+            <ModuleScrollTable
+                state={tableState}
+                emptyVariant={emptyVariant}
+                emptyTitle={emptyTitle}
+                emptyDescription={emptyDescription}
+                onRetry={() => groupsQuery.refetch()}
+                header={(
+                    <TableRow>
+                        <TableHead className="w-[35%]">Group</TableHead>
+                        <TableHead className="w-[30%]">Leader</TableHead>
+                        <TableHead className="w-[15%]">Members</TableHead>
+                        <TableHead className="w-[20%]">Status</TableHead>
+                    </TableRow>
+                )}
+            >
+                {filteredGroups.map((g) => (
+                    <TableRow key={g._id} className="group cursor-pointer hover:bg-surfaceAlt/50" onClick={() => setDetailGroup(g)}>
+                        <TableCell>
+                            <div className="font-bold text-text line-clamp-1">{g.groupName || `Group ${g.groupCode}`}</div>
+                            <div className="text-xs text-textSecondary mt-0.5">{g.groupCode}</div>
+                        </TableCell>
+                        <TableCell className="text-sm text-text">{memberName(g.leaderId) || 'Unassigned'}</TableCell>
+                        <TableCell className="text-sm text-textSecondary">{g.members.length}</TableCell>
+                        <TableCell>
+                            <span className={`inline-block rounded-lg border px-2.5 py-1 text-xs font-bold capitalize ${getStatusColor(g.status)}`}>
+                                {g.status}
+                            </span>
+                        </TableCell>
+                    </TableRow>
+                ))}
+            </ModuleScrollTable>
 
-                    <div className="md:hidden space-y-3">
-                        {loading ? (
-                            <div className="h-32 flex items-center justify-center text-textSecondary text-sm">Loading groups...</div>
-                        ) : groupsQuery.isError ? (
-                            <EmptyState variant="error" size="sm" title="Couldn't load groups"
-                                description="Something went wrong while fetching groups."
-                                action={<Button size="sm" onClick={() => groupsQuery.refetch()}>Retry</Button>} />
-                        ) : filteredGroups.length === 0 ? (
-                            <EmptyState variant={localSearch || statusFilter !== 'all' ? 'filtered-out' : 'empty'} size="sm"
-                                title="No groups found" description="No groups match your current filters." />
-                        ) : (
-                            filteredGroups.map((g) => (
-                                <button
-                                    key={g._id}
-                                    onClick={() => setDetailGroup(g)}
-                                    className="w-full text-left rounded-xl border border-border bg-surface p-4 shadow-sm active:bg-surfaceAlt/50 transition-colors"
-                                >
-                                    <div className="flex items-center justify-between gap-2">
-                                        <div className="min-w-0 flex-1">
-                                            <div className="font-bold text-text line-clamp-1">{g.groupName || `Group ${g.groupCode}`}</div>
-                                            <div className="text-xs text-textSecondary line-clamp-1 mt-0.5">{memberName(g.leaderId) || 'Unassigned leader'}</div>
-                                        </div>
-                                        <ChevronRight className="w-4 h-4 text-textSecondary flex-shrink-0" />
-                                    </div>
-                                </button>
-                            ))
-                        )}
-                    </div>
-                </>
-            )}
+            <div className="min-h-0 flex-1 space-y-3 overflow-auto md:hidden">
+                {loading ? (
+                    <div className="flex h-32 items-center justify-center text-sm text-textSecondary">Loading groups...</div>
+                ) : groupsQuery.isError ? (
+                    <EmptyState variant="error" size="sm" title="Couldn't load groups"
+                        description="Something went wrong while fetching groups."
+                        action={<Button size="sm" onClick={() => groupsQuery.refetch()}>Retry</Button>} />
+                ) : tableState === 'empty' ? (
+                    <EmptyState variant={emptyVariant} size="sm" title={emptyTitle} description={emptyDescription} />
+                ) : (
+                    filteredGroups.map((g) => (
+                        <button
+                            key={g._id}
+                            onClick={() => setDetailGroup(g)}
+                            className="w-full rounded-xl border border-border bg-surface p-4 text-left shadow-sm transition-colors active:bg-surfaceAlt/50"
+                        >
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                    <div className="line-clamp-1 font-bold text-text">{g.groupName || `Group ${g.groupCode}`}</div>
+                                    <div className="mt-0.5 line-clamp-1 text-xs text-textSecondary">{memberName(g.leaderId) || 'Unassigned leader'}</div>
+                                </div>
+                                <ChevronRight className="h-4 w-4 shrink-0 text-textSecondary" />
+                            </div>
+                        </button>
+                    ))
+                )}
+            </div>
 
             <MobileDetailSheet
                 open={!!detailGroup}

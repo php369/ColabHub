@@ -59,50 +59,25 @@ export function TabNav({ tabs, activeTab, onSelect }: { tabs: ModuleTab[]; activ
     const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
     const activeTabRef = useRef(activeTab);
     activeTabRef.current = activeTab;
-    // D9 fix: a dead-centered first tab gives no visual hint there's anything
-    // to scroll to — bias it left-of-center on initial mount only (revealing
-    // the second tab's edge) so the carousel reads as scrollable. Any real
-    // interaction (tap or scroll-settle) clears this so returning to the
-    // first tab later centers it normally.
     const hasInteractedRef = useRef(false);
+    const [edgeFade, setEdgeFade] = useState({ left: false, right: false });
 
     useEffect(() => {
         const container = containerRef.current;
         if (!container) return;
 
-        // Updates the fade/scale falloff for every item AND returns whichever
-        // is currently nearest the container's center — used both by the
-        // continuous scroll handler (fade only) and the idle-debounced one
-        // (which also selects, so a slide-and-release lands on whatever's
-        // centered when the user lets go, not just a tap). No-ops (full
-        // opacity/scale, no centering) when the row doesn't actually overflow
-        // — a wide desktop with room for all 6 tabs shouldn't fade edges that
-        // aren't hiding anything.
         const updateFadeAndGetNearest = () => {
             const containerRect = container.getBoundingClientRect();
             const containerCenter = containerRect.left + containerRect.width / 2;
             const maxDist = containerRect.width / 2;
             const overflowing = container.scrollWidth > container.clientWidth + 1;
-            // D9 fix (round 4, real bug): this "nearest-center" fade/scale is a
-            // mobile single-tab-carousel affordance — it's meant to read as
-            // "this is the one you're looking at." At tablet/small-laptop
-            // widths several tabs are visible at once, so "nearest geometric
-            // center" is essentially arbitrary (usually just whichever tab
-            // happens to sit in the middle of the row, e.g. Applications/
-            // Groups) and has nothing to do with which tab is actually
-            // *selected* — the selection pill (`motion.div` below, keyed off
-            // `activeTab === tab.id`) is the real, scroll-position-independent
-            // signal. Live-reported: tapping User Management/Audit Logs did
-            // select them (pill moved, content changed) and did scroll them
-            // into view, but the fade/scale kept the visual "focus" look on
-            // whatever stayed centered, so the actually-active edge tab still
-            // read as dim/small — a second, competing "focus" signal that
-            // disagreed with the real one. Scoping this physics to mobileLike
-            // (<640px, same threshold idle-auto-select already uses) removes
-            // the competing signal outside the regime it was designed for;
-            // wider widths render every tab at full opacity/scale and let the
-            // pill alone communicate selection.
             const mobileLike = container.clientWidth < 640;
+
+            setEdgeFade({
+                left: overflowing && container.scrollLeft > 4,
+                right: overflowing && container.scrollLeft + container.clientWidth < container.scrollWidth - 4,
+            });
+
             let nearestId: string | undefined;
             let nearestDist = Infinity;
             tabs.forEach((tab) => {
@@ -111,14 +86,26 @@ export function TabNav({ tabs, activeTab, onSelect }: { tabs: ModuleTab[]; activ
                 const rect = el.getBoundingClientRect();
                 const itemCenter = rect.left + rect.width / 2;
                 const dist = Math.abs(itemCenter - containerCenter);
-                if (overflowing && mobileLike) {
-                    const t = Math.min(dist / maxDist, 1);
-                    el.style.opacity = String(1 - t * 0.65);
-                    el.style.transform = `scale(${1 - t * 0.15})`;
+
+                if (overflowing) {
+                    const clippedLeft = rect.left < containerRect.left + 6;
+                    const clippedRight = rect.right > containerRect.right - 6;
+                    if (clippedLeft || clippedRight) {
+                        el.style.opacity = '0.42';
+                        el.style.transform = '';
+                    } else if (mobileLike) {
+                        const t = Math.min(dist / maxDist, 1);
+                        el.style.opacity = String(1 - t * 0.65);
+                        el.style.transform = `scale(${1 - t * 0.15})`;
+                    } else {
+                        el.style.opacity = '';
+                        el.style.transform = '';
+                    }
                 } else {
                     el.style.opacity = '';
                     el.style.transform = '';
                 }
+
                 if (dist < nearestDist) { nearestDist = dist; nearestId = tab.id; }
             });
             return nearestId;
@@ -184,56 +171,39 @@ export function TabNav({ tabs, activeTab, onSelect }: { tabs: ModuleTab[]; activ
     }, [activeTab, tabs]);
 
     return (
-        <TabsList
-            ref={containerRef}
-            // D9 fix (round 4, two stacked bugs, both needed for scroll to work
-            // at tablet/small-laptop widths):
-            //
-            // 1) The shared TabsList base (components/ui/tabs.tsx) hardcodes
-            // `sm:justify-center` — tailwind-merge doesn't dedupe it against
-            // this unprefixed `justify-start` (different variant scope, so
-            // both survive the merge), and `sm:justify-center` wins the
-            // cascade at 640px+. Explicit `sm:justify-start` (same variant
-            // scope as the base class it needs to beat) is what actually
-            // overrides it — real bug, correct layout needs left alignment,
-            // but fixing it alone did NOT restore scrolling (see #2).
-            //
-            // 2) `snap-x snap-mandatory` was applied unconditionally. Native
-            // CSS scroll-snap intercepts *any* scroll-position change —
-            // confirmed live that even a direct `nav.scrollLeft = 60` property
-            // assignment read back a different, snapped value on the very
-            // next microtask, and `scrollIntoView()`/`scrollTo()` were
-            // silently overridden the same way — the browser was snapping
-            // back to whatever pill was already snap-aligned regardless of
-            // the JS-requested target. Mandatory snap-to-each-pill only makes
-            // sense in the mobile single-tab-at-a-time carousel (mobileLike,
-            // <640px, matching the same threshold idle-auto-select already uses);
-            // at wider widths several tabs are visible at once and this
-            // component's own effect already owns centering, so native
-            // snapping there only fights it. `sm:snap-none` turns snapping
-            // off for exactly the regime where it was blocking every
-            // programmatic scroll.
-            className="flex h-auto min-h-10 w-full max-w-full items-center justify-start sm:justify-start gap-2 overflow-x-auto overflow-y-visible scrollbar-hide rounded-none border-none bg-transparent p-0 snap-x snap-mandatory sm:snap-none scroll-smooth px-[32%] sm:px-0 md:px-0 lg:px-0"
-        >
-            {tabs.map((tab) => (
-                <TabsTrigger
-                    key={tab.id}
-                    ref={(el) => { itemRefs.current[tab.id] = el; }}
-                    value={tab.id}
-                    onClick={() => { hasInteractedRef.current = true; onSelect(tab.id); }}
-                    className="relative flex flex-shrink-0 snap-center items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors duration-150 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=inactive]:bg-transparent data-[state=inactive]:text-textSecondary data-[state=inactive]:hover:bg-surfaceAlt data-[state=inactive]:hover:text-text border-0 shadow-none"
-                >
-                    {/* Grey, shadowless highlight (D9) — used identically at every
-                        viewport now; the earlier desktop-only bg-primary + shadow-lg
-                        treatment read as a floating ribbon and was inconsistent with
-                        mobile's flat grey pill, so it's gone. */}
-                    {activeTab === tab.id && (
-                        <span className="sr-only">Current tab</span>
-                    )}
-                    <tab.icon className="w-4 h-4 relative z-10 flex-shrink-0" />
-                    <span className="relative z-10 whitespace-nowrap">{tab.label}</span>
-                </TabsTrigger>
-            ))}
-        </TabsList>
+        <div className="relative min-w-0">
+            {edgeFade.left && (
+                <div
+                    aria-hidden
+                    className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-surface via-surface/80 to-transparent"
+                />
+            )}
+            {edgeFade.right && (
+                <div
+                    aria-hidden
+                    className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-surface via-surface/80 to-transparent"
+                />
+            )}
+            <TabsList
+                ref={containerRef}
+                className="flex h-auto min-h-10 w-full max-w-full items-center justify-start sm:justify-start gap-2 overflow-x-auto overflow-y-visible scrollbar-hide rounded-none border-none bg-transparent p-0 snap-x snap-mandatory sm:snap-none scroll-smooth px-[32%] sm:px-0 md:px-0 lg:px-0"
+            >
+                {tabs.map((tab) => (
+                    <TabsTrigger
+                        key={tab.id}
+                        ref={(el) => { itemRefs.current[tab.id] = el; }}
+                        value={tab.id}
+                        onClick={() => { hasInteractedRef.current = true; onSelect(tab.id); }}
+                        className="relative flex flex-shrink-0 snap-center items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-[color,background-color] duration-150 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=inactive]:bg-transparent data-[state=inactive]:text-textSecondary data-[state=inactive]:hover:bg-surfaceAlt data-[state=inactive]:hover:text-text border-0 shadow-none"
+                    >
+                        {activeTab === tab.id && (
+                            <span className="sr-only">Current tab</span>
+                        )}
+                        <tab.icon className="w-4 h-4 relative z-10 flex-shrink-0" />
+                        <span className="relative z-10 whitespace-nowrap">{tab.label}</span>
+                    </TabsTrigger>
+                ))}
+            </TabsList>
+        </div>
     );
 }
