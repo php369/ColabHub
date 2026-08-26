@@ -3,7 +3,6 @@ import { BarChart3, Users, GraduationCap, TrendingUp } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { useApiQuery } from '../../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../../lib/queryKeys';
-import { EmptyState } from '../../../components/ui/EmptyState';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { useTermTracks } from './hooks/useTermTracks';
 import { useControlPanelBase } from './useControlPanelBase';
@@ -11,6 +10,7 @@ import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
 import { SkeletonList } from '../../../components/ui/skeletons';
 import { DistributionChart, TermComparisonChart, MarkDistribution, TermComparisonRow } from '../../../components/analytics/AnalyticsCharts';
 
@@ -107,16 +107,24 @@ export function AnalyticsPage() {
         </Select>
       </div>
 
-      <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
-        <div className="flex items-center gap-2 text-lg font-semibold text-text"><Users className="w-5 h-5" /> Faculty Performance</div>
+      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
+        <div className="flex items-center gap-2 text-base font-semibold text-text"><Users className="w-5 h-5 text-primary" /> Faculty performance</div>
         {facultyQuery.isLoading ? (
-          <div className="py-8"><SkeletonList count={3} /></div>
+          <div className="py-4"><SkeletonList count={3} /></div>
         ) : facultyQuery.isError ? (
-          <EmptyState variant="error" size="sm" title="Couldn't load faculty performance"
+          <DashedEmptyRegion
+            variant="error"
+            size="md"
+            title="Couldn't load faculty performance"
             description="Something went wrong while fetching this track's data."
-            action={<button onClick={() => facultyQuery.refetch()} className="text-sm font-medium text-primary hover:underline">Retry</button>} />
+            action={<button onClick={() => facultyQuery.refetch()} className="text-sm font-medium text-primary hover:underline">Retry</button>}
+          />
         ) : facultyRows.length === 0 ? (
-          <EmptyState variant="empty" size="sm" title="No data yet" description="No faculty performance data for this track yet." />
+          <DashedEmptyRegion
+            icon={Users}
+            title="No data yet"
+            description="Faculty performance metrics will appear here once this track has activity."
+          />
         ) : (
           <>
             {/* Table-to-card transform (R32 category 6) — a per-faculty
@@ -168,16 +176,24 @@ export function AnalyticsPage() {
         )}
       </section>
 
-      <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
-        <div className="flex items-center gap-2 text-lg font-semibold text-text"><GraduationCap className="w-5 h-5" /> Student Performance</div>
+      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
+        <div className="flex items-center gap-2 text-base font-semibold text-text"><GraduationCap className="w-5 h-5 text-primary" /> Student performance</div>
         {studentQuery.isLoading ? (
-          <div className="py-8"><SkeletonList count={3} /></div>
+          <div className="py-4"><SkeletonList count={3} /></div>
         ) : studentQuery.isError ? (
-          <EmptyState variant="error" size="sm" title="Couldn't load student performance"
+          <DashedEmptyRegion
+            variant="error"
+            size="md"
+            title="Couldn't load student performance"
             description="Something went wrong while fetching this track's data."
-            action={<button onClick={() => studentQuery.refetch()} className="text-sm font-medium text-primary hover:underline">Retry</button>} />
+            action={<button onClick={() => studentQuery.refetch()} className="text-sm font-medium text-primary hover:underline">Retry</button>}
+          />
         ) : studentRows.length === 0 ? (
-          <EmptyState variant="empty" size="sm" title="No data yet" description="No student performance data for this track yet." />
+          <DashedEmptyRegion
+            icon={GraduationCap}
+            title="No data yet"
+            description="Student performance metrics will appear here once this track has activity."
+          />
         ) : (
           <>
             <div className="hidden md:block overflow-x-auto max-h-96 overflow-y-auto">
@@ -229,9 +245,9 @@ export function AnalyticsPage() {
         )}
       </section>
 
-      <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
+      <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div className="flex items-center gap-2 text-lg font-semibold text-text"><BarChart3 className="w-5 h-5" /> Mark Distribution</div>
+          <div className="flex items-center gap-2 text-base font-semibold text-text"><BarChart3 className="w-5 h-5 text-primary" /> Mark distribution</div>
           <Select value={selectedComponent} onValueChange={setSelectedComponent}>
             <SelectTrigger className="w-full sm:w-[180px] h-9 rounded-lg border-border bg-surface">
               <SelectValue placeholder="Select component" />
@@ -244,23 +260,31 @@ export function AnalyticsPage() {
           </Select>
         </div>
         {!selectedComponent ? (
-          <p className="text-textSecondary text-sm">Select a component to see its distribution.</p>
+          <p className="text-sm text-textSecondary">Select a component to see its distribution.</p>
         ) : distributionQuery.isLoading ? (
           <SkeletonList count={2} />
         ) : distributionQuery.isError ? (
-          <EmptyState variant="error" size="sm" title="Couldn't load the distribution"
+          <DashedEmptyRegion
+            variant="error"
+            size="md"
+            title="Couldn't load the distribution"
             description="Something went wrong while fetching this component's marks."
-            action={<button onClick={() => distributionQuery.refetch()} className="text-sm font-medium text-primary hover:underline">Retry</button>} />
+            action={<button onClick={() => distributionQuery.refetch()} className="text-sm font-medium text-primary hover:underline">Retry</button>}
+          />
         ) : distribution ? (
           <DistributionChart dist={distribution} />
         ) : (
-          <EmptyState variant="empty" size="sm" title="No marks yet" description="No scores recorded for this component yet." />
+          <DashedEmptyRegion
+            icon={BarChart3}
+            title="No marks yet"
+            description="Scores will appear here once evaluations are recorded for this component."
+          />
         )}
       </section>
 
       {termComparison.length > 1 && (
-        <section className="rounded-2xl border border-border bg-surface p-5 space-y-4">
-          <div className="flex items-center gap-2 text-lg font-semibold text-text"><TrendingUp className="w-5 h-5" /> Term-over-Term ({selectedOption?.projectType.label})</div>
+        <section className="rounded-xl border border-border bg-surface p-5 space-y-4">
+          <div className="flex items-center gap-2 text-base font-semibold text-text"><TrendingUp className="w-5 h-5 text-primary" /> Term-over-term ({selectedOption?.projectType.label})</div>
           <p className="text-xs text-textSecondary">Average total marks per term, across active and archived terms of this project type.</p>
           <TermComparisonChart rows={termComparison} />
         </section>
@@ -272,6 +296,7 @@ export function AnalyticsPage() {
     <>
       <PageHeader
         title="Analytics"
+        icon={<BarChart3 className="w-6 h-6" />}
         iconVariant="bare"
         breadcrumbItems={[
           { label: 'Dashboard', path: '/dashboard' },

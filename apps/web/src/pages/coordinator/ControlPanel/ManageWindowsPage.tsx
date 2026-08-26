@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Plus, Calendar, ChevronDown, AlertTriangle, AlertCircle, Trash2, X } from 'lucide-react';
 
@@ -41,6 +41,19 @@ export function ManageWindowsPage() {
     const [windowToReopen, setWindowToReopen] = useState<Window | null>(null);
     const [reopenEndDate, setReopenEndDate] = useState('');
     const [actionLoading, setActionLoading] = useState(false);
+    const [createMenuOpen, setCreateMenuOpen] = useState(false);
+    const createMenuRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!createMenuOpen) return;
+        const onPointerDown = (event: MouseEvent) => {
+            if (createMenuRef.current && !createMenuRef.current.contains(event.target as Node)) {
+                setCreateMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', onPointerDown);
+        return () => document.removeEventListener('mousedown', onPointerDown);
+    }, [createMenuOpen]);
 
     const { instituteId, isAdminScope, setInstituteId } = useInstituteScope();
     // Admin-only fetch (GET /institutes/admin) — same guard as every other
@@ -217,24 +230,28 @@ export function ManageWindowsPage() {
                             </Button>
                         </div>
                     ) : (
-                        <div className="relative group">
-                            <Button variant="primary" size="icon" aria-label="Create window" id="create-dropdown-trigger-mobile">
+                        <div className="relative" ref={createMenuRef}>
+                            <Button variant="primary" size="icon" aria-label="Create window" onClick={() => setCreateMenuOpen(o => !o)}>
                                 <Plus className="w-4 h-4" />
                             </Button>
-                            <div className="absolute right-0 top-full mt-1 w-48 bg-surface rounded-md shadow-lg border border-border py-1 hidden group-focus-within:block z-50">
-                                <button
-                                    onClick={() => navigate('../individual')}
-                                    className="w-full text-left px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-                                >
-                                    Create Window
-                                </button>
-                                <button
-                                    onClick={() => navigate('../wizard')}
-                                    className="w-full text-left px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-                                >
-                                    Create Semester Plan
-                                </button>
-                            </div>
+                            {createMenuOpen && (
+                                <div className="absolute right-0 top-full z-50 mt-1 w-48 rounded-md border border-border bg-surface py-1 shadow-lg">
+                                    <button
+                                        type="button"
+                                        onClick={() => { setCreateMenuOpen(false); navigate('../individual'); }}
+                                        className="w-full px-3 py-2 text-left text-sm text-text transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+                                    >
+                                        Create window
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => { setCreateMenuOpen(false); navigate('../wizard'); }}
+                                        className="w-full px-3 py-2 text-left text-sm text-text transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+                                    >
+                                        Create semester plan
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     )
                 }
@@ -268,35 +285,36 @@ export function ManageWindowsPage() {
 
                         {switchInstituteAction}
 
-                        {/* Split CTA */}
-                        <div className="relative group flex items-stretch rounded-lg shadow-sm">
+                        {/* Split CTA — main button navigates; chevron toggles menu only */}
+                        <div className="relative flex items-stretch rounded-lg shadow-sm" ref={createMenuRef}>
                             <button
+                                type="button"
                                 onClick={() => navigate('../individual')}
-                                className="bg-primary hover:bg-primary/90 text-white px-4 py-2 rounded-l-lg font-medium flex items-center gap-2 text-sm transition-colors border-r border-white/20"
+                                className="flex items-center gap-2 rounded-l-lg border-r border-white/20 bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90"
                             >
-                                <Plus className="w-4 h-4" />
-                                Create Window
+                                <Plus className="h-4 w-4" />
+                                Create window
                             </button>
-
-                            {/* Dropdown Trigger */}
-                            <div className="relative">
-                                <button
-                                    className="bg-primary hover:bg-primary/90 text-white px-2 py-2 rounded-r-lg h-full flex items-center justify-center transition-colors focus:outline-none border-l border-white/20"
-                                    id="create-dropdown-trigger"
-                                >
-                                    <ChevronDown className="w-4 h-4" />
-                                </button>
-
-                                {/* Dropdown Menu */}
-                                <div className="absolute right-0 top-full mt-1 w-48 bg-surface rounded-md shadow-lg border border-border py-1 hidden group-focus-within:block focus-within:block z-50">
+                            <button
+                                type="button"
+                                aria-expanded={createMenuOpen}
+                                aria-haspopup="menu"
+                                onClick={() => setCreateMenuOpen(o => !o)}
+                                className="flex items-center justify-center rounded-r-lg bg-primary px-2 py-2 text-white transition-colors hover:bg-primary/90 focus:outline-none"
+                            >
+                                <ChevronDown className="h-4 w-4" />
+                            </button>
+                            {createMenuOpen && (
+                                <div className="absolute right-0 top-full z-50 mt-1 w-48 rounded-md border border-border bg-surface py-1 shadow-lg">
                                     <button
-                                        onClick={() => navigate('../wizard')}
-                                        className="w-full text-left px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                                        type="button"
+                                        onClick={() => { setCreateMenuOpen(false); navigate('../wizard'); }}
+                                        className="w-full px-3 py-2 text-left text-sm text-text transition-colors hover:bg-black/5 dark:hover:bg-white/5"
                                     >
-                                        Create Semester Plan
+                                        Create semester plan
                                     </button>
                                 </div>
-                            </div>
+                            )}
                         </div>
                     </div>
                 }

@@ -36,6 +36,7 @@ interface ControlPanelLandingProps {
 function OpsHubTile({ title, description, icon: Icon, statusLabel, statusValue, onClick }: HubTile) {
     return (
         <SurfaceCard
+            static
             onClick={onClick}
             className="group flex h-full cursor-pointer flex-col p-5 transition-[border-color,background-color] duration-200 hover:border-primary/25"
         >
@@ -106,7 +107,7 @@ export function ControlPanelLanding({
         },
         {
             id: 'panels',
-            title: 'Evaluation panels',
+            title: 'External evaluation panels',
             description: 'Form external panels, assign groups, and publish evaluation schedules.',
             icon: UserCheck,
             onClick: onManagePanels,

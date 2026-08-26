@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, ChevronDown, ChevronRight } from 'lucide-react';
+import { Plus, ChevronDown, ChevronRight, Calendar } from 'lucide-react';
 import { Window, TrackOption } from '../../types';
 import { getWorkflowOrder } from '../../utils/windowHelpers';
 import { WindowCard } from './WindowCard';
 import { WindowsListSkeleton } from '../LoadingSkeletons';
 import { AnimatedCheckbox } from './AnimatedCheckbox';
-import { EmptyState } from '../../../../../components/ui/EmptyState';
+import { DashedEmptyRegion } from '../../../../../components/ui/DashedEmptyRegion';
 import { Button } from '../../../../../components/ui/Button';
 
 interface WindowsListProps {
@@ -228,14 +228,14 @@ export function WindowsList({
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3 }}
           >
-            <EmptyState
-              variant="empty"
-              title="No Windows Created"
-              description="Get started by creating your first assessment window or setting up a complete semester plan."
+            <DashedEmptyRegion
+              icon={Calendar}
+              title="No windows created"
+              description="Create your first assessment window, or set up a complete semester plan for a track."
               action={
                 <Button onClick={onCreateWindow} className="gap-2">
                   <Plus className="w-4 h-4" />
-                  Create Window
+                  Create window
                 </Button>
               }
             />

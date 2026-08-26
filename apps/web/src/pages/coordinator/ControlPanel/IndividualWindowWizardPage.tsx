@@ -16,19 +16,9 @@ import { PageHeader } from '../../../components/layout/PageHeader';
 import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { WizardShell } from './components/WizardShell';
+import { PHASE_COLORS } from './utils/phaseColors';
 
 // --- CONSTANTS & CONFIG ---
-
-// Signal chart-hue family (see docs/design/SIGNAL_DESIGN_SYSTEM.md); Application's
-// purple matches the app-wide locked Application Phase nav accent.
-const PHASE_COLORS = {
-    PROPOSAL: 'oklch(55% 0.19 25)',          // chart-5 red
-    APPLICATION: 'oklch(55% 0.18 300)',      // chart-4 purple (locked Application Phase hue)
-    COMPONENT_THEME: 'oklch(51% 0.19 262)',  // chart-1 blue (for step headers)
-    COMPONENT_SUBMISSION: 'oklch(51% 0.19 262)', // chart-1 blue
-    COMPONENT_ASSESSMENT: 'oklch(65% 0.15 75)',  // chart-3 gold
-    NEUTRAL: 'oklch(48% 0.015 260)'
-};
 
 const WIZARD_STEPS = Object.freeze([
     { id: 'track', label: 'Select Track', icon: Layers, description: 'Choose the finalized track to schedule a window for' },
@@ -625,7 +615,7 @@ export function IndividualWindowWizardPage() {
             />
             <WizardShell
                 steps={WIZARD_STEPS.map((step, index) => {
-                    let color = PHASE_COLORS.NEUTRAL;
+                    let color: string = PHASE_COLORS.NEUTRAL;
                     if (index < currentStep || index === currentStep) {
                         if (index === 0 && selectedTrackId) color = PHASE_COLORS.NEUTRAL;
                         if (index > 0 && selectedWindowType) color = getPhaseColor();

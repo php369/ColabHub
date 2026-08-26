@@ -19,7 +19,7 @@ legible, not a wall of text.
 | V5 | Faculty shared routes + window activation gates | DONE | 2026-08-22 | pending commit |
 | H2 | Home page revamp (Phase 2 — Track Card, role homes) | DONE | 2026-08-26 | owner commits |
 | H2.1 | Home page polish (density, funnel, skeletons, timeline scroll, empties) | DONE | 2026-08-26 | pending commit |
-| CP | Control Panel premium pass | DEFERRED | | after H2.1 |
+| CP | Control Panel premium pass | IN PROGRESS | 2026-08-26 | pending commit |
 | V6 | Admin fleet / Master Control / Term Plan (beyond home) | TODO | | |
 | V7 | View-only pages | TODO | | |
 | V8 | Shared surfaces (Profile+Settings merge, Notifications, etc.) | TODO | | |

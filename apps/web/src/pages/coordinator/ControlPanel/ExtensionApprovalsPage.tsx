@@ -9,6 +9,7 @@ import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { ControlPanelScopeBar } from './components/ControlPanelScopeBar';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -16,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Textarea } from '../../../components/ui/Textarea';
 import { Label } from '../../../components/ui/label';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
@@ -90,13 +92,14 @@ export function ExtensionApprovalsPage() {
           { label: rootLabel, path: basePath },
           { label: 'Size Extensions' },
         ]}
+        actionsGrow
         actions={
-          <div className="flex items-center gap-2 flex-wrap">
+          <ControlPanelScopeBar>
             {isAdminScope && (
-              <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} className="w-[180px] h-9 bg-surface" />
+              <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} className="h-9 w-[180px] shrink-0 bg-surface" />
             )}
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="h-9 w-[140px] bg-surface">
+              <SelectTrigger className="h-9 w-[140px] shrink-0 bg-surface">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -106,7 +109,7 @@ export function ExtensionApprovalsPage() {
                 <SelectItem value="all">All</SelectItem>
               </SelectContent>
             </Select>
-          </div>
+          </ControlPanelScopeBar>
         }
       />
 
@@ -130,8 +133,8 @@ export function ExtensionApprovalsPage() {
       )}
 
       {!isLoading && !isError && !requests?.length && (
-        <EmptyState
-          variant={statusFilter === 'all' ? 'empty' : 'filtered-out'}
+        <DashedEmptyRegion
+          icon={Maximize2}
           title={statusFilter === 'pending' ? 'No pending requests' : statusFilter === 'all' ? 'No extension requests' : `No ${statusFilter} requests`}
           description={
             statusFilter === 'pending'

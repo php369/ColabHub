@@ -98,6 +98,7 @@ export function ExportsPage() {
     <>
       <PageHeader
         title="Exports"
+        icon={<Download className="w-6 h-6" />}
         iconVariant="bare"
         breadcrumbItems={grantOnly ? [{ label: 'Exports' }] : [
           { label: 'Dashboard', path: '/dashboard' },

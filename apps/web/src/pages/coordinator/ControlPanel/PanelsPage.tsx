@@ -10,6 +10,7 @@ import { Button } from '../../../components/ui/Button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
 import { useApiQuery, useApiMutation } from '../../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../../lib/queryKeys';
 import { PanelsSkeleton } from './components/LoadingSkeletons';
@@ -20,6 +21,7 @@ import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { TrackOption } from './types';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { ControlPanelScopeBar } from './components/ControlPanelScopeBar';
 
 /**
  * P6 — external evaluation panel management (coordinator/admin).
@@ -175,22 +177,23 @@ export function PanelsPage() {
   return (
     <>
       <PageHeader
-        title="Evaluation panels"
+        title="External evaluation panels"
         icon={<Users className="w-6 h-6" />}
         iconVariant="bare"
         breadcrumbItems={[
           { label: 'Dashboard', path: '/dashboard' },
           { label: rootLabel, path: basePath },
-          { label: 'Evaluation Panels' },
+          { label: 'External evaluation panels' },
         ]}
+        actionsGrow
         actions={
-          <div className="flex items-center gap-2 flex-wrap">
+          <ControlPanelScopeBar>
             {isAdminScope && (
-              <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} className="w-[180px] h-10 bg-surface" />
+              <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} className="h-10 w-[180px] shrink-0 bg-surface" />
             )}
             <Select value={selectedTrackId} onValueChange={setSelectedTrackId}>
-              <SelectTrigger className="min-w-[240px] h-10 border-border bg-surface text-text">
-                <SelectValue placeholder={externalTracks.length === 0 ? "No external-evaluation tracks" : "Select track"} />
+              <SelectTrigger className="h-10 min-w-[240px] shrink-0 border-border bg-surface text-text">
+                <SelectValue placeholder={externalTracks.length === 0 ? 'No external-evaluation tracks' : 'Select track'} />
               </SelectTrigger>
               <SelectContent>
                 {externalTracks.map(o => (
@@ -198,17 +201,17 @@ export function PanelsPage() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </ControlPanelScopeBar>
         }
       />
 
       <div className="lg:px-6 lg:pb-6">
         <div className="max-w-6xl mx-auto space-y-6">
       {externalTracks.length === 0 ? (
-        <EmptyState
-          variant="empty"
+        <DashedEmptyRegion
+          icon={Users}
           title="No external-evaluation tracks"
-          description="No finalized track in the active term has an external component in its DOM."
+          description="No finalized track in the active term has an external component in its DOM. Finalize a track with an external assessment first."
         />
       ) : overviewQuery.isLoading ? (
         <PanelsSkeleton />
@@ -286,8 +289,8 @@ export function PanelsPage() {
 
           {/* Panels grid */}
           {overview.panels.length === 0 ? (
-            <EmptyState
-              variant="empty"
+            <DashedEmptyRegion
+              icon={Users}
               title="No panels yet"
               description="Formation orders eligible faculty by designation and seniority, splits them into three tiers, and takes one member from each tier per panel."
               action={<Button onClick={() => setShowFormConfirm(true)}>Form panels</Button>}

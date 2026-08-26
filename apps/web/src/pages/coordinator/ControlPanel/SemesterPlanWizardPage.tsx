@@ -15,17 +15,9 @@ import { useControlPanelBase } from './useControlPanelBase';
 import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { WizardShell } from './components/WizardShell';
 import { withAlpha } from '../../../utils/color';
+import { PHASE_COLORS } from './utils/phaseColors';
 
-// Color Palette — Signal chart-hue family (see docs/design/SIGNAL_DESIGN_SYSTEM.md);
-// Application's purple matches the app-wide locked Application Phase nav accent.
-const PHASE_COLORS = {
-    PROPOSAL: 'oklch(55% 0.19 25)',          // chart-5 red
-    APPLICATION: 'oklch(55% 0.18 300)',      // chart-4 purple (locked Application Phase hue)
-    COMPONENT_THEME: 'oklch(51% 0.19 262)',  // chart-1 blue (for step headers)
-    COMPONENT_SUBMISSION: 'oklch(51% 0.19 262)', // chart-1 blue
-    COMPONENT_ASSESSMENT: 'oklch(65% 0.15 75)',  // chart-3 gold
-    NEUTRAL: 'oklch(48% 0.015 260)'
-};
+// Color Palette — shared wizard phase hues
 
 interface PhaseDates {
     startDate: string;
