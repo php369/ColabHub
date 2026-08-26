@@ -3,6 +3,15 @@ import { User, LoginCredentials } from '../types';
 import { apiClient } from '../utils/api';
 import { sessionAuthority } from '../lib/sessionAuthority';
 import { clearThemeStorage } from '../utils/theme-reset';
+import { ROUTES } from '../utils/constants';
+
+/** Paths that paint authenticated chrome — a bfcache restore of these with
+ *  no session is the VD8 "flash of cached dashboard after logout" bug. */
+function isSessionGatedPath(pathname: string): boolean {
+  return pathname.startsWith('/dashboard')
+    || pathname === '/billing'
+    || pathname.startsWith('/billing/');
+}
 
 /**
  * P9A.2 (O3) rewrite. This store no longer persists anything itself — it is
@@ -64,6 +73,18 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
     // hard logout, redirect included.
     window.addEventListener('srm-session:cleared-elsewhere', () => {
       get().logout({ redirect: true });
+    });
+
+    // VD8: Back after logout can restore a painted dashboard from bfcache
+    // (SPA history still holds earlier /dashboard entries; location.replace
+    // only drops the last one). pageshow+persisted re-checks storage — if
+    // the session is gone, bounce to landing before the frozen chrome stays.
+    window.addEventListener('pageshow', (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      if (sessionAuthority.restore()) return;
+      if (isSessionGatedPath(window.location.pathname)) {
+        window.location.replace(ROUTES.HOME);
+      }
     });
 
     // Proactive/visibility-triggered silent refresh. On failure, surface the
@@ -181,7 +202,10 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
       clearThemeStorage();
 
       if (redirect) {
-        window.location.href = '/login';
+        // VD8: landing, not login. replace() (not href assignment) so this
+        // history entry is dropped — Back from landing cannot replay it as
+        // a fresh SPA navigation to a still-mounted dashboard.
+        window.location.replace(ROUTES.HOME);
       }
     },
 

@@ -61,9 +61,6 @@ export function AuthCallbackPage() {
       try {
         await login({ code, state: state || undefined });
 
-        // Show success state for 2 seconds before redirecting
-        setAuthState('success');
-
         // Only surface this after a "Resume session" click from the inactivity
         // overlay — a fresh sign-in has nothing to "welcome back" to yet.
         if (consumeIsResume()) {
@@ -79,9 +76,16 @@ export function AuthCallbackPage() {
         } else if (locked && signedIn?.exportGrantActive) {
           dest = '/dashboard/admin/control/exports';
         }
-        setTimeout(() => {
+
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduceMotion) {
           navigate(dest, { replace: true });
-        }, 2000);
+        } else {
+          setAuthState('success');
+          setTimeout(() => {
+            navigate(dest, { replace: true });
+          }, 2000);
+        }
 
       } catch (err) {
         console.error('Login failed:', err);
@@ -178,9 +182,9 @@ export function AuthCallbackPage() {
             >
               <div className="relative w-24 h-24 mx-auto bg-success/10 rounded-full flex items-center justify-center">
                 <motion.div
-                  initial={{ scale: 0, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={{ delay: 0.2, type: "spring", stiffness: 200, damping: 15 }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                 >
                   <CheckCircle2 className="w-12 h-12 text-success" />
                 </motion.div>

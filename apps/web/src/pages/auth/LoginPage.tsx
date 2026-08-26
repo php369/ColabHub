@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Navigate, Link, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
 import { GOOGLE_CLIENT_ID, ROUTES } from '../../utils/constants';
@@ -77,6 +77,7 @@ function LoginFormBody({
 export function LoginPage() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
+  const reduceMotion = useReducedMotion();
   const [rememberMe, setRememberMe] = useState(true);
 
   useEffect(() => {
@@ -160,9 +161,9 @@ export function LoginPage() {
         {/* Bottom-anchored sheet — full width, rounded top corners only,
             feels native rather than a small floating box mid-screen. */}
         <motion.div
-          initial={{ opacity: 0, y: 24 }}
+          initial={reduceMotion ? false : { opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
           className="relative z-10 mt-auto w-full bg-surface border-t border-border rounded-t-[24px] shadow-[0_-8px_24px_rgba(0,0,0,0.16)] px-6 pt-8 max-h-[88vh] overflow-y-auto"
           style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
         >
@@ -189,9 +190,9 @@ export function LoginPage() {
               without a second, competing top-left affordance. */}
           <div className="flex-1 flex flex-col justify-center">
             <motion.div
-              initial={{ opacity: 0, y: 12 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+              transition={reduceMotion ? { duration: 0 } : { duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
               className="w-full max-w-md mx-auto flex flex-col items-center text-center"
             >
               <Link to="/" className="mb-8 flex items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">

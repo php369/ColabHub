@@ -95,4 +95,20 @@ describe('authStore — background auth-error handling (O3)', () => {
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
     expect(sessionAuthority.restore()).toBeNull();
   });
+
+  it('logout() full-document navigates to landing (VD8), not login', async () => {
+    const { useAuthStore, sessionAuthority } = await fresh();
+    sessionAuthority.save('tok', 'refresh', user, true);
+    useAuthStore.setState({ user: user as any, isAuthenticated: true });
+
+    const replace = vi.fn();
+    vi.stubGlobal('location', { replace, pathname: '/dashboard', href: 'http://localhost/dashboard' });
+
+    useAuthStore.getState().logout();
+
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(sessionAuthority.restore()).toBeNull();
+    expect(replace).toHaveBeenCalledWith('/');
+    expect(replace).not.toHaveBeenCalledWith('/login');
+  });
 });

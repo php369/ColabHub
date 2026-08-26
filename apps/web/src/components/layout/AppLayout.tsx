@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState, Suspense, useRef } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Sidebar } from './Sidebar';
 import { ShellBackdrop } from './ShellBackdrop';
 import { UserOnboardingModal } from '../modals/UserOnboardingModal';
@@ -66,6 +66,7 @@ function AppLayoutInner({ children }: AppLayoutProps) {
   // access, so the bell that drives both is simply not shown to them.
   const showNotificationBell = user?.role !== 'view-only';
   const location = useLocation();
+  const reduceMotion = useReducedMotion();
   const isFillHeightRoute =
     location.pathname === ROUTES.MASTER_CONTROL
     || location.pathname === ROUTES.VIEW_ONLY_REGISTRY;
@@ -358,9 +359,9 @@ function AppLayoutInner({ children }: AppLayoutProps) {
                       content that's supposed to already be gone. */}
                   <motion.div
                     key={location.pathname}
-                    initial={{ opacity: 0 }}
+                    initial={reduceMotion ? false : { opacity: 0 }}
                     animate={{ opacity: 1 }}
-                    transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+                    transition={reduceMotion ? { duration: 0 } : { duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
                     className="flex min-h-0 min-w-0 flex-1 flex-col"
                   >
                     <RouteTransitionProvider location={location}>
