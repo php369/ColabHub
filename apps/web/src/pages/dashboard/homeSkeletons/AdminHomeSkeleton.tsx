@@ -108,7 +108,6 @@ export function AdminInstituteDetailSkeleton({ includeHeader = true }: { include
                         <div>
                             <Skeleton className="h-7 w-12 rounded-lg sm:h-8" />
                             <Skeleton className="mt-2 h-4 w-20 rounded" />
-                            {i === 6 && <Skeleton className="mt-1 h-3 w-16 rounded" />}
                         </div>
                     </div>
                 ))}

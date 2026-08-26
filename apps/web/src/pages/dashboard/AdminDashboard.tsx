@@ -29,14 +29,6 @@ interface PlatformOverview {
     onboardingFunnel: Array<{ stage: string; label: string; count: number }>;
 }
 
-const ACCESS_STATE_LABELS: Record<string, string> = {
-    active: 'Active',
-    'frozen-pending-dns': 'Awaiting DNS',
-    overdue: 'Overdue',
-    'suspended-non-payment': 'Suspended',
-    cancelled: 'Cancelled',
-};
-
 /** Paise → a compact rupee string. */
 function formatRupees(paise: number): string {
     const rupees = paise / 100;
@@ -170,9 +162,6 @@ export function AdminDashboard() {
                                     icon: CreditCard,
                                     value: planName,
                                     label: planLabel || 'No seat cap set',
-                                    hint: selected.accessState
-                                        ? ACCESS_STATE_LABELS[selected.accessState] ?? selected.accessState
-                                        : undefined,
                                 },
                             ]}
                         />
