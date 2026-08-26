@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { SystemConfig, ISystemConfig } from '../models/SystemConfig';
 import { logger } from '../utils/logger';
 import { resolveInstituteByEmail, getSoleInstitute, getResolvableInstitutes } from './instituteService';
+import type { IInstitute } from '../models/Institute';
 import { matchesAnyDomain } from '../utils/emailDomain';
 
 /**
@@ -173,9 +174,36 @@ export async function getEffectiveSystemConfig(instituteId?: string | mongoose.T
 }
 
 /**
+ * Which single institute an email belongs to, with no instituteId to read
+ * off a User doc yet — domain match first (the common case), then a scan of
+ * every resolvable institute's allowlistEmails for an exact address match
+ * (config.ADMIN_EMAIL on a personal address is the concrete case: it sits on
+ * one institute's allowlistEmails despite its domain matching none of them —
+ * the G2 landmine flagged in GENERALIZATION_STATUS.md's prerequisite note).
+ * First match wins if the same address were ever allowlisted on more than
+ * one institute — a deliberate misconfiguration, not something to detect
+ * here. Returns null when genuinely unresolvable: no domain match and not on
+ * any institute's allowlist.
+ */
+export async function resolveInstituteForEmail(email: string): Promise<IInstitute | null> {
+  const normalized = email.trim().toLowerCase();
+  const domainMatch = await resolveInstituteByEmail(normalized);
+  if (domainMatch) return domainMatch;
+
+  const institutes = await getResolvableInstitutes();
+  for (const inst of institutes) {
+    const cfg = await getEffectiveSystemConfig(inst._id);
+    if (cfg.allowlistEmails.some(e => e.toLowerCase() === normalized)) {
+      return inst;
+    }
+  }
+  return null;
+}
+
+/**
  * An email may sign in / exist as a user when its domain is in that
  * institute's allowedEmailDomains OR the exact address is in allowlistEmails (D2).
- * When instituteId is omitted, the institute is resolved by email domain first
+ * When instituteId is omitted, the institute is resolved by email first
  * (GD7) — used by write paths that don't yet have a User document to read
  * instituteId off (pre-provisioning, first-ever login).
  */
@@ -185,29 +213,15 @@ export async function isEmailAllowed(email: string, instituteId?: string | mongo
 
   let resolvedId = instituteId;
   if (!resolvedId) {
-    // Domain match first (covers the common case and multi-institute ambiguity
-    // correctly). An allowlisted address can legitimately sit on a domain no
-    // institute claims (that's the point of allowlistEmails) — while exactly
-    // one institute exists, fall back to it rather than rejecting outright.
-    const institute = await resolveInstituteByEmail(normalized);
-    resolvedId = institute?._id ?? (await getSoleInstitute())?._id;
-
-    // G2 landmine (flagged in GENERALIZATION_STATUS.md's prerequisite note):
-    // once a second institute exists and the address's domain matches none of
-    // them (config.ADMIN_EMAIL on a personal address is the concrete case —
-    // it's on SRM-AP's allowlistEmails today), the two fallbacks above both
-    // come back empty. Scan every resolvable institute's allowlist before
-    // giving up, rather than failing an address that some institute has
-    // explicitly allowlisted just because it's now tenant-ambiguous.
+    // Domain match, then the permissive sole-institute fallback (while
+    // exactly one institute exists, any address is allowed to resolve to
+    // it — looser than resolveInstituteForEmail's domain-or-allowlist
+    // requirement, so tried first). Only once both come up empty (>1
+    // institute, no domain match) does the allowlist scan below matter.
+    resolvedId = (await resolveInstituteByEmail(normalized))?._id ?? (await getSoleInstitute())?._id;
     if (!resolvedId) {
-      const institutes = await getResolvableInstitutes();
-      for (const inst of institutes) {
-        const cfg = await getEffectiveSystemConfig(inst._id);
-        if (cfg.allowlistEmails.some(e => e.toLowerCase() === normalized)) {
-          return true;
-        }
-      }
-      return false;
+      const institute = await resolveInstituteForEmail(normalized);
+      return institute !== null;
     }
   }
 

@@ -4,6 +4,7 @@ import { logger } from '../utils/logger';
 import { audit } from './auditService';
 import { CustomError } from '../middleware/errorHandler';
 import { invalidateAuthContext } from './authContextCache';
+import { resolveInstituteForEmail } from './systemConfigService';
 
 export class RoleUpdateError extends CustomError {
   constructor(code: string, message: string, statusCode = 400) {
@@ -115,6 +116,26 @@ export async function updateUserRole(
     const isCoordinator = newRole === 'coordinator';
     const finalRole: IUser['role'] = isCoordinator ? 'faculty' : newRole;
 
+    // Only a GD8 global-admin account (no instituteId by design) can reach
+    // this with `instituteId` unset — every other role already carries one.
+    // A role change never crosses institutes, so there's nothing to ask the
+    // caller for: resolve the destination straight from the account's own
+    // email (same domain/allowlist resolution every other provisioning path
+    // uses), the same way it'll resolve once this person actually logs in.
+    // Relying on the pre-save hook's getSoleInstitute() fallback instead
+    // would throw an opaque 500 the moment more than one institute is
+    // resolvable — exactly the case in production today.
+    if (!user.instituteId && finalRole !== 'admin') {
+      const institute = await resolveInstituteForEmail(user.email);
+      if (!institute) {
+        throw new RoleUpdateError(
+          'INSTITUTE_UNRESOLVABLE',
+          `Can't determine which institute ${user.email} belongs to — it matches no institute's email domain or allowlist. Add it to one first.`
+        );
+      }
+      user.instituteId = institute._id;
+    }
+
     let warning: string | undefined;
     if (user.instituteId) {
       if (finalRole === 'institute-admin' && oldRole !== 'institute-admin') {
@@ -203,7 +224,7 @@ export async function transferInstituteAdmin(
     throw new InstituteAdminTransferError('STUDENT_CANNOT_BE_ADMIN', 'Students cannot be assigned the institute-admin role');
   }
 
-  const result = await User.bulkWrite([
+  await User.bulkWrite([
     {
       updateOne: {
         filter: { _id: target._id, instituteId: new mongoose.Types.ObjectId(actorInstituteId), role: { $ne: 'student' } },
@@ -218,25 +239,12 @@ export async function transferInstituteAdmin(
     },
   ], { ordered: true });
 
-  if (result.modifiedCount !== 2) {
-    // A concurrent mutation raced one of the two filters above between our
-    // pre-checks and the write (e.g. the actor was already demoted by
-    // another request). Surface loudly rather than silently leaving a
-    // mismatched pair — no automatic compensating write, both ops already
-    // landed against a single collection so a partial failure here means
-    // the underlying state changed out from under us, not a transient blip.
-    throw new InstituteAdminTransferError(
-      'TRANSFER_FAILED',
-      'Transfer did not complete as expected — institute-admin state may have changed concurrently. Please retry.',
-      409
-    );
-  }
-
   // bulkWrite bypasses document middleware — the post('save')/post(
   // 'findOneAndUpdate') hooks that normally invalidate the auth-context
   // cache never fire, so both entries are dropped explicitly. This is the
   // one thing that makes "the demoted actor's next request resolves as
-  // faculty immediately" (MD13) actually true.
+  // faculty immediately" (MD13) actually true. Done before the result check
+  // below since a partial write can still have changed either document.
   invalidateAuthContext(actorId);
   invalidateAuthContext(target._id);
 
@@ -244,6 +252,23 @@ export async function transferInstituteAdmin(
     User.findById(actorId),
     User.findById(target._id),
   ]);
+
+  // Assert the resulting document state rather than trusting
+  // result.modifiedCount: MongoDB reports 0 modified (though matched) for a
+  // $set writing a value that already equals what's stored. A duplicate
+  // request (double-click, retry after a dropped response) whose first
+  // attempt already applied one or both writes would undercount here even
+  // though the state coming out the other end is exactly right — checking
+  // the actual documents instead means a genuinely-idempotent retry
+  // succeeds, and only a truly wrong end state (a concurrent mutation raced
+  // one of the two filters above) still 409s.
+  if (updatedTarget?.role !== 'institute-admin' || updatedActor?.role !== 'faculty') {
+    throw new InstituteAdminTransferError(
+      'TRANSFER_FAILED',
+      'Transfer did not complete as expected — institute-admin state may have changed concurrently. Please retry.',
+      409
+    );
+  }
 
   logger.info(`Institute-admin transferred: ${actorId} -> ${targetUserId} (institute ${actorInstituteId})`);
 

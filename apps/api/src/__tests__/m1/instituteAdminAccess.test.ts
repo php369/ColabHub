@@ -32,6 +32,7 @@ import { generateAccessToken } from '../../services/jwtService';
 import { invalidateInstituteCache } from '../../services/instituteService';
 import { invalidateSystemConfigCache } from '../../services/systemConfigService';
 import { addTrack } from '../../services/termPlanService';
+import { transferInstituteAdmin } from '../../services/adminService';
 
 describe('M1 — institute-admin auth, access gating, seat caps', () => {
   const app = createApp();
@@ -93,11 +94,22 @@ describe('M1 — institute-admin auth, access gating, seat caps', () => {
   }
 
   async function adminToken(): Promise<string> {
+    const { token } = await makeAdminUser();
+    return token;
+  }
+
+  // GD8: a global-admin account carries no instituteId of its own — this is
+  // the exact shape of the one real admin account in production, used below
+  // to reproduce the INSTITUTE_REQUIRED bug (adminToken() above discards the
+  // user doc, so it can't PATCH its own role).
+  async function makeAdminUser(domain = 'srmap.edu.in'): Promise<{ user: InstanceType<typeof User>; token: string }> {
+    uidCounter += 1;
     const admin = await User.create({
-      name: 'M1 Global Admin', email: `m1-admin-${Date.now()}-${uidCounter++}@srmap.edu.in`,
+      name: 'M1 Global Admin', email: `m1-admin-${Date.now()}-${uidCounter}@${domain}`,
       googleId: `g-m1-admin-${Date.now()}-${uidCounter}`, role: 'admin',
     });
-    return generateAccessToken({ userId: admin._id.toString(), email: admin.email, name: admin.name, role: 'admin' as any });
+    const token = generateAccessToken({ userId: admin._id.toString(), email: admin.email, name: admin.name, role: 'admin' as any });
+    return { user: admin, token };
   }
 
   // ── Cross-institute isolation (institute-admin pinned to its own tenant) ──
@@ -431,6 +443,105 @@ describe('M1 — institute-admin auth, access gating, seat caps', () => {
 
       expect(res.status).toBe(400);
       expect((await User.findById(student._id))!.role).toBe('student');
+    });
+
+    // Bug repro: production has exactly this shape today — 2 resolvable
+    // institutes (this suite's beforeEach mirrors that) and a global-admin
+    // account with no instituteId. Before the fix, updateUserRole's
+    // pre-save-hook fallback (getSoleInstitute()) returned null once >1
+    // institute was resolvable, and the resulting bare Error surfaced as an
+    // opaque 500. Fixed by resolving the destination institute straight from
+    // the target's own email — the same way it'll resolve once they log in —
+    // rather than asking the caller to pick one: a role change never crosses
+    // institutes, so there's nothing to ask.
+    it('auto-resolves a no-institute admin account into its institute by domain match when moving it into an institute-scoped role', async () => {
+      const { user: targetAdmin } = await makeAdminUser(domainA);
+      const token = await adminToken();
+
+      const res = await request(app).patch(`/api/v1/admin/users/${targetAdmin._id}/role`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ role: 'faculty' });
+
+      expect(res.status).toBe(200);
+      const updated = await User.findById(targetAdmin._id);
+      expect(updated!.role).toBe('faculty');
+      expect(updated!.instituteId?.toString()).toBe(instituteA.toString());
+    });
+
+    // The production case that actually matters: patelpoojan308@gmail.com
+    // (the one real global-admin account) matches no institute's domain and
+    // resolves only via SRM-AP's allowlistEmails — verified live. A
+    // domain-match test alone wouldn't cover this branch. The allowlist entry
+    // has to exist *before* the user is created: the same email validator
+    // this fix relies on for save() also gates User.create() (it runs on
+    // every save regardless of which paths changed, not just modified ones),
+    // so an admin account with an unresolvable email could never be created
+    // through the normal flow in the first place.
+    it('auto-resolves a no-institute admin account into its institute by allowlist match when its email matches no domain', async () => {
+      const allowlistDomain = `m1-allowlist-${Date.now()}.example`;
+      const email = `m1-allowlist-admin-${Date.now()}@${allowlistDomain}`;
+      await SystemConfig.findOneAndUpdate({ instituteId: instituteA }, { allowlistEmails: [email] });
+      invalidateSystemConfigCache(instituteA);
+      const targetAdmin = await User.create({ name: 'M1 Allowlisted Admin', email, googleId: `g-m1-allowlist-${Date.now()}`, role: 'admin' });
+      const token = await adminToken();
+
+      const res = await request(app).patch(`/api/v1/admin/users/${targetAdmin._id}/role`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ role: 'faculty' });
+
+      expect(res.status).toBe(200);
+      const updated = await User.findById(targetAdmin._id);
+      expect(updated!.role).toBe('faculty');
+      expect(updated!.instituteId?.toString()).toBe(instituteA.toString());
+    });
+
+    // Simulates a legacy/grandfathered account: created back when only one
+    // institute existed (the sole-institute fallback let any address
+    // through), now ambiguous with a second institute active and never
+    // added to any allowlist — exactly the shape a stale admin account could
+    // be in today. Bypasses the create-time validator deliberately, since
+    // the normal flow can never produce this state from scratch (see above).
+    it('400s with INSTITUTE_UNRESOLVABLE when the target email matches no institute at all', async () => {
+      const unclaimedDomain = `m1-unclaimed-${Date.now()}.example`;
+      const targetAdmin = await User.create(
+        [{ name: 'M1 Unresolvable Admin', email: `m1-unresolvable-${Date.now()}@${unclaimedDomain}`, googleId: `g-m1-unresolvable-${Date.now()}`, role: 'admin' }],
+        { validateBeforeSave: false }
+      ).then(([u]) => u);
+      const token = await adminToken();
+
+      const res = await request(app).patch(`/api/v1/admin/users/${targetAdmin._id}/role`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ role: 'faculty' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('INSTITUTE_UNRESOLVABLE');
+      expect((await User.findById(targetAdmin._id))!.role).toBe('admin');
+    });
+
+    // Bug repro: MongoDB reports modifiedCount:0 for a $set writing a value
+    // that already equals what's stored. A duplicate/retried transfer call
+    // (double-click, a dropped response retried) whose first attempt already
+    // fully applied would previously undercount to modifiedCount 0 or 1 on
+    // the second call and 409 forever, even though the end state was already
+    // exactly correct. Calling the service directly (not via HTTP) since the
+    // route's authorize() middleware would otherwise 403 the actor's second
+    // request once their cached auth context reflects the first transfer.
+    it('a repeated transfer call after the first already succeeded resolves as a no-op success, not a permanent 409', async () => {
+      const { user: actor } = await makeUser('institute-admin', instituteA, domainA);
+      const { user: target } = await makeUser('faculty', instituteA, domainA);
+
+      const first = await transferInstituteAdmin(actor._id.toString(), instituteA.toString(), target._id.toString());
+      expect(first.target.role).toBe('institute-admin');
+      expect(first.actor.role).toBe('faculty');
+
+      // Simulates the retried/duplicate request landing after the first one
+      // already fully committed.
+      const second = await transferInstituteAdmin(actor._id.toString(), instituteA.toString(), target._id.toString());
+      expect(second.target.role).toBe('institute-admin');
+      expect(second.actor.role).toBe('faculty');
+
+      const count = await User.countDocuments({ instituteId: instituteA, role: 'institute-admin' });
+      expect(count).toBe(1);
     });
   });
 });

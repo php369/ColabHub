@@ -179,6 +179,31 @@ describe('M3 — institute-admin scoped console', () => {
       expect(res.body.data.users.length).toBe(2); // the institute-admin actor + 1 faculty
     });
 
+    // GD8: a global-admin account carries no instituteId, so it can never
+    // match GET /users's `{ instituteId: scopeInstituteId }` query for an
+    // institute-admin caller — verifying that directly (not just inferring
+    // it from the query shape), since Master Control's row-level "Manage
+    // Role"/"Delete" actions being institute-admin-scoped only matters if
+    // the global-admin row was never rendered in the first place.
+    it('never surfaces a global-admin account to an institute-admin\'s GET /users, and PATCH role on it 404s directly', async () => {
+      const { token } = await makeUser('institute-admin', instituteA, domainA);
+      const globalAdmin = await User.create({
+        name: 'M3 Global Admin (target)', email: `m3-admin-target-${Date.now()}@srmap.edu.in`,
+        googleId: `g-m3-admin-target-${Date.now()}`, role: 'admin',
+      });
+
+      const listRes = await request(app).get('/api/v1/users').set('Authorization', `Bearer ${token}`);
+      expect(listRes.status).toBe(200);
+      const ids = listRes.body.data.users.map((u: any) => u._id?.toString?.() ?? u._id);
+      expect(ids).not.toContain(globalAdmin._id.toString());
+
+      const roleRes = await request(app).patch(`/api/v1/admin/users/${globalAdmin._id}/role`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ role: 'faculty' });
+      expect(roleRes.status).toBe(404);
+      expect((await User.findById(globalAdmin._id))!.role).toBe('admin');
+    });
+
     it('scopes GET /projects to the institute-admin\'s own institute (previously an unscoped fallthrough — a real cross-tenant leak this phase closed)', async () => {
       const { token } = await makeUser('institute-admin', instituteA, domainA);
       const fixtureA = await makeProjectFixture(instituteA, 'A', domainA);
