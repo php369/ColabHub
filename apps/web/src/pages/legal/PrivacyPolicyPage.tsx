@@ -1,12 +1,14 @@
 import { LegalPageLayout, LegalSection, TocItem } from './LegalPageLayout';
 import {
+  Building2,
+  Users,
   Shield,
   Calendar,
   Database,
+  Cookie,
   FileText,
   Server,
   Lock,
-  Key,
   ShieldCheck,
   Mail,
   Activity,
@@ -15,23 +17,26 @@ import {
   UserCheck,
 } from 'lucide-react';
 
-const LAST_UPDATED = 'August 22, 2026';
+const LAST_UPDATED = 'August 27, 2026';
 const CONTACT_EMAIL = 'support@colabhub.in';
+const GRIEVANCE_EMAIL = 'privacy@colabhub.in';
 
 const PRIVACY_TOC: TocItem[] = [
-  { id: 'sec-1', heading: '1. Google Sign-In' },
-  { id: 'sec-2', heading: '2. Google Calendar' },
-  { id: 'sec-3', heading: '3. Information Collected' },
-  { id: 'sec-4', heading: '4. Data Usage' },
-  { id: 'sec-5', heading: '5. Storage & Cloud' },
-  { id: 'sec-6', heading: '6. OAuth Credentials' },
-  { id: 'sec-7', heading: '7. Tokens & Cookies' },
-  { id: 'sec-8', heading: '8. Security Safeguards' },
-  { id: 'sec-9', heading: '9. Email Notifications' },
-  { id: 'sec-10', heading: '10. Audit Logging' },
-  { id: 'sec-11', heading: '11. Data Retention' },
-  { id: 'sec-12', heading: '12. Service Providers' },
-  { id: 'sec-13', heading: '13. Rights & Contact' },
+  { id: 'sec-1', heading: '1. Who we are' },
+  { id: 'sec-2', heading: '2. Data Roles' },
+  { id: 'sec-3', heading: '3. Google Sign-In' },
+  { id: 'sec-4', heading: '4. Google Calendar' },
+  { id: 'sec-5', heading: '5. Information Collected' },
+  { id: 'sec-6', heading: '6. Cookies & Tracking' },
+  { id: 'sec-7', heading: '7. Data Usage' },
+  { id: 'sec-8', heading: '8. Storage & Cloud' },
+  { id: 'sec-9', heading: '9. OAuth Credentials' },
+  { id: 'sec-10', heading: '10. Security Safeguards' },
+  { id: 'sec-11', heading: '11. Email Notifications' },
+  { id: 'sec-12', heading: '12. Audit Logging' },
+  { id: 'sec-13', heading: '13. Data Retention' },
+  { id: 'sec-14', heading: '14. Service Providers' },
+  { id: 'sec-15', heading: '15. Rights & Grievances' },
 ];
 
 export function PrivacyPolicyPage() {
@@ -47,13 +52,45 @@ export function PrivacyPolicyPage() {
           clashing with the hairline-divided sections below. */}
       <div className="border-l-2 border-primary pb-8 pl-4 sm:pl-5">
         <p className="text-textSecondary leading-relaxed text-sm sm:text-[15px]">
-          This portal is operated and maintained by Poojan Patel through ColabHub for participating
-          institutions and universities. This Privacy Policy explains what information we
-          collect, how we use it, where it is stored, and the choices available to users.
+          This portal is operated and maintained by Poojan Hareshkumar Patel, a sole
+          proprietorship trading as ColabHub (“ColabHub,” “we,” “us,” or “our”), for
+          participating institutions and universities. This Privacy Policy explains what
+          information we collect, how we use it, where it is stored, and the choices available
+          to users.
         </p>
       </div>
 
-      <LegalSection id="sec-1" heading="1. Google Sign-In" icon={Shield}>
+      <LegalSection id="sec-1" heading="1. Who we are" icon={Building2}>
+        <p>
+          ColabHub is the trading name of Poojan Hareshkumar Patel, a sole proprietorship based
+          in Mehsana district, Gujarat, India. This Privacy Policy applies to the portal and to
+          the information ColabHub processes to operate it for participating institutions.
+        </p>
+      </LegalSection>
+
+      <LegalSection id="sec-2" heading="2. Institution and ColabHub roles" icon={Users}>
+        <p>
+          Under India’s Digital Personal Data Protection Act, 2023 (“DPDP Act”) and comparable
+          frameworks, your institution is the <strong>Data Fiduciary</strong> (referred to as a
+          “Data Controller” under some other frameworks, such as the EU GDPR) for the personal
+          data of its students, faculty, and staff submitted through the portal. Your institution
+          determines why and how that data is used — for example, under its academic, assessment,
+          and record-keeping policies.
+        </p>
+        <p>
+          ColabHub acts as a <strong>Data Processor</strong>, processing that data only on your
+          institution’s instructions and solely to operate the portal and provide the services
+          your institution has subscribed to. We do not sell institutional data, use it for our
+          own advertising, or use it outside the scope of providing the portal.
+        </p>
+        <p>
+          For information ColabHub collects directly from you as our own customer or user — such
+          as your account sign-in, billing details, or support requests — ColabHub is the Data
+          Fiduciary in its own right for that information.
+        </p>
+      </LegalSection>
+
+      <LegalSection id="sec-3" heading="3. Google Sign-In" icon={Shield}>
         <p>
           When you sign in with Google, we receive your name, email address, profile information,
           and Google account identifier. We use this information to authenticate you, create or
@@ -67,7 +104,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="sec-2" heading="2. Google Calendar access" icon={Calendar}>
+      <LegalSection id="sec-4" heading="4. Google Calendar access" icon={Calendar}>
         <p>
           Connecting Google Calendar is a required part of onboarding for student, faculty,
           coordinator, and admin accounts, since it is how the portal schedules and synchronizes
@@ -102,7 +139,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="sec-3" heading="3. Information we collect" icon={Database}>
+      <LegalSection id="sec-5" heading="5. Information we collect" icon={Database}>
         <ul className="list-disc pl-5 space-y-2">
           <li>Account information such as name, email address, role, and institution eligibility.</li>
           <li>Mobile number for onboarding SMS OTP (point of contact) and, where collected, student or faculty verification.</li>
@@ -119,7 +156,30 @@ export function PrivacyPolicyPage() {
         </ul>
       </LegalSection>
 
-      <LegalSection id="sec-4" heading="4. How we use information" icon={FileText}>
+      <LegalSection id="sec-6" heading="6. Cookies and tracking" icon={Cookie}>
+        <p>
+          The portal uses signed JSON Web Tokens for authentication. Access and refresh tokens are
+          stored by the web application in browser storage and sent to the backend using
+          authorization headers, not authentication cookies.
+        </p>
+        <p>
+          We use Google Analytics to understand aggregate portal usage — for example, which pages
+          are visited and how often — which sets its own analytics cookies in your browser. We do
+          not use these cookies for advertising or ad targeting, and we do not use third-party
+          advertising, remarketing, or tracking-pixel cookies.
+        </p>
+        <p>
+          Cloudflare Turnstile issues a short-lived verification token during public enrollment to
+          confirm that a form was submitted by a person rather than a bot. This token is not used
+          for tracking and is discarded after verification.
+        </p>
+        <p>
+          Browser storage may also hold functional session preferences needed to maintain your
+          selected session. Users should protect access to their own devices and browsers.
+        </p>
+      </LegalSection>
+
+      <LegalSection id="sec-7" heading="7. How we use information" icon={FileText}>
         <p>
           We use information to authenticate users, manage eligibility and access permissions,
           administer projects and assessments, coordinate meetings, synchronize portal-created
@@ -133,7 +193,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="sec-5" heading="5. Where information is stored" icon={Server}>
+      <LegalSection id="sec-8" heading="8. Where information is stored" icon={Server}>
         <p>
           Structured information, including account records, project data, academic records,
           meeting data, audit records, and encrypted Calendar credentials, is stored in MongoDB
@@ -146,7 +206,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="sec-6" heading="6. OAuth credential storage" icon={Lock}>
+      <LegalSection id="sec-9" heading="9. OAuth credential storage" icon={Lock}>
         <p>
           Google Calendar access and refresh tokens are stored in MongoDB only after
           industry-standard authenticated encryption using server-side encryption keys. Refresh
@@ -155,26 +215,14 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="sec-7" heading="7. Sessions, tokens, and cookies" icon={Key}>
+      <LegalSection id="sec-10" heading="10. Security" icon={ShieldCheck}>
         <p>
-          The portal uses signed JSON Web Tokens for authentication. Access and refresh tokens are
-          stored by the web application in browser storage and sent to the backend using
-          authorization headers. The application does not currently use authentication cookies or
-          advertising cookies.
-        </p>
-        <p>
-          Browser storage may also contain functional session preferences needed to maintain a
-          user's selected session. Users should protect access to their devices and browsers.
-        </p>
-      </LegalSection>
-
-      <LegalSection id="sec-8" heading="8. Security" icon={ShieldCheck}>
-        <p>
-          We use HTTPS for network communications, authenticated backend access, role-based
+          We use HTTPS/TLS for network communications, authenticated backend access, role-based
           authorization, least-privilege access controls, signed authentication tokens, encrypted
           storage for sensitive OAuth credentials, input validation, and backend audit logging.
-          Access to MongoDB Atlas, Cloudflare R2, and other administrative systems is restricted to
-          authorized backend or operational personnel.
+          Data at rest is encrypted by our infrastructure providers, MongoDB Atlas and Cloudflare
+          R2. Access to MongoDB Atlas, Cloudflare R2, and other administrative systems is
+          restricted to authorized backend or operational personnel.
         </p>
         <p>
           No method of transmission or storage is completely secure. We therefore cannot guarantee
@@ -183,7 +231,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="sec-9" heading="9. Transactional emails and notifications" icon={Mail}>
+      <LegalSection id="sec-11" heading="11. Transactional emails and notifications" icon={Mail}>
         <p>
           The portal may send transactional emails for actionable or deadline-related events, such
           as billing failures, enrollment links, and (if an institute-admin turns email on) academic
@@ -194,7 +242,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="sec-10" heading="10. Audit logging" icon={Activity}>
+      <LegalSection id="sec-12" heading="12. Audit logging" icon={Activity}>
         <p>
           Security-relevant and administrative actions are recorded in internal audit logs. These
           records may include the acting account, action, affected entity, timestamp, and relevant
@@ -203,7 +251,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="sec-11" heading="11. Retention" icon={Clock}>
+      <LegalSection id="sec-13" heading="13. Retention" icon={Clock}>
         <p>
           Academic records, including projects, submissions, evaluations, grades, and meeting records,
           may be retained according to the participating institution's academic and record-keeping
@@ -230,7 +278,7 @@ export function PrivacyPolicyPage() {
         </p>
       </LegalSection>
 
-      <LegalSection id="sec-12" heading="12. Service providers" icon={Globe}>
+      <LegalSection id="sec-14" heading="14. Service providers" icon={Globe}>
         <p>We may use the following service providers to operate the portal:</p>
         <ul className="list-disc pl-5 space-y-2">
           <li><strong>Google</strong> for authentication and Calendar integration.</li>
@@ -240,19 +288,42 @@ export function PrivacyPolicyPage() {
           <li><strong>Amazon SES</strong> for transactional email, with Amazon SNS delivering bounce and complaint notifications.</li>
           <li><strong>Cloudflare</strong> for R2 file storage and Turnstile bot checks on public enrollment.</li>
           <li><strong>MongoDB Atlas</strong> for database hosting.</li>
+          <li><strong>Google Analytics</strong> for aggregate, privacy-respecting usage analytics — not used for advertising.</li>
           <li><strong>Vercel</strong> for web application hosting.</li>
           <li><strong>Render</strong> for backend API hosting.</li>
         </ul>
       </LegalSection>
 
-      <LegalSection id="sec-13" heading="13. User rights and contact" icon={UserCheck}>
+      <LegalSection id="sec-15" heading="15. Your rights and grievance redressal" icon={UserCheck}>
         <p>
-          Subject to applicable law and institutional requirements, users may request access to,
-          correction of, or deletion of their personal information. Requests should include enough
-          information for us to verify the request and identify the relevant account or records.
+          Subject to applicable law and institutional requirements, you may request access to, a
+          copy (export) of, correction of, or deletion of your personal information. Because portal
+          data is shared across your institution's workspace, exports and deletions are handled by
+          request rather than as a self-serve download: email{' '}
+          <a
+            href={`mailto:${GRIEVANCE_EMAIL}`}
+            className="underline hover:text-text font-medium text-primary"
+          >
+            {GRIEVANCE_EMAIL}
+          </a>{' '}
+          with enough information to verify your account, and we will act on your request within
+          the timelines below.
         </p>
         <p>
-          Questions, privacy requests, and concerns may be sent to{' '}
+          <strong>Grievance Officer:</strong> Poojan Hareshkumar Patel. For privacy questions, data
+          requests, or grievances under the Digital Personal Data Protection Act, 2023 and the
+          Information Technology Rules, 2021, contact{' '}
+          <a
+            href={`mailto:${GRIEVANCE_EMAIL}`}
+            className="underline hover:text-text font-medium text-primary"
+          >
+            {GRIEVANCE_EMAIL}
+          </a>
+          . We aim to acknowledge requests within 2 business days and resolve grievances within 30
+          days.
+        </p>
+        <p>
+          General questions about this Privacy Policy may also be sent to{' '}
           <a
             href={`mailto:${CONTACT_EMAIL}`}
             className="underline hover:text-text font-medium text-primary"
@@ -261,7 +332,6 @@ export function PrivacyPolicyPage() {
           </a>
           .
         </p>
-        <p className="text-xs text-textSecondary">Response target: within a reasonable time.</p>
       </LegalSection>
     </LegalPageLayout>
   );
