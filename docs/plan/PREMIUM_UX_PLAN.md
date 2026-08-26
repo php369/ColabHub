@@ -160,6 +160,10 @@ to the top on direct navigation and on in-app navigation from the footer.
 **Prerequisite:** V2 `DONE`, and `MONETIZATION_PLAN.md`'s **M2** `DONE` (this phase restyles UI that
 M2 builds).
 
+**Status:** `DONE` (retroactive — surfaces shipped with M2's 2026-08-18 live iteration; the status
+table lagged). Do not reopen. Carry-overs (enroll-landing `font-extrabold` / hardcoded ink, leftover
+`GlassCard` call sites) belong to **V10**, not a V3 re-pass.
+
 **Tasks:** visual pass on the onboarding wizard (both tier modes), `DnsVerificationChallenge`, the
 new frozen-dashboard modal, and the `suspended-non-payment` lockout screen.
 
@@ -257,21 +261,151 @@ route redirects).
 **Prerequisite:** V2, V3, V4, V5, V6, V7, V8 all `DONE` (needs every surface to exist in its final
 form to audit transitions between them).
 
-**Tasks:** every cross-page transition listed in VD8 — correctness (redirects, bfcache/back-button
-safety after logout) and motion polish, both in scope.
+This is **not a redesign phase.** Pages stay as V2–V8 left them. Scope is the *seams between*
+pages: redirects, history, theme-zone handoff, scroll reset, and motion restraint (VD8 + guide
+§4–§6). If a walk finds a page that looks unfinished, file it for V10 — do not restyle it here.
 
-**Verification:** manually walk every transition in VD8's list; confirm no flash of stale
-authenticated content after logout when using the browser back button.
+Read `docs/design/FRONTEND_DESIGN_GUIDE.md` in full before executing (protocol step 2). Motion
+rules that apply here, not optional:
+
+- Instant navigation — no artificial fade-before-`navigate()` except the **one** documented
+  exception: landing → `/enroll` (~180ms overlay) because public theme can be dark and the funnel
+  is force-light.
+- `prefers-reduced-motion`: skip that overlay, skip AppLayout's 150ms fade-in, jump `scrollToId`.
+- Never restore `AnimatePresence` exit/popLayout on dashboard routes (D7.0/D7.1 history in
+  `AppLayout.tsx` — two mounted page instances). Incoming fade-in only.
+- Programmatic scrolls go through `utils/smoothScroll.ts`. Never raw `href="#id"` or native
+  `behavior:'smooth'`.
+- Do **not** "fix" `SessionExpiredOverlay` into a hard redirect to login — that is P9A O3 on
+  purpose (background expiry stays in place).
+
+#### V9.0 — Inventory (code, before any walk)
+
+Map every seam, then walk. Do not skip this; VD8's list is the contract, not the full graph.
+
+| Seam | Current code (spot-check before changing) |
+|---|---|
+| Logout destination | `authStore.logout` does `window.location.href = '/login'`. **VD8 is landing (`/`).** Change the href to `/` (keep the full-document navigation — it drops the SPA history stack; do not SPA-`navigate` to `/`). Command palette / Sidebar / AppLayout all call the same `logout()`. |
+| Unauthenticated deep link | `AuthGuard` → `/login` with `state.from`. Login must honor `from` after success (or Google callback), then land on dashboard home if `from` is missing/unsafe. |
+| Authenticated visitor on `/` | Landing stays public (no bounce). Hero/nav "Dashboard" CTA → `/dashboard`. Wordmark on dashboard → `/` without logging out. |
+| Authenticated visitor on `/login` | Must not render the login form — bounce to `/dashboard` (V1 evidence noted this was unverified live). |
+| Theme zones | Three lists must stay in sync: `PublicRouteThemeGuard` `PUBLIC_THEME_PATHS`, `index.html` FOUC `isPublicThemePath`, `OnboardingFunnelThemeGuard` `isOnboardingFunnelPath`. Toggling public theme must never write the dashboard key (guide §6). Funnel (`/enroll`, `/institute-onboarding/:token`, `/billing`, `/resume/:token`) is force-light. |
+| Scroll | `ScrollProvider` resets to top on route change unless a hash is present. Legal → landing `/#pricing` (and Features/FAQs) must hash-scroll after mount. Dashboard Lenis is a **separate** `AppLayout` instance — leaving `/` for `/dashboard` must not leave a public Lenis listener attached. |
+| Dirty-form | `FormGuardProvider` — in-app nav away from a dirty form prompts; logout/`window.location` is a real leave. Do not weaken this. |
+
+#### V9.1 — Correctness (VD8 + the seams V2–V8 added)
+
+Walk and fix, in this order. Use a real logout (not cookie surgery). If an `apps/api` file changes,
+commit-to-Render before visual verify per `CLAUDE.md`.
+
+1. **landing ↔ login** — both directions, logged-out; Login wordmark → `/`; no 400ms delay.
+2. **landing ↔ legal** — Privacy, Terms, **and** the post-V2 pages that share `LegalPageLayout`:
+   Contact, Cancellation, Refund. Footer + PublicNav. Arrive at scroll top (V2 bug class). Cross-
+   page section links (`/#features`, `/#pricing`, `/#faq`) scroll after landing mounts.
+3. **landing → dashboard** — already-authenticated: Login/Dashboard CTA, no login form flash.
+4. **landing ↔ institute-onboarding** — both tiers: pricing CTA → `/enroll?tier=` (no second
+   picker); bare `/enroll` still shows the picker; reduced-motion skips the 180ms overlay;
+   back from wizard does not lose the Turnstile/start token in a way that double-charges (M2
+   invariant — do not "simplify" the start POST). Tokenized `/institute-onboarding/:token` still
+   resolves (legacy admin-priced Institution path).
+5. **dashboard → landing** — sidebar + mobile-header ColabHub wordmark → `/`, session intact;
+   public theme restores independently of dashboard theme.
+6. **logout → landing** — explicit Sign out (sidebar, mobile, command palette) full-document
+   loads `/`. Confirm cookies/session/query cache are gone before paint of the next app.
+7. **bfcache / back button after logout** — from landing (or login if a bookmark), press Back.
+   Must **not** flash a painted authenticated dashboard. If bfcache restores the document,
+   `pageshow` + `event.persisted` (or equivalent) must re-check session and send an unauthenticated
+   restore to `/` without a frame of app chrome. Cross-tab: logout in tab B clears tab A
+   (`srm-session:cleared-elsewhere` already redirects — confirm it still does after the `/`
+   destination change).
+8. **OAuth / resume seams** (correctness only, no restyle): `/auth/callback` success → dashboard
+   (or `from`); failure → recoverable, not a blank. Calendar callback
+   (`/dashboard/meetings/settings/calendar/callback`) returns to the right meetings route **or**
+   reopens onboarding calendar step when `needsOnboarding`. `/resume/:token` and `/billing` stay
+   shell-free.
+9. **404 / role mismatch** — unknown URL and role-wrong dashboard URL toast + bounce (existing
+   `NotFoundRedirect` / `AuthGuard`). Do not invent an Access Denied page.
+
+#### V9.2 — Motion polish
+
+Only after 9.1 is green. Tasteful, not decorative:
+
+- AppLayout incoming fade (`0.15s`, `[0.16, 1, 0.3, 1]`) respects reduced-motion
+  (`motion-reduce:animate-none` or a media-query skip of `initial`).
+- Landing → enroll overlay already exists; confirm it does not fire on Login/legal navigations.
+- Sidebar/mobile drawer open/close: no stuck overlay, no Lenis fighting the drawer.
+- Hash scrolls and in-page FAQ accordion do not push extra history entries.
+
+**Out of this phase:** page layout/copy restyles; flattening sidebar nav accents (ShellBackdrop
+spheres are keyed by per-route colour — V4 reverted that flatten on purpose); Notifications /
+CalendarCallback / dead Assessments+Submissions pages (V10); new transition library.
+
+**Verification:** `pnpm --filter web build:check` green. Manually walk the numbered list above on
+port **5173**, 390/768/1440 (guide supersedes the plan's 375/1280) **and** both theme zones where
+the destination is themed. Reduced-motion: OS setting or `prefers-reduced-motion: reduce` emulation,
+at least logout, landing→enroll, and one dashboard in-app nav. Record each walk as pass/fail in
+the status evidence — a code-only audit is not V9.
 
 ---
 
 ### Phase V10 — Cross-cutting QA pass
 
-**Prerequisite:** all prior V-phases `DONE`.
+**Prerequisite:** V9 `DONE`.
 
-**Tasks:** full responsive sweep (375/768/1280) + dark-mode re-check across every role; confirm no
-font/token leftovers from the pre-V0 system; run the `react-doctor` skill for lint/a11y/architecture
-issues; final polish pass.
+Last phase of this track. Catch what role-by-role passes left behind: leftover routes, leftover
+tokens, a11y/lint, and a full responsive+theme sweep. Prefer deleting dead code to polishing it.
 
-**Verification:** `react-doctor` findings resolved or explicitly accepted with rationale; a full
-role-by-role sweep with no regressions found relative to each phase's own verification.
+#### V10.0 — Leftover inventory (grep, then act)
+
+Confirm with grep, then either fix in this phase or record "accepted, with rationale" in the
+status evidence. Do not skip a hit because an earlier phase "probably" got it.
+
+- **Fonts/tokens:** `Manrope`, `font-geist`, Geist/Manrope woff2 files, `srm`/`terracotta` Tailwind
+  keys, `font-extrabold`/`font-black` on headings (Google Sans clamps at 700 — V0 flag). Known
+  remaining: `InstituteEnrollLandingPage` (`font-extrabold` + hardcoded `#2E2A26`), a few
+  `font-black` UI numerals (IST clock, feedback chip) — demote headings; numerals may stay if they
+  are mono/data, not display.
+- **Banned product chrome:** `GlassCard` call sites (`InstituteFleetSection`, `QuickActionCard`,
+  barrel export). If H2 made a call site unreachable, delete the import rather than restyle.
+- **Dead / orphaned dashboard routes** (V4 flag, never signed off): `pages/assessments/
+  AssessmentsPage.tsx` and `pages/submissions/SubmissionsPage.tsx` are still registered in
+  `App.tsx` and **CommandPalette** still navigates to `/dashboard/assessments` and
+  `/dashboard/submissions`. Grep nav + deep links. If zero legitimate consumers remain, delete the
+  pages and remap the palette to the live student/faculty assessment+submission routes. If a
+  consumer exists, it gets a consistency pass, not a silent 200 of a legacy page.
+- **Routes that never had a V-phase of their own** (consistency to the guide, not a second
+  redesign unless they fail the bar): Notifications inbox (`NotificationsPage`),
+  `CalendarCallbackPage` (align empty/error to `AuthCallbackPage`), `UserOnboardingModal` (spot-
+  check only — already rebuilt), Contact/Cancellation/Refund (spot-check `LegalPageLayout`
+  inheritance). Billing portal + invoice stay owner-accepted — **spot-check only**.
+
+#### V10.1 — Responsive + theme sweep
+
+Every role, `__viewport.html` at 390/768/1024/1440, light **and** dark for dashboard; public
+zone independently (its own storage key). Walk:
+
+- Public: landing, login, legal ×5, verify (not-found), enroll (picker + preselected), onboarding
+  wizard both tiers if a token fixture exists.
+- Student / faculty / coordinator / institute-admin / admin / view-only: home + every sidebar
+  item, including Notifications, Profile, Control Panel hub, Master Control / Institute Registry.
+- Blocking screens: frozen-DNS modal, billing lockout — at least one viewport each, both themes
+  where the shell is themed (funnel stays light).
+
+Hunt: horizontal overflow, title flash during skeleton, sticky header bleed, tab fade, empty
+states that aren't dashed, `bg-background` wells on inputs, public/dashboard theme leaking across
+a navigation.
+
+#### V10.2 — `react-doctor`
+
+Run the installed `react-doctor` skill (lint, a11y, bundle, architecture, regression check).
+Resolve findings or accept with a one-line rationale in the status evidence. Do not expand into
+a new refactor track.
+
+#### V10.3 — Final polish
+
+Only issues the sweep or doctor found. No new visual system. British production copy if a leftover
+US spelling survived on a user-visible string this phase already touches.
+
+**Verification:** `build:check` green; doctor findings closed or accepted; leftover greps clean
+(or listed as accepted); sweep evidence names viewports, themes, and roles — not "looked fine."
+This track ends when V10 is `DONE`.

@@ -14,7 +14,7 @@ legible, not a wall of text.
 | V0 | Typography + token finalization | DONE | 2026-08-10 | 411f6d4 |
 | V1 | Shared chrome | DONE | 2026-08-10 | eb99194 |
 | V2 | Public surfaces | DONE | 2026-08-11 | 797294c |
-| V3 | Institute onboarding + DNS verification + frozen-dashboard screens | TODO | | |
+| V3 | Institute onboarding + DNS verification + frozen-dashboard screens | DONE | 2026-08-18 | 378bb95 |
 | V4 | Student pages | DONE | 2026-08-11 | e901ab8 |
 | V5 | Faculty shared routes + window activation gates | DONE | 2026-08-22 | pending commit |
 | H2 | Home page revamp (Phase 2 — Track Card, role homes) | DONE | 2026-08-26 | owner commits |
@@ -429,6 +429,32 @@ than "fixed": lingering Radix popper node (exit transition needs rAF), ~1s `setT
 and script-click clipboard rejection — all now recorded in guide §8.4. **Not verified:** true mobile
 hardware; the harness is a breakpoint check, not a device check. No `apps/api` file touched, so the
 commit-to-Render rule didn't apply.
+
+### V3 — Institute onboarding + DNS + frozen/lockout screens (2026-08-18)
+
+*(Retroactively marked `DONE`. The surfaces were built and live-iterated with `MONETIZATION_PLAN.md`
+M2; this status row stayed `TODO` after V4–V8 completed. Evidence is from those commits and the
+current tree, not a new visual pass.)*
+
+**Prerequisite check:** V2 `DONE` (2026-08-11); M2 `DONE` (same day batch, core commit `378bb95`).
+
+**What shipped (V3's task list, on current code):**
+- **Onboarding wizard, both tiers** — `InstituteOnboardingWizard.tsx` + `/enroll` entry
+  (`InstituteEnrollLandingPage.tsx`). Standard drops expected-range fields and continues into M4
+  checkout; Institution collects ranges and waits for admin pricing. Shared chrome: `Wordmark`,
+  `font-heading`, funnel force-light (`OnboardingFunnelThemeGuard`), `InstituteOnboardingSkeleton`.
+- **`DnsVerificationChallenge`** — public token path and dashboard frozen path share the challenge
+  UI (`DnsVerificationChallenge.tsx`).
+- **Frozen dashboard** — `InstituteFrozenDnsModal` (non-dismissable, wraps the challenge) while
+  `accessState === 'frozen-pending-dns'`. Follow-up visual/behavior commits after M2: `16e6503`
+  (DNS moves post-payment into the frozen dashboard), `4a0843f` (frozen-dashboard update).
+- **`suspended-non-payment` / cancelled lockout** — `InstituteBillingLockout` (shell-free, institute-
+  admin keeps Billing when the 7-day desk is open). Follow-up: `cdbd01b` lockout/export updates.
+
+**Verification (inherited from M2's live iteration, not re-run this session):** M2 status evidence
+covers both tier E2E paths and production-exercised checkout/OTP/Razorpay. `pnpm --filter web
+build:check` was green at M2 close-out. V10 owns leftover token polish on the enroll landing
+(`font-extrabold`, hardcoded `#2E2A26`) — not a V3 reopen.
 
 ### V4 — Student pages (2026-08-11)
 
