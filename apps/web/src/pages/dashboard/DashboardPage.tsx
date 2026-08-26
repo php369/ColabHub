@@ -1,5 +1,6 @@
 import { useAuth } from '../../contexts/AuthContext';
 import { DashboardPageSkeleton, StudentDashboardSkeleton } from '../../components/common/DashboardSkeletons';
+import { FacultyHomeSkeleton } from './homeSkeletons';
 import { useEffect } from 'react';
 import { Rocket, Sunrise, Sun, Moon, RotateCw, GraduationCap } from 'lucide-react';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -116,7 +117,7 @@ export function DashboardPage() {
   // First-ever load only (isLoading is false once cached data exists): a
   // dashboard-shaped skeleton instead of the old blank `return null` frame.
   if ((isStudent && dashboardQuery.isLoading) || (isFaculty && facultyQuery.isLoading)) {
-    return isStudent ? <StudentDashboardSkeleton /> : <DashboardPageSkeleton />;
+    return isStudent ? <StudentDashboardSkeleton /> : <FacultyHomeSkeleton />;
   }
 
   // O2: a failed fetch is a distinct state from "no data yet" — rendering

@@ -4,27 +4,24 @@ import { useTrackHealth, type TrackHealthScope } from '../../hooks/api/useTrackH
 import { useFacultyDashboard } from '../../hooks/api/useFacultyDashboard';
 import { TrackCard } from './trackCard/TrackCard';
 import { FacultyActionCards } from './FacultyActionCards';
-import { SkeletonStatRow } from '../../components/ui/skeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
+import { CoordinatorHomeSkeleton, TrackCardSkeleton } from './homeSkeletons';
 
 /**
- * Coordinator home — the same institute-wide track card institute admins see,
- * plus a toggle down to their own faculty work, and the faculty worklist
- * underneath. `isCoordinator` is a flat institute-wide flag with no per-track
- * assignment, so the oversight view is genuinely institute-wide; the toggle
- * exists because a coordinator is also a supervising faculty member.
+ * Coordinator home — institute-wide track card with Me/Total toggle, plus
+ * the faculty worklist underneath.
  */
 export function CoordinatorDashboard() {
     const [scope, setScope] = useState<TrackHealthScope>('total');
     const { data, isLoading, isError, refetch } = useTrackHealth(true, scope);
     const facultyQuery = useFacultyDashboard(true);
 
-    if (isLoading) {
-        return <SkeletonStatRow count={4} />;
+    if (isLoading && !data) {
+        return <CoordinatorHomeSkeleton />;
     }
 
-    if (isError) {
+    if (isError && !data) {
         return (
             <EmptyState
                 variant="error"
@@ -40,9 +37,30 @@ export function CoordinatorDashboard() {
     }
 
     return (
-        <div className="space-y-8 animate-in fade-in duration-500">
-            <TrackCard data={data ?? null} scope={scope} onScopeChange={setScope} />
-            {facultyQuery.data && <FacultyActionCards data={facultyQuery.data} />}
+        <div className="space-y-8 animate-in fade-in duration-500 motion-reduce:animate-none">
+            {isLoading
+                ? <TrackCardSkeleton />
+                : <TrackCard data={data ?? null} scope={scope} onScopeChange={setScope} />}
+
+            {facultyQuery.isLoading && !facultyQuery.data
+                ? null
+                : facultyQuery.data
+                    ? <FacultyActionCards data={facultyQuery.data} />
+                    : facultyQuery.isError
+                        ? (
+                            <EmptyState
+                                variant="error"
+                                size="sm"
+                                title="Couldn't load your worklist"
+                                description="Your track overview loaded, but the personal queue didn't."
+                                action={
+                                    <Button variant="secondary" size="sm" onClick={() => facultyQuery.refetch()} className="gap-2">
+                                        <RotateCw className="h-3.5 w-3.5" /> Retry
+                                    </Button>
+                                }
+                            />
+                        )
+                        : null}
         </div>
     );
 }

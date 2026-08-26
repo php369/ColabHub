@@ -12,11 +12,16 @@ import { useInstituteFleetStats } from '../../hooks/useInstituteFleetStats';
 import { TrackCard } from './trackCard/TrackCard';
 import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Badge } from '../../components/ui/Badge';
-import { Reveal } from '../../components/ui/Reveal';
-import { SkeletonStatRow } from '../../components/ui/skeletons';
+import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
 import { InstituteSelect } from '../../components/admin/InstituteSelect';
+import {
+    AdminHomeSkeleton,
+    CompactMetricStrip,
+    OnboardingFunnel,
+    TrackCardSkeleton,
+} from './homeSkeletons';
 
 interface PlatformOverview {
     revenue: { thisMonth: number; lastMonth: number };
@@ -35,9 +40,8 @@ function formatRupees(paise: number): string {
 }
 
 /**
- * Global admin home — the platform as a business: money, growth, which
- * institutes need attention, and where new ones are stuck. Per-institute
- * detail sits below behind a picker.
+ * Global admin home — platform KPIs, attention list, sign-up funnel, then
+ * per-institute track card behind a picker.
  */
 export function AdminDashboard() {
     const navigate = useNavigate();
@@ -50,13 +54,12 @@ export function AdminDashboard() {
     );
     const { stats: fleet, loading: fleetLoading } = useInstituteFleetStats();
 
-    // The page-level picker drives the institute card; default to the first.
     const selectedInstituteId = instituteId ?? fleet[0]?.instituteId;
     const selected = fleet.find(f => f.instituteId === selectedInstituteId);
     const trackHealth = useTrackHealth(!!selectedInstituteId, 'total', selectedInstituteId);
 
     if (overviewQuery.isLoading || fleetLoading) {
-        return <SkeletonStatRow count={3} />;
+        return <AdminHomeSkeleton />;
     }
 
     if (overviewQuery.isError) {
@@ -79,74 +82,41 @@ export function AdminDashboard() {
 
     const revenueDelta = overview.revenue.thisMonth - overview.revenue.lastMonth;
     const revenueUp = revenueDelta >= 0;
+    const funnelTotal = overview.onboardingFunnel.reduce((sum, s) => sum + s.count, 0);
 
     return (
-        <div className="space-y-8 animate-in fade-in duration-500">
-            {/* Money and growth */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-                <Reveal>
-                    <SurfaceCard static className="p-5">
-                        <div className="mb-3 flex items-center justify-between">
-                            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                <IndianRupee className="h-4 w-4" />
-                            </div>
-                            <span className={`inline-flex items-center gap-1 text-xs font-medium ${revenueUp ? 'text-success' : 'text-error'}`}>
-                                {revenueUp ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
-                                {formatRupees(Math.abs(revenueDelta))}
-                            </span>
-                        </div>
-                        <p className="font-heading text-2xl font-bold tabular-nums text-text sm:text-3xl">
-                            {formatRupees(overview.revenue.thisMonth)}
-                        </p>
-                        <p className="mt-1 text-xs text-textSecondary">
-                            Collected this month · {formatRupees(overview.revenue.lastMonth)} last month
-                        </p>
-                    </SurfaceCard>
-                </Reveal>
+        <div className="space-y-8 animate-in fade-in duration-500 motion-reduce:animate-none">
+            <CompactMetricStrip
+                metrics={[
+                    {
+                        icon: IndianRupee,
+                        value: formatRupees(overview.revenue.thisMonth),
+                        label: 'Collected this month',
+                        hint: `${formatRupees(overview.revenue.lastMonth)} last month`,
+                        delta: revenueDelta !== 0
+                            ? { value: `${revenueUp ? '+' : '−'}${formatRupees(Math.abs(revenueDelta))}`, positive: revenueUp }
+                            : undefined,
+                    },
+                    {
+                        icon: Building2,
+                        value: overview.institutes.active,
+                        label: 'Live institutes',
+                        hint: overview.institutes.newThisMonth > 0
+                            ? `+${overview.institutes.newThisMonth} in 30 days`
+                            : undefined,
+                    },
+                    {
+                        icon: Users,
+                        value: overview.activeUsers.weekly,
+                        label: 'Active this week',
+                        hint: `${overview.activeUsers.monthly} this month`,
+                    },
+                ]}
+            />
 
-                <Reveal delay={50}>
-                    <SurfaceCard static className="p-5">
-                        <div className="mb-3 flex items-center justify-between">
-                            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                <Building2 className="h-4 w-4" />
-                            </div>
-                            {overview.institutes.newThisMonth > 0 && (
-                                <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
-                                    <TrendingUp className="h-3.5 w-3.5" />
-                                    +{overview.institutes.newThisMonth}
-                                </span>
-                            )}
-                        </div>
-                        <p className="font-heading text-2xl font-bold tabular-nums text-text sm:text-3xl">
-                            {overview.institutes.active}
-                        </p>
-                        <p className="mt-1 text-xs text-textSecondary">
-                            Live institutes · {overview.institutes.newThisMonth} joined in 30 days
-                        </p>
-                    </SurfaceCard>
-                </Reveal>
-
-                <Reveal delay={100}>
-                    <SurfaceCard static className="p-5">
-                        <div className="mb-3 flex items-center justify-between">
-                            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                <Users className="h-4 w-4" />
-                            </div>
-                        </div>
-                        <p className="font-heading text-2xl font-bold tabular-nums text-text sm:text-3xl">
-                            {overview.activeUsers.weekly}
-                        </p>
-                        <p className="mt-1 text-xs text-textSecondary">
-                            Active this week · {overview.activeUsers.monthly} this month
-                        </p>
-                    </SurfaceCard>
-                </Reveal>
-            </div>
-
-            {/* Institutes needing attention */}
             {overview.needsAttention.length > 0 && (
                 <section>
-                    <h2 className="mb-3 flex items-center gap-2 font-heading text-lg font-bold tracking-tight text-text">
+                    <h2 className="mb-3 flex items-center gap-2 font-heading text-base font-bold tracking-tight text-text">
                         <AlertTriangle className="h-4 w-4 text-warning" />
                         Needs attention
                     </h2>
@@ -154,7 +124,7 @@ export function AdminDashboard() {
                         {overview.needsAttention.map(item => (
                             <SurfaceCard
                                 key={item.instituteId}
-                                className="flex cursor-pointer items-center justify-between gap-4 p-4"
+                                className="flex cursor-pointer items-center justify-between gap-4 p-3.5"
                                 onClick={() => navigate('/dashboard/admin/institutes')}
                             >
                                 <div className="flex min-w-0 items-center gap-3">
@@ -176,31 +146,27 @@ export function AdminDashboard() {
                 </section>
             )}
 
-            {/* Sign-up funnel */}
             <section>
-                <h2 className="mb-3 font-heading text-lg font-bold tracking-tight text-text">Sign-up pipeline</h2>
-                <SurfaceCard static className="p-5">
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                        {overview.onboardingFunnel.map((stage, i) => (
-                            <div key={stage.stage} className="flex items-center gap-2 sm:gap-3">
-                                <div className="text-center">
-                                    <p className="font-heading text-xl font-bold tabular-nums text-text">{stage.count}</p>
-                                    <p className="text-[11px] text-textSecondary">{stage.label}</p>
-                                </div>
-                                {i < overview.onboardingFunnel.length - 1 && (
-                                    <ChevronRight className="h-4 w-4 shrink-0 text-textSecondary/50" />
-                                )}
-                            </div>
-                        ))}
-                    </div>
-                </SurfaceCard>
+                <h2 className="mb-3 font-heading text-base font-bold tracking-tight text-text">
+                    Sign-up pipeline
+                </h2>
+                {funnelTotal === 0 ? (
+                    <DashedEmptyRegion
+                        icon={Building2}
+                        title="No institutes in onboarding"
+                        description="New sign-ups will appear here as they move through DNS verification and billing setup."
+                    />
+                ) : (
+                    <OnboardingFunnel stages={overview.onboardingFunnel} />
+                )}
             </section>
 
-            {/* Per-institute detail */}
             <section>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="font-heading text-lg font-bold tracking-tight text-text">Institute detail</h2>
-                    <div className="flex items-center gap-2">
+                    <h2 className="font-heading text-base font-bold tracking-tight text-text">
+                        Institute detail
+                    </h2>
+                    {fleet.length > 0 && (
                         <InstituteSelect
                             institutes={fleet.map(f => ({
                                 _id: f.instituteId,
@@ -210,46 +176,50 @@ export function AdminDashboard() {
                             }))}
                             value={selectedInstituteId ?? null}
                             onChange={setInstituteId}
-                            className="h-9 w-[200px] bg-surface"
+                            className="h-9 w-[min(100%,220px)] bg-surface"
                         />
-                        <button
-                            onClick={() => navigate('/dashboard/admin/institutes')}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                        >
-                            Manage <ChevronRight className="h-3.5 w-3.5" />
-                        </button>
-                    </div>
+                    )}
                 </div>
 
-                {selected && (
-                    <div className="mb-4 grid grid-cols-3 gap-3">
-                        <SurfaceCard static className="p-4 text-center">
-                            <div className="flex items-center justify-center gap-1.5 font-semibold text-text">
-                                <Users className="h-3.5 w-3.5 text-textSecondary" />
-                                {selected.userCount}
-                            </div>
-                            <p className="mt-0.5 text-[11px] text-textSecondary">Users</p>
-                        </SurfaceCard>
-                        <SurfaceCard static className="p-4 text-center">
-                            <div className="flex items-center justify-center gap-1.5 font-semibold text-text">
-                                <CalendarRange className="h-3.5 w-3.5 text-textSecondary" />
-                                {selected.activeTermCount}
-                            </div>
-                            <p className="mt-0.5 text-[11px] text-textSecondary">Active terms</p>
-                        </SurfaceCard>
-                        <SurfaceCard static className="p-4 text-center">
-                            <div className="flex items-center justify-center gap-1.5 font-semibold text-text">
-                                <TrendingUp className="h-3.5 w-3.5 text-textSecondary" />
-                                {selected.recentSignups}
-                            </div>
-                            <p className="mt-0.5 text-[11px] text-textSecondary">New this week</p>
-                        </SurfaceCard>
-                    </div>
-                )}
+                {fleet.length === 0 ? (
+                    <DashedEmptyRegion
+                        icon={Building2}
+                        title="No institutes yet"
+                        description="Once an institute completes onboarding, its track timeline and progress will show here."
+                    />
+                ) : selected ? (
+                    <>
+                        <CompactMetricStrip
+                            className="mb-4"
+                            metrics={[
+                                { icon: Users, value: selected.userCount, label: 'Users' },
+                                { icon: CalendarRange, value: selected.activeTermCount, label: 'Active terms' },
+                                {
+                                    icon: TrendingUp,
+                                    value: selected.recentSignups,
+                                    label: 'New this week',
+                                },
+                            ]}
+                        />
 
-                {trackHealth.isLoading
-                    ? <SkeletonStatRow count={2} />
-                    : <TrackCard data={trackHealth.data ?? null} scope="total" />}
+                        {trackHealth.isLoading
+                            ? <TrackCardSkeleton />
+                            : trackHealth.isError
+                                ? (
+                                    <DashedEmptyRegion
+                                        variant="error"
+                                        title="Couldn't load track data"
+                                        description="Try refreshing — the institute overview above is still available."
+                                        action={
+                                            <Button variant="secondary" size="sm" onClick={() => trackHealth.refetch()} className="gap-2">
+                                                <RotateCw className="h-3.5 w-3.5" /> Retry
+                                            </Button>
+                                        }
+                                    />
+                                )
+                                : <TrackCard data={trackHealth.data ?? null} scope="total" />}
+                    </>
+                ) : null}
             </section>
         </div>
     );

@@ -67,7 +67,7 @@ export function PhaseBlock({ phase, scope }: { phase: TrackHealthPhase; scope: T
                         <>
                             <div className="flex items-baseline justify-between">
                                 <div>
-                                    <span className="font-heading text-3xl font-bold tabular-nums text-text">
+                                    <span className="font-heading text-xl font-bold tabular-nums text-text">
                                         {phase.count}
                                     </span>
                                     <p className="mt-1 text-xs text-textSecondary">
@@ -105,15 +105,15 @@ export function PhaseBlock({ phase, scope }: { phase: TrackHealthPhase; scope: T
             {phase.kind === 'application' && (
                 <div className="grid grid-cols-3 gap-3 text-center">
                     <div>
-                        <p className="font-heading text-2xl font-bold tabular-nums text-text">{phase.pending}</p>
+                        <p className="font-heading text-lg font-bold tabular-nums text-text">{phase.pending}</p>
                         <p className="text-[11px] text-textSecondary">Awaiting a decision</p>
                     </div>
                     <div>
-                        <p className="font-heading text-2xl font-bold tabular-nums text-success">{phase.approved}</p>
+                        <p className="font-heading text-lg font-bold tabular-nums text-success">{phase.approved}</p>
                         <p className="text-[11px] text-textSecondary">Accepted</p>
                     </div>
                     <div>
-                        <p className="font-heading text-2xl font-bold tabular-nums text-textSecondary">{phase.rejected}</p>
+                        <p className="font-heading text-lg font-bold tabular-nums text-textSecondary">{phase.rejected}</p>
                         <p className="text-[11px] text-textSecondary">Rejected</p>
                     </div>
                 </div>
@@ -122,9 +122,9 @@ export function PhaseBlock({ phase, scope }: { phase: TrackHealthPhase; scope: T
             {phase.kind === 'submission' && (
                 <div>
                     <div className="mb-2 flex items-baseline justify-between">
-                        <span className="font-heading text-2xl font-bold tabular-nums text-text">
+                        <span className="font-heading text-xl font-bold tabular-nums text-text">
                             {phase.submittedUnits}
-                            <span className="text-base font-medium text-textSecondary"> / {phase.totalUnits}</span>
+                            <span className="text-sm font-medium text-textSecondary"> / {phase.totalUnits}</span>
                         </span>
                         <span className="text-xs text-textSecondary">
                             {scope === 'me' ? 'of yours submitted' : 'projects submitted'}
@@ -145,9 +145,9 @@ export function PhaseBlock({ phase, scope }: { phase: TrackHealthPhase; scope: T
             {phase.kind === 'assessment' && (
                 <div>
                     <div className="mb-2 flex items-baseline justify-between">
-                        <span className="font-heading text-2xl font-bold tabular-nums text-text">
+                        <span className="font-heading text-xl font-bold tabular-nums text-text">
                             {phase.evaluatedStudents}
-                            <span className="text-base font-medium text-textSecondary"> / {phase.totalStudents}</span>
+                            <span className="text-sm font-medium text-textSecondary"> / {phase.totalStudents}</span>
                         </span>
                         <span className="text-xs text-textSecondary">students marked</span>
                     </div>

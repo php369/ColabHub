@@ -4,7 +4,7 @@ import { GraduationCap } from 'lucide-react';
 import { api } from '../../utils/api';
 import { toast } from 'sonner';
 import { toastAfterClose } from '../../hooks/ui/toastAfterClose';
-import { EmptyState } from '../../components/ui/EmptyState';
+import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { StudentPanelCard } from './StudentPanelCard';
 import { ApplicationsSection } from './studentHome/ApplicationsSection';
@@ -97,15 +97,11 @@ export function StudentDashboard({ user, dashboardData, evaluations, refreshData
             <StudentPanelCard />
 
             {tracks.length === 0 ? (
-                <EmptyState
-                    variant="not-yet-open"
-                    theme="indigo"
+                <DashedEmptyRegion
                     size="lg"
                     icon={GraduationCap}
-                    subtitle="Home"
                     title="No active enrolment"
-                    description="You don't have an active enrolment in any track this term yet."
-                    subDescription="When eligibility is uploaded for a track, it will appear here."
+                    description="You don't have an active enrolment in any track this term yet. When eligibility is uploaded for a track, it will appear here."
                 />
             ) : selectedTrack ? (
                 <TrackWorkspace

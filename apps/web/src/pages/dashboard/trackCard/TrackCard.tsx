@@ -66,19 +66,17 @@ export function TrackCard({ data, scope, onScopeChange }: TrackCardProps) {
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                         {onScopeChange && <ScopeToggle scope={scope} onChange={onScopeChange} />}
-                        {tracks.length > 1 && (
-                            <TrackPickerSelect
-                                options={tracks.map(t => ({
-                                    value: t.trackId,
-                                    label: t.trackLabel || t.trackCode || 'Track',
-                                }))}
-                                value={activeTrackId ?? ''}
-                                onValueChange={(id) => {
-                                    setSelectedTrackId(id);
-                                    setShowStale(false);
-                                }}
-                            />
-                        )}
+                        <TrackPickerSelect
+                            options={tracks.map(t => ({
+                                value: t.trackId,
+                                label: t.trackLabel || t.trackCode || 'Track',
+                            }))}
+                            value={activeTrackId ?? ''}
+                            onValueChange={(id) => {
+                                setSelectedTrackId(id);
+                                setShowStale(false);
+                            }}
+                        />
                     </div>
                 </div>
 
@@ -100,15 +98,15 @@ export function TrackCard({ data, scope, onScopeChange }: TrackCardProps) {
 
                 {/* Meetings sit alongside whatever phase is current — they aren't a
                     window, so they never compete for the phase slot. */}
-                <SurfaceCard static className="flex h-full flex-col p-5 sm:p-6">
-                    <div className="mb-4 flex items-center justify-between gap-2">
+                <SurfaceCard static className="flex h-full flex-col p-4 sm:p-5">
+                    <div className="mb-3 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                <Video className="h-4 w-4" />
+                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                                <Video className="h-3.5 w-3.5" />
                             </div>
                             <div>
                                 <h3 className="text-sm font-semibold text-text">Meetings</h3>
-                                <p className="text-xs text-textSecondary">Supervision cadence</p>
+                                <p className="text-[11px] text-textSecondary">Supervision cadence</p>
                             </div>
                         </div>
                         {meetings.staleCount > 0 && (
@@ -120,10 +118,10 @@ export function TrackCard({ data, scope, onScopeChange }: TrackCardProps) {
 
                     <div className="flex items-baseline justify-between">
                         <div>
-                            <span className="font-heading text-2xl font-bold tabular-nums text-text">
+                            <span className="font-heading text-xl font-bold tabular-nums text-text">
                                 {meetings.avgPerUnit}
                             </span>
-                            <p className="mt-1 text-xs text-textSecondary">average meetings per project</p>
+                            <p className="mt-0.5 text-[11px] text-textSecondary">avg per project</p>
                         </div>
                         {meetings.staleCount > 0 && (
                             <button

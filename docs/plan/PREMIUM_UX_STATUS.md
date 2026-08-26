@@ -16,8 +16,11 @@ legible, not a wall of text.
 | V2 | Public surfaces | DONE | 2026-08-11 | 797294c |
 | V3 | Institute onboarding + DNS verification + frozen-dashboard screens | TODO | | |
 | V4 | Student pages | DONE | 2026-08-11 | e901ab8 |
-| V5 | Faculty + Coordinator pages (Home, shared routes, Control Panel) | DONE | 2026-08-22 | pending commit |
-| V6 | Admin + Institute-admin pages | TODO | | |
+| V5 | Faculty shared routes + window activation gates | DONE | 2026-08-22 | pending commit |
+| H2 | Home page revamp (Phase 2 — Track Card, role homes) | DONE | 2026-08-26 | owner commits |
+| H2.1 | Home page polish (density, funnel, skeletons, timeline scroll, empties) | DONE | 2026-08-26 | pending commit |
+| CP | Control Panel premium pass | DEFERRED | | after H2.1 |
+| V6 | Admin fleet / Master Control / Term Plan (beyond home) | TODO | | |
 | V7 | View-only pages | TODO | | |
 | V8 | Shared surfaces (Profile+Settings merge, Notifications, etc.) | TODO | | |
 | V9 | Navigation-transition audit and polish | TODO | | |
@@ -855,6 +858,10 @@ Page “active” gates no longer key off content emptiness. They unlock from th
 
 ### V5 — Coordinator Home + Control Panel (2026-08-22)
 
+**Superseded for homes by Phase 2 revamp (`Home-Page-Rewamp.md` Phase 2, owner 2026-08-26).** The
+`StatsCards`/`HeroMetrics` work below is obsolete on current code. **Control Panel portion deferred
+to Phase CP** pending Phase 2.1 home polish acceptance.
+
 Coordinator and institute-admin/global-admin stats homes + full Control Panel subtree premium pass (deferred portion of V5).
 
 **C0 — Primitives:**
@@ -894,3 +901,38 @@ Coordinator and institute-admin/global-admin stats homes + full Control Panel su
 **Verification:**
 - `pnpm --filter web build:check` — green (2026-08-22).
 - Live verify pending owner on 5173 (`__viewport.html`, coordinator Home + every CP route, Create Window wheel scroll, wizard slim chrome, light + dark).
+
+### H2 — Home page revamp Phase 2 (2026-08-26)
+
+Owner implemented `Home-Page-Rewamp.md` Phase 2: `StatsCards` retired; shared `TrackCard` +
+`PhaseBlock`/`ScopeToggle`; role-specific homes (`AdminDashboard`, `InstituteAdminDashboard`,
+`CoordinatorDashboard`, `FacultyDashboard`, `StudentDashboard` updates). Phase 1 window sequencing
+assumed done per owner.
+
+**Verification:** owner live review; structural direction accepted; polish gaps filed as H2.1.
+
+### H2.1 — Home page polish (2026-08-26)
+
+Owner feedback addressed — execute before Control Panel (Phase CP):
+
+**Shared primitives:**
+- `TrackPathTimeline.tsx` — native horizontal scroll all viewports (`overflow-x-auto`, `data-lenis-prevent`); desktop arrow buttons removed; narrower edge fades only when off flush start/end; focus step 0 scrolls to origin (no first-step clip).
+- `TrackCard.tsx` — track picker always visible (single track included); compact meetings block.
+- `PhaseBlock.tsx` — smaller phase/count typography (space-efficient metrics).
+- `homeSkeletons/` — `AdminHomeSkeleton`, `InstituteAdminHomeSkeleton`, `CoordinatorHomeSkeleton`, `FacultyHomeSkeleton`, `TrackCardSkeleton`, `CompactCardSkeleton`, `CompactMetricStrip`, `OnboardingFunnel`.
+
+**Global admin (`AdminDashboard.tsx`):**
+- Compact KPI strip replaces hero stat cards; visual sign-up funnel with proportional bars + bottleneck hint; Manage button removed; institute stats as compact strip; `DashedEmptyRegion` for empty funnel/fleet; `AdminHomeSkeleton` + inline `TrackCardSkeleton`.
+
+**Institute admin (`InstituteAdminDashboard.tsx`):**
+- Billing + recent activity compact inline cards with in-place `CompactCardSkeleton` (no pop-in); `InstituteAdminHomeSkeleton` for first load.
+
+**Coordinator + faculty:**
+- Role skeletons; track picker always; partial-error retry on track card vs worklist.
+
+**Student:**
+- `StudentDashboardSkeleton` mirrors current layout (no vanity metric tiles); no-enrolment uses `DashedEmptyRegion`; track picker unchanged (already always shown via `TrackWorkspace`).
+
+**Verification:**
+- `pnpm --filter web build:check` — green (2026-08-26).
+- Live verify pending owner on 5173 (`__viewport.html`, all five roles, timeline scroll without arrows, institute admin no card pop-in, light + dark).

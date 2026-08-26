@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { format } from 'date-fns';
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button } from '../../../components/ui/Button';
+import { Check } from 'lucide-react';
 import { cn } from '../../../utils/cn';
 import type { TrackPathStep } from './types';
 import { buildTrackPathSteps } from './utils';
@@ -13,32 +12,7 @@ const STATE_META = {
     unscheduled: { label: 'Not scheduled', timing: () => 'Dates to be announced' },
 } as const;
 
-const STEPS_PER_PAGE = 3;
-const MOBILE_MAX_WIDTH = 767;
-const SCROLL_EDGE_EPS = 4;
-
-function getStepScrollLeft(step: HTMLElement, scrollEl: HTMLElement) {
-    const containerLeft = scrollEl.getBoundingClientRect().left;
-    const stepLeft = step.getBoundingClientRect().left;
-    return scrollEl.scrollLeft + (stepLeft - containerLeft);
-}
-
-function getAnchorStepIndex(stepRefs: (HTMLLIElement | null)[], scrollEl: HTMLDivElement) {
-    const scrollLeft = scrollEl.scrollLeft;
-    let anchor = 0;
-
-    for (let i = 0; i < stepRefs.length; i++) {
-        const step = stepRefs[i];
-        if (!step) continue;
-        if (getStepScrollLeft(step, scrollEl) <= scrollLeft + SCROLL_EDGE_EPS) {
-            anchor = i;
-        } else {
-            break;
-        }
-    }
-
-    return anchor;
-}
+const SCROLL_EDGE_EPS = 8;
 
 function formatBoundary(date: string, state: TrackPathStep['state']) {
     const d = new Date(date);
@@ -62,42 +36,22 @@ function getFocusStepIndex(steps: TrackPathStep[]) {
     return 0;
 }
 
-function useIsMobile() {
-    const [isMobile, setIsMobile] = useState(
-        () => typeof window !== 'undefined' && window.innerWidth <= MOBILE_MAX_WIDTH
-    );
-
-    useEffect(() => {
-        const mq = window.matchMedia(`(max-width: ${MOBILE_MAX_WIDTH}px)`);
-        const update = () => setIsMobile(mq.matches);
-        update();
-        mq.addEventListener('change', update);
-        return () => mq.removeEventListener('change', update);
-    }, []);
-
-    return isMobile;
-}
-
 interface TrackPathTimelineProps {
     windows: Parameters<typeof buildTrackPathSteps>[0]['windows'];
     dom: Parameters<typeof buildTrackPathSteps>[0]['dom'];
 }
 
-/** Term-plan stepper — touch scroll on mobile, arrow paging on desktop. */
+/** Term-plan stepper — native horizontal scroll on all viewports (touch, trackpad, wheel). */
 export function TrackPathTimeline({ windows, dom }: TrackPathTimelineProps) {
     const steps = useMemo(() => buildTrackPathSteps({ windows, dom }), [windows, dom]);
     const scrollRef = useRef<HTMLDivElement>(null);
     const stepRefs = useRef<(HTMLLIElement | null)[]>([]);
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(false);
-    const [hasOverflow, setHasOverflow] = useState(false);
-    const isMobile = useIsMobile();
 
     const updateScrollHints = useCallback(() => {
         const el = scrollRef.current;
         if (!el) return;
-        const overflow = el.scrollWidth - el.clientWidth > SCROLL_EDGE_EPS;
-        setHasOverflow(overflow);
         setCanScrollLeft(el.scrollLeft > SCROLL_EDGE_EPS);
         setCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > SCROLL_EDGE_EPS);
     }, []);
@@ -114,7 +68,9 @@ export function TrackPathTimeline({ windows, dom }: TrackPathTimelineProps) {
 
         const focusIdx = getFocusStepIndex(steps);
         const focusEl = stepRefs.current[focusIdx];
-        if (focusEl) {
+        if (focusIdx === 0) {
+            el.scrollLeft = 0;
+        } else if (focusEl) {
             focusEl.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' });
         }
 
@@ -127,79 +83,30 @@ export function TrackPathTimeline({ windows, dom }: TrackPathTimelineProps) {
         };
     }, [steps, updateScrollHints]);
 
-    const scrollBySteps = (direction: -1 | 1) => {
-        const el = scrollRef.current;
-        if (!el) return;
-
-        const anchor = getAnchorStepIndex(stepRefs.current, el);
-        const targetIdx = direction === 1
-            ? Math.min(anchor + STEPS_PER_PAGE, steps.length - 1)
-            : Math.max(anchor - STEPS_PER_PAGE, 0);
-
-        const targetEl = stepRefs.current[targetIdx];
-        if (!targetEl) return;
-
-        el.scrollTo({
-            left: getStepScrollLeft(targetEl, el),
-            behavior: 'smooth',
-        });
-    };
-
     if (steps.length === 0) return null;
 
-    const showArrows = !isMobile && hasOverflow;
-
     return (
-        <div className="relative">
+        <div className="relative -mx-1">
             {canScrollLeft && (
                 <div
-                    className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-14 bg-gradient-to-r from-surface from-40% via-surface/95 to-transparent md:w-16"
+                    className="pointer-events-none absolute inset-y-0 left-0 z-[1] w-6 bg-gradient-to-r from-surface to-transparent sm:w-8"
                     aria-hidden
                 />
             )}
 
             {canScrollRight && (
                 <div
-                    className="pointer-events-none absolute inset-y-0 right-0 z-[1] w-14 bg-gradient-to-l from-surface from-40% via-surface/95 to-transparent md:w-16"
+                    className="pointer-events-none absolute inset-y-0 right-0 z-[1] w-6 bg-gradient-to-l from-surface to-transparent sm:w-8"
                     aria-hidden
                 />
             )}
 
-            {showArrows && canScrollLeft && (
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => scrollBySteps(-1)}
-                    className="absolute left-1 top-1/2 z-[2] hidden h-8 w-8 -translate-y-1/2 rounded-full border-0 bg-surface/90 p-0 shadow-sm backdrop-blur-sm hover:rounded-full hover:bg-surfaceAlt hover:text-primary md:inline-flex"
-                    aria-label="View previous steps"
-                >
-                    <ChevronLeft className="h-5 w-5" />
-                </Button>
-            )}
-
-            {showArrows && canScrollRight && (
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => scrollBySteps(1)}
-                    className="absolute right-1 top-1/2 z-[2] hidden h-8 w-8 -translate-y-1/2 rounded-full border-0 bg-surface/90 p-0 shadow-sm backdrop-blur-sm hover:rounded-full hover:bg-surfaceAlt hover:text-primary md:inline-flex"
-                    aria-label="View next steps"
-                >
-                    <ChevronRight className="h-5 w-5" />
-                </Button>
-            )}
-
             <div
                 ref={scrollRef}
-                className={cn(
-                    'scrollbar-hide',
-                    isMobile ? 'overflow-x-auto' : 'overflow-x-hidden',
-                    showArrows && 'md:pl-12 md:pr-12'
-                )}
+                data-lenis-prevent
+                className="scrollbar-hide overflow-x-auto overscroll-x-contain"
             >
-                <ol className="flex items-center gap-0 px-1 pb-1">
+                <ol className="flex w-max min-w-full items-center gap-0 px-1 pb-1">
                     {steps.map((step, idx) => {
                         const meta = STATE_META[step.state];
                         const done = step.state === 'closed';
