@@ -23,7 +23,7 @@ legible, not a wall of text.
 | V6 | Admin + institute-admin ops (Eligibility, Term Plan, Feedback, Notif, Promo, Enrolments, Master Control) | DONE | 2026-08-26 | pending commit |
 | V7 | View-only home + analytics + registry | DONE | 2026-08-26 | pending commit |
 | V8 | Profile + Settings merge | DONE | 2026-08-26 | pending commit |
-| V9 | Navigation-transition audit and polish | TODO | | |
+| V9 | Navigation-transition audit and polish | DONE | 2026-08-26 | pending commit |
 | V10 | Cross-cutting QA pass | TODO | | |
 
 ---
@@ -1030,3 +1030,34 @@ wizard sizing/stepper, skeleton parity, empty-state canon, and hub tile tuning.
 - Sidebar profile popover: Settings link removed (Profile is the single destination). Billing popover link unchanged for institute-admin.
 
 **Verification:** `pnpm --filter web build:check` — green (2026-08-26). Confirm old settings bookmarks redirect; calendar still reachable from Profile for non-view-only roles.
+
+### V9 — Navigation-transition audit and polish (2026-08-26)
+
+**Prerequisite spot-check:** V2–V8 all `DONE` in this file (V8: Settings merge + `/dashboard/settings` redirect; V3 retroactively marked).
+
+**V9.0 inventory (code, then walk):** logout was `window.location.href = '/login'` (VD8 is landing); no `pageshow` bfcache guard; AppLayout 150ms fade ignored reduced-motion; landing→enroll overlay had no failsafe if the 180ms animation never completed; theme path lists already in sync (`PublicRouteThemeGuard` / `index.html` FOUC / `OnboardingFunnelThemeGuard`); `AuthGuard`+Login already bounce authenticated visitors off `/login`; `consumeReturnTo` already rejects non-`/dashboard` paths; FAQ accordion is React state only (no hash history).
+
+**Fixes:**
+- `authStore.ts` — explicit logout uses `window.location.replace('/')` (full document, drops this history entry). `pageshow` + `event.persisted`: if storage has no session and the restored path is `/dashboard*` or `/billing*`, replace to `/`. Cross-tab `srm-session:cleared-elsewhere` inherits the new destination. `SessionExpiredOverlay` untouched (O3).
+- `LandingPage.tsx` — skip the enroll overlay when reduced-motion **or** `document.hidden`; 250ms failsafe `navigate` so a suspended animation cannot leave the CTA dead.
+- `AppLayout.tsx` / `LoginPage.tsx` — `useReducedMotion()` skips incoming fade / sheet rise.
+- `AuthCallbackPage.tsx` — reduced-motion skips the 2s success splash (navigate immediately); success icon no longer enters from `scale(0)`.
+
+**Walk on 5173 (logged out, agent-browser):**
+
+| Seam | Result |
+|---|---|
+| 1 landing ↔ login | pass — Login shows "Welcome back"; wordmark → `/` |
+| 2 landing ↔ legal | pass — `/privacy` `/terms` `/contact` `/cancellation` `/refund` all `scrollY=0`; Privacy nav Pricing → `/#pricing` (`#pricing` top ≈ 40px) |
+| 3 landing → dashboard (already-auth) | not walked (no session in this browser) — unauthenticated `/dashboard` → `/login` pass |
+| 4 landing ↔ enroll | pass — bare `/enroll` shows two-tier picker; `/enroll?tier=standard` skips picker; "Start a pilot" → `/enroll?tier=standard` |
+| 5 dashboard → landing wordmark | code: Sidebar + mobile header already `Link` to `ROUTES.HOME` — live click needs a signed-in session |
+| 6 logout → landing | unit test + code; live Sign out needs a signed-in session |
+| 7 bfcache / Back after logout | code (`replace` + `pageshow`); live Back needs a signed-in session |
+| 8 OAuth / resume | `returnTo` still `/dashboard`-prefixed; calendar callback dest unchanged; `/resume` and `/billing` still outside AppLayout |
+| 9 404 | pass — `/this-is-not-a-route` → `/login` |
+
+**Viewports:** `__viewport.html` login + landing at 390/768/1024/1440 — iframe `scrollWidth−innerWidth ≤ 0`. Reduced-motion: code paths above; OS emulation not run in this headless session.
+
+**Verification:** `pnpm --filter web exec vitest run src/stores/authStore.test.ts` — 6 pass (incl. logout → `/`, not `/login`). `pnpm --filter web build:check` — green. No `apps/api` change. Owner: after signing in on 5173, confirm sidebar wordmark stays logged-in on `/`, then Sign out lands on `/` and Back does not flash the dashboard.
+

@@ -477,12 +477,23 @@ export function LandingPage() {
   // reads as a real transition, not a stall.
   const [onboardingTransitionTo, setOnboardingTransitionTo] = useState<string | null>(null);
   const handleTierSelect = (path: string) => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      || document.visibilityState === 'hidden'
+    ) {
       navigate(path);
       return;
     }
     setOnboardingTransitionTo(path);
   };
+
+  // Overlay is 180ms; Chrome can suspend its completion in a background
+  // tab, which used to leave the CTA as a dead click. Failsafe navigates.
+  useEffect(() => {
+    if (!onboardingTransitionTo) return;
+    const t = window.setTimeout(() => navigate(onboardingTransitionTo), 250);
+    return () => window.clearTimeout(t);
+  }, [onboardingTransitionTo, navigate]);
 
   // Cross-page section links (legal pages route here as `/#id` via
   // PublicNav) land with a hash already in the URL — scroll to it once
