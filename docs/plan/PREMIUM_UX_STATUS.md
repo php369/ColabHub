@@ -19,7 +19,7 @@ legible, not a wall of text.
 | V5 | Faculty shared routes + window activation gates | DONE | 2026-08-22 | pending commit |
 | H2 | Home page revamp (Phase 2 — Track Card, role homes) | DONE | 2026-08-26 | owner commits |
 | H2.1 | Home page polish (density, funnel, skeletons, timeline scroll, empties) | DONE | 2026-08-26 | pending commit |
-| CP | Control Panel premium pass | IN PROGRESS | 2026-08-26 | pending commit |
+| CP | Control Panel premium pass | DONE | 2026-08-26 | pending commit |
 | V6 | Admin fleet / Master Control / Term Plan (beyond home) | TODO | | |
 | V7 | View-only pages | TODO | | |
 | V8 | Shared surfaces (Profile+Settings merge, Notifications, etc.) | TODO | | |
@@ -936,3 +936,33 @@ Owner feedback addressed — execute before Control Panel (Phase CP):
 **Verification:**
 - `pnpm --filter web build:check` — green (2026-08-26).
 - Live verify pending owner on 5173 (`__viewport.html`, all five roles, timeline scroll without arrows, institute admin no card pop-in, light + dark).
+
+### CP — Control Panel premium pass (2026-08-26)
+
+Builds on V5 C2–C4 baseline (2026-08-22); owner acceptance after H2.1. Second pass: sub-page polish,
+wizard sizing/stepper, skeleton parity, empty-state canon, and hub tile tuning.
+
+**Prerequisite:** H2.1 `DONE` (2026-08-26).
+
+**C2 — Hub:**
+- `ControlPanelLanding.tsx` — `SurfaceCard static` (no hover lift); tile titles `text-lg sm:text-xl`; "External evaluation panels" label.
+- `ControlPanelHome.tsx` — bare header; `ControlPanelHubSkeleton` on first load.
+
+**C3 — Windows + wizards:**
+- `ManageWindowsPage.tsx` — split Create button (main click = navigate; chevron-only toggles menu); mobile menu same pattern.
+- `WindowsList.tsx` — `DashedEmptyRegion` empty state.
+- `WizardShell.tsx` — fixed shell height (`min(720px, 100dvh−12rem)`); mobile horizontal scroll step strip; desktop vertical rail with IST clock; no sidebar/main divider; stepper connector line confined to icon column behind opaque icons; `WizardStepContent` wrapper.
+- `IndividualWindowWizardPage.tsx` / `SemesterPlanWizardPage.tsx` — shared `WizardShell`; `PHASE_COLORS` from `phaseColors.ts` (proposal warm amber, not error red).
+- `LoadingSkeletons.tsx` — `WizardSkeleton`, `WindowsListSkeleton`, hub + ops page skeletons aligned to new layouts.
+
+**C4 — Ops pages:**
+- `PanelsPage.tsx` — "External evaluation panels"; `ControlPanelScopeBar` horizontal institute+track pickers; `DashedEmptyRegion` empties; `PanelsSkeleton`.
+- `ExtensionApprovalsPage.tsx` — scope bar pickers; `DashedEmptyRegion`; `ExtensionsSkeleton`.
+- `GradeReleasePage.tsx` — refreshed status cells (icon+text vs pill overload); removed waiting copy; `GradeReleaseSkeleton`.
+- `AnalyticsPage.tsx` — header icon; dashed empty/card polish; `AnalyticsPageSkeleton`.
+- `ExportsPage.tsx` — header icon; `ExportsPageSkeleton`.
+- `ControlPanelScopeBar.tsx` — shared horizontal scope picker for panels/extensions.
+
+**Verification:**
+- `pnpm --filter web build:check` — green (2026-08-26).
+- Owner accepted CP pass (2026-08-26). Live re-check on 5173 optional: coordinator Home → every CP route, Create Window wizard (desktop stepper + mobile strip), split Create button, light + dark.
