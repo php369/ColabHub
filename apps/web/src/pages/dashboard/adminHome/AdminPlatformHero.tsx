@@ -53,17 +53,17 @@ export function AdminPlatformHero({ overview, formatRupees }: AdminPlatformHeroP
                     />
                 </div>
 
-                <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-5 lg:items-stretch">
-                    <div className="flex lg:col-span-3">
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-5 lg:items-start">
+                    <div className="lg:col-span-3">
                         <AdminFeedbackOverview />
                     </div>
-                    <div className="flex lg:col-span-2">
+                    <div className="lg:col-span-2">
                         <AdminPromoOverview />
                     </div>
                 </div>
             </div>
 
-            <AdminOnboardingPanel stages={overview.onboardingFunnel} className="xl:sticky xl:top-4 xl:h-full" />
+            <AdminOnboardingPanel stages={overview.onboardingFunnel} />
         </div>
     );
 }

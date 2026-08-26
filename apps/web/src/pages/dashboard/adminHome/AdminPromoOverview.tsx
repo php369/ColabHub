@@ -57,7 +57,7 @@ export function AdminPromoOverview() {
     const active = (query.data?.promoCodes ?? []).filter(isOpenPromo).slice(0, 3);
 
     return (
-        <div className="flex h-full w-full flex-col rounded-xl border border-border bg-surface p-4 sm:p-5">
+        <div className="flex w-full flex-col rounded-xl border border-border bg-surface p-4 sm:p-5">
             <div className="mb-4 flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                     <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-warning/12 text-warning">
@@ -85,7 +85,7 @@ export function AdminPromoOverview() {
                 <PromoOverviewSkeleton />
             ) : active.length === 0 ? (
                 <DashedEmptyRegion
-                    className="min-h-[140px] flex-1 border-0 bg-transparent py-4"
+                    className="min-h-[140px] border-0 bg-transparent py-4"
                     size="md"
                     icon={Ticket}
                     title="No open promos"

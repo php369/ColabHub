@@ -17,7 +17,8 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Button } from '../../components/ui/Button';
 import { InstituteSelect } from '../../components/admin/InstituteSelect';
 import { formatPlanSeatLabel } from '../../utils/pricing';
-import { AdminHomeSkeleton, TrackCardSkeleton } from './homeSkeletons';
+import { AdminHomeSkeleton, AdminInstituteDetailSkeleton, TrackCardSkeleton } from './homeSkeletons';
+import { Skeleton } from '../../components/ui/skeleton';
 import { AdminPlatformHero, InstituteMetricGrid } from './adminHome';
 
 interface PlatformOverview {
@@ -62,7 +63,7 @@ export function AdminDashboard() {
     const selected = fleet.find(f => f.instituteId === selectedInstituteId);
     const trackHealth = useTrackHealth(!!selectedInstituteId, 'total', selectedInstituteId);
 
-    if (overviewQuery.isLoading || fleetLoading) {
+    if (overviewQuery.isLoading && !overviewQuery.data) {
         return <AdminHomeSkeleton />;
     }
 
@@ -130,7 +131,7 @@ export function AdminDashboard() {
                     <h2 className="font-heading text-lg font-bold tracking-tight text-text">
                         Institute detail
                     </h2>
-                    {fleet.length > 0 && (
+                    {!fleetLoading && fleet.length > 0 ? (
                         <InstituteSelect
                             institutes={fleet.map(f => ({
                                 _id: f.instituteId,
@@ -142,10 +143,14 @@ export function AdminDashboard() {
                             onChange={setInstituteId}
                             className="h-9 w-[min(100%,240px)] bg-surface"
                         />
-                    )}
+                    ) : fleetLoading ? (
+                        <Skeleton className="h-9 w-[min(100%,240px)] rounded-lg" />
+                    ) : null}
                 </div>
 
-                {fleet.length === 0 ? (
+                {fleetLoading ? (
+                    <AdminInstituteDetailSkeleton includeHeader={false} />
+                ) : fleet.length === 0 ? (
                     <DashedEmptyRegion
                         icon={Building2}
                         title="No institutes yet"

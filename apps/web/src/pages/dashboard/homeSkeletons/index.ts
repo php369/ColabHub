@@ -1,4 +1,4 @@
-export { AdminHomeSkeleton } from './AdminHomeSkeleton';
+export { AdminHomeSkeleton, AdminInstituteDetailSkeleton } from './AdminHomeSkeleton';
 export { InstituteAdminHomeSkeleton } from './InstituteAdminHomeSkeleton';
 export { CoordinatorHomeSkeleton } from './CoordinatorHomeSkeleton';
 export { FacultyHomeSkeleton } from './FacultyHomeSkeleton';
