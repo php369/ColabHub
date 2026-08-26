@@ -624,9 +624,11 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                                     )}
                                 </SelectContent>
                             </Select>
-                            <p className="text-xs text-textSecondary">
-                                Warning: Changing to 'student' will revoke all administrative privileges.
-                            </p>
+                            {newRole === 'student' && (
+                                <p className="text-xs text-textSecondary">
+                                    Warning: Changing to 'student' will revoke all administrative privileges.
+                                </p>
+                            )}
                         </div>
                         {/* MD14: dual-role toggle — the global admin can grant/revoke it for
                             anyone; an institute-admin viewer only ever sees it on their own
