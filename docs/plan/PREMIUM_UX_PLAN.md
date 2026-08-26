@@ -191,14 +191,26 @@ wizards).
 
 ---
 
-### Phase V6 — Admin + Institute-admin pages
+### Phase V6 — Admin + Institute-admin pages (beyond home)
 
-**Prerequisite:** V1 `DONE`, and `MONETIZATION_PLAN.md`'s **M3** `DONE` (which itself runs after
-M4 per that plan's execution order — so the Billing page and checkout both exist by then).
+**Prerequisite:** V1 `DONE`, H2.1 `DONE`, CP `DONE`. Homes (admin / institute-admin) and Control
+Panel are already premium-passed — **out of scope**. Billing portal + invoice are owner-accepted
+as perfect — **spot-check only**, no restyle. Admin Checkout (`/dashboard/admin/billing/checkout`)
+was deleted as dead code — do not restore.
 
-**Tasks:** `AdminDashboard` + `InstituteFleetSection`, Master Control, Term Plan, Eligibility
-Upload, Notification Rules, Feedback, Institute Enrolments (the M2-redesigned version), new Billing
-page.
+**Tasks:** remaining global-admin ops pages (institute-admin inherits the shared ones, scoped):
+
+- **V6.0 primitives:** `Input` default `bg-surface`; dark-theme sidebar inactive/active contrast;
+  modal submit/`toastAfterClose` timing on pages touched this phase.
+- **Eligibility Upload** — full redesign (replace overbuilt GlassCard wizard with a calm ops flow).
+- **Term Plan** subtree — header wrap (`actionsGrow`), GlassCard → SurfaceCard, wizard consistency.
+- **Feedback** — dark search well, drop nested glass, table/sheet polish.
+- **Notification Rules** — consistency pass only (layout kept).
+- **Promo Codes** — full-width list (`max-w-6xl`).
+- **Institute Enrolments** — full premium pass to student/CP bar.
+- **Master Control** — owner-specified redesign: drop four stat cards, flatten nested cards,
+  viewport-locked sticky tabs+toolbar+table header, primary Add User CTA, solid active tabs,
+  quieter role chips, left-aligned tables, larger avatar initials, audit toolbar one row.
 
 **Verification:** live-verified at 375/768/1280px, both themes, for both the global-admin and
 institute-admin variants where they differ.
@@ -207,23 +219,32 @@ institute-admin variants where they differ.
 
 ### Phase V7 — View-only pages
 
-**Prerequisite:** V1 `DONE`.
+**Prerequisite:** V6 `DONE` (Master Control / TabNav shared with Institute Registry).
 
-**Tasks:** `ViewOnlyDashboard` + Student/Faculty Performance, Mark Distribution, Institute Registry.
+**Tasks:**
+
+- **Home:** replicate institute-admin home **minus** the top two cards (plan + recent activity /
+  signups). Primary surface = `TrackCard` at institute `scope="total"`. Analytics stay in the
+  sidebar.
+- Student / Faculty Performance / Mark Distribution: `max-w-6xl`, bare headers, SurfaceCard
+  tables, track picker, empties/errors, skeletons, production copy.
+- Institute Registry: inherit Master Control shell polish; read-only; no Audit tab.
 
 **Verification:** live-verified at 375/768/1280px, both themes.
 
 ---
 
-### Phase V8 — Shared surfaces
+### Phase V8 — Profile + Settings merge
 
-**Prerequisite:** V1 `DONE`.
+**Prerequisite:** V1 `DONE`. Run after V7 to keep status linear.
 
-**Tasks:** merge Settings into Profile per VD7 (one page, not two — keep a redirect from the old
-`/dashboard/settings` route so bookmarks and in-app links don't 404); Notifications; Assessments/
-Submissions (shared routes); `CalendarCallbackPage`; the **user-onboarding modal flow**
-(`components/modals/onboarding/`) — a first-login surface that shapes the very first impression,
-easy to forget because it isn't a route.
+**Tasks (narrowed):** merge Settings into Profile per VD7 — one page, not two. Redirect
+`/dashboard/settings` → `/dashboard/profile`. Full redesign: bare `PageHeader`, identity hero,
+sectioned form (Academic / Personal / Account / Calendar), `Button loading`, production copy.
+Calendar hidden for view-only as today. Institute-admin Billing stays in the profile popover.
+
+**Out of this phase:** Notifications inbox, Assessments/Submissions shared routes,
+`CalendarCallbackPage`, user-onboarding modal (already covered earlier).
 
 **Verification:** live-verified at 375/768/1280px, both themes; confirm no functionality lost in the
 Profile/Settings merge (every setting previously reachable is still reachable, and the old settings

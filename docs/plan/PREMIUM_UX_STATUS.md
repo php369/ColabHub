@@ -20,9 +20,9 @@ legible, not a wall of text.
 | H2 | Home page revamp (Phase 2 — Track Card, role homes) | DONE | 2026-08-26 | owner commits |
 | H2.1 | Home page polish (density, funnel, skeletons, timeline scroll, empties) | DONE | 2026-08-26 | pending commit |
 | CP | Control Panel premium pass | DONE | 2026-08-26 | pending commit |
-| V6 | Admin fleet / Master Control / Term Plan (beyond home) | TODO | | |
-| V7 | View-only pages | TODO | | |
-| V8 | Shared surfaces (Profile+Settings merge, Notifications, etc.) | TODO | | |
+| V6 | Admin + institute-admin ops (Eligibility, Term Plan, Feedback, Notif, Promo, Enrolments, Master Control) | DONE | 2026-08-26 | pending commit |
+| V7 | View-only home + analytics + registry | DONE | 2026-08-26 | pending commit |
+| V8 | Profile + Settings merge | DONE | 2026-08-26 | pending commit |
 | V9 | Navigation-transition audit and polish | TODO | | |
 | V10 | Cross-cutting QA pass | TODO | | |
 
@@ -966,3 +966,41 @@ wizard sizing/stepper, skeleton parity, empty-state canon, and hub tile tuning.
 **Verification:**
 - `pnpm --filter web build:check` — green (2026-08-26).
 - Owner accepted CP pass (2026-08-26). Live re-check on 5173 optional: coordinator Home → every CP route, Create Window wizard (desktop stepper + mobile strip), split Create button, light + dark.
+
+### V6 — Admin + institute-admin ops (2026-08-26)
+
+**Prerequisite:** V1, H2.1, CP `DONE`. Homes and Control Panel out of scope. Billing portal + invoice: owner-accepted, not restyled. Admin Checkout deleted — not restored.
+
+**V6.0 primitives:**
+- `Input.tsx` default `bg-surface` (kills dark wells on Feedback and shared fields).
+- Sidebar inactive nav: `dark:text-[oklch(78%_0.012_260)]`. Master Control / Institute Registry active accent `oklch(62% 0.10 240)` so it reads on dark.
+
+**Eligibility:** calm ops flow — bare header, compact step labels, hairline selection tiles, dashed dropzone, review table. No GlassCard / decorative motion.
+
+**Term Plan:** `actionsGrow` so institute picker / Past terms / New term stay one row; GlassCard → SurfaceCard on list/detail/archive/wizard `StepShell`; `toastAfterClose` on create/archive.
+
+**Feedback / Promo / Enrolments / Notifications:** surface search; drop nested glass; promo list `max-w-6xl`; enrolments dashed empties + skeletons; Notifications consistency (bare header).
+
+**Master Control:** four stat cards removed; outer glass card gone; viewport-locked shell (tabs + toolbar frozen, table body scrolls); Add User `variant="primary"`; solid filled active tabs; quieter role chips; left-aligned columns; larger avatar initials; audit toolbar one row. Institute Registry inherits the same shell (read-only, no Audit).
+
+**Verification:** `pnpm --filter web build:check` — green (2026-08-26). Live verify on 5173 (`__viewport.html`, admin + institute-admin ops routes, Master Control fill-height, Eligibility flow, light + dark).
+
+### V7 — View-only (2026-08-26)
+
+**Prerequisite:** V6 `DONE`.
+
+- Home = institute-admin `TrackCard` at `scope="total"` — no billing/plan or recent-activity cards.
+- Student / Faculty Performance / Mark Distribution: `max-w-6xl`, bare headers.
+- Institute Registry: Master Control shell polish, read-only, no Audit tab.
+
+**Verification:** `pnpm --filter web build:check` — green (2026-08-26). Live verify on 5173 (view-only home + four sidebar routes, light + dark).
+
+### V8 — Profile + Settings merge (2026-08-26)
+
+**Prerequisite:** V1 `DONE`.
+
+- Settings merged into Profile (identity hero, Academic / Details / Account / Calendar sections).
+- `/dashboard/settings` redirects to `/dashboard/profile`.
+- Sidebar profile popover: Settings link removed (Profile is the single destination). Billing popover link unchanged for institute-admin.
+
+**Verification:** `pnpm --filter web build:check` — green (2026-08-26). Confirm old settings bookmarks redirect; calendar still reachable from Profile for non-view-only roles.

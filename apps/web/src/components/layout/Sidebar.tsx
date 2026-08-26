@@ -371,7 +371,7 @@ export function Sidebar() {
                     'group flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-all duration-200 relative z-10',
                     isCurrentPage
                       ? '' // Color is handled via style
-                      : 'text-textSecondary hover:text-text hover:bg-black/5 dark:hover:bg-white/10'
+                      : 'text-textSecondary hover:text-text hover:bg-black/5 dark:text-[oklch(78%_0.012_260)] dark:hover:text-text dark:hover:bg-white/10'
                   );
                 }}
                 style={() => {
@@ -447,14 +447,6 @@ export function Sidebar() {
                 >
                   <UserIcon className="w-4 h-4" />
                   Profile
-                </Link>
-                <Link
-                  to={ROUTES.SETTINGS}
-                  onClick={() => setIsProfileMenuOpen(false)}
-                  className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
-                >
-                  <SettingsIcon className="w-4 h-4" />
-                  Settings
                 </Link>
                 {user?.role === 'institute-admin' && (
                   <Link
@@ -577,7 +569,7 @@ export function Sidebar() {
                             'group flex items-center px-4 py-3.5 text-base font-medium rounded-2xl transition-all duration-300 relative overflow-hidden',
                             isCurrentPage
                               ? 'shadow-sm'
-                              : 'text-textSecondary hover:bg-black/5 dark:hover:bg-white/10 hover:text-text'
+                              : 'text-textSecondary hover:bg-black/5 hover:text-text dark:text-[oklch(78%_0.012_260)] dark:hover:bg-white/10 dark:hover:text-text'
                           );
                         }}
                         style={() => {
@@ -649,14 +641,6 @@ export function Sidebar() {
                         >
                           <UserIcon className="w-4 h-4" />
                           Profile
-                        </Link>
-                        <Link
-                          to={ROUTES.SETTINGS}
-                          onClick={() => setIsProfileMenuOpen(false)}
-                          className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
-                        >
-                          <SettingsIcon className="w-4 h-4" />
-                          Settings
                         </Link>
                         {user?.role === 'institute-admin' && (
                           <Link

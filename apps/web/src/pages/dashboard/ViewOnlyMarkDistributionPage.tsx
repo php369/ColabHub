@@ -56,12 +56,12 @@ export function ViewOnlyMarkDistributionPage() {
     <>
       <PageHeader
         title="Mark Distribution"
-        description="Score distribution per component, and term-over-term averages for the same project type."
         icon={<BarChart3 className="w-6 h-6" />}
+        iconVariant="bare"
       />
 
       <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-5xl mx-auto space-y-6">
+        <div className="max-w-6xl mx-auto space-y-6">
           {!tracksLoading && trackOptions.length === 0 ? (
             <EmptyState variant="not-yet-open" title="No active term"
               description="There's no active term to show mark distribution for yet." />

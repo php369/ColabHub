@@ -118,7 +118,7 @@ const ApplicationsModule = ({ instituteId, stickyOffset }: ApplicationsModulePro
     }), [applications, localSearch, statusFilter]);
 
     return (
-        <div className="space-y-6">
+        <div className="flex h-full min-h-0 flex-col">
             <StickyModuleHeader offset={stickyOffset}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-2 flex-shrink-0">
@@ -201,8 +201,8 @@ const ApplicationsModule = ({ instituteId, stickyOffset }: ApplicationsModulePro
                         <TableRow>
                             <TableHead className="w-[30%] pl-6">Applicant</TableHead>
                             <TableHead className="w-[30%]">Project</TableHead>
-                            <TableHead className="w-[15%] text-center">Semester</TableHead>
-                            <TableHead className="w-[15%] text-center">Status</TableHead>
+                            <TableHead className="w-[15%]">Semester</TableHead>
+                            <TableHead className="w-[15%]">Status</TableHead>
                             <TableHead className="w-[10%] text-right pr-6">Submitted</TableHead>
                         </TableRow>
                     </TableHeader>
@@ -237,8 +237,8 @@ const ApplicationsModule = ({ instituteId, stickyOffset }: ApplicationsModulePro
                                         <div className="text-xs text-textSecondary mt-0.5">{app.department}</div>
                                     </TableCell>
                                     <TableCell className="text-sm text-text"><span className="block line-clamp-1">{projectLabel(app)}</span></TableCell>
-                                    <TableCell className="text-center text-sm text-textSecondary">Sem {app.semester}</TableCell>
-                                    <TableCell className="text-center">
+                                    <TableCell className="text-sm text-textSecondary">Sem {app.semester}</TableCell>
+                                    <TableCell>
                                         <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${getStatusColor(app.status)} capitalize inline-flex items-center gap-1.5 w-fit`}>
                                             {app.status === 'approved' && <CheckCircle2 className="w-3 h-3" />}
                                             {app.status === 'pending' && <Clock className="w-3 h-3" />}

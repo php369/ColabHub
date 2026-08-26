@@ -1,13 +1,12 @@
 import { useState, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Users, GraduationCap, Eye, UploadCloud, AlertCircle, Check, Loader2, Download, ArrowLeft, Layout, ClipboardCheck, FileUp, X } from 'lucide-react';
+import { Users, GraduationCap, Eye, UploadCloud, AlertCircle, Check, Download, ArrowLeft, Layout, ClipboardCheck, FileUp, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { GlassCard } from '../../components/ui';
+import { Badge } from '../../components/ui/Badge';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { TOUCH_TARGET_CLASS } from '../../components/ui/responsive';
+import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { apiClient } from '../../utils/api';
@@ -331,7 +330,7 @@ function EligibilityUploadInner() {
         }
         return (
             <>
-                <PageHeader title="Eligibility Upload" icon={<UploadCloud className="w-6 h-6" />} />
+                <PageHeader title="Eligibility upload" icon={<UploadCloud className="w-6 h-6" />} iconVariant="bare" />
                 <div className="lg:px-6 lg:pb-6">
                     <div className="max-w-6xl mx-auto">
                         <EmptyState
@@ -356,12 +355,12 @@ function EligibilityUploadInner() {
     if (existingUsersQuery.isError) {
         return (
             <>
-                <PageHeader title="Eligibility Upload" icon={<UploadCloud className="w-6 h-6" />} />
+                <PageHeader title="Eligibility upload" icon={<UploadCloud className="w-6 h-6" />} iconVariant="bare" />
                 <div className="min-h-[70vh] flex items-center justify-center">
                     <EmptyState
                         variant="error"
-                        title="Couldn't load the eligibility portal"
-                        description="Something went wrong while preparing the duplicate-check list."
+                title="Couldn't load eligibility"
+                description="Something went wrong while preparing the duplicate-check list."
                         action={<Button onClick={() => existingUsersQuery.refetch()}>Retry</Button>}
                     />
                 </div>
@@ -410,243 +409,211 @@ function EligibilityUploadInner() {
         }
     };
 
-    const stepVariants = {
-        hidden: { opacity: 0, x: 20 },
-        visible: { opacity: 1, x: 0, transition: { duration: 0.5, ease: [0.4, 0, 0.2, 1] as const } },
-        exit: { opacity: 0, x: -20, transition: { duration: 0.3 } }
-    } as const;
+    const visibleSteps = userType === 'student'
+        ? STEPS
+        : STEPS.filter((s) => s.id !== 2);
 
     const renderStepContent = () => {
         switch (currentStep) {
             case 1:
                 return (
-                    <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-4">
-                        <h2 className="text-xl font-heading font-black text-text mb-6 text-center tracking-tight">Who are you uploading for?</h2>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-4 pb-2">
-                            <motion.button
-                                whileTap={{ scale: 0.98 }}
-                                onClick={() => { setUserType('student'); handleNext(); }}
-                                className={`group p-8 rounded-[28px] border-2 transition-all duration-500 relative flex flex-col items-center gap-5 ${userType === 'student' ? 'border-primary bg-primary/5 ring-4 ring-primary/5' : 'border-border bg-surface hover:border-primary/20'}`}
-                            >
-                                <div className={`p-5 rounded-[20px] transition-all duration-500 ${userType === 'student' ? 'bg-primary text-primary-foreground shadow-xl shadow-primary/20' : 'bg-surfaceAlt text-textSecondary group-hover:bg-primary group-hover:text-primary-foreground group-hover:shadow-lg'}`}>
-                                    <GraduationCap className="w-10 h-10" />
-                                </div>
-                                <div className="text-center">
-                                    <h3 className="text-xl font-bold text-primary mb-1">Students</h3>
-                                    <p className="text-sm text-textSecondary leading-relaxed font-medium">Enroll students into a<br />term track</p>
-                                </div>
-                            </motion.button>
-
-                            <motion.button
-                                whileTap={{ scale: 0.98 }}
-                                onClick={() => { setUserType('faculty'); setCurrentStep(3); }}
-                                className={`group p-8 rounded-[28px] border-2 transition-all duration-500 relative flex flex-col items-center gap-5 ${userType === 'faculty' ? 'border-primary bg-primary/5 ring-4 ring-primary/5' : 'border-border bg-surface hover:border-primary/20'}`}
-                            >
-                                <div className={`p-5 rounded-[20px] transition-all duration-500 ${userType === 'faculty' ? 'bg-primary text-primary-foreground shadow-xl shadow-primary/20' : 'bg-surfaceAlt text-textSecondary group-hover:bg-primary group-hover:text-primary-foreground group-hover:shadow-lg'}`}>
-                                    <Users className="w-10 h-10" />
-                                </div>
-                                <div className="text-center">
-                                    <h3 className="text-xl font-bold text-primary mb-1">Faculty</h3>
-                                    <p className="text-sm text-textSecondary leading-relaxed font-medium">Upload faculty roster for<br />project supervision</p>
-                                </div>
-                            </motion.button>
-
-                            <motion.button
-                                whileTap={{ scale: 0.98 }}
-                                onClick={() => { setUserType('view-only'); setCurrentStep(3); }}
-                                className={`group p-8 rounded-[28px] border-2 transition-all duration-500 relative flex flex-col items-center gap-5 ${userType === 'view-only' ? 'border-primary bg-primary/5 ring-4 ring-primary/5' : 'border-border bg-surface hover:border-primary/20'}`}
-                            >
-                                <div className={`p-5 rounded-[20px] transition-all duration-500 ${userType === 'view-only' ? 'bg-primary text-primary-foreground shadow-xl shadow-primary/20' : 'bg-surfaceAlt text-textSecondary group-hover:bg-primary group-hover:text-primary-foreground group-hover:shadow-lg'}`}>
-                                    <Eye className="w-10 h-10" />
-                                </div>
-                                <div className="text-center">
-                                    <h3 className="text-xl font-bold text-primary mb-1">View-only</h3>
-                                    <p className="text-sm text-textSecondary leading-relaxed font-medium">Institute-wide read-only<br />access for Deans/HODs</p>
-                                </div>
-                            </motion.button>
+                    <div className="space-y-4">
+                        <div>
+                            <h2 className="font-heading text-lg font-semibold text-text">Who is this list for?</h2>
+                            <p className="mt-1 text-sm text-textSecondary">Choose a roster type. Students also need a track.</p>
                         </div>
-                    </motion.div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            {([
+                                { type: 'student' as const, icon: GraduationCap, title: 'Students', body: 'Enrol into a term track', onPick: () => { setUserType('student'); handleNext(); } },
+                                { type: 'faculty' as const, icon: Users, title: 'Faculty', body: 'Supervision roster', onPick: () => { setUserType('faculty'); setCurrentStep(3); } },
+                                { type: 'view-only' as const, icon: Eye, title: 'View-only', body: 'Dean / HOD read access', onPick: () => { setUserType('view-only'); setCurrentStep(3); } },
+                            ]).map((opt) => {
+                                const selected = userType === opt.type;
+                                const Icon = opt.icon;
+                                return (
+                                    <button
+                                        key={opt.type}
+                                        type="button"
+                                        onClick={opt.onPick}
+                                        className={`flex flex-col items-start gap-3 rounded-lg border p-4 text-left transition-[border-color,background-color] duration-150 ${selected ? 'border-primary bg-primary/5' : 'border-border bg-surface hover:border-primary/30'}`}
+                                    >
+                                        <div className={`flex h-9 w-9 items-center justify-center rounded-md ${selected ? 'bg-primary text-primary-foreground' : 'bg-surfaceAlt text-textSecondary'}`}>
+                                            <Icon className="h-4 w-4" />
+                                        </div>
+                                        <div>
+                                            <p className="text-sm font-semibold text-text">{opt.title}</p>
+                                            <p className="mt-0.5 text-xs text-textSecondary">{opt.body}</p>
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
                 );
 
             case 2: {
                 if (termsLoading || (activeTerm && tracksLoading)) {
                     return (
-                        <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="flex items-center justify-center py-24">
-                            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                        </motion.div>
+                        <div className="space-y-3 py-4">
+                            <div className="h-5 w-40 animate-pulse rounded bg-surfaceAlt" />
+                            <div className="grid gap-3 sm:grid-cols-3">
+                                {[1, 2, 3].map((i) => <div key={i} className="h-24 animate-pulse rounded-lg bg-surfaceAlt" />)}
+                            </div>
+                        </div>
                     );
                 }
 
                 if (!activeTerm) {
                     return (
-                        <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants}>
-                            <EmptyState
-                                size="sm"
-                                variant="empty"
-                                title="No active term"
-                                description="Create and activate a term in Term Plan before uploading student eligibility."
-                                action={<Button onClick={() => navigate('/dashboard/admin/terms')}>Go to Term Plan</Button>}
-                            />
-                        </motion.div>
+                        <DashedEmptyRegion
+                            title="No active term"
+                            description="Create and activate a term in Term Plan before uploading student eligibility."
+                            action={<Button onClick={() => navigate('/dashboard/admin/terms')}>Open Term Plan</Button>}
+                        />
                     );
                 }
 
                 if (finalizedTracks.length === 0) {
                     return (
-                        <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants}>
-                            <EmptyState
-                                size="sm"
-                                variant="empty"
-                                title="No finalized tracks yet"
-                                description={`"${activeTerm.academicYear} ${activeTerm.name}" has no finalized tracks. Finalize a track's DOM in Term Plan before uploading students.`}
-                                action={<Button onClick={() => navigate('/dashboard/admin/terms')}>Go to Term Plan</Button>}
-                            />
-                        </motion.div>
+                        <DashedEmptyRegion
+                            title="No finalized tracks"
+                            description={`${activeTerm.academicYear} ${activeTerm.name} has no finalized tracks yet. Lock a track's mark scheme in Term Plan first.`}
+                            action={<Button onClick={() => navigate('/dashboard/admin/terms')}>Open Term Plan</Button>}
+                        />
                     );
                 }
 
                 return (
-                    <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-8">
-                        <h2 className="text-xl font-heading font-black text-text text-center tracking-tight">Select Term Track</h2>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 px-6 pb-6">
+                    <div className="space-y-4">
+                        <div>
+                            <h2 className="font-heading text-lg font-semibold text-text">Select a track</h2>
+                            <p className="mt-1 text-sm text-textSecondary">{activeTerm.academicYear} · {activeTerm.name}</p>
+                        </div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                             {finalizedTracks.map((track) => {
                                 const { code, label } = trackDisplay(track);
+                                const selected = selectedTrackId === track._id;
                                 return (
-                                    <motion.button
+                                    <button
                                         key={track._id}
-                                        whileTap={{ scale: 0.97 }}
+                                        type="button"
                                         onClick={() => { setSelectedTrackId(track._id); handleNext(); }}
-                                        className={`relative p-6 rounded-[28px] border-2 transition-all duration-500 flex flex-col items-center text-center gap-4 h-full min-h-[180px] justify-center ${selectedTrackId === track._id ? 'border-primary bg-primary/5 shadow-inner' : 'border-border bg-surfaceAlt/50 hover:bg-surface hover:border-primary/20'}`}
+                                        className={`relative rounded-lg border p-4 text-left transition-[border-color] duration-150 ${selected ? 'border-primary bg-primary/5' : 'border-border bg-surface hover:border-primary/30'}`}
                                     >
-                                        <div className={`font-black text-2xl uppercase tracking-wider transition-all duration-500 mb-2 ${selectedTrackId === track._id ? 'text-primary' : 'text-textSecondary'}`}>
-                                            {code}
-                                        </div>
-                                        <div className="flex flex-col justify-center min-h-[48px]">
-                                            <p className={`font-bold text-base leading-tight px-1 ${selectedTrackId === track._id ? 'text-primary' : 'text-textSecondary'}`}>{label}</p>
-                                            <p className="text-xs font-bold text-textSecondary uppercase tracking-wide mt-1">{activeTerm.academicYear} · {activeTerm.name}</p>
-                                        </div>
-                                        {selectedTrackId === track._id && (
-                                            <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="absolute top-4 right-4 bg-primary text-primary-foreground p-1 rounded-full">
-                                                <Check className="w-3 h-3" />
-                                            </motion.div>
-                                        )}
-                                    </motion.button>
+                                        <p className={`text-xs font-semibold uppercase tracking-wider ${selected ? 'text-primary' : 'text-textSecondary'}`}>{code}</p>
+                                        <p className="mt-1 text-sm font-semibold text-text">{label}</p>
+                                        {selected && <Check className="absolute right-3 top-3 h-4 w-4 text-primary" />}
+                                    </button>
                                 );
                             })}
                         </div>
-                    </motion.div>
+                    </div>
                 );
             }
 
             case 3:
                 return (
-                    <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-6 pb-2">
-                        <div className="text-center space-y-1.5">
-                            <h2 className="text-2xl font-black text-primary tracking-tight">Upload CSV File</h2>
+                    <div className="space-y-4">
+                        <div>
+                            <h2 className="font-heading text-lg font-semibold text-text">Upload CSV</h2>
                             {userType === 'student' && selectedTrack && activeTerm && (
-                                <span className="inline-flex items-center gap-2 px-4 py-1.5 bg-primary/5 border border-primary/10 rounded-full text-xs font-bold uppercase tracking-wider text-primary">
+                                <p className="mt-1 text-sm text-textSecondary">
                                     {trackDisplay(selectedTrack).code} · {activeTerm.academicYear} {activeTerm.name}
-                                </span>
+                                </p>
                             )}
                         </div>
 
-                        <div className={`mx-3 md:mx-6 relative border-2 border-dashed rounded-[24px] md:rounded-[32px] p-5 md:p-10 transition-all duration-700 group ${dragActive ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-border bg-surfaceAlt/30 hover:border-primary/30 hover:bg-surface'}`}
-                            onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}>
+                        <div
+                            className={`rounded-lg border border-dashed p-8 text-center transition-[border-color,background-color] duration-150 ${dragActive ? 'border-primary bg-primary/5' : 'border-border bg-surfaceAlt/40 hover:border-primary/30'}`}
+                            onDragEnter={handleDrag} onDragLeave={handleDrag} onDragOver={handleDrag} onDrop={handleDrop}
+                        >
                             <input ref={fileInputRef} type="file" accept=".csv" onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} className="hidden" />
-                            <div className="flex flex-col items-center gap-4 md:gap-5">
-                                <motion.div animate={dragActive ? { rotate: [0, -10, 10, 0], scale: 1.05 } : {}} className={`p-4 md:p-6 rounded-[20px] md:rounded-[24px] transition-all duration-500 ${dragActive ? 'bg-primary text-primary-foreground' : 'bg-surface text-textSecondary shadow-sm group-hover:text-primary'}`}>
-                                    <UploadCloud className="w-9 h-9 md:w-12 md:h-12" />
-                                </motion.div>
-                                <div className="text-center">
-                                    <p className="text-base md:text-lg font-bold text-text">Drop file here or click to browse</p>
-                                    <p className="text-sm text-textSecondary mt-1 font-medium italic">Standard CSV format required</p>
-                                </div>
-                                <div className="flex flex-col sm:flex-row gap-3 md:gap-4 w-full justify-center">
-                                    <Button
-                                        onClick={() => fileInputRef.current?.click()}
-                                        className="flex-1 rounded-2xl h-12 text-base font-bold shadow-lg bg-primary hover:bg-primary/90 text-primary-foreground transition-all transform hover:scale-[1.02] active:scale-[0.98]"
-                                    >
-                                        <FileUp className="w-5 h-5 mr-2" />
-                                        Select CSV File
-                                    </Button>
-                                    <Button
-                                        variant="outline"
-                                        onClick={() => {
-                                            const primaryDomain = allowedEmailDomains?.[0] || 'institution.edu';
-                                            const samplePrefix = userType === 'student' ? 'student' : userType === 'faculty' ? 'faculty' : 'hod';
-                                            const template = `email\n${samplePrefix}@${primaryDomain}`;
-                                            const blob = new Blob([template], { type: 'text/csv' });
-                                            const url = URL.createObjectURL(blob);
-                                            const a = document.createElement('a'); a.href = url; a.download = 'template.csv'; a.click();
-                                        }}
-                                        className="flex-1 rounded-2xl h-12 text-base font-bold border-2 border-border text-textSecondary hover:bg-surfaceAlt hover:border-primary hover:text-primary transition-all"
-                                    >
-                                        <Download className="w-5 h-5 mr-2" />
-                                        Get Template
-                                    </Button>
-                                </div>
-
-                                <div className="mt-4 px-4 md:px-6 py-3 md:py-4 bg-warning/10 rounded-[20px] border border-warning/20 flex items-center gap-3 max-w-[420px]">
-                                    <AlertCircle className="w-5 h-5 text-warning shrink-0" />
-                                    <p className="text-sm text-warning font-semibold leading-relaxed">
-                                        {allowedEmailDomains && allowedEmailDomains.length > 0 ? `Emails must end with @${allowedEmailDomains.join(', @')}` : 'Please ensure all emails are valid institution addresses.'}
-                                    </p>
-                                </div>
+                            <UploadCloud className="mx-auto h-8 w-8 text-textSecondary" />
+                            <p className="mt-3 text-sm font-semibold text-text">Drop a CSV here, or browse</p>
+                            <p className="mt-1 text-xs text-textSecondary">One email per row. Header row optional.</p>
+                            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                                <Button type="button" variant="primary" onClick={() => fileInputRef.current?.click()}>
+                                    <FileUp className="mr-2 h-4 w-4" /> Choose file
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                        const primaryDomain = allowedEmailDomains?.[0] || 'institution.edu';
+                                        const samplePrefix = userType === 'student' ? 'student' : userType === 'faculty' ? 'faculty' : 'hod';
+                                        const template = `email\n${samplePrefix}@${primaryDomain}`;
+                                        const blob = new Blob([template], { type: 'text/csv' });
+                                        const url = URL.createObjectURL(blob);
+                                        const a = document.createElement('a'); a.href = url; a.download = 'template.csv'; a.click();
+                                    }}
+                                >
+                                    <Download className="mr-2 h-4 w-4" /> Download template
+                                </Button>
                             </div>
+                            <p className="mt-4 text-xs text-textSecondary">
+                                {allowedEmailDomains && allowedEmailDomains.length > 0
+                                    ? `Emails must use @${allowedEmailDomains.join(', @')}`
+                                    : 'Use valid institution email addresses.'}
+                            </p>
                         </div>
-                    </motion.div>
+                    </div>
                 );
 
             case 4:
                 return (
-                    <motion.div initial="hidden" animate="visible" exit="exit" variants={stepVariants} className="space-y-5 pb-2">
+                    <div className="space-y-5">
                         {!result ? (
-                            <div className="space-y-6 px-3 md:px-6">
-                                <div className="flex items-center justify-center pb-2 border-b border-border relative">
-                                    <h3 className="text-lg font-black text-text tracking-tight">Review & Validate</h3>
-                                    <Button variant="ghost" size="sm" onClick={() => { setCsvFile(null); setValidationResult(null); setCurrentStep(3); }} className="absolute right-0 text-textSecondary hover:text-error hover:bg-error/10 font-bold rounded-[10px] h-9 px-2 md:px-4 transition-all flex items-center gap-1.5 ">
-                                        <X className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Change File</span>
+                            <>
+                                <div className="flex items-center justify-between gap-3">
+                                    <div>
+                                        <h2 className="font-heading text-lg font-semibold text-text">Review</h2>
+                                        <p className="mt-1 text-sm text-textSecondary">{csvFile?.name ?? 'Uploaded list'}</p>
+                                    </div>
+                                    <Button variant="ghost" size="sm" onClick={() => { setCsvFile(null); setValidationResult(null); setCurrentStep(3); }}>
+                                        <X className="mr-1.5 h-3.5 w-3.5" /> Change file
                                     </Button>
                                 </div>
 
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-                                    {[{ l: 'Total', v: validationResult?.totalRows, text: 'text-text', bg: 'bg-surfaceAlt' }, { l: 'New', v: validationResult?.validRows, text: 'text-success', bg: 'bg-success/10' }, { l: 'Registered', v: validationResult?.duplicateRows, text: 'text-warning', bg: 'bg-warning/10' }, { l: 'Invalid', v: validationResult?.invalidRows, text: 'text-error', bg: 'bg-error/10' }].map(s => (
-                                        <div key={s.l} className={`p-3 md:p-5 rounded-[18px] md:rounded-[24px] ${s.bg} border-2 border-background text-center shadow-sm`}>
-                                            <div className={`text-xl md:text-3xl font-black ${s.text}`}>{s.v}</div>
-                                            <div className="text-xs uppercase font-bold tracking-wider text-textSecondary mt-1">{s.l}</div>
+                                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                                    {[
+                                        { l: 'Total', v: validationResult?.totalRows ?? 0 },
+                                        { l: 'New', v: validationResult?.validRows ?? 0 },
+                                        { l: 'Already listed', v: validationResult?.duplicateRows ?? 0 },
+                                        { l: 'Invalid', v: validationResult?.invalidRows ?? 0 },
+                                    ].map((s) => (
+                                        <div key={s.l} className="rounded-lg border border-border bg-surface px-3 py-3">
+                                            <p className="text-lg font-semibold tabular-nums text-text">{s.v}</p>
+                                            <p className="text-xs text-textSecondary">{s.l}</p>
                                         </div>
                                     ))}
                                 </div>
 
-                                <div className="rounded-2xl md:rounded-[32px] border border-border overflow-hidden bg-surface shadow-sm">
-                                    <div className="p-4 border-b border-border bg-surfaceAlt/30 flex justify-between items-center">
-                                        <h4 className="text-sm font-bold text-text uppercase tracking-wider">Data Preview</h4>
-                                    </div>
-                                    <div className="h-[280px] overflow-auto relative overscroll-contain">
-                                        <table className="w-full min-w-[480px] caption-bottom text-sm">
-                                            <thead className="[&_tr]:border-b bg-surfaceAlt sticky top-0">
-                                                <tr className="border-b border-border">
-                                                    <th className="h-10 px-6 text-center w-16 font-bold uppercase text-xs text-textSecondary">#</th>
-                                                    <th className="h-10 px-4 text-left font-bold uppercase text-xs text-textSecondary">Email Address</th>
-                                                    <th className="h-10 px-4 text-center w-32 font-bold uppercase text-xs text-textSecondary">Status</th>
-                                                    <th className="h-10 px-4 text-center font-bold uppercase text-xs text-textSecondary">Errors</th>
+                                <div className="overflow-hidden rounded-lg border border-border">
+                                    <div className="max-h-[280px] overflow-auto">
+                                        <table className="w-full min-w-[480px] text-sm">
+                                            <thead className="sticky top-0 bg-surfaceAlt">
+                                                <tr className="border-b border-border text-left text-xs font-semibold text-textSecondary">
+                                                    <th className="px-4 py-2.5 w-12">#</th>
+                                                    <th className="px-4 py-2.5">Email</th>
+                                                    <th className="px-4 py-2.5">Status</th>
+                                                    <th className="px-4 py-2.5">Notes</th>
                                                 </tr>
                                             </thead>
-                                            <tbody className="[&_tr:last-child]:border-0">
+                                            <tbody>
                                                 {validationResult?.rows.map((row) => (
-                                                    <tr key={row.rowNumber} className={`border-b border-border transition-colors ${!row.valid && !row.isDuplicate ? 'bg-error/10' : row.isDuplicate ? 'bg-warning/10' : ''}`}>
-                                                        <td className="p-4 px-6 text-textSecondary font-bold text-center">{row.rowNumber}</td>
-                                                        <td className="p-4 font-medium text-text text-left">{row.data.email}</td>
-                                                        <td className="p-4 text-center">
+                                                    <tr key={row.rowNumber} className="border-b border-border last:border-0">
+                                                        <td className="px-4 py-2.5 tabular-nums text-textSecondary">{row.rowNumber}</td>
+                                                        <td className="px-4 py-2.5 text-text">{row.data.email}</td>
+                                                        <td className="px-4 py-2.5">
                                                             {row.isDuplicate ? (
-                                                                <span className="inline-block px-3 py-1.5 bg-warning/15 text-warning text-xs font-bold uppercase rounded-md">Registered</span>
+                                                                <Badge variant="warning" size="sm">Listed</Badge>
                                                             ) : row.valid ? (
-                                                                <span className="inline-block px-3 py-1.5 bg-success/15 text-success text-xs font-bold uppercase rounded-md">Approved</span>
+                                                                <Badge variant="success" size="sm">Ready</Badge>
                                                             ) : (
-                                                                <span className="inline-block px-3 py-1.5 bg-error/15 text-error text-xs font-bold uppercase rounded-md">Rejected</span>
+                                                                <Badge variant="error" size="sm">Invalid</Badge>
                                                             )}
                                                         </td>
-                                                        <td className={`p-4 ${row.isDuplicate ? 'text-warning' : 'text-error'} text-xs font-medium text-center`}>{row.errors.join(' • ')}</td>
+                                                        <td className="px-4 py-2.5 text-xs text-textSecondary">{row.errors.join(' · ') || '—'}</td>
                                                     </tr>
                                                 ))}
                                             </tbody>
@@ -654,62 +621,34 @@ function EligibilityUploadInner() {
                                     </div>
                                 </div>
 
-                                <Button size="lg" className="w-full rounded-[24px] h-16 font-black text-lg shadow-xl shadow-primary/20 bg-primary hover:bg-primary/90 transition-all transform hover:scale-[1.01] !text-primary-foreground" onClick={handleUpload} disabled={(validationResult && (validationResult.invalidRows > 0 || validationResult.validRows === 0)) || uploading}>
-                                    {uploading ? <Loader2 className="w-6 h-6 animate-spin mr-3" /> : <UploadCloud className="w-6 h-6 mr-3" />}
-                                    {uploading ? 'Processing Data...' : 'Confirm & Finalize Upload'}
-                                </Button>
-                                {error && <div className="p-5 bg-error/10 border border-error/20 rounded-[20px] flex items-center gap-4 text-error text-sm font-bold shadow-sm"><AlertCircle className="w-5 h-5 shrink-0" />{error}</div>}
-                            </div>
-                        ) : (
-                            <div className="text-center py-12 space-y-8 px-6">
-                                <motion.div
-                                    initial={{ scale: 0, opacity: 0 }}
-                                    animate={{ scale: 1, opacity: 1 }}
-                                    transition={{ type: 'spring', damping: 14, stiffness: 120, delay: 0.1 }}
-                                    className="relative mx-auto w-28 h-28"
-                                >
-                                    {/* Outer glow ring */}
-                                    <motion.div
-                                        initial={{ scale: 0.8, opacity: 0 }}
-                                        animate={{ scale: 1.15, opacity: 0 }}
-                                        transition={{ repeat: Infinity, duration: 2, ease: 'easeOut' }}
-                                        className="absolute inset-0 rounded-[36px] bg-success/30"
-                                    />
-                                    {/* Icon container */}
-                                    <div className="w-28 h-28 rounded-[36px] bg-success flex items-center justify-center shadow-2xl shadow-success/40">
-                                        <motion.div
-                                            initial={{ pathLength: 0, opacity: 0 }}
-                                            animate={{ pathLength: 1, opacity: 1 }}
-                                            transition={{ delay: 0.3, duration: 0.5, ease: 'easeOut' }}
-                                        >
-                                            <svg viewBox="0 0 24 24" className="w-14 h-14" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                                <motion.path
-                                                    d="M5 13l4 4L19 7"
-                                                    initial={{ pathLength: 0 }}
-                                                    animate={{ pathLength: 1 }}
-                                                    transition={{ delay: 0.4, duration: 0.6, ease: 'easeOut' }}
-                                                />
-                                            </svg>
-                                        </motion.div>
+                                <div className="flex flex-wrap items-center justify-end gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="primary"
+                                        loading={uploading}
+                                        onClick={handleUpload}
+                                        disabled={(validationResult && (validationResult.invalidRows > 0 || validationResult.validRows === 0)) || uploading}
+                                    >
+                                        <UploadCloud className="mr-2 h-4 w-4" />
+                                        {uploading ? 'Uploading' : 'Confirm upload'}
+                                    </Button>
+                                </div>
+                                {error && (
+                                    <div className="flex items-start gap-2 rounded-lg border border-error/20 bg-error/10 px-3 py-2.5 text-sm text-error">
+                                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                                        {error}
                                     </div>
-                                </motion.div>
-
-                                <motion.div
-                                    initial={{ opacity: 0, y: 10 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{ delay: 0.5, duration: 0.4 }}
-                                    className="space-y-2"
-                                >
-                                    <h2 className="text-4xl font-black text-text tracking-tight">Upload Complete</h2>
-                                    <p className="text-textSecondary font-medium">Successfully added <span className="text-text font-black">{result.success}</span> users to the system</p>
-                                </motion.div>
-
-                                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7, duration: 0.4 }}>
-                                    <Button onClick={resetFlow} className="rounded-[20px] h-14 px-10 font-black text-base bg-primary hover:bg-primary/90 shadow-lg shadow-primary/20 transition-all !text-primary-foreground">Upload Another List</Button>
-                                </motion.div>
-                            </div>
+                                )}
+                            </>
+                        ) : (
+                            <DashedEmptyRegion
+                                icon={Check}
+                                title="Upload complete"
+                                description={`Added ${result.success} ${result.success === 1 ? 'person' : 'people'} to the roster.`}
+                                action={<Button variant="primary" onClick={resetFlow}>Upload another list</Button>}
+                            />
                         )}
-                    </motion.div>
+                    </div>
                 );
             default: return null;
         }
@@ -718,46 +657,42 @@ function EligibilityUploadInner() {
     return (
         <>
             <PageHeader
-                title="Eligibility Upload"
-                description={selectedInstitute ? `Configure academic eligibility for ${selectedInstitute.name}` : !isAdminScope ? `Configure academic eligibility for ${ownInstituteName}` : 'Configure academic eligibility with precision'}
+                title="Eligibility upload"
                 icon={<UploadCloud className="w-6 h-6" />}
+                iconVariant="bare"
                 actions={isAdminScope && (
                     <InstituteSelect institutes={institutes} value={instituteId} onChange={switchInstitute} />
                 )}
             />
 
             <div className="lg:px-6 lg:pb-6">
-                <div className="max-w-6xl mx-auto">
-                    <div className="max-w-4xl mx-auto space-y-10">
-                        <div className="max-w-xl mx-auto relative px-6">
-                            <div className="absolute top-[18px] left-6 right-6 h-0.5 bg-border rounded-full -z-10" />
-                            <motion.div initial={{ width: 0 }} animate={{ width: `${((currentStep - 1) / 3) * 100}%` }} className="absolute top-[18px] left-6 h-0.5 bg-primary rounded-full -z-10 transition-all duration-1000 ease-in-out" />
+                <div className="mx-auto max-w-6xl space-y-5">
+                    <ol className="flex flex-wrap items-center gap-1 text-sm">
+                        {visibleSteps.map((s, i) => {
+                            const done = s.id < currentStep || (userType !== 'student' && s.id === 1 && currentStep >= 3);
+                            const active = s.id === currentStep;
+                            return (
+                                <li key={s.id} className="flex items-center gap-1">
+                                    {i > 0 && <span className="mx-1 text-border">/</span>}
+                                    <span className={active ? 'font-medium text-text' : done ? 'text-textSecondary' : 'text-textSecondary/70'}>
+                                        {s.title}
+                                    </span>
+                                </li>
+                            );
+                        })}
+                    </ol>
 
-                            <div className="flex justify-between items-center">
-                                {STEPS.map((s) => (
-                                    <div key={s.id} className="flex flex-col items-center gap-3">
-                                        <div className={`w-12 h-12 rounded-[14px] flex items-center justify-center border-2 transition-all duration-700 ${s.id === currentStep || s.id < currentStep ? 'bg-primary border-background text-primary-foreground shadow-lg shadow-primary/20 scale-110' : 'bg-surface border-border text-textSecondary'}`}>
-                                            {s.id < currentStep ? <Check className="w-6 h-6" /> : <s.icon className={`w-6 h-6 ${s.id === currentStep ? 'text-primary-foreground' : 'text-textSecondary'}`} />}
-                                        </div>
-                                        <span className={`text-xs font-bold uppercase tracking-wider ${s.id === currentStep ? 'text-primary' : 'text-textSecondary'}`}>{s.title}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        <AnimatePresence mode="wait">
-                            <GlassCard key="main-container" className="border-none shadow-[0_24px_80px_-16px_oklch(0%_0_0/0.08)] rounded-[28px] md:rounded-[48px] relative bg-surface" hoverEffect={false}>
-                                <div className="relative min-h-[400px]">
-                                    {currentStep > 1 && (
-                                        <motion.button initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}
-                                            onClick={handleBack} className={`absolute left-3 top-3 md:left-6 md:top-6 rounded-xl bg-surfaceAlt text-textSecondary hover:text-primary hover:bg-primary/5 transition-all z-20 flex items-center justify-center ${TOUCH_TARGET_CLASS}`}>
-                                            <ArrowLeft className="w-5 h-5" />
-                                        </motion.button>
-                                    )}
-                                    <div className="p-4 pb-6 md:p-8 md:pb-10">{renderStepContent()}</div>
-                                </div>
-                            </GlassCard>
-                        </AnimatePresence>
+                    <div className="rounded-lg border border-border bg-surface p-4 sm:p-6">
+                        {currentStep > 1 && (
+                            <button
+                                type="button"
+                                onClick={handleBack}
+                                className="mb-4 inline-flex items-center gap-1.5 text-sm text-textSecondary hover:text-text"
+                            >
+                                <ArrowLeft className="h-4 w-4" /> Back
+                            </button>
+                        )}
+                        {renderStepContent()}
                     </div>
                 </div>
             </div>

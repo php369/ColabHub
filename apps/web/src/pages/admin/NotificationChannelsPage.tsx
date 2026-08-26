@@ -342,8 +342,8 @@ function NotificationChannelsPageInner() {
     <>
       <PageHeader
         title="Notifications"
-        description="Choose what lands in the portal and what also sends email. Billing failures and one-time links cannot be turned off."
         icon={<Bell className="w-6 h-6" />}
+        iconVariant="bare"
         mobileAction={
           loading ? (
             <SkeletonChip tall className="w-10 shrink-0 rounded-lg" />

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 /**
@@ -241,18 +240,14 @@ export function TabNav({ tabs, activeTab, onSelect }: { tabs: ModuleTab[]; activ
                     ref={(el) => { itemRefs.current[tab.id] = el; }}
                     value={tab.id}
                     onClick={() => { hasInteractedRef.current = true; onSelect(tab.id); }}
-                    className="relative flex flex-shrink-0 snap-center items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-[opacity,transform] duration-150 data-[state=active]:text-text data-[state=inactive]:text-textSecondary bg-surface/50 border border-border/60 backdrop-blur-md data-[state=active]:bg-transparent data-[state=active]:border-transparent"
+                    className="relative flex flex-shrink-0 snap-center items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors duration-150 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=inactive]:bg-transparent data-[state=inactive]:text-textSecondary data-[state=inactive]:hover:bg-surfaceAlt data-[state=inactive]:hover:text-text border-0 shadow-none"
                 >
                     {/* Grey, shadowless highlight (D9) — used identically at every
                         viewport now; the earlier desktop-only bg-primary + shadow-lg
                         treatment read as a floating ribbon and was inconsistent with
                         mobile's flat grey pill, so it's gone. */}
                     {activeTab === tab.id && (
-                        <motion.div
-                            layoutId="master-control-active-tab"
-                            className="absolute inset-0 z-[-1] rounded-2xl bg-surfaceAlt border border-border"
-                            transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                        />
+                        <span className="sr-only">Current tab</span>
                     )}
                     <tab.icon className="w-4 h-4 relative z-10 flex-shrink-0" />
                     <span className="relative z-10 whitespace-nowrap">{tab.label}</span>

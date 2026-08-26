@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Mail, ShieldCheck, Pencil } from 'lucide-react';
-import { GlassCard } from '../../components/ui/GlassCard';
+import { Mail, ShieldCheck, Pencil, User as UserIcon } from 'lucide-react';
+import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
@@ -9,36 +9,63 @@ import { Badge } from '../../components/ui/Badge';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '../../components/ui/select';
+import { PageHeader } from '../../components/layout/PageHeader';
+import { CalendarConnectCard } from '../../components/meetings/CalendarConnectCard';
 import { useAuth } from '../../contexts/AuthContext';
 import { userService } from '../../services/userService';
 import { DEPARTMENTS, SPECIALISATIONS, DESIGNATIONS, INITIALS, GENDERS, isStudentRole } from '../../utils/constants';
 import { useInstituteInfo } from '../legal/useInstituteInfo';
 import type { User } from '../../types';
 
-/**
- * Every role's personal profile: academic details (students self-manage
- * their own CGPA here), the onboarding-collected identity fields (read-only
- * for everyone except admin, who may edit their own), and account info.
- */
+function roleLabel(role?: string) {
+  if (!role) return '';
+  if (role === 'view-only') return 'View-only';
+  if (role === 'institute-admin') return 'Institute admin';
+  return role.charAt(0).toUpperCase() + role.slice(1);
+}
+
+function initialsFor(user: User | null) {
+  const first = user?.firstName?.[0] || user?.name?.trim()?.[0] || '';
+  const last = user?.lastName?.[0] || '';
+  const pair = `${first}${last}`.toUpperCase();
+  return pair || '?';
+}
+
 export function ProfilePage() {
   const { user, updateUser } = useAuth();
   const { supportEmail } = useInstituteInfo();
   const isStudent = isStudentRole(user?.role);
   const isAdmin = user?.role === 'admin';
+  const showCalendar = user?.role !== 'view-only';
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Profile</h1>
-        <p className="text-sm text-muted-foreground">
-          {user?.name} · <span className="capitalize">{user?.role}</span>
-        </p>
-      </div>
+    <>
+      <PageHeader title="Profile" icon={<UserIcon className="w-6 h-6" />} iconVariant="bare" />
+      <div className="lg:px-6 lg:pb-6">
+        <div className="mx-auto max-w-6xl space-y-5">
+          <SurfaceCard static className="flex flex-wrap items-center gap-4 p-5">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg font-semibold text-primary">
+              {initialsFor(user)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="font-heading text-lg font-semibold text-text">{user?.name || 'Account'}</p>
+              <p className="mt-0.5 truncate text-sm text-textSecondary">{user?.email}</p>
+            </div>
+            <Badge variant="secondary" size="sm">{roleLabel(user?.role)}</Badge>
+          </SurfaceCard>
 
-      {isStudent && <CgpaCard user={user} updateUser={updateUser} />}
-      <DetailsCard user={user} updateUser={updateUser} isStudent={isStudent} isAdmin={isAdmin} supportEmail={supportEmail} />
-      <AccountCard user={user} />
-    </div>
+          {isStudent && <CgpaCard user={user} updateUser={updateUser} />}
+          <DetailsCard user={user} updateUser={updateUser} isStudent={isStudent} isAdmin={isAdmin} supportEmail={supportEmail} />
+          <AccountCard user={user} />
+          {showCalendar && (
+            <section id="calendar" className="scroll-mt-24">
+              <h2 className="mb-3 font-heading text-base font-semibold text-text">Calendar</h2>
+              <CalendarConnectCard />
+            </section>
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -73,11 +100,11 @@ function CgpaCard({ user, updateUser }: { user: User | null; updateUser: (u: Par
   };
 
   return (
-    <GlassCard className="p-5">
+    <SurfaceCard static className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-semibold">Academic details</h2>
-          <p className="text-xs text-muted-foreground">Used to pre-fill your project applications.</p>
+          <p className="text-xs text-textSecondary">Used to pre-fill your project applications.</p>
         </div>
         {!editing && (
           <Button size="sm" variant="outline" onClick={() => setEditing(true)} className="shrink-0">
@@ -102,18 +129,18 @@ function CgpaCard({ user, updateUser }: { user: User | null; updateUser: (u: Par
               autoFocus
               className="flex-1 min-w-[100px]"
             />
-            <Button size="sm" onClick={save} disabled={saving} className="shrink-0">{saving ? 'Saving…' : 'Save'}</Button>
+            <Button size="sm" onClick={save} loading={saving} className="shrink-0">Save</Button>
             <Button size="sm" variant="outline" onClick={() => setEditing(false)} className="shrink-0">Cancel</Button>
           </div>
         ) : (
           <p className="mt-1 text-sm">
             {user?.cgpa != null
               ? user.cgpa
-              : <span className="text-muted-foreground">Not set yet — you'll need to add this before applying to projects.</span>}
+              : <span className="text-textSecondary">Not set yet — add this before applying to projects.</span>}
           </p>
         )}
       </div>
-    </GlassCard>
+    </SurfaceCard>
   );
 }
 
@@ -187,7 +214,7 @@ function DetailsCard({ user, updateUser, isStudent, isAdmin, supportEmail }: {
   const currentSpecialisation = editing ? form.specialisation : user?.specialisation;
 
   return (
-    <GlassCard className="p-5">
+    <SurfaceCard static className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold min-w-0">Your details</h2>
         {isAdmin && !editing && (
@@ -232,33 +259,33 @@ function DetailsCard({ user, updateUser, isStudent, isAdmin, supportEmail }: {
 
       {editing ? (
         <div className="mt-4 flex gap-2">
-          <Button size="sm" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button>
+          <Button size="sm" onClick={save} loading={saving}>Save changes</Button>
           <Button size="sm" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
         </div>
       ) : !isAdmin && (
-        <p className="mt-4 text-xs text-muted-foreground">
+        <p className="mt-4 text-xs text-textSecondary">
           To update these details, contact your institution's project coordinator(s){supportEmail ? ` or ${supportEmail}` : ''}.
         </p>
       )}
-    </GlassCard>
+    </SurfaceCard>
   );
 }
 
 function AccountCard({ user }: { user: User | null }) {
   return (
-    <GlassCard className="p-5">
+    <SurfaceCard static className="p-5">
       <h2 className="font-semibold">Account</h2>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div>
           <Label>Email</Label>
           <p className="mt-1 flex items-center gap-1.5 text-sm">
-            <Mail className="h-3.5 w-3.5 text-muted-foreground" /> {user?.email}
+            <Mail className="h-3.5 w-3.5 text-textSecondary" /> {user?.email}
           </p>
         </div>
         <div>
           <Label>Sign-in</Label>
           <p className="mt-1 flex items-center gap-1.5 text-sm">
-            <ShieldCheck className="h-3.5 w-3.5 text-muted-foreground" /> Signed in with Google
+            <ShieldCheck className="h-3.5 w-3.5 text-textSecondary" /> Signed in with Google
           </p>
         </div>
         {user?.lastSeen && (
@@ -274,7 +301,7 @@ function AccountCard({ user }: { user: User | null }) {
           </div>
         )}
       </div>
-    </GlassCard>
+    </SurfaceCard>
   );
 }
 

@@ -238,7 +238,7 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
     };
 
     return (
-        <div className="space-y-6">
+        <div className="flex h-full min-h-0 flex-col">
             <StickyModuleHeader offset={stickyOffset}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-2 flex-shrink-0">
@@ -289,7 +289,7 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                             )}
                         </Button>
                         {!readOnly && (
-                            <Button className="h-10 px-3 sm:px-4 flex-shrink-0 gap-2" onClick={() => setIsAddUserOpen(true)}>
+                            <Button variant="primary" className="h-10 px-3 sm:px-4 flex-shrink-0 gap-2" onClick={() => setIsAddUserOpen(true)}>
                                 <UserPlus className="w-4 h-4" /> <span className="hidden sm:inline">Add User</span>
                             </Button>
                         )}
@@ -323,14 +323,14 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                 ]}
             />
 
-            <div className="hidden md:block rounded-xl border border-border bg-surface overflow-hidden shadow-sm">
+            <div className="hidden min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-surface md:block">
                 <Table>
-                    <TableHeader className="bg-surfaceAlt/50">
+                    <TableHeader className="sticky top-0 z-[1] bg-surface">
                         <TableRow>
-                            <TableHead className="w-[30%]">User Profile</TableHead>
-                            <TableHead className="w-[20%] text-center">Role</TableHead>
-                            <TableHead className="w-[20%] text-center">Email Status</TableHead>
-                            <TableHead className="w-[15%] text-center">Onboarding Date</TableHead>
+                            <TableHead className="w-[30%]">User</TableHead>
+                            <TableHead className="w-[20%]">Role</TableHead>
+                            <TableHead className="w-[20%]">Email</TableHead>
+                            <TableHead className="w-[15%]">Joined</TableHead>
                             <TableHead className="w-[15%] text-right">Actions</TableHead>
                         </TableRow>
                     </TableHeader>
@@ -364,7 +364,7 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                                 <TableRow key={user._id} className="group hover:bg-surfaceAlt/50 transition-colors">
                                     <TableCell>
                                         <div className="flex items-center gap-3">
-                                            <div className="w-10 h-10 rounded-full bg-surfaceAlt flex items-center justify-center text-textSecondary font-bold text-sm">
+                                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-surfaceAlt text-base font-semibold text-textSecondary">
                                                 {user.name?.charAt(0) || <User className="w-5 h-5" />}
                                             </div>
                                             <div>
@@ -375,21 +375,17 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                                             </div>
                                         </div>
                                     </TableCell>
-                                    <TableCell className="text-center">
-                                        <div className="flex justify-center">
-                                            <span className={`w-[140px] px-3 py-1.5 rounded-lg text-xs font-bold border ${getRoleColor(user)} capitalize shadow-sm inline-block text-center`}>
-                                                {getDisplayRole(user)}
-                                            </span>
+                                    <TableCell>
+                                        <span className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-medium capitalize ${getRoleColor(user)}`}>
+                                            {getDisplayRole(user)}
+                                        </span>
+                                    </TableCell>
+                                    <TableCell>
+                                        <div className="flex w-fit items-center gap-1.5 text-xs font-medium text-success">
+                                            <Check className="h-3.5 w-3.5" /> Verified
                                         </div>
                                     </TableCell>
-                                    <TableCell className="text-center">
-                                        <div className="flex justify-center">
-                                            <div className="flex items-center gap-1.5 text-xs font-medium text-success bg-success/10 px-2 py-1 rounded-md w-fit border border-success/20">
-                                                <Check className="w-3.5 h-3.5" /> Verified
-                                            </div>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="text-textSecondary text-sm font-medium text-center">
+                                    <TableCell className="text-sm text-textSecondary">
                                         {user.name ? (
                                             user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'
                                         ) : (
@@ -431,7 +427,7 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                 </Table>
             </div>
 
-            <div className="md:hidden space-y-3">
+            <div className="min-h-0 flex-1 space-y-3 overflow-auto md:hidden">
                 {loading ? (
                     <div className="h-32 flex items-center justify-center gap-2 text-textSecondary">
                         <Loader2 className="w-5 h-5 animate-spin text-primary" /> Loading users...
@@ -460,7 +456,7 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                                 one tap away. */}
                             <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-3 min-w-0">
-                                    <div className="w-10 h-10 rounded-full bg-surfaceAlt flex items-center justify-center text-textSecondary font-bold text-sm flex-shrink-0">
+                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surfaceAlt text-base font-semibold text-textSecondary">
                                         {user.name?.charAt(0) || <User className="w-5 h-5" />}
                                     </div>
                                     <div className="min-w-0">

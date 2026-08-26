@@ -273,7 +273,7 @@ const ProjectRegistryModule = ({ instituteId, stickyOffset }: ProjectRegistryPro
     );
 
     return (
-        <div className="space-y-6">
+        <div className="flex h-full min-h-0 flex-col">
             <StickyModuleHeader offset={stickyOffset}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-2 flex-shrink-0">
@@ -383,10 +383,10 @@ const ProjectRegistryModule = ({ instituteId, stickyOffset }: ProjectRegistryPro
                     <TableHeader className="bg-surfaceAlt/50">
                         <TableRow>
                             <TableHead className="w-[30%] pl-6">Project Details</TableHead>
-                            <TableHead className="w-[10%] text-center">Type</TableHead>
-                            <TableHead className="w-[30%] text-center">Faculty Lead</TableHead>
-                            <TableHead className="w-[15%] text-center">Status</TableHead>
-                            <TableHead className="w-[15%] text-center pr-6">Actions</TableHead>
+                            <TableHead className="w-[10%]">Type</TableHead>
+                            <TableHead className="w-[30%]">Faculty lead</TableHead>
+                            <TableHead className="w-[15%]">Status</TableHead>
+                            <TableHead className="w-[15%] pr-6 text-right">Actions</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -418,14 +418,14 @@ const ProjectRegistryModule = ({ instituteId, stickyOffset }: ProjectRegistryPro
                                             <div className="text-xs text-textSecondary line-clamp-1">{project.department}</div>
                                         </div>
                                     </TableCell>
-                                    <TableCell className="text-center">
+                                    <TableCell>
                                         <div className="flex justify-center">
                                             <Badge variant="outline" className="font-bold tracking-wider border-0 bg-chart-4/10 text-chart-4">
                                                 {typeLabel(project)}
                                             </Badge>
                                         </div>
                                     </TableCell>
-                                    <TableCell className="text-center">
+                                    <TableCell>
                                         <div className="flex items-center justify-center gap-2">
                                             <div className="w-6 h-6 rounded-full bg-chart-4/10 flex items-center justify-center text-chart-4 text-[10px] font-bold ring-1 ring-chart-4/20">
                                                 {project.faculty?.name?.charAt(0) || <User className="w-3 h-3" />}
@@ -435,7 +435,7 @@ const ProjectRegistryModule = ({ instituteId, stickyOffset }: ProjectRegistryPro
                                             </span>
                                         </div>
                                     </TableCell>
-                                    <TableCell className="text-center">
+                                    <TableCell>
                                         <div className="flex justify-center gap-2 items-center">
                                             <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${getStatusColor(project.status)} capitalize flex items-center gap-1.5 w-fit shadow-sm`}>
                                                 {project.status === 'published' && <CheckCircle2 className="w-3 h-3" />}
@@ -445,7 +445,7 @@ const ProjectRegistryModule = ({ instituteId, stickyOffset }: ProjectRegistryPro
                                             </span>
                                         </div>
                                     </TableCell>
-                                    <TableCell className="text-center pr-6">
+                                    <TableCell className="pr-6 text-right">
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
                                                 <Button variant="ghost" className="h-8 w-8 p-0 text-textSecondary">

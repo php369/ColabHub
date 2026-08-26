@@ -159,11 +159,11 @@ const SystemAuditLogsModule = ({ instituteId, stickyOffset }: AuditLogsProps) =>
     const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
     return (
-        <div className="space-y-6">
+        <div className="flex h-full min-h-0 flex-col">
             <StickyModuleHeader offset={stickyOffset}>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-center gap-2 min-w-0 flex-shrink-0">
-                        <h2 className="text-lg sm:text-xl font-bold text-text truncate">System Audit Logs</h2>
+                <div className="flex flex-nowrap items-center gap-3">
+                    <div className="flex min-w-0 shrink-0 items-center gap-2">
+                        <h2 className="truncate text-base font-semibold text-text sm:text-lg">Audit log</h2>
                         {/* Compact notification-style count (D9) — a wide "442 Events" pill
                             read as a loud, oversized label for a number that just needs to be
                             understandable at a glance next to the title. */}
@@ -174,7 +174,7 @@ const SystemAuditLogsModule = ({ instituteId, stickyOffset }: AuditLogsProps) =>
                         )}
                     </div>
 
-                    <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-3">
+                    <div className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-x-auto">
                         <div className="relative flex-1 min-w-0 xl:flex-initial">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
                             <Input

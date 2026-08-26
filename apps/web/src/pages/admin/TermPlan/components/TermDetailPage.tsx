@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Plus, Lock, FileEdit, Archive as ArchiveIcon, ChevronRight, PlayCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { GlassCard } from '../../../../components/ui/GlassCard';
+import { SurfaceCard } from '../../../../components/ui/SurfaceCard';
 import { Button } from '../../../../components/ui/Button';
 import { Badge } from '../../../../components/ui/Badge';
 import { Skeleton } from '../../../../components/ui/skeleton';
@@ -154,8 +154,8 @@ export function TermDetailPage() {
         <div className="grid gap-4">
           {term.tracks.map((track) => (
             <motion.div key={track._id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-              <GlassCard
-                className="p-4 md:p-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 md:gap-4"
+              <SurfaceCard
+                className="flex cursor-pointer flex-wrap items-center justify-between gap-3 p-4 sm:flex-nowrap md:gap-4 md:p-5"
                 onClick={() => navigate(`/dashboard/admin/terms/${term._id}/tracks/${track._id}`)}
               >
                 <div className="min-w-0">
@@ -176,7 +176,7 @@ export function TermDetailPage() {
                   <FileEdit className="w-4 h-4 text-textSecondary" />
                   <ChevronRight className="w-5 h-5 text-textSecondary" />
                 </div>
-              </GlassCard>
+              </SurfaceCard>
             </motion.div>
           ))}
         </div>

@@ -124,7 +124,7 @@ const MeetingsModule = ({ instituteId, stickyOffset }: MeetingsModuleProps) => {
     const activeFilterCount = (statusFilter !== 'all' ? 1 : 0) + (typeFilter !== 'all' ? 1 : 0);
 
     return (
-        <div className="space-y-6">
+        <div className="flex h-full min-h-0 flex-col">
             <StickyModuleHeader offset={stickyOffset}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-2 flex-shrink-0">
@@ -235,7 +235,7 @@ const MeetingsModule = ({ instituteId, stickyOffset }: MeetingsModuleProps) => {
                             <TableHead className="w-[20%]">Faculty</TableHead>
                             <TableHead className="w-[20%]">Project</TableHead>
                             <TableHead className="w-[15%]">Date</TableHead>
-                            <TableHead className="w-[20%] text-center pr-6">Status</TableHead>
+                            <TableHead className="w-[20%] pr-6">Status</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -272,7 +272,7 @@ const MeetingsModule = ({ instituteId, stickyOffset }: MeetingsModuleProps) => {
                                     <TableCell className="py-3 text-xs text-textSecondary">
                                         {m.meetingDate ? new Date(m.meetingDate).toLocaleDateString() : '—'}
                                     </TableCell>
-                                    <TableCell className="py-3 text-center pr-6">
+                                    <TableCell className="py-3 pr-6">
                                         <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${getStatusColor(m.status)} capitalize inline-flex items-center w-fit`}>
                                             {m.status}
                                         </span>

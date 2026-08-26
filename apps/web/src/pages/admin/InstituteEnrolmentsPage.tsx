@@ -6,7 +6,9 @@ import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys } from '../../lib/queryKeys';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { Skeleton } from '../../components/ui/skeleton';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Modal } from '../../components/ui/Modal';
 import { Textarea } from '../../components/ui/Textarea';
@@ -237,8 +239,8 @@ export function InstituteEnrolmentsPage() {
     <>
       <PageHeader
         title="Enrolments"
-        description="Price, unlock, restore, and export institutes. Requests land here first."
         icon={<Building2 className="w-6 h-6" />}
+        iconVariant="bare"
       />
 
       <div className="lg:px-6 lg:pb-6">
@@ -256,13 +258,17 @@ export function InstituteEnrolmentsPage() {
           )}
 
           {institutesQuery.isLoading ? (
-            <div className="py-12 text-center text-textSecondary">Loading…</div>
+            <div className="space-y-3">
+              <Skeleton className="h-10 w-72" />
+              <Skeleton className="h-28 w-full rounded-lg" />
+              <Skeleton className="h-28 w-full rounded-lg" />
+            </div>
           ) : institutesQuery.isError ? (
             <EmptyState variant="error" title="Couldn't load institutes" description="Something went wrong while fetching enrolments." action={<Button onClick={() => institutesQuery.refetch()}>Retry</Button>} />
           ) : institutes.length === 0 ? (
-            <EmptyState variant="empty" title="No institutes yet" description="Institutes appear here once someone self-enrolls at /enroll." />
+            <DashedEmptyRegion title="No institutes yet" description="Institutes appear here once someone enrols at /enroll." />
           ) : visible.length === 0 ? (
-            <EmptyState variant="empty" title="No matches" description={`No institute matches "${search}".`} />
+            <DashedEmptyRegion variant="filtered-out" title="No matches" description={`No institute matches "${search}".`} />
           ) : (
             <>
               {inbox.length > 0 && (

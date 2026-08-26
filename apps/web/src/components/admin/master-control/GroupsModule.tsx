@@ -127,7 +127,7 @@ const GroupsModule = ({ instituteId, stickyOffset }: GroupsModuleProps) => {
     const hasActiveTerm = !!overviewQuery.data?.activeTerm;
 
     return (
-        <div className="space-y-6">
+        <div className="flex h-full min-h-0 flex-col">
             <StickyModuleHeader offset={stickyOffset}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-2 flex-shrink-0">
@@ -222,8 +222,8 @@ const GroupsModule = ({ instituteId, stickyOffset }: GroupsModuleProps) => {
                                 <TableRow>
                                     <TableHead className="w-[35%] pl-6">Group</TableHead>
                                     <TableHead className="w-[30%]">Leader</TableHead>
-                                    <TableHead className="w-[15%] text-center">Members</TableHead>
-                                    <TableHead className="w-[20%] text-center pr-6">Status</TableHead>
+                                    <TableHead className="w-[15%]">Members</TableHead>
+                                    <TableHead className="w-[20%] pr-6">Status</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -254,8 +254,8 @@ const GroupsModule = ({ instituteId, stickyOffset }: GroupsModuleProps) => {
                                                 <div className="text-xs text-textSecondary mt-0.5">{g.groupCode}</div>
                                             </TableCell>
                                             <TableCell className="text-sm text-text">{memberName(g.leaderId) || 'Unassigned'}</TableCell>
-                                            <TableCell className="text-center text-sm text-textSecondary">{g.members.length}</TableCell>
-                                            <TableCell className="text-center pr-6">
+                                            <TableCell className="text-sm text-textSecondary">{g.members.length}</TableCell>
+                                            <TableCell className="pr-6">
                                                 <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${getStatusColor(g.status)} capitalize inline-block`}>
                                                     {g.status}
                                                 </span>

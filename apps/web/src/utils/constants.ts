@@ -132,10 +132,8 @@ export const ROLE_NAVIGATION = {
     // M5: platform-wide pricing lever, deliberately admin-only (not MD7-widened to
     // institute-admin) — same exclusion category as Institute Enrolments/Feedback.
     { label: 'Promo Codes', path: ROUTES.ADMIN_PROMO_CODES, icon: 'Percent', color: 'oklch(62% 0.16 85)' },
-    // Deliberately lower lightness/chroma than the rest of the set — Master
-    // Control is the highest-stakes admin surface, so its accent reads as a
-    // muted, serious navy rather than another bright category color.
-    { label: 'Master Control', path: '/dashboard/admin/system', icon: 'Shield', color: 'oklch(38% 0.06 240)' },
+    // Muted navy — lightness high enough to read on the dark sidebar (38% blended in).
+    { label: 'Master Control', path: '/dashboard/admin/system', icon: 'Shield', color: 'oklch(62% 0.10 240)' },
   ],
   'view-only': [
     { label: 'Home', path: ROUTES.DASHBOARD, icon: 'Home', color: 'oklch(51% 0.19 262)' },
@@ -144,7 +142,7 @@ export const ROLE_NAVIGATION = {
     { label: 'Mark Distribution', path: ROUTES.VIEW_ONLY_MARKS, icon: 'BarChart3', color: 'oklch(65% 0.15 75)' },
     // Deliberately lower lightness/chroma, same treatment as admin's Master
     // Control accent — this is the highest-stakes read surface for this role.
-    { label: 'Institute Registry', path: ROUTES.VIEW_ONLY_REGISTRY, icon: 'Shield', color: 'oklch(38% 0.06 240)' },
+    { label: 'Institute Registry', path: ROUTES.VIEW_ONLY_REGISTRY, icon: 'Shield', color: 'oklch(62% 0.10 240)' },
   ],
   // M3 (docs/plan/MONETIZATION_PLAN.md): a paying institute's own scoped console — same
   // Term Plan/Eligibility Upload/Control Panel surfaces the global admin uses (each already
@@ -158,9 +156,9 @@ export const ROLE_NAVIGATION = {
     { label: 'Term Plan', path: '/dashboard/admin/terms', icon: 'CalendarRange', color: 'oklch(58% 0.14 195)' },
     { label: 'Eligibility Upload', path: '/dashboard/admin/eligibility', icon: 'Upload', color: 'oklch(60% 0.15 145)' },
     { label: 'Control Panel', path: '/dashboard/admin/control', icon: 'Settings', color: 'oklch(50% 0.15 250)' },
-    // Same deliberately muted accent as the global admin's Master Control — highest-stakes
-    // surface in this role's own list too.
-    { label: 'Master Control', path: '/dashboard/admin/system', icon: 'Shield', color: 'oklch(38% 0.06 240)' },
+    // Same muted navy as the global admin's Master Control — lightness high
+    // enough to read on the dark sidebar.
+    { label: 'Master Control', path: '/dashboard/admin/system', icon: 'Shield', color: 'oklch(62% 0.10 240)' },
   ],
 
 } as const;

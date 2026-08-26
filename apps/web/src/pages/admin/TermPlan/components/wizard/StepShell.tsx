@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 import { Button } from '../../../../../components/ui/Button';
-import { GlassCard } from '../../../../../components/ui/GlassCard';
+import { SurfaceCard } from '../../../../../components/ui/SurfaceCard';
 import { ChevronLeft, ChevronRight, Loader2, Lock } from 'lucide-react';
 
 interface StepShellProps {
@@ -29,7 +29,7 @@ export function StepShell({
   hideFooter,
 }: StepShellProps) {
   return (
-    <GlassCard className="p-4 md:p-6 space-y-4 md:space-y-5" hoverEffect={false}>
+    <SurfaceCard className="space-y-4 p-4 md:space-y-5 md:p-6" static>
       <div>
         <h3 className="text-base md:text-lg font-bold text-text">{title}</h3>
         {description && <p className="text-sm text-textSecondary mt-1">{description}</p>}
@@ -66,6 +66,6 @@ export function StepShell({
           )}
         </div>
       )}
-    </GlassCard>
+    </SurfaceCard>
   );
 }

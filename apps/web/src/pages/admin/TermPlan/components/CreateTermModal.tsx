@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { toastAfterClose } from '../../../../hooks/ui/toastAfterClose';
 import { Modal } from '../../../../components/ui/Modal';
 import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
@@ -39,8 +40,8 @@ export function CreateTermModal({ isOpen, onClose, onCreate }: CreateTermModalPr
     setSubmitting(true);
     try {
       await onCreate(form);
-      toast.success('Term created as draft');
       handleClose();
+      toastAfterClose('Term created as draft');
     } catch (err: any) {
       toast.error(err.message || 'Failed to create term');
     } finally {

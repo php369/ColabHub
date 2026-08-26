@@ -3,12 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CalendarRange, Plus, Archive, PlayCircle, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
-import { GlassCard } from '../../../../components/ui/GlassCard';
+import { toastAfterClose } from '../../../../hooks/ui/toastAfterClose';
+import { SurfaceCard } from '../../../../components/ui/SurfaceCard';
 import { Button } from '../../../../components/ui/Button';
 import { Badge } from '../../../../components/ui/Badge';
 import { Skeleton } from '../../../../components/ui/skeleton';
 import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
-import { EmptyState } from '../../../../components/ui/EmptyState';
+import { DashedEmptyRegion } from '../../../../components/ui/DashedEmptyRegion';
 import { PageHeader } from '../../../../components/layout/PageHeader';
 import { useTerms } from '../hooks/useTerms';
 import { TermDTO } from '../types';
@@ -62,10 +63,16 @@ export function TermListPage() {
     <>
       <PageHeader
         title="Term Plan"
-        description={`Create terms, configure tracks, and manage the assessment DOM for ${instituteName}`}
         icon={<CalendarRange className="w-6 h-6" />}
+        iconVariant="bare"
+        actionsGrow
+        mobileAction={
+          <Button variant="primary" size="icon" aria-label="New term" onClick={() => setCreateOpen(true)}>
+            <Plus className="w-4 h-4" />
+          </Button>
+        }
         actions={
-          <>
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {isAdminScope && (
               <InstituteSelect institutes={institutes} value={instituteId} onChange={setInstituteId} />
             )}
@@ -73,22 +80,21 @@ export function TermListPage() {
               <Archive className="w-4 h-4 mr-2" />
               Past terms
             </Button>
-            <Button variant="primary" onClick={() => setCreateOpen(true)}>
+            <Button variant="primary" className="hidden md:inline-flex" onClick={() => setCreateOpen(true)}>
               <Plus className="w-4 h-4 mr-2" />
               New term
             </Button>
-          </>
+          </div>
         }
       />
 
       <div className="lg:px-6 lg:pb-6">
         <div className="max-w-6xl mx-auto space-y-6">
       {visibleTerms.length === 0 ? (
-        <EmptyState
-          variant="empty"
+        <DashedEmptyRegion
           title="No terms yet"
-          description="Create the first term to start configuring tracks."
-          action={<Button onClick={() => setCreateOpen(true)}>New term</Button>}
+          description={`Create the first term for ${instituteName} to start configuring tracks.`}
+          action={<Button variant="primary" onClick={() => setCreateOpen(true)}>New term</Button>}
         />
       ) : (
         <div className="grid gap-4">
@@ -97,7 +103,7 @@ export function TermListPage() {
             .sort((a, b) => (a.academicYear === b.academicYear ? a.sequence - b.sequence : b.academicYear.localeCompare(a.academicYear)))
             .map((term) => (
               <motion.div key={term._id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                <GlassCard className="p-4 md:p-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 md:gap-4" onClick={() => navigate(`/dashboard/admin/terms/${term._id}`)}>
+                <SurfaceCard className="flex cursor-pointer flex-wrap items-center justify-between gap-3 p-4 sm:flex-nowrap md:gap-4 md:p-5" onClick={() => navigate(`/dashboard/admin/terms/${term._id}`)}>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2 md:gap-3">
                       <h2 className="text-base md:text-lg font-semibold text-text truncate max-w-[220px] sm:max-w-none">{term.academicYear} — {term.name}</h2>
@@ -115,7 +121,7 @@ export function TermListPage() {
                         onClick={async () => {
                           try {
                             await activateTerm(term._id);
-                            toast.success('Term activated');
+                            toastAfterClose('Term activated');
                           } catch (err: any) {
                             toast.error(err.message || 'Failed to activate term');
                           }
@@ -133,7 +139,7 @@ export function TermListPage() {
                     )}
                     <ChevronRight className="w-5 h-5 text-textSecondary" />
                   </div>
-                </GlassCard>
+                </SurfaceCard>
               </motion.div>
             ))}
         </div>
@@ -148,8 +154,8 @@ export function TermListPage() {
           if (!archiveTarget) return;
           try {
             await archiveTerm(archiveTarget._id);
-            toast.success('Term archived');
             setArchiveTarget(null);
+            toastAfterClose('Term archived');
           } catch (err: any) {
             toast.error(err.message || 'Failed to archive term');
           }

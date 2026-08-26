@@ -38,12 +38,12 @@ export function ViewOnlyFacultyPerformancePage() {
     <>
       <PageHeader
         title="Faculty Performance"
-        description="Per-faculty student load, meeting completion, and grading progress for the active term."
         icon={<Users className="w-6 h-6" />}
+        iconVariant="bare"
       />
 
       <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-5xl mx-auto space-y-6">
+        <div className="max-w-6xl mx-auto space-y-6">
           {!tracksLoading && trackOptions.length === 0 ? (
             <EmptyState variant="not-yet-open" title="No active term"
               description="There's no active term to show faculty performance for yet." />

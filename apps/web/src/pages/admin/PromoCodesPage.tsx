@@ -122,8 +122,9 @@ export function PromoCodesPage() {
   return (
     <>
       <PageHeader
-        title="Promo Codes"
+        title="Promo codes"
         icon={<Percent className="w-6 h-6" />}
+        iconVariant="bare"
         mobileAction={
           <Button onClick={() => setCreateOpen(true)} size="icon" aria-label="New promo code">
             <Plus className="w-4 h-4" />
@@ -131,13 +132,13 @@ export function PromoCodesPage() {
         }
         actions={
           <Button onClick={() => setCreateOpen(true)} className="hidden md:flex gap-2">
-            <Plus className="w-4 h-4" /> New Code
+            <Plus className="w-4 h-4" /> New code
           </Button>
         }
       />
 
       <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-4xl mx-auto space-y-3">
+        <div className="max-w-6xl mx-auto space-y-3">
           {codesQuery.isLoading ? (
             <div className="py-12 text-center text-textSecondary">Loading...</div>
           ) : codesQuery.isError ? (

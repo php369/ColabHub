@@ -23,11 +23,11 @@ import { Button } from '../../components/ui/Button';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../../components/ui/select';
 import { Sheet, SheetContent, SheetTitle } from '../../components/ui/Sheet';
 import { MobileFilterSheet } from '../../components/ui/MobileFilterSheet';
-import { GlassCard } from '../../components/ui/GlassCard';
 import { Label } from '../../components/ui/label';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { DashboardPageSkeleton } from '../../components/common/DashboardSkeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { useInstituteScope } from '../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../hooks/useActiveInstitutes';
 
@@ -200,8 +200,8 @@ export function FeedbackPage() {
     <>
       <PageHeader
         title="Feedback"
-        description="Review, track, and respond to user feedback submissions"
         icon={<MessageSquare className="w-6 h-6" />}
+        iconVariant="bare"
         // Icon-only on mobile via `mobileAction` (inline with the title row,
         // instead of `actions`' default stack-below behavior, which is what
         // was wrapping it to its own line); full labeled button stays in
@@ -240,7 +240,7 @@ export function FeedbackPage() {
           only at xl+ (there's room for all four), and collapse into a single
           Filter icon button below xl that opens the two-pane MobileFilterSheet
           drawer instead of stacking every dropdown as its own full-width row. */}
-      <GlassCard hoverEffect={false} className="p-4 md:p-6">
+      <div className="rounded-lg border border-border bg-surface p-4 md:p-5">
         {/* Always a single row, even on the narrowest phones — search
             shrinks (flex-1 min-w-0) rather than dropping to its own line
             above the filter icon, which was the reported bug (two lines on
@@ -340,7 +340,7 @@ export function FeedbackPage() {
             </Button>
           </div>
         </div>
-      </GlassCard>
+      </div>
 
       <MobileFilterSheet
         open={mobileFiltersOpen}
@@ -412,7 +412,7 @@ export function FeedbackPage() {
         </div>
       ) : filteredFeedbacks.length > 0 ? (
         <>
-          <GlassCard hoverEffect={false} className="hidden md:block p-0 overflow-hidden border border-border">
+          <div className="hidden overflow-hidden rounded-lg border border-border bg-surface md:block">
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader className="bg-surfaceAlt/75 border-b border-border">
@@ -477,7 +477,7 @@ export function FeedbackPage() {
                 </TableBody>
               </Table>
             </div>
-          </GlassCard>
+          </div>
 
           <div className="md:hidden space-y-3">
             {filteredFeedbacks.map((item) => (
@@ -516,17 +516,13 @@ export function FeedbackPage() {
           </div>
         </>
       ) : feedbacks.length === 0 ? (
-        <div className="min-h-[420px] flex items-center justify-center">
-          <EmptyState variant="empty" title="No feedback yet" description="No feedback has been submitted yet." />
-        </div>
+        <DashedEmptyRegion title="No feedback yet" description="Submissions from the in-app feedback button appear here." />
       ) : (
-        <div className="min-h-[420px] flex items-center justify-center">
-          <EmptyState
-            variant="filtered-out"
-            title="No feedback found"
-            description="No submissions match your query. Try clearing your filters or search query."
-          />
-        </div>
+        <DashedEmptyRegion
+          variant="filtered-out"
+          title="No matching submissions"
+          description="Try clearing filters or search."
+        />
       )}
         </div>
       </div>
