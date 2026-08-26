@@ -162,40 +162,37 @@ const SystemAuditLogsModule = ({ instituteId, stickyOffset }: AuditLogsProps) =>
     return (
         <div className="flex h-full min-h-0 flex-col">
             <StickyModuleHeader offset={stickyOffset}>
-                <div className="flex flex-nowrap items-center gap-3">
-                    <div className="flex min-w-0 shrink-0 items-center gap-2">
-                        <h2 className="truncate text-base font-semibold text-text sm:text-lg">Audit log</h2>
-                        {/* Compact notification-style count (D9) — a wide "442 Events" pill
-                            read as a loud, oversized label for a number that just needs to be
-                            understandable at a glance next to the title. */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                        <h2 className="text-xl font-bold text-text">Audit log</h2>
                         {total > 0 && (
-                            <span className="flex-shrink-0 min-w-[22px] h-[22px] px-1.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold flex items-center justify-center">
+                            <span className="inline-flex min-w-[22px] h-[22px] flex-shrink-0 items-center justify-center rounded-full bg-primary/10 px-1.5 text-[11px] font-bold text-primary">
                                 {total > 999 ? '999+' : total}
                             </span>
                         )}
                     </div>
 
-                    <div className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-x-auto">
-                        <div className="relative flex-1 min-w-0 xl:flex-initial">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
+                    <div className="flex items-center gap-3">
+                        <div className="relative min-w-0 flex-1 xl:flex-initial">
+                            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-textSecondary" />
                             <Input
                                 placeholder="Action contains..."
                                 value={actionFilter}
                                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateFilter(setActionFilter)(e.target.value)}
-                                className="pl-9 w-full xl:w-56 h-10 bg-surface"
+                                className="h-10 w-full bg-surface pl-9 xl:w-56"
                             />
                         </div>
 
                         {/* Actor email — the old "global search" box doubled as this filter
                             (silently, no visible field of its own); now that global search is
                             gone (G10), it gets a real input like every other module's local search. */}
-                        <div className="hidden sm:block relative flex-1 min-w-0 xl:flex-initial">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
+                        <div className="relative hidden min-w-0 flex-1 sm:block xl:flex-initial">
+                            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-textSecondary" />
                             <Input
                                 placeholder="Actor email..."
                                 value={actorEmailFilter}
                                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateFilter(setActorEmailFilter)(e.target.value)}
-                                className="pl-9 w-full xl:w-56 h-10 bg-surface"
+                                className="h-10 w-full bg-surface pl-9 xl:w-56"
                             />
                         </div>
 
@@ -203,12 +200,12 @@ const SystemAuditLogsModule = ({ instituteId, stickyOffset }: AuditLogsProps) =>
                             below xl: (D9 fix round 2) — widened from sm: since these 4 controls
                             (search box excluded) don't fit at tablet/small-laptop widths either,
                             not just true mobile; same threshold used by every other module now. */}
-                        <div className="hidden xl:flex items-center gap-3">
+                        <div className="hidden items-center gap-3 xl:flex">
                             <Select
                                 value={entityFilter}
                                 onValueChange={(val) => updateFilter(setEntityFilter)(val === 'all' ? '' : val)}
                             >
-                                <SelectTrigger className="w-44 h-10 bg-surface">
+                                <SelectTrigger className="h-10 w-44 bg-surface">
                                     <SelectValue placeholder="All entities" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -227,13 +224,13 @@ const SystemAuditLogsModule = ({ instituteId, stickyOffset }: AuditLogsProps) =>
 
                         <Button
                             variant="outline"
-                            className="xl:hidden h-10 px-3 flex-shrink-0 relative"
+                            className="relative h-10 flex-shrink-0 px-3 xl:hidden"
                             onClick={() => setMobileFiltersOpen(true)}
                             aria-label="Open filters"
                         >
-                            <Filter className="w-4 h-4" />
+                            <Filter className="h-4 w-4" />
                             {activeFilterCount > 0 && (
-                                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
+                                <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
                                     {activeFilterCount}
                                 </span>
                             )}
@@ -242,7 +239,7 @@ const SystemAuditLogsModule = ({ instituteId, stickyOffset }: AuditLogsProps) =>
                         {/* Icon-only (D9 fix): "Export CSV" spelled out was wasted width next
                             to 4 other controls — a download icon reads as "export" on its own. */}
                         <Button variant="outline" size="icon" className="flex-shrink-0" onClick={exportCsv} aria-label="Export CSV">
-                            <Download className="w-4 h-4" />
+                            <Download className="h-4 w-4" />
                         </Button>
                     </div>
                 </div>

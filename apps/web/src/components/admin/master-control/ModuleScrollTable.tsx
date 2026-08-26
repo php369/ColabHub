@@ -42,7 +42,7 @@ export function ModuleScrollTable({
         className
       )}
     >
-      <div className="min-h-0 flex-1 overflow-auto overscroll-contain px-1 pb-1 pt-0.5 md:[scrollbar-gutter:stable]">
+      <div className="min-h-0 flex-1 overflow-auto overscroll-contain px-1 pb-1 md:[scrollbar-gutter:stable]">
         {showDashed ? (
           <div className="flex h-full min-h-[280px] flex-col items-center justify-center px-4 py-10">
             <EmptyState
@@ -60,8 +60,8 @@ export function ModuleScrollTable({
             />
           </div>
         ) : (
-          <Table noScrollContainer className="w-full">
-            <TableHeader className="sticky top-0 z-10 bg-surface shadow-[inset_0_-1px_0_0_var(--border)]">
+          <Table noScrollContainer className="w-full border-separate border-spacing-0">
+            <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-surface [&_th]:shadow-[inset_0_-1px_0_0_var(--border),0_-2px_0_0_var(--color-surface)] [&_tr:hover]:!bg-surface">
               {header}
             </TableHeader>
             <TableBody>{children}</TableBody>

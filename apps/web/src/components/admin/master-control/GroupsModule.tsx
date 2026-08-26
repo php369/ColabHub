@@ -123,7 +123,7 @@ const GroupsModule = ({ instituteId, stickyOffset }: GroupsModuleProps) => {
     }), [groups, localSearch, statusFilter]);
 
     const hasActiveTerm = !!overviewQuery.data?.activeTerm;
-    const toolbarDisabled = !instituteId || !hasActiveTerm || loading;
+    const showToolbarControls = !!instituteId && hasActiveTerm;
 
     const tableState = !instituteId
         ? 'empty'
@@ -165,48 +165,56 @@ const GroupsModule = ({ instituteId, stickyOffset }: GroupsModuleProps) => {
                     </div>
 
                     <div className="flex items-center gap-3">
-                        <div className="relative flex-1 min-w-0 xl:flex-initial">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
-                            <Input
-                                placeholder="Search groups..."
-                                value={localSearch}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLocalSearch(e.target.value)}
-                                className="pl-9 w-full xl:w-64 h-10 bg-surface"
-                                disabled={toolbarDisabled}
-                            />
-                        </div>
-
-                        <Select value={statusFilter} onValueChange={setStatusFilter} disabled={toolbarDisabled}>
-                            <SelectTrigger className="hidden xl:flex w-[150px] h-10 bg-surface flex-shrink-0">
-                                <div className="flex items-center gap-2">
-                                    <Filter className="w-4 h-4 text-textSecondary" />
-                                    <SelectValue placeholder="Status" />
+                        {showToolbarControls ? (
+                            <>
+                                <div className="relative flex-1 min-w-0 xl:flex-initial">
+                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
+                                    <Input
+                                        placeholder="Search groups..."
+                                        value={localSearch}
+                                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setLocalSearch(e.target.value)}
+                                        className="pl-9 w-full xl:w-64 h-10 bg-surface"
+                                    />
                                 </div>
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">All Status</SelectItem>
-                                <SelectItem value="forming">Forming</SelectItem>
-                                <SelectItem value="complete">Complete</SelectItem>
-                                <SelectItem value="applied">Applied</SelectItem>
-                                <SelectItem value="approved">Approved</SelectItem>
-                                <SelectItem value="frozen">Frozen</SelectItem>
-                            </SelectContent>
-                        </Select>
 
-                        <Button
-                            variant="outline"
-                            className="xl:hidden h-10 px-3 flex-shrink-0 relative"
-                            onClick={() => setMobileFiltersOpen(true)}
-                            aria-label="Open filters"
-                            disabled={toolbarDisabled}
-                        >
-                            <Filter className="w-4 h-4" />
-                            {statusFilter !== 'all' && (
-                                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
-                                    1
-                                </span>
-                            )}
-                        </Button>
+                                <div className="hidden xl:flex items-center gap-3">
+                                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                                        <SelectTrigger className="w-[150px] h-10 bg-surface">
+                                            <SelectValue placeholder="Status" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="all">All Status</SelectItem>
+                                            <SelectItem value="forming">Forming</SelectItem>
+                                            <SelectItem value="complete">Complete</SelectItem>
+                                            <SelectItem value="applied">Applied</SelectItem>
+                                            <SelectItem value="approved">Approved</SelectItem>
+                                            <SelectItem value="frozen">Frozen</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+
+                                <Button
+                                    variant="outline"
+                                    className="xl:hidden h-10 px-3 flex-shrink-0 relative"
+                                    onClick={() => setMobileFiltersOpen(true)}
+                                    aria-label="Open filters"
+                                >
+                                    <Filter className="w-4 h-4" />
+                                    {statusFilter !== 'all' && (
+                                        <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
+                                            1
+                                        </span>
+                                    )}
+                                </Button>
+                            </>
+                        ) : (
+                            <>
+                                {/* Reserve the same toolbar footprint as other tabs without showing inert controls. */}
+                                <div className="h-10 min-w-0 flex-1 xl:w-64 xl:flex-none invisible" aria-hidden />
+                                <div className="hidden h-10 w-[150px] shrink-0 xl:block invisible" aria-hidden />
+                                <div className="h-10 w-[42px] shrink-0 px-3 xl:hidden invisible" aria-hidden />
+                            </>
+                        )}
                     </div>
                 </div>
             </StickyModuleHeader>
