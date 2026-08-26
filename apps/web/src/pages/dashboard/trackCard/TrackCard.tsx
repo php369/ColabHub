@@ -1,7 +1,5 @@
 import { useState } from 'react';
-import { GraduationCap, Video, ChevronDown, ChevronUp, CalendarClock } from 'lucide-react';
-import { SurfaceCard } from '../../../components/ui/SurfaceCard';
-import { Badge } from '../../../components/ui/Badge';
+import { GraduationCap, CalendarClock } from 'lucide-react';
 import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
 import { TrackDomCard } from '../studentHome/TrackDomCard';
 import { TrackPathTimeline } from '../studentHome/TrackPathTimeline';
@@ -18,14 +16,12 @@ interface TrackCardProps {
 }
 
 /**
- * The shared Home card — track picker, term timeline, mark distribution, the
- * current phase block, and meeting health. Used by global admin, institute
- * admin, coordinator and faculty; only the scope differs.
+ * The shared Home card — track picker, term timeline, current phase block,
+ * and mark distribution side by side.
  */
 export function TrackCard({ data, scope, onScopeChange }: TrackCardProps) {
     const tracks = data?.tracks ?? [];
     const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
-    const [showStale, setShowStale] = useState(false);
 
     const activeTrackId = selectedTrackId && tracks.some(t => t.trackId === selectedTrackId)
         ? selectedTrackId
@@ -45,6 +41,7 @@ export function TrackCard({ data, scope, onScopeChange }: TrackCardProps) {
     if (!track) return null;
 
     const { meetings } = track;
+    const hasDom = track.dom.components.length > 0;
 
     return (
         <section className="overflow-hidden rounded-lg border border-border bg-surface">
@@ -72,10 +69,7 @@ export function TrackCard({ data, scope, onScopeChange }: TrackCardProps) {
                                 label: t.trackLabel || t.trackCode || 'Track',
                             }))}
                             value={activeTrackId ?? ''}
-                            onValueChange={(id) => {
-                                setSelectedTrackId(id);
-                                setShowStale(false);
-                            }}
+                            onValueChange={(id) => setSelectedTrackId(id)}
                         />
                     </div>
                 </div>
@@ -96,65 +90,14 @@ export function TrackCard({ data, scope, onScopeChange }: TrackCardProps) {
                     />
                 )}
 
-                {/* Meetings sit alongside whatever phase is current — they aren't a
-                    window, so they never compete for the phase slot. */}
-                <SurfaceCard static className="flex h-full flex-col p-4 sm:p-5">
-                    <div className="mb-3 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                                <Video className="h-3.5 w-3.5" />
-                            </div>
-                            <div>
-                                <h3 className="text-sm font-semibold text-text">Meetings</h3>
-                                <p className="text-[11px] text-textSecondary">Supervision cadence</p>
-                            </div>
-                        </div>
-                        {meetings.staleCount > 0 && (
-                            <Badge variant="warning" size="sm">
-                                {meetings.staleCount} overdue
-                            </Badge>
-                        )}
-                    </div>
-
-                    <div className="flex items-baseline justify-between">
-                        <div>
-                            <span className="font-heading text-xl font-bold tabular-nums text-text">
-                                {meetings.avgPerUnit}
-                            </span>
-                            <p className="mt-0.5 text-[11px] text-textSecondary">avg per project</p>
-                        </div>
-                        {meetings.staleCount > 0 && (
-                            <button
-                                type="button"
-                                onClick={() => setShowStale(v => !v)}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                            >
-                                {showStale ? 'Hide' : 'See which'}
-                                {showStale ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                            </button>
-                        )}
-                    </div>
-
-                    {showStale && (
-                        <div className="mt-3 border-t border-border pt-3">
-                            <p className="mb-2 text-xs text-textSecondary">
-                                No meeting logged in the last three weeks:
-                            </p>
-                            <ul className="space-y-1">
-                                {meetings.staleUnitNames.map(name => (
-                                    <li key={name} className="text-sm text-text">{name}</li>
-                                ))}
-                                {meetings.staleUnitNamesTruncated && (
-                                    <li className="text-xs text-textSecondary">and more…</li>
-                                )}
-                            </ul>
-                        </div>
-                    )}
-                </SurfaceCard>
-            </div>
-
-            <div className="border-t border-border p-5 sm:p-6">
-                <TrackDomCard dom={track.dom} />
+                {hasDom ? (
+                    <TrackDomCard dom={track.dom} />
+                ) : (
+                    <DashedEmptyRegion
+                        title="No mark distribution yet"
+                        description="Assessment components appear here once the track DOM is configured."
+                    />
+                )}
             </div>
         </section>
     );

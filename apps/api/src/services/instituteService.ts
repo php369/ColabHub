@@ -5,6 +5,7 @@ import { Institute, IInstitute, IIdFormat, InstituteAccessState } from '../model
 import { User } from '../models/User';
 import { Term } from '../models/Term';
 import { TermTrack } from '../models/TermTrack';
+import { Project } from '../models/Project';
 import { logger } from '../utils/logger';
 import { matchesAnyDomain } from '../utils/emailDomain';
 import { CustomError } from '../middleware/errorHandler';
@@ -384,6 +385,13 @@ export interface InstituteFleetStat {
   activeTermCount: number;
   /** Users created in the last 7 days — a lightweight "growth" signal (G6). */
   recentSignups: number;
+  /** Finalized tracks on active terms. */
+  activeTrackCount: number;
+  /** All projects for this institute. */
+  projectCount: number;
+  plan?: IInstitute['plan'];
+  seatLimit?: number;
+  accessState?: InstituteAccessState;
 }
 
 /**
@@ -399,10 +407,15 @@ export async function getInstituteFleetStats(): Promise<InstituteFleetStat[]> {
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
   return Promise.all(institutes.map(async (institute) => {
-    const [userCount, activeTermCount, recentSignups] = await Promise.all([
+    const activeTermIds = await Term.find({ instituteId: institute._id, status: 'active' }).distinct('_id');
+    const [userCount, activeTermCount, recentSignups, activeTrackCount, projectCount] = await Promise.all([
       User.countDocuments({ instituteId: institute._id }),
-      Term.countDocuments({ instituteId: institute._id, status: 'active' }),
+      activeTermIds.length,
       User.countDocuments({ instituteId: institute._id, createdAt: { $gte: sevenDaysAgo } }),
+      activeTermIds.length > 0
+        ? TermTrack.countDocuments({ termId: { $in: activeTermIds }, status: 'finalized' })
+        : 0,
+      Project.countDocuments({ instituteId: institute._id }),
     ]);
     return {
       instituteId: institute._id.toString(),
@@ -412,6 +425,11 @@ export async function getInstituteFleetStats(): Promise<InstituteFleetStat[]> {
       userCount,
       activeTermCount,
       recentSignups,
+      activeTrackCount,
+      projectCount,
+      plan: institute.plan,
+      seatLimit: institute.seatLimit,
+      accessState: institute.accessState,
     };
   }));
 }

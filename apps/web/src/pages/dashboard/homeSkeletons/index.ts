@@ -6,4 +6,4 @@ export { TrackCardSkeleton } from './TrackCardSkeleton';
 export { CompactCardSkeleton } from './CompactCardSkeleton';
 export { CompactMetricStrip } from './CompactMetricStrip';
 export type { CompactMetric } from './CompactMetricStrip';
-export { OnboardingFunnel } from './OnboardingFunnel';
+export { OnboardingPipeline } from './OnboardingPipeline';

@@ -12,14 +12,18 @@ export interface CompactMetric {
 interface CompactMetricStripProps {
     metrics: CompactMetric[];
     className?: string;
+    /** Row for horizontal strips; column stacks metrics to fill a side panel. */
+    layout?: 'row' | 'column';
 }
 
-/** Space-efficient inline KPI row — for simple counts, not hero cards. */
-export function CompactMetricStrip({ metrics, className }: CompactMetricStripProps) {
+/** Space-efficient KPI strip — row or stacked column. */
+export function CompactMetricStrip({ metrics, className, layout = 'row' }: CompactMetricStripProps) {
     return (
         <div
             className={cn(
-                'flex flex-wrap gap-2 sm:gap-3',
+                layout === 'column'
+                    ? 'flex flex-col gap-2 sm:gap-2.5'
+                    : 'flex flex-wrap gap-2 sm:gap-3',
                 className
             )}
         >
@@ -28,7 +32,10 @@ export function CompactMetricStrip({ metrics, className }: CompactMetricStripPro
                 return (
                     <div
                         key={metric.label}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2.5 sm:min-w-[160px] sm:flex-none sm:px-4"
+                        className={cn(
+                            'flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2.5 sm:px-4',
+                            layout === 'column' ? 'flex-1' : 'flex-1 sm:min-w-[160px] sm:flex-none'
+                        )}
                     >
                         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
                             <Icon className="h-3.5 w-3.5" />

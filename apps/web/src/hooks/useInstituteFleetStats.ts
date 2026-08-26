@@ -10,6 +10,11 @@ export interface InstituteFleetStat {
   userCount: number;
   activeTermCount: number;
   recentSignups: number;
+  activeTrackCount: number;
+  projectCount: number;
+  plan?: 'standard' | 'institution';
+  seatLimit?: number;
+  accessState?: string;
 }
 
 /** G6: per-institute breakdown for the admin fleet view. */

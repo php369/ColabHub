@@ -1,6 +1,6 @@
 import { Skeleton } from '../../../components/ui/skeleton';
 
-/** Mirrors the shared Track Card shell — header, timeline, two-column body, DOM footer. */
+/** Mirrors the shared Track Card shell — header, timeline, phase + DOM grid. */
 export function TrackCardSkeleton() {
     return (
         <section className="overflow-hidden rounded-lg border border-border bg-surface">
@@ -30,14 +30,12 @@ export function TrackCardSkeleton() {
                     <Skeleton className="h-1.5 w-full rounded-full" />
                 </div>
                 <div className="rounded-lg border border-border p-5 space-y-3">
-                    <Skeleton className="h-5 w-24 rounded-lg" />
-                    <Skeleton className="h-8 w-12 rounded-lg" />
+                    <Skeleton className="h-5 w-36 rounded-lg" />
+                    <Skeleton className="h-2.5 w-full rounded-full" />
+                    {[1, 2, 3].map(j => (
+                        <Skeleton key={j} className="h-8 w-full rounded-md" />
+                    ))}
                 </div>
-            </div>
-
-            <div className="border-t border-border p-5 sm:p-6 space-y-3">
-                <Skeleton className="h-4 w-36 rounded-lg" />
-                <Skeleton className="h-2.5 w-full rounded-full" />
             </div>
         </section>
     );
