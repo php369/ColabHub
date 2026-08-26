@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
-import { ArrowLeft, ArrowRight, Building2, Info, Loader2, Mail, Phone, ShieldAlert, ShieldCheck, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, Check, Info, Loader2, Mail, Phone, ShieldAlert, ShieldCheck, User } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { useApiMutation } from '../../../hooks/api/useApiQuery';
 import { TurnstileWidget } from '../../../components/common/TurnstileWidget';
@@ -120,6 +121,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
 
   const [phoneVerified, setPhoneVerified] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
 
   const currentStep = STEPS[stepIndex];
   const set = <K extends keyof WizardForm>(key: K, value: WizardForm[K]) => setForm((prev) => ({ ...prev, [key]: value }));
@@ -273,6 +275,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
     if (!emailVerified) { toast.error('Please verify the contact email address'); goToStep('contact', -1); return; }
     if (Object.keys(idFormatErrors).length > 0) { toast.error('Please fix the ID formats'); goToStep('idFormats', -1); return; }
     if (Object.keys(billingErrors).length > 0) { toast.error('Please fix the billing details'); goToStep('billing', -1); return; }
+    if (!agreedToTerms) { toast.error('Please agree to the Terms of Service and Privacy Policy'); return; }
 
     setIsSubmitting(true);
     try {
@@ -682,6 +685,41 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                               </div>
                             </ReviewSection>
                           </div>
+                          <div
+                            className="flex items-start gap-3 select-none cursor-pointer"
+                            onClick={() => setAgreedToTerms((v) => !v)}
+                          >
+                            <span
+                              className={cn(
+                                'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors',
+                                agreedToTerms ? 'border-[#B85C38] bg-[#B85C38]' : 'border-[#D8D2C6] bg-white'
+                              )}
+                            >
+                              {agreedToTerms && <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} />}
+                            </span>
+                            <p className="text-[13px] font-medium leading-relaxed text-[#7A736A]">
+                              I agree to the{' '}
+                              <Link
+                                to="/terms"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="font-semibold text-[#2E2A26] underline hover:text-[#B85C38] transition-colors"
+                              >
+                                Terms of Service
+                              </Link>
+                              {' '}and{' '}
+                              <Link
+                                to="/privacy"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="font-semibold text-[#2E2A26] underline hover:text-[#B85C38] transition-colors"
+                              >
+                                Privacy Policy
+                              </Link>.
+                            </p>
+                          </div>
                           <TurnstileWidget onVerify={setTurnstileToken} />
                         </div>
                       )}
@@ -704,7 +742,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                       <button
                         type="button"
                         onClick={handleSubmit}
-                        disabled={isSubmitting}
+                        disabled={isSubmitting || !agreedToTerms}
                         className={funnelCtaPrimary('flex-1 disabled:opacity-60')}
                       >
                         {isSubmitting
