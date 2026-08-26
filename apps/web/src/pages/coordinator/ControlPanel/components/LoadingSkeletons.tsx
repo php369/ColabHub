@@ -187,7 +187,7 @@ export function WizardSkeleton({ stepCount = 4 }: { stepCount?: number }) {
                 </div>
             </div>
             <div className="flex min-h-0 flex-1 flex-col gap-5 lg:flex-row lg:gap-6">
-                <aside className="hidden h-full w-64 shrink-0 flex-col gap-4 border-r border-border pr-5 lg:flex xl:w-72">
+                <aside className="hidden h-full w-64 shrink-0 flex-col gap-4 pr-2 lg:flex xl:w-72">
                     <Skeleton className="h-14 rounded-lg" />
                     <div className="space-y-2">
                         {Array.from({ length: stepCount }, (_, i) => (

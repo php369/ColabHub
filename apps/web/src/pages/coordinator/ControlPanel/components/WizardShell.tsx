@@ -53,7 +53,7 @@ function StepIcon({
     return (
         <div
             className={cn(
-                'relative z-[1] flex shrink-0 items-center justify-center rounded-lg font-semibold',
+                'relative z-[2] flex shrink-0 items-center justify-center rounded-lg font-semibold',
                 compact ? 'h-8 w-8' : 'h-10 w-10',
                 !showColor && 'bg-surfaceAlt text-textSecondary',
             )}
@@ -123,10 +123,15 @@ export function WizardShell({
 
             <div className="flex min-h-0 flex-1 flex-col gap-5 lg:flex-row lg:gap-6">
                 {/* Desktop — vertical step rail */}
-                <aside className="hidden h-full w-64 shrink-0 flex-col gap-4 border-r border-border pr-5 xl:w-72 lg:flex">
+                <aside className="hidden h-full w-64 shrink-0 flex-col gap-4 pr-2 xl:w-72 lg:flex">
                     <ISTClock />
-                    <nav className="relative min-h-0 flex-1 space-y-1 overflow-y-auto" aria-label="Wizard steps">
-                        <div className="absolute bottom-3 left-[1.1875rem] top-3 w-px bg-border" aria-hidden />
+                    <nav className="relative min-h-0 flex-1 overflow-y-auto" aria-label="Wizard steps">
+                        {/* Line runs behind icon centres only — not through step labels or card bg */}
+                        <div className="pointer-events-none absolute inset-x-0 top-7 bottom-7 flex px-2" aria-hidden>
+                            <div className="relative w-10">
+                                <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-border" />
+                            </div>
+                        </div>
                         {steps.map((step, index) => {
                             const isActive = currentStep === index;
                             const isCompleted = index < currentStep;
@@ -137,16 +142,15 @@ export function WizardShell({
                                     type="button"
                                     onClick={() => onStepClick(index)}
                                     className={cn(
-                                        'relative flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors duration-200',
+                                        'relative flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors duration-200',
                                         isActive && 'bg-surface ring-1 ring-border',
                                         !isActive && 'hover:bg-surfaceAlt/80',
-                                        !isActive && !isCompleted && 'opacity-75',
                                     )}
                                 >
                                     <StepIcon step={step} index={index} currentStep={currentStep} />
                                     <span
                                         className={cn(
-                                            'relative z-[1] truncate text-sm font-medium',
+                                            'relative z-[1] min-w-0 flex-1 truncate text-sm font-medium',
                                             isActive ? 'text-text' : 'text-textSecondary',
                                         )}
                                     >
