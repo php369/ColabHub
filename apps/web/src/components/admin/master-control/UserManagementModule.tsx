@@ -174,10 +174,15 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                 if (isInstituteAdminViewer) {
                     // Only reachable when isEditingSelf (the checkbox below is hidden
                     // otherwise) — the self endpoint ignores any target id anyway.
+                    // Hard reload on success (not a soft cache invalidation), same
+                    // reasoning as the transfer flow below and the Sidebar's own
+                    // coordinator-flag grant: a self role/flag change re-derives
+                    // nav, dashboard, and capabilities from scratch, not piecemeal.
                     await selfCoordinatorFlagMutation.mutateAsync(grantCoordinator);
-                } else {
-                    await coordinatorFlagMutation.mutateAsync({ userId: currentUser._id, isCoordinator: grantCoordinator });
+                    window.location.reload();
+                    return;
                 }
+                await coordinatorFlagMutation.mutateAsync({ userId: currentUser._id, isCoordinator: grantCoordinator });
             }
             setIsEditModalOpen(false);
         } catch {

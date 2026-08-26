@@ -99,7 +99,7 @@ const GlassSurface = ({
 };
 
 export function Sidebar() {
-  const { user, updateUser } = useAuth();
+  const { user } = useAuth();
   const { instituteName, isLoading } = useInstituteInfo();
   const location = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -115,21 +115,18 @@ export function Sidebar() {
   const navColors = getRoleNavColors(activeRole);
   const activeColorIndex = getActiveNavColorIndex(activeRole, location.pathname);
 
-  // MD14: institute-admin's own self-service coordinator-flag toggle. Always
-  // self-targeted (no user id in the request) — the global-admin equivalent
-  // lives in Master Control's User Management edit-role modal.
-  const coordinatorFlagMutation = useApiMutation<{ user: { isCoordinator?: boolean } }, boolean>(
+  // MD14: institute-admin's own self-service coordinator-flag *grant* only —
+  // always self-targeted (no user id in the request). Revoking it is a
+  // Master Control action instead (uncheck the box on their own row there),
+  // not duplicated here. A self-role change hard-reloads on success (same
+  // reasoning as the institute-admin transfer flow) so every bit of state
+  // derived from the old role/flag — nav, capabilities, this very menu —
+  // re-derives from scratch instead of being patched piecemeal client-side.
+  const coordinatorFlagMutation = useApiMutation<unknown, boolean>(
     (nextIsCoordinator) => apiClient.patch('/institutes/me/coordinator-flag', { isCoordinator: nextIsCoordinator }),
     {
-      onSuccess: (data, nextIsCoordinator) => {
-        updateUser({ isCoordinator: data?.user?.isCoordinator ?? nextIsCoordinator });
-        if (!nextIsCoordinator) {
-          // Losing the flag while "Coordinator" was the active dashboard would
-          // otherwise strand the nav on a view the user can no longer switch
-          // back to from — snap back to the Institute Admin dashboard.
-          setActiveDashboard('institute-admin');
-        }
-        toast.success(nextIsCoordinator ? 'Coordinator access enabled.' : 'Coordinator access removed.');
+      onSuccess: () => {
+        window.location.reload();
       },
     }
   );
@@ -304,13 +301,18 @@ export function Sidebar() {
   // MD14: institute-admin's own dual-role affordances, rendered identically
   // in both the desktop and mobile profile menus below. A pure JSX variable
   // (not a nested component) so it doesn't remount on every Sidebar render.
+  // Revoking the flag is deliberately NOT offered here — that's a Master
+  // Control action (uncheck the box on their own row there) — this menu only
+  // ever grants it, or switches dashboards once it's already granted.
   const coordinatorMenuItems = user?.role === 'institute-admin' ? (
     <>
       {user.isCoordinator && (
         <button
           onClick={() => {
             setActiveDashboard(activeRole === 'coordinator' ? 'institute-admin' : 'coordinator');
-            setIsProfileMenuOpen(false);
+            // Hard reload, same reasoning as the coordinator-flag grant below —
+            // nav/dashboard/this menu's own labels all re-derive from scratch.
+            window.location.reload();
           }}
           className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
         >
@@ -318,21 +320,20 @@ export function Sidebar() {
           {activeRole === 'coordinator' ? 'Switch to Admin' : 'Switch to Coordinator'}
         </button>
       )}
-      <button
-        onClick={() => {
-          coordinatorFlagMutation.mutate(!user.isCoordinator);
-          setIsProfileMenuOpen(false);
-        }}
-        disabled={coordinatorFlagMutation.isPending}
-        className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {coordinatorFlagMutation.isPending ? (
-          <Loader2 className="w-4 h-4 animate-spin" />
-        ) : (
-          <UserCog className="w-4 h-4" />
-        )}
-        {user.isCoordinator ? 'Remove Coordinator Access' : 'Become a Coordinator'}
-      </button>
+      {!user.isCoordinator && (
+        <button
+          onClick={() => coordinatorFlagMutation.mutate(true)}
+          disabled={coordinatorFlagMutation.isPending}
+          className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {coordinatorFlagMutation.isPending ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <UserCog className="w-4 h-4" />
+          )}
+          Become a Coordinator
+        </button>
+      )}
     </>
   ) : null;
 
@@ -546,7 +547,7 @@ export function Sidebar() {
               </p>
               <div className="flex items-center">
                 <span className="text-xs text-textSecondary capitalize">
-                  {user?.role || 'user'}
+                  {activeRole || 'user'}
                 </span>
               </div>
             </div>
@@ -741,7 +742,7 @@ export function Sidebar() {
                       </p>
                       <div className="flex items-center">
                         <span className="text-xs text-textSecondary capitalize">
-                          {user?.role || 'user'}
+                          {activeRole || 'user'}
                         </span>
                       </div>
                     </div>
