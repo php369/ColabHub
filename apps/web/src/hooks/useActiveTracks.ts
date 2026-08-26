@@ -87,8 +87,8 @@ export function useActiveTracks(instituteId?: string | null) {
 
 /**
  * Which of the given tracks currently have an open 'proposal' window — the
- * DOM-driven replacement for the legacy useWindowStatus().isProposalOpen(),
- * which matched on a `projectType` field the Window model dropped in P1.
+ * DOM-driven replacement for the legacy `isProposalOpen()` helper, which
+ * matched on a `projectType` field the Window model dropped in P1.
  * Uses its own cache key (`proposalOpen`) — never share with the raw window
  * list key or a boolean will poison array consumers.
  */

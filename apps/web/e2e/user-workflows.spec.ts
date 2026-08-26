@@ -8,7 +8,7 @@ import { test, expect } from '@playwright/test';
 test.describe('Student Workflow: Complete Assessment Submission', () => {
   test('student can view, submit, and check grade for assessment', async ({ page }) => {
     // Step 1: Navigate to assessments page
-    await page.goto('/assessments');
+    await page.goto('/dashboard/assessment');
     await page.waitForLoadState('networkidle');
 
     // Step 2: View assessment list
@@ -102,7 +102,7 @@ test.describe('Student Workflow: Complete Assessment Submission', () => {
 test.describe('Faculty Workflow: Create Assessment and Grade Submissions', () => {
   test('faculty can create assessment with Google Meet integration', async ({ page }) => {
     // Navigate to create assessment page
-    await page.goto('/assessments/create');
+    await page.goto('/dashboard/assessment');
     await page.waitForLoadState('networkidle');
 
     // Look for assessment form

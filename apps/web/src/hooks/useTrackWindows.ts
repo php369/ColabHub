@@ -15,10 +15,8 @@ export interface TrackWindow {
 }
 
 /**
- * DOM-driven window status for a single track (P5). Unlike the legacy
- * useWindowStatus()/windowChecker.ts (still used by the out-of-scope faculty
- * ProjectsPage), this hook keys entirely off trackId + DOM componentKey — no
- * projectType/assessmentType enums.
+ * DOM-driven window status for a single track (P5). Keys entirely off
+ * trackId + DOM componentKey — no projectType/assessmentType enums.
  */
 export function useTrackWindows(trackId: string | undefined) {
   const [windows, setWindows] = useState<TrackWindow[]>([]);

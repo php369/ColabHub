@@ -1,5 +1,6 @@
 import { FileText, ExternalLink, ClipboardList } from 'lucide-react';
-import { GlassCard, Badge } from './ui';
+import { Badge } from './ui/Badge';
+import { SurfaceCard } from './ui/SurfaceCard';
 import { DomComponent } from '../types/track';
 
 interface RubricsViewerProps {
@@ -37,7 +38,7 @@ export function RubricsViewer({ components, className }: RubricsViewerProps) {
       </div>
       <div className="space-y-3">
         {withRubrics.map(component => (
-          <GlassCard key={component.key} variant="subtle" className="p-4" hoverEffect={false}>
+          <SurfaceCard key={component.key} static className="bg-surfaceAlt p-4">
             <div className="flex items-center gap-2 mb-2">
               <span className="font-medium text-sm text-text">{component.name}</span>
               <Badge className="text-[10px] capitalize">{component.kind}</Badge>
@@ -57,7 +58,7 @@ export function RubricsViewer({ components, className }: RubricsViewerProps) {
                 </a>
               )}
             </div>
-          </GlassCard>
+          </SurfaceCard>
         ))}
       </div>
     </div>

@@ -206,7 +206,7 @@ const ProjectRegistryModule = ({ instituteId, stickyOffset }: ProjectRegistryPro
             <div className="px-8 pt-16 pb-8">
                 <div className="flex justify-between items-start mb-6">
                     <div className="min-w-0">
-                        <h2 className="text-2xl font-black text-text leading-tight break-words">
+                        <h2 className="text-2xl font-bold text-text leading-tight break-words">
                             {project.title}
                         </h2>
                         <p className="text-base font-medium text-textSecondary mt-1 flex items-center gap-2 flex-wrap">

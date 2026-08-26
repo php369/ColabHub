@@ -4,8 +4,8 @@ module.exports = {
       url: [
         'http://localhost:5173',
         'http://localhost:5173/dashboard',
-        'http://localhost:5173/assessments',
-        'http://localhost:5173/profile',
+        'http://localhost:5173/dashboard/assessment',
+        'http://localhost:5173/dashboard/profile',
       ],
       startServerCommand: 'npm run dev',
       startServerReadyPattern: 'Local:.*http://localhost:5173',

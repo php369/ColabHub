@@ -5,7 +5,7 @@ test.describe('Performance Tests', () => {
     const pages = [
       { path: '/', name: 'Home' },
       { path: '/dashboard', name: 'Dashboard' },
-      { path: '/assessments', name: 'Assessments' }
+      { path: '/dashboard/assessment', name: 'Assessments' }
     ];
 
     for (const pageInfo of pages) {
@@ -116,7 +116,7 @@ test.describe('Performance Tests', () => {
     });
 
     const startTime = Date.now();
-    await page.goto('/assessments');
+    await page.goto('/dashboard/assessment');
     await page.waitForLoadState('networkidle');
     
     const renderTime = Date.now() - startTime;
@@ -232,7 +232,7 @@ test.describe('Performance Tests', () => {
       console.log(`Initial memory usage: ${(initialMemory.usedJSHeapSize / 1024 / 1024).toFixed(2)} MB`);
       
       // Navigate through several pages
-      const pages = ['/dashboard', '/assessments', '/'];
+      const pages = ['/dashboard', '/dashboard/assessment', '/'];
       
       for (const pagePath of pages) {
         try {

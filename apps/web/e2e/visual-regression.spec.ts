@@ -37,7 +37,7 @@ test.describe('Visual Regression Tests', () => {
   });
 
   test('assessments page visual snapshot', async ({ page }) => {
-    await page.goto('/assessments');
+    await page.goto('/dashboard/assessment');
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(1000);
     

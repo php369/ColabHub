@@ -17,7 +17,7 @@ import { NotificationRow } from '../../components/notifications/NotificationRow'
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { SkeletonList } from '../../components/ui/skeletons';
-import { EmptyState } from '../../components/ui/EmptyState';
+import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 
 const PAGE_SIZE = 20;
@@ -113,26 +113,21 @@ export function NotificationsPage() {
           {listQuery.isLoading ? (
             <SkeletonList count={5} className="py-2" />
           ) : listQuery.isError ? (
-            <EmptyState
+            <DashedEmptyRegion
               variant="error"
-              size="md"
-              title="Couldn't load notifications"
+              title="Could not load notifications"
               description="Something went wrong while fetching your notifications."
               action={
                 <Button size="sm" onClick={() => listQuery.refetch()} className="gap-2">
                   <RotateCw className="h-4 w-4" /> Retry
                 </Button>
               }
-              className="py-12"
             />
           ) : items.length === 0 ? (
-            <EmptyState
-              variant="empty"
-              size="md"
+            <DashedEmptyRegion
               icon={Bell}
               title="You're all caught up"
-              description="When something needs your attention — applications, meetings, grades — it'll show up here."
-              className="py-14"
+              description="When something needs your attention — applications, meetings, grades — it will show up here."
             />
           ) : (
             <ul className="space-y-2 sm:space-y-2.5">

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Accessibility Tests', () => {
   test('should have proper heading hierarchy', async ({ page }) => {
-    const pages = ['/', '/dashboard', '/assessments'];
+    const pages = ['/', '/dashboard', '/dashboard/assessment'];
     
     for (const pagePath of pages) {
       try {
@@ -60,7 +60,7 @@ test.describe('Accessibility Tests', () => {
   });
 
   test('should have proper form labels', async ({ page }) => {
-    const pages = ['/assessments/create', '/'];
+    const pages = ['/dashboard/assessment', '/'];
     
     for (const pagePath of pages) {
       try {

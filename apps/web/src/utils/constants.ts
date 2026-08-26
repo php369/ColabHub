@@ -19,10 +19,6 @@ export const ROUTES = {
   SUBMISSION: '/dashboard/submission',
   ASSESSMENT: '/dashboard/assessment',
   MEETINGS: '/dashboard/meetings',
-  ASSESSMENTS: '/dashboard/assessments',
-  ASSESSMENT_DETAIL: '/dashboard/assessments/:id',
-  SUBMISSIONS: '/dashboard/submissions',
-  SUBMISSION_DETAIL: '/dashboard/submissions/:id',
 
   FACULTY_PROJECTS: '/dashboard/projects',
 

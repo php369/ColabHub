@@ -52,6 +52,7 @@ export function CalendarCallbackPage() {
   useEffect(() => {
     if (hasRun.current) return;
     hasRun.current = true;
+    let cancelled = false;
 
     const run = async () => {
       const code = searchParams.get('code');
@@ -59,28 +60,34 @@ export function CalendarCallbackPage() {
       const error = searchParams.get('error');
 
       if (error || !code || !state) {
-        navigate(`${returnPath}?calendar=denied`, { replace: true });
+        if (!cancelled) navigate(`${returnPath}?calendar=denied`, { replace: true });
         return;
       }
 
       try {
         await api.post('/google-calendar/exchange', { code, state });
+        if (cancelled) return;
         setStatus('done');
         queryClient.invalidateQueries({ queryKey: queryKeys.settings.calendarStatus() });
         navigate(`${returnPath}?calendar=connected`, { replace: true });
       } catch {
-        navigate(`${returnPath}?calendar=error`, { replace: true });
+        if (!cancelled) navigate(`${returnPath}?calendar=error`, { replace: true });
       }
     };
 
-    run();
+    void run();
+    return () => {
+      cancelled = true;
+    };
   }, [searchParams, navigate, queryClient, returnPath]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center">
-      <div className="text-center space-y-4">
-        <Loader2 className="w-8 h-8 animate-spin mx-auto text-cyan-600" />
-        <p className="text-slate-500">{status === 'working' ? 'Connecting your Google Calendar...' : 'Redirecting...'}</p>
+    <div className="flex min-h-screen items-center justify-center bg-background">
+      <div className="space-y-4 text-center">
+        <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
+        <p className="text-sm text-textSecondary">
+          {status === 'working' ? 'Connecting your Google Calendar…' : 'Redirecting…'}
+        </p>
       </div>
     </div>
   );

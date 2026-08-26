@@ -3,9 +3,9 @@ module.exports = {
     collect: {
       url: [
         'http://localhost:4173/',
-        'http://localhost:4173/projects',
+        'http://localhost:4173/login',
+        'http://localhost:4173/privacy',
         'http://localhost:4173/dashboard',
-        'http://localhost:4173/auth/login'
       ],
       startServerCommand: 'npm run preview',
       startServerReadyPattern: 'Local:',

@@ -40,8 +40,6 @@ import { LandingPage } from './pages/public/LandingPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { AuthCallbackPage } from './pages/auth/AuthCallbackPage';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
-import { AssessmentsPage } from './pages/assessments/AssessmentsPage';
-import { SubmissionsPage } from './pages/submissions/SubmissionsPage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 
 // Dev-only — dynamic import keeps the devtools package out of the production
@@ -149,8 +147,6 @@ function DashboardRoutes() {
   return (
     <Routes location={location}>
       <Route path="/" element={<DashboardPage />} />
-      <Route path="/assessments" element={<AssessmentsPage />} />
-      <Route path="/submissions" element={<SubmissionsPage />} />
       <Route path="/notifications" element={<NotificationsPage />} />
       <Route path="/profile" element={<ProfilePage />} />
       <Route path="/settings" element={<SettingsPage />} />

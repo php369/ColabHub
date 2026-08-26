@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Assessment Management', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/assessments');
+    await page.goto('/dashboard/assessment');
   });
 
   test('should display assessments list', async ({ page }) => {
@@ -184,7 +184,7 @@ test.describe('Assessment Management', () => {
       });
     });
 
-    await page.goto('/assessments');
+    await page.goto('/dashboard/assessment');
     await page.waitForLoadState('networkidle');
 
     // Look for empty state message
@@ -205,7 +205,7 @@ test.describe('Assessment Management', () => {
 test.describe('Assessment Creation (Faculty)', () => {
   test.beforeEach(async ({ page }) => {
     // This would typically require faculty authentication
-    await page.goto('/assessments/create');
+    await page.goto('/dashboard/assessment');
   });
 
   test('should display assessment creation form', async ({ page }) => {

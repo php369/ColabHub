@@ -1,5 +1,7 @@
 import { PieChart } from 'lucide-react';
-import { GlassCard, Badge, Progress } from './ui';
+import { Badge } from './ui/Badge';
+import { Progress } from './ui/Progress';
+import { SurfaceCard } from './ui/SurfaceCard';
 import { DomComponent } from '../types/track';
 
 interface DomDistributionProps {
@@ -23,7 +25,7 @@ interface DomDistributionProps {
  * actually need on the home page day-to-day: which components make up the
  * grade and how the weight is split, not the grading rubric text. DOM-driven,
  * no hardcoded component names (mirrors RubricsViewer's approach). Single
- * `GlassCard` with the icon+title row inside it (matching the Home page's
+ * `SurfaceCard` with the icon+title row inside it (matching the Home page's
  * other cards — Team/Faculty/Project — rather than a heading floating above
  * a separate card).
  */
@@ -34,7 +36,7 @@ export function DomDistribution({ dom, className, compact }: DomDistributionProp
   const totalWeight = components.reduce((sum, c) => sum + c.convertedWeight, 0);
 
   return (
-    <GlassCard className={className ? `p-6 ${className}` : 'p-6'} hoverEffect={false}>
+    <SurfaceCard static className={className ? `p-6 ${className}` : 'p-6'}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-4">
         <PieChart className="w-4 h-4 text-primary shrink-0" />
         <h3 className="text-sm font-semibold text-text">Mark Distribution</h3>
@@ -65,6 +67,6 @@ export function DomDistribution({ dom, className, compact }: DomDistributionProp
           );
         })}
       </div>
-    </GlassCard>
+    </SurfaceCard>
   );
 }

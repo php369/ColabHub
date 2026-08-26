@@ -1,8 +1,4 @@
 // Base UI Components
-export { CustomCursor } from './CustomCursor';
-export { GlassCard } from './GlassCard';
-export { GlowButton } from './GlowButton';
-export { GradientBorderBox } from './GradientBorderBox';
 export { Input } from './Input';
 export { Badge } from './Badge';
 export { Button } from './Button';
@@ -11,7 +7,6 @@ export { Textarea } from './Textarea';
 export { Progress } from './Progress';
 export { Modal } from './Modal';
 export { Breadcrumb } from './Breadcrumb';
-export { CommandPalette } from './CommandPalette';
 export { RichTextEditor } from './RichTextEditor';
 export { NumericStepper } from './NumericStepper';
 export { Separator } from './Separator';
@@ -20,7 +15,6 @@ export { ContactLink } from './ContactLink';
 // Interactive Components
 export { AnimatedCounter } from './AnimatedCounter';
 export { ProgressIndicator } from './ProgressIndicator';
-export { QuickActionCard } from './QuickActionCard';
 
 // Shadcn Primitives
 export * from './skeleton';

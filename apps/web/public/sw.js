@@ -96,8 +96,8 @@ self.addEventListener('fetch', (event) => {
   } else if (url.pathname.match(/\.(js|css|png|jpg|jpeg|gif|svg|woff2?|ttf|eot)$/)) {
     // Static assets - cache first
     event.respondWith(handleStaticAsset(request));
-  } else if (url.pathname === '/' || url.pathname.startsWith('/dashboard') || 
-             url.pathname.startsWith('/assessments') || url.pathname.startsWith('/profile')) {
+  } else if (url.pathname === '/' || url.pathname.startsWith('/dashboard') ||
+             url.pathname.startsWith('/billing')) {
     // App routes - stale while revalidate
     event.respondWith(handleAppRoute(request));
   } else {

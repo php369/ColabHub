@@ -102,7 +102,7 @@
       "name": "Assessments",
       "short_name": "Assessments",
       "description": "View and manage assessments",
-      "url": "/assessments",
+      "url": "/dashboard/assessment",
       "icons": [
         {
           "src": "/icon-192x192.png",
@@ -114,7 +114,7 @@
       "name": "Profile",
       "short_name": "Profile",
       "description": "View and edit your profile",
-      "url": "/profile",
+      "url": "/dashboard/profile",
       "icons": [
         {
           "src": "/icon-192x192.png",

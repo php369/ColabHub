@@ -24,7 +24,7 @@ legible, not a wall of text.
 | V7 | View-only home + analytics + registry | DONE | 2026-08-26 | pending commit |
 | V8 | Profile + Settings merge | DONE | 2026-08-26 | pending commit |
 | V9 | Navigation-transition audit and polish | DONE | 2026-08-26 | pending commit |
-| V10 | Cross-cutting QA pass | TODO | | |
+| V10 | Cross-cutting QA pass | DONE | 2026-08-27 | pending commit |
 
 ---
 
@@ -1060,4 +1060,52 @@ wizard sizing/stepper, skeleton parity, empty-state canon, and hub tile tuning.
 **Viewports:** `__viewport.html` login + landing at 390/768/1024/1440 — iframe `scrollWidth−innerWidth ≤ 0`. Reduced-motion: code paths above; OS emulation not run in this headless session.
 
 **Verification:** `pnpm --filter web exec vitest run src/stores/authStore.test.ts` — 6 pass (incl. logout → `/`, not `/login`). `pnpm --filter web build:check` — green. No `apps/api` change. Owner: after signing in on 5173, confirm sidebar wordmark stays logged-in on `/`, then Sign out lands on `/` and Back does not flash the dashboard.
+
+### V10 — Cross-cutting QA pass (2026-08-27)
+
+**Prerequisite spot-check:** V9 `DONE` in this file (logout → `/`, bfcache `pageshow`, reduced-motion, enroll overlay failsafe).
+
+**V10.0 leftover inventory (grep, then act):**
+
+| Hit | Disposition |
+|---|---|
+| `InstituteEnrollLandingPage` `font-extrabold` + hardcoded `#2E2A26` | Fixed — `font-bold` + `FUNNEL_INK`; Institution-wide badge (not Popular) |
+| `font-black` IST clock + Feedback chip | Accepted — mono/data numerals, not display headings |
+| `GlassCard` live call sites | `DomDistribution` / `RubricsViewer` → `SurfaceCard`; barrel export removed |
+| Dead `GlassCard` consumers | Deleted with their exclusive files (`InstituteFleetSection`, `QuickActionCard`, assessments/submissions cluster, `NoAssignmentMessage`, `CommandPalette`, `GlowButton`) |
+| Dead routes `AssessmentsPage` / `SubmissionsPage` | Deleted; `App.tsx` + `ROUTES` cleaned; e2e/lighthouse/manifest/`sw.js` remapped to `/dashboard/assessment` and `/dashboard/profile` |
+| Unused CustomCursor / GradientBorderBox | Deleted (barrel-only leftovers) |
+| Notifications inbox | Dashed empty/error regions; British "Could not" / "it will" |
+| `CalendarCallbackPage` | Aligned to AuthCallback tokens + British ellipsis; effect abort on unmount |
+| `CalendarConnectCard` / `SessionExpiredOverlay` | Product tokens, `rounded-lg`, primary well (O3 overlay behaviour unchanged) |
+| `ProjectRegistryModule` sheet title | `font-black` → `font-bold` |
+| Funnel `#2E2A26` / cream | Accepted — `FUNNEL_INK`, not dashboard terracotta Tailwind keys |
+| Manrope/Geist woff2 | None on disk; comments in `index.css`/`index.html` only |
+| Doctor unused-file cluster | Deleted confirmed orphans (legacy CP `StatsCards`/`HeroMetrics`/`WindowsTimeline`/`useStats`, `groupService` web client, `windowChecker`/`useWindowStatus`, `AssessmentSkeleton`, `TimelineStatus`, `usePrefetch`, `useElementHeight`, `WindowStatusRow`, `codeGenerator`, `razorpayLegal`, `animations.ts`) |
+| `packages/config` SRM-AP + `/assessments` | Accepted — unused by `apps/web` |
+
+**V10.2 react-doctor:** score **42 / 100 Critical**, 429 files, 562 issues (51 errors). Ran with portable Node 22.16.0 (`npx` native bindings fail on the repo's Node 21.7.1).
+
+- **Fixed:** `CalendarCallbackPage` effect cleanup (`effect-needs-cleanup` / set-state-after-await); direct `Badge`/`Progress` imports (no barrel) on files this phase already touched.
+- **Accepted, no new refactor track:** 40 `no-layout-property-animation` (pre-existing Framer width/height); 5 `no-ref-current-in-render`; 2 `no-impure-state-updater` in onboarding OTP (already-rebuilt funnel; behaviour-changing to "fix"); remaining a11y/perf/maintainability warnings are codebase-wide.
+
+**V10.1 `__viewport.html` 390/768/1024/1440** on 5173 (iframe `scrollWidth − innerWidth ≤ 0` everywhere measured):
+
+| Surface | Dark | Light |
+|---|---|---|
+| `/` landing | pass (overflow −6) | pass (overflow −6; `dark` class off) |
+| `/login` | pass (0) | pass (0) |
+| `/privacy` `/terms` `/contact` `/cancellation` `/refund` | pass (−6) | LegalPageLayout inheritance; light not re-walked per page — public zone key is isolated |
+| `/enroll` picker | funnel cream (own tokens); overflow 0; Institution-wide badge | funnel stays light |
+| `/enroll?tier=standard` | skeleton, overflow 0 | funnel stays light |
+| `/verify/not-a-real-document` | "Document not found", overflow 0 | — |
+| `/dashboard` unauthenticated | → `/login` | — |
+| 404 `/this-is-not-a-route` | → `/login` | — |
+| 390 landing "Open menu" | click; overflow still −6 | — |
+
+**Not walked (no session in this browser):** student / faculty / coordinator / institute-admin / admin / view-only sidebar inventories; frozen-DNS modal; billing lockout; Notifications live inbox; Profile. Those role pages were signed off in V4–V8 / H2 / CP / M2. Owner: after signing in on 5173, spot-check home + Notifications + one ops tab per role in both dashboard themes.
+
+**V10.3:** only issues the sweep/doctor found in already-touched files (callback abort, dashed notifications, leftover dead-file deletes). No new visual system.
+
+**Verification:** `pnpm --filter web build:check` — green (2026-08-27). No `apps/api` change — no Render deploy needed before visual verify. This track ends here.
 

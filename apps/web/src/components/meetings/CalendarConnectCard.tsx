@@ -56,25 +56,25 @@ export function CalendarConnectCard() {
     <Card>
       <CardContent className="p-4 md:p-6 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
-          <div className="p-3 bg-cyan-50 text-cyan-600 rounded-xl border border-cyan-100 shrink-0">
-            <CalendarDays className="w-6 h-6" />
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-border bg-primary/10 text-primary">
+            <CalendarDays className="h-6 w-6" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-semibold text-slate-900 dark:text-slate-100">Google Calendar</h3>
-            <p className="text-sm text-slate-500">
-              {calendarConnected === null ? 'Checking status...' : calendarConnected
+            <h3 className="font-semibold text-text">Google Calendar</h3>
+            <p className="text-sm text-textSecondary">
+              {calendarConnected === null ? 'Checking status…' : calendarConnected
                 ? 'Connected — meetings sync automatically to your calendar.'
                 : 'Not connected — reconnect to keep meeting invites and sync working.'}
             </p>
           </div>
         </div>
         {calendarConnected ? (
-          <Button variant="outline" className="shrink-0 ml-auto text-red-600 border-red-200 hover:bg-red-50" onClick={() => setConfirmDisconnect(true)}>
-            <Unlink className="w-4 h-4 mr-2" /> Disconnect
+          <Button variant="outline" className="ml-auto shrink-0 text-error hover:border-error/30 hover:bg-error/10" onClick={() => setConfirmDisconnect(true)}>
+            <Unlink className="mr-2 h-4 w-4" /> Disconnect
           </Button>
         ) : (
-          <Button className="shrink-0 ml-auto bg-cyan-600 hover:bg-cyan-700 text-white" onClick={() => connectCalendar.mutate()} disabled={connectCalendar.isPending || calendarConnected === null}>
-            {connectCalendar.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-2" />}
+          <Button className="ml-auto shrink-0" onClick={() => connectCalendar.mutate()} disabled={connectCalendar.isPending || calendarConnected === null}>
+            {connectCalendar.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
             Connect
           </Button>
         )}

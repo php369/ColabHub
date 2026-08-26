@@ -72,7 +72,7 @@ export function VerifyDocumentPage() {
         {status === 'loading' && (
           <div className="flex flex-col items-center gap-3 py-10 text-textSecondary">
             <Loader2 className="w-6 h-6 animate-spin text-primary" />
-            <p className="text-sm">Verifying document...</p>
+            <p className="text-sm">Verifying document…</p>
           </div>
         )}
 

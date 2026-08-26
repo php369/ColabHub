@@ -7,6 +7,7 @@ import { useApiMutation } from '../../hooks/api/useApiQuery';
 import { TurnstileWidget } from '../../components/common/TurnstileWidget';
 import { Wordmark } from '../../components/common/Wordmark';
 import { InstituteOnboardingSkeleton } from './instituteOnboarding/InstituteOnboardingSkeleton';
+import { FUNNEL_INK } from '../../utils/funnelTheme';
 
 /**
  * M2/M6: the self-serve enrollment entry point. A tier arriving via `?tier=` (the landing
@@ -134,14 +135,14 @@ export function InstituteEnrollLandingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] px-4 py-14 sm:py-20">
+    <div className="min-h-screen px-4 py-14 sm:py-20" style={{ background: FUNNEL_INK.bg }}>
       <div className="mx-auto max-w-3xl">
         <div className="mb-3 flex items-center justify-center">
           <Wordmark />
         </div>
         <div className="text-center">
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-[#2E2A26] sm:text-3xl">Bring your institution onto ColabHub</h1>
-          <p className="mt-2 text-[14px] font-medium text-[#7A736A]">Pick the plan that fits your scale — you'll be set up in minutes.</p>
+          <h1 className="font-heading text-2xl font-bold tracking-tight sm:text-3xl" style={{ color: FUNNEL_INK.charcoal }}>Bring your institution onto ColabHub</h1>
+          <p className="mt-2 text-[14px] font-medium" style={{ color: FUNNEL_INK.sub }}>Pick the plan that fits your scale — you'll be set up in minutes.</p>
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -156,19 +157,25 @@ export function InstituteEnrollLandingPage() {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.35, ease: 'easeOut' }}
-                className={`relative rounded-2xl border p-6 text-left transition-colors disabled:opacity-60 ${
-                  isSelected ? 'border-[#B85C38] bg-[#FFF8F2] shadow-[0_12px_28px_-16px_rgba(184,92,56,0.4)]' : 'border-[#E7E0D4] bg-[#FFFDF9] hover:border-[#C9BFAF]'
-                }`}
+                className="relative rounded-lg border p-6 text-left transition-colors disabled:opacity-60"
+                style={
+                  isSelected
+                    ? { borderColor: FUNNEL_INK.terra, background: FUNNEL_INK.creamText, boxShadow: '0 12px 28px -16px rgba(184,92,56,0.4)' }
+                    : { borderColor: FUNNEL_INK.border, background: FUNNEL_INK.surface }
+                }
               >
                 {tier.popular && (
-                  <span className="absolute -top-2.5 right-5 flex items-center gap-1 rounded-full bg-[#B85C38] px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.06em] text-white">
-                    <Sparkles className="h-3 w-3" /> Popular
+                  <span
+                    className="absolute -top-2.5 right-5 flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.06em] text-white"
+                    style={{ background: FUNNEL_INK.terra }}
+                  >
+                    <Sparkles className="h-3 w-3" /> Institution-wide
                   </span>
                 )}
                 <div className="flex items-center justify-between">
-                  <h2 className="font-heading text-lg font-bold text-[#2E2A26]">{tier.name}</h2>
+                  <h2 className="font-heading text-lg font-bold" style={{ color: FUNNEL_INK.charcoal }}>{tier.name}</h2>
                   {isSelected && (
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#B85C38] text-white">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full text-white" style={{ background: FUNNEL_INK.terra }}>
                       {startMutation.isPending ? (
                         <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                       ) : (
@@ -178,19 +185,19 @@ export function InstituteEnrollLandingPage() {
                   )}
                 </div>
                 <p className="mt-3 flex items-baseline gap-1.5">
-                  <span className="font-heading text-2xl font-extrabold text-[#2E2A26]">{tier.price}</span>
-                  <span className="text-[12.5px] font-medium text-[#7A736A]">{tier.priceNote}</span>
+                  <span className="font-heading text-2xl font-bold" style={{ color: FUNNEL_INK.charcoal }}>{tier.price}</span>
+                  <span className="text-[12.5px] font-medium" style={{ color: FUNNEL_INK.sub }}>{tier.priceNote}</span>
                 </p>
-                <p className="mt-1 text-[12.5px] font-semibold text-[#B85C38]">{tier.seatNote}</p>
+                <p className="mt-1 text-[12.5px] font-semibold" style={{ color: FUNNEL_INK.terra }}>{tier.seatNote}</p>
                 <ul className="mt-4 space-y-1.5">
                   {tier.features.map((f) => (
-                    <li key={f} className="flex items-start gap-1.5 text-[12.5px] text-[#7A736A]">
-                      <Check className="mt-0.5 h-3 w-3 shrink-0 text-[#B85C38]" />
+                    <li key={f} className="flex items-start gap-1.5 text-[12.5px]" style={{ color: FUNNEL_INK.sub }}>
+                      <Check className="mt-0.5 h-3 w-3 shrink-0" style={{ color: FUNNEL_INK.terra }} />
                       {f}
                     </li>
                   ))}
                 </ul>
-                <span className="mt-4 flex items-center gap-1 text-[12.5px] font-bold text-[#B85C38]">
+                <span className="mt-4 flex items-center gap-1 text-[12.5px] font-bold" style={{ color: FUNNEL_INK.terra }}>
                   Select {tier.name} <ArrowRight className="h-3.5 w-3.5" />
                 </span>
               </motion.button>
@@ -201,12 +208,12 @@ export function InstituteEnrollLandingPage() {
         <div className="mt-8 flex flex-col items-center gap-3">
           <TurnstileWidget key={turnstileWidgetKey} onVerify={setTurnstileToken} />
           {selected && stuck && (
-            <p className="max-w-sm text-center text-[12px] text-[#BE4D3A]">
+            <p className="max-w-sm text-center text-[12px]" style={{ color: FUNNEL_INK.error }}>
               Taking longer than expected — check your connection or disable content blockers, then refresh.
             </p>
           )}
           {selected === 'institution' && !stuck && (
-            <p className="max-w-sm text-center text-[12px] text-[#A8A094]">
+            <p className="max-w-sm text-center text-[12px]" style={{ color: FUNNEL_INK.faint }}>
               No payment yet — submit your details and we'll price your plan before anything is charged.
             </p>
           )}
