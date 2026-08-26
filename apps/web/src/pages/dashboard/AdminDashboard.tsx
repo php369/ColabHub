@@ -164,8 +164,10 @@ export function AdminDashboard() {
                                 {
                                     icon: CreditCard,
                                     value: planName,
-                                    label: 'Plan',
-                                    hint: planLabel || (selected.accessState ? ACCESS_STATE_LABELS[selected.accessState] ?? selected.accessState : undefined),
+                                    label: planLabel || 'No seat cap set',
+                                    hint: selected.accessState
+                                        ? ACCESS_STATE_LABELS[selected.accessState] ?? selected.accessState
+                                        : undefined,
                                 },
                             ]}
                         />

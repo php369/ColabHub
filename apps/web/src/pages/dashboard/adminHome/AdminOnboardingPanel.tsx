@@ -21,7 +21,7 @@ export function AdminOnboardingPanel({ stages, className }: AdminOnboardingPanel
     return (
         <aside
             className={cn(
-                'flex w-full flex-col rounded-xl border border-border bg-surface p-4 sm:p-5 lg:max-w-[280px] lg:justify-self-end xl:max-w-[300px]',
+                'flex h-full min-h-0 w-full flex-col rounded-xl border border-border bg-surface p-4 sm:p-5 lg:max-w-[280px] lg:justify-self-end xl:max-w-[300px]',
                 className
             )}
         >
@@ -40,7 +40,7 @@ export function AdminOnboardingPanel({ stages, className }: AdminOnboardingPanel
                     description="New sign-ups will show up here."
                 />
             ) : (
-                <OnboardingPipeline stages={stages} compact />
+                <OnboardingPipeline stages={stages} compact fillHeight className="min-h-0 flex-1" />
             )}
         </aside>
     );

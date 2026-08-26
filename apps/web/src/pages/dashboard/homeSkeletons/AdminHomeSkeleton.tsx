@@ -33,7 +33,7 @@ export function AdminHomeSkeleton() {
                 </div>
                 <div className="w-full rounded-xl border border-border bg-surface p-4 sm:p-5 lg:max-w-[280px] xl:max-w-[300px] space-y-3">
                     <Skeleton className="h-5 w-36 rounded" />
-                    {[1, 2, 3, 4].map(i => (
+                    {[1, 2, 3, 4, 5].map(i => (
                         <div key={i} className="flex gap-3">
                             <Skeleton className="h-7 w-7 shrink-0 rounded-full" />
                             <div className="flex-1 space-y-2">

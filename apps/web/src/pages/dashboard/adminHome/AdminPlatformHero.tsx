@@ -22,8 +22,8 @@ export function AdminPlatformHero({ overview, formatRupees }: AdminPlatformHeroP
     const revenueUp = revenueDelta >= 0;
 
     return (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-start">
-            <div className="min-w-0 space-y-4">
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-stretch">
+            <div className="flex min-h-0 flex-col gap-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <FeaturedMetricTile
                         icon={IndianRupee}
@@ -53,17 +53,17 @@ export function AdminPlatformHero({ overview, formatRupees }: AdminPlatformHeroP
                     />
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 lg:grid-cols-5 lg:items-stretch">
-                    <div className="lg:col-span-3">
+                <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-5 lg:items-stretch">
+                    <div className="flex lg:col-span-3">
                         <AdminFeedbackOverview />
                     </div>
-                    <div className="lg:col-span-2">
+                    <div className="flex lg:col-span-2">
                         <AdminPromoOverview />
                     </div>
                 </div>
             </div>
 
-            <AdminOnboardingPanel stages={overview.onboardingFunnel} className="xl:sticky xl:top-4" />
+            <AdminOnboardingPanel stages={overview.onboardingFunnel} className="xl:sticky xl:top-4 xl:h-full" />
         </div>
     );
 }

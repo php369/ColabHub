@@ -71,13 +71,18 @@ export async function getPlatformOverview(): Promise<PlatformOverview> {
     sumPaid(startOfLastMonth, startOfThisMonth),
     Institute.countDocuments({ status: 'active' }),
     Institute.countDocuments({ status: 'active', approvedAt: { $gte: thirtyDaysAgo } }),
-    // lastSeen is refreshed on authenticated requests (activityTracker), so
-    // this is genuine activity rather than just logins.
     User.countDocuments({ lastSeen: { $gte: sevenDaysAgo } }),
     User.countDocuments({ lastSeen: { $gte: thirtyDaysAgo } }),
     Institute.find({ accessState: { $in: ATTENTION_STATES } }).select('name accessState'),
-    Institute.find({ status: 'pending' }).select('name submittedAt'),
+    Institute.find({ status: 'pending' }).select('submittedAt adminSetPrice razorpaySubscriptionId'),
   ]);
+
+  const pendingPaymentInstituteIds = new Set(
+    (await PaymentRecord.distinct('instituteId', { status: 'pending' })).map(String)
+  );
+
+  const isInPaymentStage = (i: { _id: unknown; adminSetPrice?: number | null; razorpaySubscriptionId?: string | null }) =>
+    !!(i.adminSetPrice || i.razorpaySubscriptionId || pendingPaymentInstituteIds.has(String(i._id)));
 
   const needsAttention = attentionDocs.map(i => ({
     instituteId: String(i._id),
@@ -86,16 +91,22 @@ export async function getPlatformOverview(): Promise<PlatformOverview> {
     label: ATTENTION_LABEL[i.accessState ?? ''] ?? 'Needs attention',
   }));
 
-  // Sign-up stages, in the order an institute moves through them.
-  const invited = pendingDocs.filter(i => !(i as any).submittedAt).length;
-  const submitted = pendingDocs.filter(i => (i as any).submittedAt).length;
-  const awaitingDns = attentionDocs.filter(i => i.accessState === 'frozen-pending-dns').length;
+  // Sign-up stages — mutually exclusive current-state buckets, in pipeline order.
+  const invited = pendingDocs.filter(i => !i.submittedAt).length;
+  const formSubmitted = pendingDocs.filter(i => i.submittedAt && !isInPaymentStage(i)).length;
+  const awaitingPayment = pendingDocs.filter(i => i.submittedAt && isInPaymentStage(i)).length;
+  const awaitingDns = await Institute.countDocuments({ accessState: 'frozen-pending-dns' });
+  const live = await Institute.countDocuments({
+    status: 'active',
+    $or: [{ accessState: 'active' }, { accessState: { $exists: false } }, { accessState: null }],
+  });
 
   const onboardingFunnel = [
     { stage: 'invited', label: 'Link sent', count: invited },
-    { stage: 'submitted', label: 'Form submitted', count: submitted },
+    { stage: 'form-submitted', label: 'Form submitted', count: formSubmitted },
+    { stage: 'awaiting-payment', label: 'Awaiting payment', count: awaitingPayment },
     { stage: 'dns', label: 'Awaiting DNS', count: awaitingDns },
-    { stage: 'active', label: 'Live', count: activeInstitutes },
+    { stage: 'active', label: 'Live', count: live },
   ];
 
   return {
