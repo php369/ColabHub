@@ -76,8 +76,8 @@ export interface TrackHealthData {
 
 /**
  * /control/track-health — the shared Home card for admin, institute admin,
- * coordinator and faculty. `scope` is honoured server-side: plain faculty are
- * always narrowed to 'me' regardless of what is requested.
+ * coordinator, faculty, and view-only. `scope` is honoured server-side:
+ * plain faculty are always narrowed to 'me'; view-only always get 'total'.
  */
 export function useTrackHealth(enabled: boolean, scope: TrackHealthScope = 'total', instituteId?: string) {
   return useApiQuery<TrackHealthData>(

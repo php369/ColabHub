@@ -846,13 +846,14 @@ router.get('/stats', authenticate, isCoordinatorAdminOrViewOnly, async (req: Req
  *          open window, plus meetings) — the shared Home card.
  *          `?scope=me` narrows to the caller's own faculty work; default
  *          'total' is institute-wide. Faculty may only ever request 'me'.
- * @access  Private (Faculty, Coordinator, Institute-Admin, Admin)
+ * @access  Private (Faculty, Coordinator, Institute-Admin, Admin, View-only)
  */
 router.get('/track-health', authenticate, async (req: Request, res: Response) => {
   try {
     const role = req.user!.role;
+    const isViewOnly = role === 'view-only';
     const isStaff = role === 'admin' || role === 'institute-admin' || role === 'faculty' || req.user!.isCoordinator;
-    if (!isStaff) {
+    if (!isStaff && !isViewOnly) {
       return res.status(403).json({
         success: false,
         error: { code: 'FORBIDDEN', message: 'Not available for this role' }
@@ -860,9 +861,10 @@ router.get('/track-health', authenticate, async (req: Request, res: Response) =>
     }
 
     // Plain faculty have no institute-wide view; coordinators/admins default to it.
+    // View-only (D11) is read-only institute-wide — always 'total', never 'me'.
     const isPlainFaculty = role === 'faculty' && !req.user!.isCoordinator;
     const requestedScope = req.query.scope === 'me' ? 'me' : 'total';
-    const scope = isPlainFaculty ? 'me' : requestedScope;
+    const scope = isPlainFaculty ? 'me' : (isViewOnly ? 'total' : requestedScope);
 
     const scopeInstituteId = role === 'admin'
       ? (req.query.instituteId as string | undefined)
