@@ -26,7 +26,7 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M3.1 | Billing portal redesign (not in original plan — see below) | DONE | 2026-08-18 | d979d42 |
 | M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | 16e6503 |
 | lockout-export | Billing lockout desk, honor-period continuation, Enrolments/exports/notifications | DONE | 2026-08-20 | cdbd01b |
-| M3.3 | Dual-role institute-admin + coordinator (MD14, not in original plan — see below) | DONE | 2026-08-27 | uncommitted |
+| M3.3 | Dual-role institute-admin + coordinator (MD14, not in original plan — see below) | DONE | 2026-08-27 | 1cf418e |
 
 **M3.1** is out-of-band scope, not one of MONETIZATION_PLAN.md's original M0–M8 phases — it replaces
 the simple in-app `InstituteBillingPage` M3 built (that page's plan text never actually called for a
@@ -967,16 +967,33 @@ on top, extending the existing `admin`-is-implicitly-coordinator precedent in
 
 **Docs:** MD14 added to `MONETIZATION_PLAN.md`'s locked-decisions table.
 
-Both builds green: `npx tsc -p apps/api/tsconfig.build.json` clean; `pnpm --filter web build:check`
-clean (tsc + vite build). No new automated tests added this pass — existing MD13 suites were
-grepped for any assertion of `isCoordinator === false` on an institute-admin before making the
-transfer/role-update changes (none exist), then run alongside every suite that exercises
-`rbacGuard`/`facultyGuard`/coordinator scoping to confirm the RBAC-layer changes don't regress
-existing behavior: `__tests__/m1/instituteAdminAccess.test.ts` and `__tests__/m3/instituteAdminConsole.test.ts`
-(47/47 pass, including all MD13 transfer/role-update cases), `__tests__/p1/domainRemodel.test.ts`,
-`__tests__/p9a5/facultyDashboard.test.ts` (includes a plain faculty-coordinator hitting `facultyGuard`),
-`__tests__/g8/controlPanelInstituteScoping.test.ts`, `__tests__/g4g5g6g7/feedbackInstituteScoping.test.ts`,
-and `__tests__/windows/windowSequencing.test.ts` — 97/97 total, all green. No test yet exists for a
-dual-role institute-admin specifically (new territory, not a regression risk); manual click-through
-(login as a dual-role institute-admin, exercise both dashboards, toggle the flag both directions, run
-a transfer with the flag set) also not yet performed this pass.
+**New test file**: `__tests__/m3/dualRoleCoordinator.test.ts` — 23 tests, covering:
+- `rbacGuard`'s new coordinator fallback (a plain institute-admin still 403s a `rbacGuard('coordinator', ...)`
+  route; a dual-role one gets through).
+- `facultyGuard`'s broadened `isFacultyLike`/`requireCoordinator` check, both for a `facultyGuard(true)`
+  route and a plain `facultyGuard()` route — plus a routing-order discovery along the way: `GET
+  /projects/pending` is dead code, shadowed by the earlier-registered `GET /projects/:id` for every GET
+  (pre-existing bug, unrelated to MD14 — worked around in the test via `POST /:id/approve` instead,
+  not fixed, since it's out of this task's scope).
+- Both new endpoints (`PATCH /admin/users/:userId/coordinator-flag`, `PATCH /institutes/me/coordinator-flag`):
+  grant, revoke, idempotent no-op, rejecting a role that can't carry the flag (student), rejecting a
+  non-privileged caller, and the flag unlocking a coordinator route on the very next request (cache
+  invalidated immediately, no TTL wait).
+- `updateUserRole`'s preserve/reset rules: a plain role edit that keeps the base role at
+  institute-admin or faculty preserves the flag; moving to student resets it; the `'coordinator'`
+  pseudo-role still forces it true (regression check).
+- `transferInstituteAdmin`'s MD14 change end-to-end: a dual-role actor demotes to a plain coordinator
+  (verified via a follow-up request on their own stale token reaching a coordinator-only route, not
+  just a DB-field check), a plain actor demotes to bare faculty, and a target who was already a
+  faculty-coordinator is dual-role the instant they become institute-admin.
+
+Ran alongside the pre-existing suites most likely to regress from the RBAC-layer changes
+(`__tests__/m1/instituteAdminAccess.test.ts`, `__tests__/m3/instituteAdminConsole.test.ts`,
+`__tests__/p1/domainRemodel.test.ts`, `__tests__/p9a5/facultyDashboard.test.ts` — includes a plain
+faculty-coordinator hitting `facultyGuard`, `__tests__/g8/controlPanelInstituteScoping.test.ts`,
+`__tests__/g4g5g6g7/feedbackInstituteScoping.test.ts`, `__tests__/windows/windowSequencing.test.ts`),
+then the **full API suite**: 65/65 suites, 560/560 tests, all green. Both builds green: `npx tsc -p
+apps/api/tsconfig.build.json` clean; `pnpm --filter web build:check` clean (tsc + vite build).
+Committed `1cf418e`, pushed to `main`. Manual click-through (login as a dual-role institute-admin,
+exercise both dashboards, toggle the flag both directions, run a transfer with the flag set) is the
+user's own pass, not performed here.
