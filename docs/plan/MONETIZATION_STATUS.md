@@ -26,6 +26,7 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M3.1 | Billing portal redesign (not in original plan — see below) | DONE | 2026-08-18 | d979d42 |
 | M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | 16e6503 |
 | lockout-export | Billing lockout desk, honor-period continuation, Enrolments/exports/notifications | DONE | 2026-08-20 | cdbd01b |
+| M3.3 | Dual-role institute-admin + coordinator (MD14, not in original plan — see below) | DONE | 2026-08-27 | uncommitted |
 
 **M3.1** is out-of-band scope, not one of MONETIZATION_PLAN.md's original M0–M8 phases — it replaces
 the simple in-app `InstituteBillingPage` M3 built (that page's plan text never actually called for a
@@ -38,6 +39,11 @@ public, unauthenticated onboarding-token page. That page now redirects the POC t
 DNS verification happens inside the authenticated dashboard's existing `InstituteFrozenDnsModal`.
 The frozen-pending-dns -> active unlock condition, the webhook ordering, and the welcome email are
 all unchanged. See below for why and what else moved.
+
+**M3.3** is also out-of-band scope — a new locked decision (MD14) added on top of M3's console and
+M1's role model, not a revision of either. It lets an institute-admin also hold the coordinator flag
+(dual-role, switchable dashboard), per user request rather than the original plan text. See MD14 in
+MONETIZATION_PLAN.md and the evidence entry below for the full mechanism.
 
 ---
 
@@ -901,3 +907,76 @@ Every checkout/billing purpose is now served by a real, wired surface: onboardin
 Both builds green after removal: `npx tsc -p apps/api/tsconfig.build.json` clean;
 `pnpm --filter web build:check` clean. Web-only + one API comment — no behavior change, no
 redeploy strictly required for the API.
+
+---
+
+### M3.3 — Dual-role institute-admin + coordinator (MD14) (2026-08-27)
+
+Advisor consulted before executing (this touches MD13's admin-count invariant and MD1/MD9's
+"coordinator is flag-derived, never coerced onto institute-admin's role" territory) — confirmed the
+additive-flag design (base `role` stays `'institute-admin'`, never coerced; `isCoordinator` composes
+on top, extending the existing `admin`-is-implicitly-coordinator precedent in
+`roleService.ts:32`) and flagged the exact fallback gaps to close before calling it done.
+
+**Backend:**
+- `roleService.ts`'s `getAuthContext`: `isCoordinatorRole` now also true for
+  `role === 'institute-admin' && isCoordinator`; `ctx.role` is still only coerced to `'coordinator'`
+  for faculty (institute-admin's literal role is what MD13's admin-count query and `auth.ts`'s
+  billing-desk/export-grant gates key off — coercing it would break both).
+- Closed the fallback gaps a flag-only change would have missed: `rbacGuard` (`middleware/rbac.ts`)
+  had no `isCoordinator` fallback at all (unlike `authorize()`); `facultyGuard`'s role-list and
+  `requireCoordinator` check both rejected base role `'institute-admin'` outright — both fixed.
+  `getUserPermissions` (`middleware/auth.ts`) now unions the coordinator permission list in for a
+  dual-role institute-admin.
+- `services/adminService.ts`: `updateUserRole` no longer force-resets `isCoordinator` to `false` on
+  every role edit — it's preserved when the base role stays/becomes `faculty` or `institute-admin`
+  directly, and only reset on the "Coordinator" pseudo-role selection (forces true) or a move to a
+  role that can't carry it (student/view-only/admin, forces false). New `setCoordinatorFlag()` —
+  the actual grant/revoke mechanism, idempotent, `faculty`/`institute-admin` only.
+- **Per explicit user decision**: `transferInstituteAdmin` no longer resets `isCoordinator: false` on
+  either side of the atomic swap — it's per-person, not tied to the institute-admin "slot". An actor
+  who was institute-admin-and-coordinator lands as a plain coordinator after demoting (not bare
+  faculty — the existing `role==='faculty' && isCoordinator` coercion already produces this for
+  free); a target who was already a faculty-coordinator is immediately dual-role on promotion.
+- Two new endpoints, both audited: `PATCH /admin/users/:userId/coordinator-flag` (global admin only)
+  and `PATCH /institutes/me/coordinator-flag` (institute-admin, self-targeted only).
+
+**Frontend:**
+- `types/index.ts`: `User.isCoordinator?: boolean` added (was already sent by the API, just untyped).
+- New `hooks/useActiveDashboard.ts` + `stores/dashboardViewStore.ts`: `getCapabilities(user)` returns
+  `['institute-admin', 'coordinator']` for a dual-role user, `[user.role]` for everyone else;
+  `useActiveRole()` resolves which dashboard renders (localStorage-persisted per user id, defaults
+  to institute-admin) — a pure client-side view preference, never sent to the server or the JWT,
+  since the backend authorizes both capabilities at all times regardless of which is "active".
+- `AuthContext.tsx`'s `hasRole` now matches against `getCapabilities(user)` instead of exact
+  `user.role` equality — byte-identical behavior for every non-dual user; this is what keeps
+  `AuthGuard` capability-based so a bookmarked coordinator-only or institute-admin-only route works
+  regardless of which dashboard is currently displayed.
+- `Sidebar.tsx`: nav/colors now key off `useActiveRole()` instead of `user.role`. Profile menu gains,
+  for an institute-admin: "Switch to Coordinator" / "Switch to Admin" (only shown once dual-role) and
+  "Become a Coordinator" / "Remove Coordinator Access" (the self-service toggle, per user decision —
+  lives in the same profile menu as the switch, not on the Profile page). Losing the flag while
+  "Coordinator" is the active dashboard snaps the view back to Institute Admin.
+- `UserManagementModule.tsx` (Master Control): the edit-role modal gets an "Also grant Coordinator
+  access" checkbox, shown only for the global admin when the selected role is `institute-admin` (per
+  user decision on placement) — a separate mutation from the role-select dropdown, since the
+  pre-existing `'coordinator'` pseudo-role would demote an institute-admin to faculty. Table badge
+  shows "Institute-admin + Coordinator" for a dual-role user.
+- `DashboardPage.tsx`: the coordinator/institute-admin dashboard branch now follows `useActiveRole()`
+  instead of `user.role` (which never changes for a dual-role user).
+
+**Docs:** MD14 added to `MONETIZATION_PLAN.md`'s locked-decisions table.
+
+Both builds green: `npx tsc -p apps/api/tsconfig.build.json` clean; `pnpm --filter web build:check`
+clean (tsc + vite build). No new automated tests added this pass — existing MD13 suites were
+grepped for any assertion of `isCoordinator === false` on an institute-admin before making the
+transfer/role-update changes (none exist), then run alongside every suite that exercises
+`rbacGuard`/`facultyGuard`/coordinator scoping to confirm the RBAC-layer changes don't regress
+existing behavior: `__tests__/m1/instituteAdminAccess.test.ts` and `__tests__/m3/instituteAdminConsole.test.ts`
+(47/47 pass, including all MD13 transfer/role-update cases), `__tests__/p1/domainRemodel.test.ts`,
+`__tests__/p9a5/facultyDashboard.test.ts` (includes a plain faculty-coordinator hitting `facultyGuard`),
+`__tests__/g8/controlPanelInstituteScoping.test.ts`, `__tests__/g4g5g6g7/feedbackInstituteScoping.test.ts`,
+and `__tests__/windows/windowSequencing.test.ts` — 97/97 total, all green. No test yet exists for a
+dual-role institute-admin specifically (new territory, not a regression risk); manual click-through
+(login as a dual-role institute-admin, exercise both dashboards, toggle the flag both directions, run
+a transfer with the flag set) also not yet performed this pass.

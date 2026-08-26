@@ -3,10 +3,13 @@ import { invalidateAuthContext } from '../services/authContextCache';
 
 /**
  * Base user roles (P1). Project-type membership is NOT a role: it resolves per-term
- * through Enrollment → TermTrack. Coordinator is a faculty flag (isCoordinator),
- * optionally tied to one project type (D10). 'view-only' is the deans/HODs role (D11).
- * 'institute-admin' (M0/MD1): tenant-scoped admin, unlike 'admin' which is cross-institute
- * (GD8) — always carries an instituteId, exactly one per institute enforced server-side (MD13).
+ * through Enrollment → TermTrack. Coordinator is a flag (isCoordinator), never its own
+ * base role, optionally tied to one project type (D10) — historically faculty-only,
+ * but MD14 lets institute-admin carry it too (dual-role, switchable dashboard; base
+ * role stays 'institute-admin', never coerced — see roleService.ts). 'view-only' is
+ * the deans/HODs role (D11). 'institute-admin' (M0/MD1): tenant-scoped admin, unlike
+ * 'admin' which is cross-institute (GD8) — always carries an instituteId, exactly one
+ * per institute enforced server-side (MD13, unaffected by MD14's coordinator flag).
  */
 export type UserRole = 'student' | 'faculty' | 'admin' | 'view-only' | 'institute-admin';
 
@@ -38,7 +41,10 @@ export interface IUser extends Document {
   department?: string; // Department for all users
   /** Student's self-reported CGPA (0-10 scale). Optional, no backfill — set from the Profile page or an application submission. */
   cgpa?: number;
-  isCoordinator?: boolean; // For faculty members (coordinator is also a faculty)
+  /** D10: faculty coordinator flag. MD14: institute-admin can carry it too (dual-role,
+   * switchable dashboard) — see services/adminService.ts's setCoordinatorFlag. Never
+   * meaningful on student/view-only/admin. */
+  isCoordinator?: boolean;
   /** D10: when set, coordinator powers are scoped to this project type; unset = global */
   coordinatorProjectTypeId?: mongoose.Types.ObjectId;
   /** Faculty cabin/office location, shown to students (P4 wires the UI) */

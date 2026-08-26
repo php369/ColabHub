@@ -1,6 +1,7 @@
 import { createContext, useContext, ReactNode } from 'react';
 import { useAuthStore } from '../stores/authStore';
 import { User } from '../types';
+import { getCapabilities } from '../hooks/useActiveDashboard';
 
 interface AuthContextType {
   user: User | null;
@@ -37,20 +38,22 @@ export function AuthProvider({ children }: AuthProviderProps) {
   // listeners; this used to be a second, duplicate 'session-expired'
   // listener racing the one in authStore.ts).
 
-  // Role-based access control helpers
+  // Role-based access control helpers.
+  // MD14: matches against the user's full capability set, not just their
+  // single `role` string — a dual-role institute-admin+coordinator holds both
+  // capabilities at all times (the backend authorizes both regardless of
+  // which dashboard is currently displayed; see useActiveDashboard.ts). For
+  // every other user, getCapabilities(user) is just `[user.role]`, so this is
+  // byte-identical to the old exact-match behavior.
   const hasRole = (role: string | string[]): boolean => {
     if (!user) return false;
-
-    // P1: roles are exactly student/faculty/coordinator/admin/view-only —
-    // project-type membership resolves via Enrollment on the API, not the role.
-    const roleMatches = (requiredRole: string, userRole: string): boolean =>
-      requiredRole === userRole;
+    const capabilities = getCapabilities(user);
 
     if (Array.isArray(role)) {
-      return role.some(r => roleMatches(r, user.role));
+      return role.some(r => capabilities.includes(r));
     }
 
-    return roleMatches(role, user.role);
+    return capabilities.includes(role);
   };
 
   // Permission-based access control

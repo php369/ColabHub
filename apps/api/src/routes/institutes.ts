@@ -27,6 +27,7 @@ import {
   BOOTSTRAP_DEFAULTS,
 } from '../services/systemConfigService';
 import { unlockInstituteIfDnsComplete } from '../services/instituteProvisioningService';
+import { setCoordinatorFlag, CoordinatorFlagError } from '../services/adminService';
 import { getTurnstileVerifier } from '../services/turnstileService';
 import { isMobileVerificationRouteAvailable } from '../services/smsOtpAdapter';
 import { requestInstitutePocOtp, verifyInstitutePocOtp, toIndianE164, InstitutePocOtpError } from '../services/institutePocOtpService';
@@ -1397,6 +1398,42 @@ router.post('/me/verify-dns', authenticate, authorize('admin', 'institute-admin'
   });
 
   res.json({ success: true, data: { status, complete: isDnsVerificationComplete(institute), accessState: getEffectiveAccessState(institute) } });
+}));
+
+/**
+ * PATCH /institutes/me/coordinator-flag
+ * MD14: an institute-admin's own self-service toggle for the coordinator
+ * flag — always self-targeted (no user id in the body, no institute lookup
+ * needed), never usable to grant it to anyone else. The global-admin
+ * equivalent for granting it to someone else is
+ * PATCH /admin/users/:userId/coordinator-flag.
+ */
+router.patch('/me/coordinator-flag', authenticate, authorize('institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+  const selfCoordinatorFlagSchema = z.object({ isCoordinator: z.boolean() });
+  const validationResult = selfCoordinatorFlagSchema.safeParse(req.body);
+  if (!validationResult.success) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid request data',
+        details: validationResult.error.errors,
+      },
+    });
+  }
+
+  try {
+    const user = await setCoordinatorFlag(req.user!.id, validationResult.data.isCoordinator, req.user!.id);
+    res.json({ success: true, data: { user } });
+  } catch (error) {
+    if (error instanceof CoordinatorFlagError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        error: { code: error.code, message: error.message },
+      });
+    }
+    throw error;
+  }
 }));
 
 export default router;

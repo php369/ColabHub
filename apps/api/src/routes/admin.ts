@@ -10,6 +10,8 @@ import {
   transferInstituteAdmin,
   InstituteAdminTransferError,
   RoleUpdateError,
+  setCoordinatorFlag,
+  CoordinatorFlagError,
 } from '../services/adminService';
 // Cohort model removed - functionality disabled
 // Course model removed - functionality disabled
@@ -535,6 +537,52 @@ router.patch('/users/:userId/role', authenticate, authorize('admin', 'institute-
         message: 'Failed to update user role',
       },
     });
+  }
+}));
+
+/**
+ * PATCH /admin/users/:userId/coordinator-flag
+ * MD14: grants/revokes the coordinator flag independently of the role
+ * dropdown above — the only path that lets an institute-admin also hold
+ * coordinator access (dual-role, switchable dashboard) without going through
+ * `updateUserRole`'s 'coordinator' pseudo-role, which would demote them to
+ * faculty. Global admin only; an institute-admin grants this to *themself*
+ * through the separate self-service PATCH /institutes/me/coordinator-flag.
+ */
+router.patch('/users/:userId/coordinator-flag', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const { userId } = req.params;
+
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'INVALID_ID', message: 'Invalid user ID' },
+    });
+  }
+
+  const coordinatorFlagSchema = z.object({ isCoordinator: z.boolean() });
+  const validationResult = coordinatorFlagSchema.safeParse(req.body);
+  if (!validationResult.success) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid request data',
+        details: validationResult.error.errors,
+      },
+    });
+  }
+
+  try {
+    const user = await setCoordinatorFlag(userId, validationResult.data.isCoordinator, req.user!.id);
+    res.json({ success: true, data: { user } });
+  } catch (error) {
+    if (error instanceof CoordinatorFlagError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        error: { code: error.code, message: error.message },
+      });
+    }
+    throw error;
   }
 }));
 

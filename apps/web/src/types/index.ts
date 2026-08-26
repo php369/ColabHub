@@ -4,6 +4,9 @@ export interface User {
   name: string;
   email: string;
   role: 'student' | 'faculty' | 'coordinator' | 'admin' | 'view-only' | 'institute-admin';
+  /** MD14: only meaningful when role is 'institute-admin' (dual-role, switchable
+   * dashboard) or 'faculty' (the original D10 coordinator flag). */
+  isCoordinator?: boolean;
   avatarUrl?: string;
   /** Absent for admin — cross-institute by design (GD8). */
   instituteId?: string;

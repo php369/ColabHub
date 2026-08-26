@@ -29,7 +29,13 @@ export async function getAuthContext(userId: string): Promise<AuthContext | null
 
   // Coordinator derives from the already-loaded doc (no second User query);
   // the only extra query is the Group-leader probe, and only for students.
-  const isCoordinatorRole = user.role === 'admin' || (user.role === 'faculty' && !!user.isCoordinator);
+  // MD14: institute-admin can now carry the flag too (dual-role) — unlike
+  // faculty, this never coerces `role` to 'coordinator' (auth.ts's billing/
+  // export-grant gates and MD13's admin-count query both key off the literal
+  // 'institute-admin' role; coercing it away would silently break both).
+  const isCoordinatorRole = user.role === 'admin'
+    || (user.role === 'faculty' && !!user.isCoordinator)
+    || (user.role === 'institute-admin' && !!user.isCoordinator);
   const groupLeader = user.role === 'student'
     ? !!(await Group.findOne({
         leaderId: user._id,

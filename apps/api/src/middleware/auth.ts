@@ -247,7 +247,7 @@ export const requirePermission = (permission: string) => {
       return;
     }
 
-    const userPermissions = getUserPermissions(req.user.role);
+    const userPermissions = getUserPermissions(req.user.role, req.user.isCoordinator);
 
     if (!userPermissions.includes(permission)) {
       logger.warn(`Permission denied for ${req.user.email}: ${permission}`);
@@ -359,9 +359,13 @@ export const requireOwnership = (resourceUserIdField: string = 'userId') => {
 };
 
 /**
- * Get user permissions based on role
+ * Get user permissions based on role. MD14: an institute-admin who also
+ * holds the coordinator flag gets the union of both lists — the base role
+ * is never coerced to 'coordinator' (see roleService.ts), so without this
+ * the coordinator-only permissions (projects:approve, grades:publish, etc.)
+ * would be unreachable through this helper for a dual-role user.
  */
-function getUserPermissions(role: string): string[] {
+function getUserPermissions(role: string, isCoordinator?: boolean): string[] {
   const permissions: { [key: string]: string[] } = {
     student: [
       'assessments:read',
@@ -424,5 +428,9 @@ function getUserPermissions(role: string): string[] {
     ],
   };
 
-  return permissions[role] || [];
+  const base = permissions[role] || [];
+  if (role === 'institute-admin' && isCoordinator) {
+    return Array.from(new Set([...base, ...permissions.coordinator]));
+  }
+  return base;
 }

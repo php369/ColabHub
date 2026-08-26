@@ -113,8 +113,8 @@ export async function updateUserRole(
     }
 
     // 'coordinator' is a faculty flag, not a base role (D10)
-    const isCoordinator = newRole === 'coordinator';
-    const finalRole: IUser['role'] = isCoordinator ? 'faculty' : newRole;
+    const isCoordinatorSelection = newRole === 'coordinator';
+    const finalRole: IUser['role'] = isCoordinatorSelection ? 'faculty' : newRole;
 
     // Only a GD8 global-admin account (no instituteId by design) can reach
     // this with `instituteId` unset — every other role already carries one.
@@ -151,12 +151,30 @@ export async function updateUserRole(
       }
     }
 
+    // MD14: isCoordinator is independent of which base role gets selected here,
+    // except at its two edges — explicitly picking the "Coordinator" pseudo-role
+    // forces it true (and the base role to faculty, as before), and moving to a
+    // role that can never carry it (student/view-only/admin) forces it false.
+    // Selecting 'faculty' or 'institute-admin' directly *preserves* whatever the
+    // user already had — this is what lets an institute-admin keep coordinator
+    // status across a plain role edit instead of every unrelated change to
+    // their role silently wiping it (and symmetrically, what lets a role edit
+    // that merely confirms 'institute-admin' pick up a coordinator grant intended
+    // alongside it, via the caller setting isCoordinator before calling save()
+    // elsewhere is not this function's concern — see setCoordinatorFlag below).
+    const nextIsCoordinator = isCoordinatorSelection
+      ? true
+      : (finalRole === 'faculty' || finalRole === 'institute-admin')
+        ? !!user.isCoordinator
+        : false;
+
     // Apply changes
     user.role = finalRole;
-    user.isCoordinator = isCoordinator;
+    user.isCoordinator = nextIsCoordinator;
 
-    // Reset faculty-specific flags if moving to a non-faculty role
-    if (finalRole === 'student' || finalRole === 'view-only') {
+    // Reset faculty/institute-admin-specific flags if moving to a role that
+    // can never carry them.
+    if (finalRole === 'student' || finalRole === 'view-only' || finalRole === 'admin') {
       user.coordinatorProjectTypeId = undefined;
       // We keep facultyId if it exists as it might be useful for historical tracking,
       // but role-based access will now block faculty features.
@@ -172,7 +190,7 @@ export async function updateUserRole(
       entity: 'User',
       entityId: userId,
       before: { role: oldRole, isCoordinator: oldIsCoordinator },
-      after: { role: finalRole, isCoordinator },
+      after: { role: finalRole, isCoordinator: nextIsCoordinator },
     });
 
     return { user, warning };
@@ -181,6 +199,68 @@ export async function updateUserRole(
     logger.error(`Failed to update user role for ${userId}:`, error);
     throw error;
   }
+}
+
+export class CoordinatorFlagError extends CustomError {
+  constructor(code: string, message: string, statusCode = 400) {
+    super(message, statusCode, code);
+  }
+}
+
+/**
+ * MD14: grants or revokes the coordinator flag independently of base role —
+ * the mechanism that lets an institute-admin also hold coordinator access
+ * (dual-role, switchable dashboard), on top of the pre-existing faculty
+ * coordinator flag. Only 'faculty' and 'institute-admin' can carry it: every
+ * other role either can't meaningfully use it (student/view-only) or already
+ * has strictly broader access without it (admin — see roleService.ts).
+ *
+ * Two callers: the global admin's Master Control (any user, any institute —
+ * see PATCH /admin/users/:userId/coordinator-flag), and an institute-admin's
+ * own self-service toggle (always self-targeted — see
+ * PATCH /institutes/me/coordinator-flag). `callerInstituteId` is set only for
+ * the latter's institute-scoping equivalent if ever needed by a future
+ * non-self caller; today's self path passes no cross-institute risk since it
+ * only ever acts on the caller's own id.
+ */
+export async function setCoordinatorFlag(
+  userId: string,
+  isCoordinator: boolean,
+  actorId: string,
+  opts: { callerInstituteId?: string } = {}
+): Promise<IUser> {
+  const user = await User.findById(userId);
+  if (!user) {
+    throw new CoordinatorFlagError('USER_NOT_FOUND', 'User not found', 404);
+  }
+  if (opts.callerInstituteId && user.instituteId?.toString() !== opts.callerInstituteId) {
+    throw new CoordinatorFlagError('USER_NOT_FOUND', 'User not found', 404);
+  }
+  if (user.role !== 'faculty' && user.role !== 'institute-admin') {
+    throw new CoordinatorFlagError(
+      'ROLE_CANNOT_COORDINATE',
+      'Only faculty and institute-admin users can hold the coordinator flag'
+    );
+  }
+
+  const before = !!user.isCoordinator;
+  if (before === isCoordinator) {
+    return user; // Idempotent no-op — nothing to save or audit.
+  }
+
+  user.isCoordinator = isCoordinator;
+  await user.save();
+
+  await audit({
+    actor: { userId: actorId },
+    action: 'user.coordinator-flag-change',
+    entity: 'User',
+    entityId: user._id,
+    before: { isCoordinator: before },
+    after: { isCoordinator },
+  });
+
+  return user;
 }
 
 export class InstituteAdminTransferError extends CustomError {
@@ -195,6 +275,14 @@ export class InstituteAdminTransferError extends CustomError {
  * set, and never able to increase the institute-admin count. Rejects
  * transfer-to-self, transfer to a student, and cross-institute transfer with
  * specific errors.
+ *
+ * MD14: `isCoordinator` is deliberately NOT touched by either write below —
+ * it's per-person, not tied to which "slot" (institute-admin vs faculty)
+ * someone currently occupies. An actor who was institute-admin-and-coordinator
+ * stays a coordinator after demoting to faculty; a target who was already a
+ * faculty-coordinator keeps that status the instant they become
+ * institute-admin (immediately dual-role, no separate grant needed). Only the
+ * `role` field itself changes hands here.
  *
  * No DB transaction: the app's Mongo deployment isn't guaranteed to be a
  * replica set (mongodb-memory-server's default test topology isn't one
@@ -228,13 +316,13 @@ export async function transferInstituteAdmin(
     {
       updateOne: {
         filter: { _id: target._id, instituteId: new mongoose.Types.ObjectId(actorInstituteId), role: { $ne: 'student' } },
-        update: { $set: { role: 'institute-admin', isCoordinator: false } },
+        update: { $set: { role: 'institute-admin' } },
       },
     },
     {
       updateOne: {
         filter: { _id: new mongoose.Types.ObjectId(actorId), role: 'institute-admin' },
-        update: { $set: { role: 'faculty', isCoordinator: false } },
+        update: { $set: { role: 'faculty' } },
       },
     },
   ], { ordered: true });

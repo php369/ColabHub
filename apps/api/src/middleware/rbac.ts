@@ -38,12 +38,22 @@ export const rbacGuard = (...allowedRoles: EffectiveRole[]) => {
         return;
       }
 
+      // MD14: an institute-admin who also holds the coordinator flag never has
+      // authResult.role coerced to 'coordinator' (unlike faculty — see
+      // roleService.ts's getAuthContext for why), so 'coordinator' in
+      // allowedRoles needs the same isCoordinator fallback authorize() already
+      // has, or a dual-role user 403s here despite authorize() letting them in.
+      const hasCoordinatorAccess = authResult.role === 'coordinator' || authResult.role === 'admin' || !!authResult.user?.isCoordinator;
+
       // Check if user's current role is in allowed roles
-      const hasAccess = allowedRoles.includes(authResult.role);
+      let hasAccess = allowedRoles.includes(authResult.role);
+      if (!hasAccess && allowedRoles.includes('coordinator') && hasCoordinatorAccess) {
+        hasAccess = true;
+      }
 
       if (!hasAccess) {
         logger.warn(`RBAC: Insufficient permissions for ${req.user.email} (${authResult.role}) to access ${req.path}`);
-        
+
         res.status(403).json({
           success: false,
           error: {
@@ -61,11 +71,11 @@ export const rbacGuard = (...allowedRoles: EffectiveRole[]) => {
 
       // Update request user with current role and authorization info
       req.user.role = authResult.role;
-      
+
       // Attach additional context for downstream middleware
       (req as any).authContext = {
         user: authResult.user,
-        isCoordinator: authResult.role === 'coordinator' || authResult.role === 'admin',
+        isCoordinator: hasCoordinatorAccess,
         isAdmin: authResult.role === 'admin',
       };
 
@@ -161,8 +171,14 @@ export const facultyGuard = (requireCoordinator: boolean = false) => {
 
     try {
       const authResult = await checkUserAuthorization(req.user.email);
-      
-      if (!authResult.isAuthorized || !['faculty', 'coordinator'].includes(authResult.role)) {
+
+      // MD14: a dual-role institute-admin (isCoordinator flag set, base role
+      // never coerced away from 'institute-admin' — see roleService.ts) needs
+      // to pass this guard the same way a faculty-coordinator does.
+      const hasCoordinatorAccess = authResult.role === 'coordinator' || authResult.role === 'admin' || !!authResult.user?.isCoordinator;
+      const isFacultyLike = ['faculty', 'coordinator'].includes(authResult.role) || (authResult.role === 'institute-admin' && hasCoordinatorAccess);
+
+      if (!authResult.isAuthorized || !isFacultyLike) {
         res.status(403).json({
           success: false,
           error: {
@@ -175,7 +191,7 @@ export const facultyGuard = (requireCoordinator: boolean = false) => {
       }
 
       // Check coordinator requirement
-      if (requireCoordinator && authResult.role !== 'coordinator') {
+      if (requireCoordinator && !hasCoordinatorAccess) {
         res.status(403).json({
           success: false,
           error: {
@@ -191,7 +207,7 @@ export const facultyGuard = (requireCoordinator: boolean = false) => {
       (req as any).authContext = {
         user: authResult.user,
         facultyInfo: authResult.user, // Add facultyInfo for backward compatibility
-        isCoordinator: authResult.role === 'coordinator' || authResult.role === 'admin',
+        isCoordinator: hasCoordinatorAccess,
         department: authResult.user?.department,
       };
 

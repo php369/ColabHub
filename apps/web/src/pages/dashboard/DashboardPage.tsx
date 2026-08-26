@@ -44,6 +44,7 @@ function getGreetingInfo(activeTermAcademicYear?: string) {
 
 
 import { isStudentRole } from '../../utils/constants';
+import { useActiveRole } from '../../hooks/useActiveDashboard';
 import { api } from '../../utils/api';
 import { StudentDashboard } from './StudentDashboard';
 import { FacultyDashboard } from './FacultyDashboard';
@@ -83,6 +84,10 @@ export function DashboardPage() {
   const { user } = useAuth();
   const isStudent = isStudentRole(user?.role);
   const isFaculty = user?.role === 'faculty';
+  // MD14: a dual-role institute-admin+coordinator's base `user.role` never
+  // changes (stays 'institute-admin' — see roleService.ts), so which of the
+  // two dashboards renders here follows their active-dashboard preference.
+  const activeRole = useActiveRole();
 
   // P9A.1 reference migration: both fetches live in the query cache now, so
   // navigating back to the dashboard within staleTime renders instantly.
@@ -183,9 +188,9 @@ export function DashboardPage() {
             )}
 
             {isFaculty && <FacultyDashboard data={facultyQuery.data ?? null} />}
-            {user?.role === 'coordinator' && <CoordinatorDashboard />}
+            {activeRole === 'coordinator' && <CoordinatorDashboard />}
             {user?.role === 'admin' && <AdminDashboard />}
-            {user?.role === 'institute-admin' && <InstituteAdminDashboard />}
+            {activeRole === 'institute-admin' && <InstituteAdminDashboard />}
             {user?.role === 'view-only' && <ViewOnlyDashboard />}
           </div>
         </div>

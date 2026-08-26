@@ -89,6 +89,9 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [currentUser, setCurrentUser] = useState<UserData | null>(null);
     const [newRole, setNewRole] = useState('');
+    // MD14: dual-role toggle for the "Institute-admin" option above — never
+    // touches base role, so it's tracked separately from newRole.
+    const [grantCoordinator, setGrantCoordinator] = useState(false);
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const [userToDelete, setUserToDelete] = useState<string | null>(null);
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -122,6 +125,16 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
         { invalidates: [queryKeys.admin.users()] }
     );
 
+    // MD14: global-admin path for granting/revoking coordinator access on an
+    // institute-admin, independent of the role dropdown above (which would
+    // otherwise demote them to faculty — see PATCH .../role's 'coordinator'
+    // pseudo-role). The institute-admin's own self-service equivalent lives
+    // in their Sidebar profile menu, not here.
+    const coordinatorFlagMutation = useApiMutation<unknown, { userId: string; isCoordinator: boolean }>(
+        ({ userId, isCoordinator }) => apiClient.patch(`/admin/users/${userId}/coordinator-flag`, { isCoordinator }),
+        { invalidates: [queryKeys.admin.users()] }
+    );
+
     // M3/MD13: institute-admin's own atomic self-transfer — promotes the target, demotes the
     // acting institute-admin in one server-side operation. A hard `window.location.reload()` on
     // success (not a soft cache invalidation) is deliberate: the demoted actor's own session must
@@ -138,8 +151,17 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
             return;
         }
         try {
-            const res = await updateRoleMutation.mutateAsync({ userId: currentUser._id, role: newRole });
-            if (res?.warning) toast.warning(res.warning);
+            if (newRole !== currentUser.role) {
+                const res = await updateRoleMutation.mutateAsync({ userId: currentUser._id, role: newRole });
+                if (res?.warning) toast.warning(res.warning);
+            }
+            // MD14: only reachable for the global admin (isInstituteAdminViewer's
+            // 'institute-admin' selection always routes to the transfer confirm
+            // above instead) — safe to apply whenever the checkbox differs from
+            // what the user already has.
+            if (newRole === 'institute-admin' && !isInstituteAdminViewer && grantCoordinator !== !!currentUser.isCoordinator) {
+                await coordinatorFlagMutation.mutateAsync({ userId: currentUser._id, isCoordinator: grantCoordinator });
+            }
             setIsEditModalOpen(false);
         } catch {
             // useApiMutation's own onError already toasts the server's message.
@@ -235,6 +257,9 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
 
     const getDisplayRole = (user: UserData) => {
         if (user.role === 'faculty' && user.isCoordinator) return 'Coordinator';
+        // MD14: dual-role institute-admin — surfaced here so the table doesn't
+        // silently hide a capability the checkbox above can grant.
+        if (user.role === 'institute-admin' && user.isCoordinator) return 'Institute-admin + Coordinator';
         return formatRole(user.role);
     };
 
@@ -387,7 +412,7 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                                 <DropdownMenuContent align="end">
                                     <DropdownMenuLabel>Actions</DropdownMenuLabel>
                                     {!readOnly && (
-                                        <DropdownMenuItem onClick={() => { setCurrentUser(user); setNewRole(user.role); setIsEditModalOpen(true); }}>
+                                        <DropdownMenuItem onClick={() => { setCurrentUser(user); setNewRole(user.role); setGrantCoordinator(!!user.isCoordinator); setIsEditModalOpen(true); }}>
                                             <Shield className="mr-2 h-4 w-4" /> Manage Role
                                         </DropdownMenuItem>
                                     )}
@@ -581,11 +606,36 @@ const UserManagementModule = ({ instituteId, stickyOffset, readOnly = false }: U
                                 Warning: Changing to 'student' will revoke all administrative privileges.
                             </p>
                         </div>
+                        {/* MD14: dual-role toggle — global admin only, only meaningful
+                            while the base role stays/becomes institute-admin. */}
+                        {!isInstituteAdminViewer && newRole === 'institute-admin' && (
+                            <div className="flex items-start gap-2.5 rounded-lg border border-border p-3">
+                                <Checkbox
+                                    checked={grantCoordinator}
+                                    onCheckedChange={(v) => setGrantCoordinator(!!v)}
+                                    className="mt-0.5"
+                                />
+                                <div className="space-y-0.5">
+                                    <label className="text-sm font-medium text-text">Also grant Coordinator access</label>
+                                    <p className="text-xs text-textSecondary">
+                                        Lets this institute-admin switch to a Coordinator dashboard alongside their admin console.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setIsEditModalOpen(false)}>Cancel</Button>
-                        <Button onClick={handleUpdateRole} className="bg-primary hover:bg-primary/90 text-primary-foreground">
-                            Update Role
+                        <Button
+                            onClick={handleUpdateRole}
+                            disabled={updateRoleMutation.isPending || coordinatorFlagMutation.isPending}
+                            className="bg-primary hover:bg-primary/90 text-primary-foreground"
+                        >
+                            {(updateRoleMutation.isPending || coordinatorFlagMutation.isPending) ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                                'Update Role'
+                            )}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

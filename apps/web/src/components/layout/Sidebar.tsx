@@ -1,9 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAuthStore } from '../../stores/authStore';
 import { ROLE_NAVIGATION, ROUTES, getRoleNavColors, getActiveNavColorIndex } from '../../utils/constants';
+import { useActiveRole, useSetActiveDashboard } from '../../hooks/useActiveDashboard';
+import { useApiMutation } from '../../hooks/api/useApiQuery';
+import { apiClient } from '../../utils/api';
 import { ShellBackdrop } from './ShellBackdrop';
 import { useNavItemPositions, type NavItemPosition } from '../../contexts/NavItemPositionsContext';
 import { cn } from '../../utils/cn';
@@ -33,7 +37,7 @@ import {
   Building2Icon,
   PercentIcon,
 } from '../ui/Icons';
-import { CreditCard } from 'lucide-react';
+import { CreditCard, ArrowLeftRight, Loader2, UserCog } from 'lucide-react';
 
 // Icon components for navigation
 const IconComponents = {
@@ -95,16 +99,40 @@ const GlassSurface = ({
 };
 
 export function Sidebar() {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const { instituteName, isLoading } = useInstituteInfo();
   const location = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
-  const navigationItems = user ? ROLE_NAVIGATION[user.role] || [] : [];
+  // MD14: a dual-role institute-admin+coordinator's nav/dashboard follows
+  // their active-dashboard preference, not their (always 'institute-admin')
+  // base role — see hooks/useActiveDashboard.ts.
+  const activeRole = useActiveRole();
+  const setActiveDashboard = useSetActiveDashboard();
+  const navigationItems = activeRole ? ROLE_NAVIGATION[activeRole] || [] : [];
   const logout = useAuthStore(state => state.logout);
-  const navColors = getRoleNavColors(user?.role);
-  const activeColorIndex = getActiveNavColorIndex(user?.role, location.pathname);
+  const navColors = getRoleNavColors(activeRole);
+  const activeColorIndex = getActiveNavColorIndex(activeRole, location.pathname);
+
+  // MD14: institute-admin's own self-service coordinator-flag toggle. Always
+  // self-targeted (no user id in the request) — the global-admin equivalent
+  // lives in Master Control's User Management edit-role modal.
+  const coordinatorFlagMutation = useApiMutation<{ user: { isCoordinator?: boolean } }, boolean>(
+    (nextIsCoordinator) => apiClient.patch('/institutes/me/coordinator-flag', { isCoordinator: nextIsCoordinator }),
+    {
+      onSuccess: (data, nextIsCoordinator) => {
+        updateUser({ isCoordinator: data?.user?.isCoordinator ?? nextIsCoordinator });
+        if (!nextIsCoordinator) {
+          // Losing the flag while "Coordinator" was the active dashboard would
+          // otherwise strand the nav on a view the user can no longer switch
+          // back to from — snap back to the Institute Admin dashboard.
+          setActiveDashboard('institute-admin');
+        }
+        toast.success(nextIsCoordinator ? 'Coordinator access enabled.' : 'Coordinator access removed.');
+      },
+    }
+  );
 
   // Ref for nav items to measure position
   const navItemRefs = useRef<{ [key: string]: HTMLAnchorElement | null }>({});
@@ -273,7 +301,40 @@ export function Sidebar() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-
+  // MD14: institute-admin's own dual-role affordances, rendered identically
+  // in both the desktop and mobile profile menus below. A pure JSX variable
+  // (not a nested component) so it doesn't remount on every Sidebar render.
+  const coordinatorMenuItems = user?.role === 'institute-admin' ? (
+    <>
+      {user.isCoordinator && (
+        <button
+          onClick={() => {
+            setActiveDashboard(activeRole === 'coordinator' ? 'institute-admin' : 'coordinator');
+            setIsProfileMenuOpen(false);
+          }}
+          className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
+        >
+          <ArrowLeftRight className="w-4 h-4" />
+          {activeRole === 'coordinator' ? 'Switch to Admin' : 'Switch to Coordinator'}
+        </button>
+      )}
+      <button
+        onClick={() => {
+          coordinatorFlagMutation.mutate(!user.isCoordinator);
+          setIsProfileMenuOpen(false);
+        }}
+        disabled={coordinatorFlagMutation.isPending}
+        className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {coordinatorFlagMutation.isPending ? (
+          <Loader2 className="w-4 h-4 animate-spin" />
+        ) : (
+          <UserCog className="w-4 h-4" />
+        )}
+        {user.isCoordinator ? 'Remove Coordinator Access' : 'Become a Coordinator'}
+      </button>
+    </>
+  ) : null;
 
   return (
     <>
@@ -458,6 +519,7 @@ export function Sidebar() {
                     Billing
                   </Link>
                 )}
+                {coordinatorMenuItems}
                 <button
                   onClick={() => logout()}
                   className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
@@ -652,6 +714,7 @@ export function Sidebar() {
                             Billing
                           </Link>
                         )}
+                        {coordinatorMenuItems}
                         <button
                           onClick={() => logout()}
                           className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
