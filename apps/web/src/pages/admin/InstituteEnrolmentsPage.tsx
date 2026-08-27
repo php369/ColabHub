@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { AdminPageBody, PageEmptyRegion, PageRoot } from '../../components/layout/PageEmptyRegion';
 import { Skeleton } from '../../components/ui/skeleton';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Modal } from '../../components/ui/Modal';
@@ -236,15 +237,14 @@ export function InstituteEnrolmentsPage() {
   };
 
   return (
-    <>
+    <PageRoot>
       <PageHeader
         title="Enrolments"
         icon={<Building2 className="w-6 h-6" />}
         iconVariant="bare"
       />
 
-      <div className="lg:px-6 lg:pb-6">
-        <div className="mx-auto max-w-6xl space-y-8">
+      <AdminPageBody fill className="space-y-8">
           {institutes.length > 0 && (
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div className="relative max-w-sm flex-1">
@@ -264,11 +264,17 @@ export function InstituteEnrolmentsPage() {
               <Skeleton className="h-28 w-full rounded-lg" />
             </div>
           ) : institutesQuery.isError ? (
-            <EmptyState variant="error" title="Couldn't load institutes" description="Something went wrong while fetching enrolments." action={<Button onClick={() => institutesQuery.refetch()}>Retry</Button>} />
+            <PageEmptyRegion variant="belowHeader" className="flex-1">
+              <EmptyState variant="error" title="Couldn't load institutes" description="Something went wrong while fetching enrolments." action={<Button onClick={() => institutesQuery.refetch()}>Retry</Button>} />
+            </PageEmptyRegion>
           ) : institutes.length === 0 ? (
-            <DashedEmptyRegion title="No institutes yet" description="Institutes appear here once someone enrols at /enroll." />
+            <PageEmptyRegion variant="belowHeader" className="flex-1">
+              <DashedEmptyRegion title="No institutes yet" description="Institutes appear here once someone enrols at /enroll." />
+            </PageEmptyRegion>
           ) : visible.length === 0 ? (
-            <DashedEmptyRegion variant="filtered-out" title="No matches" description={`No institute matches "${search}".`} />
+            <PageEmptyRegion variant="belowHeader" className="flex-1">
+              <DashedEmptyRegion variant="filtered-out" title="No matches" description={`No institute matches "${search}".`} />
+            </PageEmptyRegion>
           ) : (
             <>
               {inbox.length > 0 && (
@@ -339,8 +345,7 @@ export function InstituteEnrolmentsPage() {
               ))}
             </>
           )}
-        </div>
-      </div>
+      </AdminPageBody>
 
       <Modal isOpen={!!detailsTarget} onClose={() => setDetailsTarget(null)} title={detailsTarget?.name} size="lg">
         {detailsTarget && (
@@ -473,7 +478,7 @@ export function InstituteEnrolmentsPage() {
           </Button>
         </div>
       </Modal>
-    </>
+    </PageRoot>
   );
 }
 

@@ -21,7 +21,7 @@ export function PageEmptyRegion({ children, variant = 'full', className }: PageE
     <div
       className={cn(
         'flex w-full flex-1 flex-col items-center justify-center',
-        variant === 'full' ? 'lg:px-6 lg:pb-6' : 'py-8',
+        variant === 'full' ? 'lg:px-6 lg:pb-6' : 'min-h-0 flex-1 lg:px-6 lg:pb-6',
         className
       )}
     >
@@ -54,13 +54,31 @@ export function StudentPageRoot({ children, className }: { children: ReactNode; 
   );
 }
 
-/** Standard admin / ops content rail below PageHeader (56px horizontal alignment). */
-export function AdminPageContent({ children, className }: { children: ReactNode; className?: string }) {
+/** Role-agnostic alias — fills the app content card so empties can centre vertically. */
+export const PageRoot = StudentPageRoot;
+
+/** Admin / ops content rail below PageHeader. Set `fill` when paired with PageRoot. */
+export function AdminPageBody({
+  children,
+  className,
+  fill = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  fill?: boolean;
+}) {
   return (
-    <div className={cn('lg:px-6 lg:pb-6', className)}>
-      <div className="mx-auto w-full max-w-6xl">{children}</div>
+    <div className={cn('lg:px-6 lg:pb-6', fill && 'flex min-h-0 flex-1 flex-col')}>
+      <div className={cn('mx-auto w-full max-w-6xl', fill && 'flex min-h-0 flex-1 flex-col', className)}>
+        {children}
+      </div>
     </div>
   );
+}
+
+/** Standard admin / ops content rail below PageHeader (56px horizontal alignment). */
+export function AdminPageContent({ children, className }: { children: ReactNode; className?: string }) {
+  return <AdminPageBody className={className}>{children}</AdminPageBody>;
 }
 
 /**

@@ -9,6 +9,7 @@ import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { AdminPageBody, PageEmptyRegion, PageRoot } from '../../../components/layout/PageEmptyRegion';
 import { ControlPanelScopeBar } from './components/ControlPanelScopeBar';
 import { ExtensionsSkeleton } from './components/LoadingSkeletons';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
@@ -83,7 +84,7 @@ export function ExtensionApprovalsPage() {
   );
 
   return (
-    <>
+    <PageRoot>
       <PageHeader
         title="Size extensions"
         icon={<Maximize2 className="w-6 h-6" />}
@@ -114,31 +115,34 @@ export function ExtensionApprovalsPage() {
         }
       />
 
-      <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-6xl mx-auto space-y-4">
+      <AdminPageBody fill className="space-y-4">
       {isLoading && <ExtensionsSkeleton />}
 
       {!isLoading && isError && (
-        <EmptyState
-          variant="error"
-          title="Couldn't load extension requests"
-          description="Something went wrong while fetching these requests."
-          action={<Button onClick={() => refetch()}>Retry</Button>}
-        />
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <EmptyState
+            variant="error"
+            title="Couldn't load extension requests"
+            description="Something went wrong while fetching these requests."
+            action={<Button onClick={() => refetch()}>Retry</Button>}
+          />
+        </PageEmptyRegion>
       )}
 
       {!isLoading && !isError && !requests?.length && (
-        <DashedEmptyRegion
-          icon={Maximize2}
-          title={statusFilter === 'pending' ? 'No pending requests' : statusFilter === 'all' ? 'No extension requests' : `No ${statusFilter} requests`}
-          description={
-            statusFilter === 'pending'
-              ? 'Faculty size-extension requests will appear here when submitted.'
-              : statusFilter === 'all'
-                ? 'No group size extensions have been recorded yet.'
-                : 'Try another status filter to see more requests.'
-          }
-        />
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion
+            icon={Maximize2}
+            title={statusFilter === 'pending' ? 'No pending requests' : statusFilter === 'all' ? 'No extension requests' : `No ${statusFilter} requests`}
+            description={
+              statusFilter === 'pending'
+                ? 'Faculty size-extension requests will appear here when submitted.'
+                : statusFilter === 'all'
+                  ? 'No group size extensions have been recorded yet.'
+                  : 'Try another status filter to see more requests.'
+            }
+          />
+        </PageEmptyRegion>
       )}
 
       {!isLoading && !isError && requests?.map(r => (
@@ -173,8 +177,7 @@ export function ExtensionApprovalsPage() {
           </div>
         </SurfaceCard>
       ))}
-        </div>
-      </div>
+      </AdminPageBody>
 
       <Dialog open={deciding !== null} onOpenChange={v => !v && setDeciding(null)}>
         <DialogContent className="max-w-md">
@@ -206,6 +209,6 @@ export function ExtensionApprovalsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </PageRoot>
   );
 }

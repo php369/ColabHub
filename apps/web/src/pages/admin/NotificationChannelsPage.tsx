@@ -10,6 +10,7 @@ import { Checkbox } from '../../components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { AdminPageBody, PageEmptyRegion, PageRoot } from '../../components/layout/PageEmptyRegion';
 import { NotificationChannelsSkeleton } from './AdminPageSkeletons';
 import { useInstituteScope, useDefaultInstituteSelection, InstituteScopeProvider } from '../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../hooks/useActiveInstitutes';
@@ -323,23 +324,21 @@ function NotificationChannelsPageInner() {
   if (!instituteId) {
     if (institutesLoading) return <NotificationChannelsSkeleton />;
     return (
-      <>
+      <PageRoot>
         <PageHeader title="Notifications" icon={<Bell className="w-6 h-6" />} />
-        <div className="lg:px-6 lg:pb-6">
-          <div className="mx-auto max-w-6xl">
-            <EmptyState
-              variant="empty"
-              title="No active institutes yet"
-              description="Approve an institute enrolment request first — see Institute Enrolments."
-            />
-          </div>
-        </div>
-      </>
+        <PageEmptyRegion variant="belowHeader">
+          <EmptyState
+            variant="empty"
+            title="No active institutes yet"
+            description="Approve an institute enrolment request first — see Institute Enrolments."
+          />
+        </PageEmptyRegion>
+      </PageRoot>
     );
   }
 
   return (
-    <>
+    <PageRoot>
       <PageHeader
         title="Notifications"
         icon={<Bell className="w-6 h-6" />}
@@ -367,8 +366,7 @@ function NotificationChannelsPageInner() {
         }
       />
 
-      <div className="lg:px-6 lg:pb-6">
-        <div className="mx-auto max-w-6xl space-y-6">
+      <AdminPageBody fill className="space-y-6">
           <div className="flex md:hidden">{switchInstituteAction}</div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             {opsToolbarLoading ? (
@@ -434,12 +432,14 @@ function NotificationChannelsPageInner() {
           {loading ? (
             <div className="py-12 text-center text-textSecondary">Loading…</div>
           ) : channelsQuery.isError ? (
-            <EmptyState
-              variant="error"
-              title="Couldn't load notification settings"
-              description="Something went wrong while fetching channels."
-              action={<Button onClick={() => channelsQuery.refetch()}>Retry</Button>}
-            />
+            <PageEmptyRegion variant="belowHeader" className="flex-1">
+              <EmptyState
+                variant="error"
+                title="Couldn't load notification settings"
+                description="Something went wrong while fetching channels."
+                action={<Button onClick={() => channelsQuery.refetch()}>Retry</Button>}
+              />
+            </PageEmptyRegion>
           ) : (
             <div className="space-y-3">
               {visibleGroups.map((group) => {
@@ -490,9 +490,8 @@ function NotificationChannelsPageInner() {
               )}
             </div>
           )}
-        </div>
-      </div>
-    </>
+      </AdminPageBody>
+    </PageRoot>
   );
 }
 

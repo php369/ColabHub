@@ -6,6 +6,7 @@ import { useRouteTransitionLocation } from '../../../contexts/RouteTransitionCon
 import { useInstituteScope, useDefaultInstituteSelection, InstituteScopeProvider } from '../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { PageEmptyRegion, PageRoot } from '../../../components/layout/PageEmptyRegion';
 import { DashboardPageSkeleton } from '../../../components/common/DashboardSkeletons';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { useControlPanelBase } from './useControlPanelBase';
@@ -63,18 +64,16 @@ function ControlPanelRoutes() {
       return <DashboardPageSkeleton />;
     }
     return (
-      <>
+      <PageRoot>
         <PageHeader title={rootLabel} icon={<LayoutGrid className="w-6 h-6" />} iconVariant="bare" />
-        <div className="lg:px-6 lg:pb-6">
-          <div className="max-w-6xl mx-auto">
-            <EmptyState
-              variant="empty"
-              title="No active institutes yet"
-              description="Approve an institute enrolment request first — see Institute Enrolments."
-            />
-          </div>
-        </div>
-      </>
+        <PageEmptyRegion variant="belowHeader">
+          <EmptyState
+            variant="empty"
+            title="No active institutes yet"
+            description="Approve an institute enrolment request first — see Institute Enrolments."
+          />
+        </PageEmptyRegion>
+      </PageRoot>
     );
   }
 

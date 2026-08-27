@@ -10,6 +10,7 @@ import { Badge } from '../../../../components/ui/Badge';
 import { Skeleton } from '../../../../components/ui/skeleton';
 import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
 import { DashedEmptyRegion } from '../../../../components/ui/DashedEmptyRegion';
+import { AdminPageBody, PageEmptyRegion, PageRoot } from '../../../../components/layout/PageEmptyRegion';
 import { PageHeader } from '../../../../components/layout/PageHeader';
 import { useTerms } from '../hooks/useTerms';
 import { TermDTO } from '../types';
@@ -60,7 +61,7 @@ export function TermListPage() {
   }
 
   return (
-    <>
+    <PageRoot>
       <PageHeader
         title="Term Plan"
         icon={<CalendarRange className="w-6 h-6" />}
@@ -88,15 +89,16 @@ export function TermListPage() {
         }
       />
 
-      <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-6xl mx-auto space-y-6">
       {visibleTerms.length === 0 ? (
-        <DashedEmptyRegion
-          title="No terms yet"
-          description={`Create the first term for ${instituteName} to start configuring tracks.`}
-          action={<Button variant="primary" onClick={() => setCreateOpen(true)}>New term</Button>}
-        />
+        <PageEmptyRegion variant="belowHeader">
+          <DashedEmptyRegion
+            title="No terms yet"
+            description={`Create the first term for ${instituteName} to start configuring tracks.`}
+            action={<Button variant="primary" onClick={() => setCreateOpen(true)}>New term</Button>}
+          />
+        </PageEmptyRegion>
       ) : (
+      <AdminPageBody className="space-y-6">
         <div className="grid gap-4">
           {visibleTerms
             .slice()
@@ -143,6 +145,7 @@ export function TermListPage() {
               </motion.div>
             ))}
         </div>
+      </AdminPageBody>
       )}
 
       <CreateTermModal isOpen={createOpen} onClose={() => setCreateOpen(false)} onCreate={createTerm} />
@@ -165,8 +168,6 @@ export function TermListPage() {
         confirmText="Archive term"
         description={`This permanently moves "${archiveTarget?.academicYear} — ${archiveTarget?.name}" to legacy. All of its tracks will be archived and become read-only forever — this cannot be undone.`}
       />
-        </div>
-      </div>
-    </>
+    </PageRoot>
   );
 }

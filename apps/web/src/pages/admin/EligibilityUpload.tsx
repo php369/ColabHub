@@ -4,6 +4,7 @@ import { Users, GraduationCap, Eye, UploadCloud, AlertCircle, Check, Download, A
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { AdminPageBody, PageEmptyRegion, PageRoot } from '../../components/layout/PageEmptyRegion';
 import { EligibilityUploadSkeleton } from './AdminPageSkeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
@@ -329,18 +330,16 @@ function EligibilityUploadInner() {
             return <EligibilityUploadSkeleton />;
         }
         return (
-            <>
+            <PageRoot>
                 <PageHeader title="Eligibility upload" icon={<UploadCloud className="w-6 h-6" />} iconVariant="bare" />
-                <div className="lg:px-6 lg:pb-6">
-                    <div className="max-w-6xl mx-auto">
-                        <EmptyState
-                            variant="empty"
-                            title="No active institutes yet"
-                            description="Approve an institute enrolment request first — see Institute Enrolments."
-                        />
-                    </div>
-                </div>
-            </>
+                <PageEmptyRegion variant="belowHeader">
+                    <EmptyState
+                        variant="empty"
+                        title="No active institutes yet"
+                        description="Approve an institute enrolment request first — see Institute Enrolments."
+                    />
+                </PageEmptyRegion>
+            </PageRoot>
         );
     }
 
@@ -354,17 +353,17 @@ function EligibilityUploadInner() {
 
     if (existingUsersQuery.isError) {
         return (
-            <>
+            <PageRoot>
                 <PageHeader title="Eligibility upload" icon={<UploadCloud className="w-6 h-6" />} iconVariant="bare" />
-                <div className="min-h-[70vh] flex items-center justify-center">
+                <PageEmptyRegion variant="belowHeader">
                     <EmptyState
                         variant="error"
-                title="Couldn't load eligibility"
-                description="Something went wrong while preparing the duplicate-check list."
+                        title="Couldn't load eligibility"
+                        description="Something went wrong while preparing the duplicate-check list."
                         action={<Button onClick={() => existingUsersQuery.refetch()}>Retry</Button>}
                     />
-                </div>
-            </>
+                </PageEmptyRegion>
+            </PageRoot>
         );
     }
 
@@ -465,21 +464,27 @@ function EligibilityUploadInner() {
 
                 if (!activeTerm) {
                     return (
-                        <DashedEmptyRegion
-                            title="No active term"
-                            description="Create and activate a term in Term Plan before uploading student eligibility."
-                            action={<Button onClick={() => navigate('/dashboard/admin/terms')}>Open Term Plan</Button>}
-                        />
+                        <div className="flex min-h-[280px] flex-1 items-center justify-center">
+                            <DashedEmptyRegion
+                                className="w-full"
+                                title="No active term"
+                                description="Create and activate a term in Term Plan before uploading student eligibility."
+                                action={<Button onClick={() => navigate('/dashboard/admin/terms')}>Open Term Plan</Button>}
+                            />
+                        </div>
                     );
                 }
 
                 if (finalizedTracks.length === 0) {
                     return (
-                        <DashedEmptyRegion
-                            title="No finalized tracks"
-                            description={`${activeTerm.academicYear} ${activeTerm.name} has no finalized tracks yet. Lock a track's mark scheme in Term Plan first.`}
-                            action={<Button onClick={() => navigate('/dashboard/admin/terms')}>Open Term Plan</Button>}
-                        />
+                        <div className="flex min-h-[280px] flex-1 items-center justify-center">
+                            <DashedEmptyRegion
+                                className="w-full"
+                                title="No finalized tracks"
+                                description={`${activeTerm.academicYear} ${activeTerm.name} has no finalized tracks yet. Lock a track's mark scheme in Term Plan first.`}
+                                action={<Button onClick={() => navigate('/dashboard/admin/terms')}>Open Term Plan</Button>}
+                            />
+                        </div>
                     );
                 }
 
@@ -655,7 +660,7 @@ function EligibilityUploadInner() {
     };
 
     return (
-        <>
+        <PageRoot>
             <PageHeader
                 title="Eligibility upload"
                 icon={<UploadCloud className="w-6 h-6" />}
@@ -665,8 +670,7 @@ function EligibilityUploadInner() {
                 )}
             />
 
-            <div className="lg:px-6 lg:pb-6">
-                <div className="mx-auto max-w-6xl space-y-5">
+            <AdminPageBody fill className="space-y-5">
                     <ol className="flex flex-wrap items-center gap-1 text-sm">
                         {visibleSteps.map((s, i) => {
                             const done = s.id < currentStep || (userType !== 'student' && s.id === 1 && currentStep >= 3);
@@ -682,7 +686,7 @@ function EligibilityUploadInner() {
                         })}
                     </ol>
 
-                    <div className="rounded-lg border border-border bg-surface p-4 sm:p-6">
+                    <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-border bg-surface p-4 sm:p-6">
                         {currentStep > 1 && (
                             <button
                                 type="button"
@@ -692,10 +696,11 @@ function EligibilityUploadInner() {
                                 <ArrowLeft className="h-4 w-4" /> Back
                             </button>
                         )}
-                        {renderStepContent()}
+                        <div className="flex min-h-0 flex-1 flex-col">
+                            {renderStepContent()}
+                        </div>
                     </div>
-                </div>
-            </div>
-        </>
+            </AdminPageBody>
+        </PageRoot>
     );
 }

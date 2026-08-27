@@ -4,6 +4,7 @@ import { useRouteTransitionLocation } from '../../../contexts/RouteTransitionCon
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { TermPlanListSkeleton } from '../AdminPageSkeletons';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { PageEmptyRegion, PageRoot } from '../../../components/layout/PageEmptyRegion';
 import { useInstituteScope, useDefaultInstituteSelection, InstituteScopeProvider } from '../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { TermListPage } from './components/TermListPage';
@@ -54,18 +55,16 @@ function AdminTermPlanRoutes() {
       return <TermPlanListSkeleton />;
     }
     return (
-      <>
+      <PageRoot>
         <PageHeader title="Term Plan" icon={<CalendarRange className="w-6 h-6" />} />
-        <div className="lg:px-6 lg:pb-6">
-          <div className="max-w-6xl mx-auto">
-            <EmptyState
-              variant="empty"
-              title="No active institutes yet"
-              description="Approve an institute enrolment request first — see Institute Enrolments."
-            />
-          </div>
-        </div>
-      </>
+        <PageEmptyRegion variant="belowHeader">
+          <EmptyState
+            variant="empty"
+            title="No active institutes yet"
+            description="Approve an institute enrolment request first — see Institute Enrolments."
+          />
+        </PageEmptyRegion>
+      </PageRoot>
     );
   }
 

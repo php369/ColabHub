@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { AdminPageBody, PageEmptyRegion, PageRoot } from '../../components/layout/PageEmptyRegion';
 import { Modal } from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
@@ -120,7 +121,7 @@ export function PromoCodesPage() {
   };
 
   return (
-    <>
+    <PageRoot>
       <PageHeader
         title="Promo codes"
         icon={<Percent className="w-6 h-6" />}
@@ -137,27 +138,32 @@ export function PromoCodesPage() {
         }
       />
 
-      <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-6xl mx-auto space-y-3">
-          {codesQuery.isLoading ? (
-            <div className="py-12 text-center text-textSecondary">Loading...</div>
-          ) : codesQuery.isError ? (
-            <EmptyState
-              variant="error"
-              title="Couldn't load promo codes"
-              description="Something went wrong while fetching promo codes."
-              action={<Button onClick={() => codesQuery.refetch()}>Retry</Button>}
-            />
-          ) : codes.length === 0 ? (
-            <EmptyState
-              variant="empty"
-              icon={Ticket}
-              title="No promo codes yet"
-              description="Create a code to offer a first-cycle discount at checkout."
-              action={<Button onClick={() => setCreateOpen(true)} className="gap-2"><Plus className="w-4 h-4" /> New Code</Button>}
-            />
-          ) : (
-            codes.map((code) => (
+      {codesQuery.isLoading ? (
+        <AdminPageBody>
+          <div className="py-12 text-center text-textSecondary">Loading...</div>
+        </AdminPageBody>
+      ) : codesQuery.isError ? (
+        <PageEmptyRegion variant="belowHeader">
+          <EmptyState
+            variant="error"
+            title="Couldn't load promo codes"
+            description="Something went wrong while fetching promo codes."
+            action={<Button onClick={() => codesQuery.refetch()}>Retry</Button>}
+          />
+        </PageEmptyRegion>
+      ) : codes.length === 0 ? (
+        <PageEmptyRegion variant="belowHeader">
+          <EmptyState
+            variant="empty"
+            icon={Ticket}
+            title="No promo codes yet"
+            description="Create a code to offer a first-cycle discount at checkout."
+            action={<Button onClick={() => setCreateOpen(true)} className="gap-2"><Plus className="w-4 h-4" /> New Code</Button>}
+          />
+        </PageEmptyRegion>
+      ) : (
+      <AdminPageBody className="space-y-3">
+            {codes.map((code) => (
               <div key={code._id} className="rounded-xl border border-border bg-surface p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -254,10 +260,9 @@ export function PromoCodesPage() {
                   </div>
                 </div>
               </div>
-            ))
-          )}
-        </div>
-      </div>
+            ))}
+      </AdminPageBody>
+      )}
 
       <CreatePromoCodeModal open={createOpen} onClose={() => setCreateOpen(false)} />
       <RedemptionsModal code={redemptionsTarget} onClose={() => setRedemptionsTarget(null)} />
@@ -295,7 +300,7 @@ export function PromoCodesPage() {
         confirmText="Reopen"
         onConfirm={() => { if (reopenTarget) patchMutation.mutate({ id: reopenTarget._id, active: true, closedToNew: false }); }}
       />
-    </>
+    </PageRoot>
   );
 }
 

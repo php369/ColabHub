@@ -7,6 +7,7 @@ import { useInstituteScope } from '../../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { AdminPageBody, PageEmptyRegion, PageRoot } from '../../../components/layout/PageEmptyRegion';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -85,7 +86,7 @@ export function GradeReleasePage() {
   };
 
   return (
-    <>
+    <PageRoot>
       <PageHeader
         title="Grade release"
         icon={<Award className="w-6 h-6" />}
@@ -100,16 +101,17 @@ export function GradeReleasePage() {
         ) : undefined}
       />
 
-      <div className="lg:px-6 lg:pb-6">
-        <div className="mx-auto max-w-6xl space-y-4">
+      <AdminPageBody fill className="space-y-4">
           {(tracksLoading || eligibilityLoading) && <GradeReleaseSkeleton />}
 
           {!tracksLoading && !eligibilityLoading && trackOptions.length === 0 && (
-            <DashedEmptyRegion
-              icon={Award}
-              title="No finalized tracks"
-              description="There are no finalized tracks in the active term to release grades for."
-            />
+            <PageEmptyRegion variant="belowHeader" className="flex-1">
+              <DashedEmptyRegion
+                icon={Award}
+                title="No finalized tracks"
+                description="There are no finalized tracks in the active term to release grades for."
+              />
+            </PageEmptyRegion>
           )}
 
           {!tracksLoading && !eligibilityLoading && trackOptions.map((option) => {
@@ -161,8 +163,7 @@ export function GradeReleasePage() {
               </SurfaceCard>
             );
           })}
-        </div>
-      </div>
+      </AdminPageBody>
 
       <ConfirmDialog
         open={confirming !== null}
@@ -180,6 +181,6 @@ export function GradeReleasePage() {
         cancelText="Cancel"
         destructive
       />
-    </>
+    </PageRoot>
   );
 }

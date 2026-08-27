@@ -25,6 +25,7 @@ import { Sheet, SheetContent, SheetTitle } from '../../components/ui/Sheet';
 import { MobileFilterSheet } from '../../components/ui/MobileFilterSheet';
 import { Label } from '../../components/ui/label';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { AdminPageBody, PageEmptyRegion, PageRoot } from '../../components/layout/PageEmptyRegion';
 import { FeedbackPageSkeleton } from './AdminPageSkeletons';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
@@ -197,7 +198,7 @@ export function FeedbackPage() {
   }
 
   return (
-    <>
+    <PageRoot>
       <PageHeader
         title="Feedback"
         icon={<MessageSquare className="w-6 h-6" />}
@@ -232,8 +233,7 @@ export function FeedbackPage() {
         }
       />
 
-      <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-6xl mx-auto space-y-8">
+      <AdminPageBody fill className="space-y-8">
       {/* Search & Filters — same pattern as Master Control's module toolbars
           (UserManagementModule.tsx etc.): search stays inline and compact at
           every width; the individual filter dropdowns are visible inline
@@ -402,14 +402,14 @@ export function FeedbackPage() {
           scroll fallback: this is a primary record list, not a dense
           settings matrix, so cards read better than a squeezed/scrolled table. */}
       {feedbackQuery.isError ? (
-        <div className="min-h-[420px] flex items-center justify-center">
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
           <EmptyState
             variant="error"
             title="Couldn't load feedback"
             description="Something went wrong while fetching feedback submissions."
             action={<Button onClick={() => feedbackQuery.refetch()}>Retry</Button>}
           />
-        </div>
+        </PageEmptyRegion>
       ) : filteredFeedbacks.length > 0 ? (
         <>
           <div className="hidden overflow-hidden rounded-lg border border-border bg-surface md:block">
@@ -516,16 +516,19 @@ export function FeedbackPage() {
           </div>
         </>
       ) : feedbacks.length === 0 ? (
-        <DashedEmptyRegion title="No feedback yet" description="Submissions from the in-app feedback button appear here." />
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion title="No feedback yet" description="Submissions from the in-app feedback button appear here." />
+        </PageEmptyRegion>
       ) : (
-        <DashedEmptyRegion
-          variant="filtered-out"
-          title="No matching submissions"
-          description="Try clearing filters or search."
-        />
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion
+            variant="filtered-out"
+            title="No matching submissions"
+            description="Try clearing filters or search."
+          />
+        </PageEmptyRegion>
       )}
-        </div>
-      </div>
+      </AdminPageBody>
 
       {/* Slide-out Detail View Panel */}
       <Sheet open={isPanelOpen} onOpenChange={setIsPanelOpen}>
@@ -696,6 +699,6 @@ export function FeedbackPage() {
           )}
         </SheetContent>
       </Sheet>
-    </>
+    </PageRoot>
   );
 }

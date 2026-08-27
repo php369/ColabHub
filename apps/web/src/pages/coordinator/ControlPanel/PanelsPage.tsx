@@ -21,6 +21,7 @@ import { useActiveInstitutes } from '../../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../../components/admin/InstituteSelect';
 import { TrackOption } from './types';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { AdminPageBody, PageEmptyRegion, PageRoot } from '../../../components/layout/PageEmptyRegion';
 import { ControlPanelScopeBar } from './components/ControlPanelScopeBar';
 
 /**
@@ -175,7 +176,7 @@ export function PanelsPage() {
   if (tracksLoading && trackOptions.length === 0) return <PanelsSkeleton />;
 
   return (
-    <>
+    <PageRoot>
       <PageHeader
         title="External evaluation panels"
         icon={<Users className="w-6 h-6" />}
@@ -205,23 +206,26 @@ export function PanelsPage() {
         }
       />
 
-      <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-6xl mx-auto space-y-6">
+      <AdminPageBody fill className="space-y-6">
       {externalTracks.length === 0 ? (
-        <DashedEmptyRegion
-          icon={Users}
-          title="No external-evaluation tracks"
-          description="No finalized track in the active term has an external component in its DOM. Finalize a track with an external assessment first."
-        />
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion
+            icon={Users}
+            title="No external-evaluation tracks"
+            description="No finalized track in the active term has an external component in its DOM. Finalize a track with an external assessment first."
+          />
+        </PageEmptyRegion>
       ) : overviewQuery.isLoading ? (
         <PanelsSkeleton />
       ) : overviewQuery.isError ? (
-        <EmptyState
-          variant="error"
-          title="Couldn't load panels"
-          description="Something went wrong while fetching this track's panels."
-          action={<Button onClick={() => overviewQuery.refetch()}>Retry</Button>}
-        />
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <EmptyState
+            variant="error"
+            title="Couldn't load panels"
+            description="Something went wrong while fetching this track's panels."
+            action={<Button onClick={() => overviewQuery.refetch()}>Retry</Button>}
+          />
+        </PageEmptyRegion>
       ) : overview && (
         <>
           {/* Self-evaluation conflict banner — must always be empty */}
@@ -437,8 +441,7 @@ export function PanelsPage() {
           )}
         </>
       )}
-        </div>
-      </div>
+      </AdminPageBody>
 
       {/* Confirmations */}
       <ConfirmDialog
@@ -509,7 +512,7 @@ export function PanelsPage() {
           onDone={() => { setMoveTarget(null); loadOverview(); }}
         />
       )}
-    </>
+    </PageRoot>
   );
 }
 
