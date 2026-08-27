@@ -95,13 +95,17 @@ function snapshotEmandateMethod(payment: any): ICardOnFile {
   const card = payment?.card;
   const authType = details.authType
     ?? (card ? 'debitcard' : undefined);
+  // `network`/`type` describe a *card* — only carry them when the `last4` we keep is the
+  // card's (Razorpay gave us no bank account number). Otherwise `last4` is the debited bank
+  // account and a stray card network would make the billing portal mislabel it.
+  const useCardLast4 = !!card?.last4 && !details.last4;
   return {
     method: 'emandate',
     ...details,
     ...(authType ? { authType } : {}),
-    ...(card?.last4 && !details.last4 ? { last4: String(card.last4) } : {}),
-    ...(card?.network ? { network: card.network } : {}),
-    ...(card?.type ? { type: card.type } : {}),
+    ...(useCardLast4 ? { last4: String(card.last4) } : {}),
+    ...(useCardLast4 && card?.network ? { network: card.network } : {}),
+    ...(useCardLast4 && card?.type ? { type: card.type } : {}),
   };
 }
 
@@ -162,13 +166,16 @@ function mergeEmandateSnapshot(base: ICardOnFile, payment: any, token: any): ICa
   const tokenDetails = extractEmandateDetails(token);
   const card = payment?.card;
   const authType = base.authType ?? tokenDetails.authType ?? (card ? 'debitcard' : undefined);
+  const accountLast4Value = base.last4 ?? tokenDetails.last4;
+  // Same rule as snapshotEmandateMethod: keep `network`/`type` only when `last4` is the card's.
+  const useCardLast4 = !accountLast4Value && !!card?.last4;
   return {
     ...base,
     ...(authType ? { authType } : {}),
     bank: base.bank ?? tokenDetails.bank,
-    last4: base.last4 ?? tokenDetails.last4 ?? (card?.last4 ? String(card.last4) : undefined),
-    network: base.network ?? card?.network,
-    type: base.type ?? card?.type,
+    last4: accountLast4Value ?? (useCardLast4 ? String(card.last4) : undefined),
+    network: useCardLast4 ? (base.network ?? card?.network) : undefined,
+    type: useCardLast4 ? (base.type ?? card?.type) : undefined,
   };
 }
 

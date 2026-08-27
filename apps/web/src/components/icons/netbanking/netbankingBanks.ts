@@ -130,8 +130,9 @@ function maskLast4(last4?: string): string | undefined {
 }
 
 export function emandatePaymentTitle(bankCode?: string): string {
-  const prefix = netbankingBankTitlePrefix(bankCode);
-  return prefix ? `${prefix} eNACH Mandate` : 'eNACH Mandate';
+  // Prefer the readable bank name ("IDBI Bank") over the raw Razorpay code ("IBKL").
+  const name = netbankingBankFullName(bankCode) ?? netbankingBankTitlePrefix(bankCode);
+  return name ? `${name} eNACH Mandate` : 'eNACH Mandate';
 }
 
 export function emandatePaymentSubtitle(args: {
@@ -140,23 +141,17 @@ export function emandatePaymentSubtitle(args: {
   last4?: string;
   network?: string;
 }): string | undefined {
-  const authType = (args.authType ?? '').toLowerCase();
   const last4 = maskLast4(args.last4);
   const bankName = netbankingBankFullName(args.bank);
 
-  if (authType === 'debitcard') {
-    if (last4) return `Debit card · •••• ${last4}`;
-    return 'Debit card mandate';
-  }
-  if (authType === 'aadhaar') {
-    if (last4) return `Aadhaar · •••• ${last4}`;
-    return bankName ? `${bankName} · Aadhaar mandate` : 'Aadhaar mandate';
-  }
-  if (authType === 'netbanking' || args.bank) {
-    if (bankName && last4) return `${bankName} · •••• ${last4}`;
-    if (bankName) return bankName;
-    if (last4) return `Account · •••• ${last4}`;
-  }
-  if (last4) return `Account · •••• ${last4}`;
+  // `network` is only set when `last4` belongs to a debit card (no bank account number was
+  // returned). Otherwise the mandate debits a bank account directly and `last4` is the
+  // account's — never a card or Aadhaar number, so it must not be labelled as one. The
+  // authentication rail (netbanking / Aadhaar / debit card) is how the mandate was signed,
+  // not what is on file, so it is not shown here.
+  if (args.network && last4) return `Debit card •••• ${last4}`;
+  if (bankName && last4) return `${bankName} · A/C •••• ${last4}`;
+  if (bankName) return bankName;
+  if (last4) return `A/C •••• ${last4}`;
   return 'Recurring bank debit';
 }
