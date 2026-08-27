@@ -123,12 +123,25 @@ describe('M4 — billing route gating', () => {
     expect(res.body?.error?.code).toBe('INSTITUTE_SUSPENDED_NON_PAYMENT');
   });
 
-  it('still blocks a frozen-pending-dns institute-admin from the billing routes (only suspended-non-payment is exempted)', async () => {
+  // MD15: the frozen-pending-dns dashboard is a real shell — an institute-admin keeps the
+  // billing routes (cancel / re-subscribe same tier per MD16) and their own profile while
+  // frozen. Everything else still 403s.
+  it('lets a frozen-pending-dns institute-admin reach the billing routes and their own profile, but blocks everything else', async () => {
     await Institute.updateOne({ _id: instituteId }, { accessState: 'frozen-pending-dns' });
     invalidateInstituteCache();
-    const res = await request(app).get('/api/v1/billing/status').set('Authorization', `Bearer ${adminToken}`);
-    expect(res.status).toBe(403);
-    expect(res.body?.error?.code).toBe('INSTITUTE_FROZEN_PENDING_DNS');
+
+    const status = await request(app).get('/api/v1/billing/status').set('Authorization', `Bearer ${adminToken}`);
+    expect(status.status).toBe(200);
+
+    const profile = await request(app)
+      .patch('/api/v1/users/me')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ cabinLocation: 'Frozen-shell profile edit' });
+    expect(profile.status).toBe(200);
+
+    const other = await request(app).get('/api/v1/terms').set('Authorization', `Bearer ${adminToken}`);
+    expect(other.status).toBe(403);
+    expect(other.body?.error?.code).toBe('INSTITUTE_FROZEN_PENDING_DNS');
   });
 
   // M3.1: 'cancelled' gets the same billing-route exemption as suspended-non-payment.

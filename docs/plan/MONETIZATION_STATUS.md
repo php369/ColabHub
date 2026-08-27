@@ -27,6 +27,16 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | 16e6503 |
 | lockout-export | Billing lockout desk, honor-period continuation, Enrolments/exports/notifications | DONE | 2026-08-20 | cdbd01b |
 | M3.3 | Dual-role institute-admin + coordinator (MD14, not in original plan — see below) | DONE | 2026-08-27 | 1cf418e |
+| frozen-shell-redesign | Frozen `frozen-pending-dns` dashboard becomes a real shell (MD15/MD16) | CODE COMPLETE — awaiting commit + visual verification | 2026-08-27 | (uncommitted) |
+| tier-downgrade | Institution → Standard downgrade at cycle end, seat-gated (MD17 downgrade / MD18 / MD19) | CORE LANDED (schema + webhook swap + re-freeze guard + tests); routes/job/UI still PLANNED | 2026-08-28 | (uncommitted) |
+| tier-upgrade | Standard → Institution upgrade, immediate, delta-form + owner approval (MD17 upgrade / MD18 / MD19 / MD20) | CORE LANDED (shares tier-downgrade's swap core); routes/approval/UI still PLANNED | 2026-08-28 | (uncommitted) |
+
+> **PLANNED rows are specified but not yet executed.** They were added 2026-08-27 alongside locked
+> decisions MD15–MD20 (see `MONETIZATION_PLAN.md`). Scope stubs are in the "Planned — not yet
+> executed" section at the end of this file. Do not treat a `PLANNED` row as a satisfied prerequisite.
+> Recommended execution order: `frozen-shell-redesign` → `tier-downgrade` → `tier-upgrade` (the
+> downgrade is the lower-risk half of the tier-change mechanism; the upgrade adds the immediate-swap
+> money path and the Enrolments approval stage on top).
 
 **M3.1** is out-of-band scope, not one of MONETIZATION_PLAN.md's original M0–M8 phases — it replaces
 the simple in-app `InstituteBillingPage` M3 built (that page's plan text never actually called for a
@@ -997,3 +1007,133 @@ apps/api/tsconfig.build.json` clean; `pnpm --filter web build:check` clean (tsc 
 Committed `1cf418e`, pushed to `main`. Manual click-through (login as a dual-role institute-admin,
 exercise both dashboards, toggle the flag both directions, run a transfer with the flag set) is the
 user's own pass, not performed here.
+
+---
+
+## Planned — not yet executed
+
+Added 2026-08-27 with locked decisions MD15–MD20. Each is an out-of-band phase in the same sense as
+M3.1/M3.2/M3.3/lockout-export. Advisor consulted 2026-08-27 (pre-schema checkpoint) — its answers
+revised MD18 (separate `pendingReplacement.newSubscriptionId` pointer, **not** shared with
+`continuationSubscriptionId`) and confirmed: unset `seatLimit` = uncapped, so downgrade sets 3000 /
+upgrade sets the owner-priced figure; the seat count must reuse `countInstituteSeats` everywhere; the
+`firstActivatedAt` re-freeze guard is not upgrade-specific and belongs in `handleSubscriptionCharged`
+once. Read `docs/design/FRONTEND_DESIGN_GUIDE.md` in full before the frontend work.
+
+**Execution progress (2026-08-28), uncommitted:**
+- **frozen-shell-redesign — CODE COMPLETE.** `middleware/auth.ts` gate exemption (billing +
+  `PATCH /users/me` + `/mobile-verification/*` for a frozen institute-admin, exact-path);
+  `AppLayout.tsx` real shell + `frozenAllowedPath` redirect; `Sidebar.tsx` `FROZEN_INSTITUTE_ADMIN_NAV`
+  (single "DNS Verification" item); new `pages/institute/VerifyDomainPage.tsx` (route, not overlay);
+  `InstituteFrozenDnsModal.tsx` deleted. Tests: `m4/billingRouteGating` + `m2/onboardingE2E` inverted
+  to expect billing/profile reachable while frozen, `m1/instituteAdminAccess` note updated. Full API
+  suite 66/565 green; `pnpm --filter web build:check` green. **Not yet:** committed to Render,
+  visual-verified on 5173.
+- **tier-downgrade / tier-upgrade — CORE LANDED** (the advisor's "first commit-sized chunk: schema +
+  re-freeze guard + webhook swap resolution, before any UI"). `Institute.pendingReplacement` sub-doc
+  (`PendingReplacementSchema`, additive, no default); `webhookService.applyPlanChangeSwap` +
+  `tryAuthorizePlanChange`; `findInstituteBySubscription` `$or` += `pendingReplacement.newSubscriptionId`;
+  `handleSubscriptionCharged` swap branch (runs before the PaymentRecord block so a cycle-end
+  reconstruction uses the new plan's amounts) + the `!firstActivatedAt` re-freeze guard on the
+  provision branch; `handleSubscriptionCancelled` branches for replacement-cancelled (undo/abort) and
+  old-sub-ended (downgrade-prep teardown, no lockout); `handleZeroChargeMandate` calls
+  `tryAuthorizePlanChange`; `instituteService.countInstituteSeats` shared helper; tier-change
+  notification templates (`billing.plan-change-requested/-approved/-changed/-aborted`,
+  `billing.plan-downgraded-over-seats`). Full API suite 66/565 green; API `tsc` green.
+  **Not yet:** the routes (`POST /billing/plan-change`, `/plan-change/checkout`, `/plan-change/cancel`,
+  `GET /billing/plan-change/requirements`, `POST /institutes/admin/:id/approve-plan-change`), the
+  `gracePeriodJob` effect-prep pass (authorize-check + seat re-check + cancel-schedule the old sub
+  ~6h before cycle end + auto-abort), `GET /billing/status` exposing `pendingReplacement`, the
+  Enrolments "Upgrade requested" stage, the billing-portal Change-plan / delta-form / undo UI, and
+  webhook-fixture tests for the swap paths. Advisor consult required again before the
+  `/plan-change/checkout` Razorpay-subscription-creation path (real-money infra, M4-gated).
+
+### frozen-shell-redesign (MD15, MD16)
+
+**Objective:** the `frozen-pending-dns` institute-admin gets a normal dashboard shell — Sidebar,
+profile popover, Billing — with DNS verification as the single available page, instead of today's
+blocking overlay that also 403s the whole Billing surface.
+
+**Scope:**
+- **Server gate** (`apps/api/src/middleware/auth.ts`): add `frozen-pending-dns` to the billing-route
+  exemption for `institute-admin` (join `suspended-non-payment`/`cancelled`; exact `/api/v1/billing`
+  prefix, still minus `/webhook`). Add an **exact-path** exemption for the profile read/update
+  endpoints only — never a `/api/v1/users` prefix open. Verify what the profile page actually calls
+  first (mobile-OTP / calendar endpoints stay gated; those sub-features may render disabled while
+  frozen).
+- **Frozen shell** (`apps/web/src/components/layout/AppLayout.tsx`): model a `frozen-pending-dns`
+  branch on the existing `isBillingLocked` branch (`AppLayout.tsx:168-196`) — mount `Sidebar` +
+  chrome, pass-through for the DNS page / profile / settings, `<Navigate>` elsewhere. Do not keep the
+  bare `FrozenShellSignOut` + modal shell.
+- **Frozen nav**: a single-item nav list for `institute-admin` while frozen ("DNS Verification"),
+  swapped in by the shell (new list in `ROLE_NAVIGATION` or shell-local).
+- **DNS-as-page**: move `InstituteFrozenDnsModal`'s body to a real route (e.g.
+  `/dashboard/verify-domain`); keep `window.location.reload()` on success. Retire the
+  `fixed inset-0 z-[100]` overlay (M3.2 sign-out-bug pattern).
+- **Cancel/re-subscribe while frozen** (MD16): confirm `POST /billing/cancel` +
+  honor-period continuation re-subscribe both work once the gate lets the page load; add a test that
+  the DNS-deadline lockout path and the scheduled-cancel lockout path can't both fire on one
+  institute.
+
+**Verification:** a `frozen-pending-dns` institute-admin can open `/billing`, cancel, and re-subscribe
+same-tier; the DNS page unlocks the full nav on success; every non-exempt route still 403s; other
+institute users (none exist yet at this state) unaffected. Live-verify on port 5173, both themes,
+375/768/1280px. If `apps/api` changed, commit to Render before visual verification (per `CLAUDE.md`).
+
+### tier-downgrade (MD17 downgrade half, MD18, MD19)
+
+**Objective:** an `active` Institution institute-admin can schedule a downgrade to Standard, effective
+at the next cycle boundary, gated on seats.
+
+**Scope:**
+- Schema (advisor consult): `Institute.pendingReplacement` sub-doc per MD18
+  (`kind: 'honor-continuation' | 'plan-change'`, `direction`, `targetPlan`, `effectiveMode`, etc.);
+  extend `isContinuationPendingAuth` / `isHonorPeriod` / the `POST /billing/checkout` honor gate to
+  read `pendingReplacement.kind`.
+- `POST /billing/plan-change` (downgrade): refuse if current active-user count > 3,000 (real count in
+  the error); otherwise create the Standard sub with `start_at = nextBillingDate`, no addon; store in
+  `continuationSubscriptionId` + `pendingReplacement`.
+- Webhook: on the scheduled Standard sub's activation/first charge at cycle end, swap
+  `razorpaySubscriptionId` + `plan` + `seatLimit` + `recurringCycleAmounts` atomically; the old
+  Institution sub's trailing `subscription.cancelled` is a no-op (`formerRazorpaySubscriptionIds`).
+- `gracePeriodJob.ts` (every 15 min, alongside scheduled-cancel expiry — not a new job): re-check a
+  pending downgrade at effect time; if now over 3,000, auto-cancel the downgrade, keep Institution,
+  notify institute-admin + platform owner.
+- Billing page: show a pending downgrade with its effective date + an "undo" that cancels the new sub
+  and clears the slot.
+
+**Verification:** downgrade scheduled → cycle end → Standard active, `seatLimit` = Standard,
+`recurringCycleAmounts` recomputed; over-cap downgrade refused at scheduling and auto-cancelled at
+effect time; undo works; a tampered target price is server-ignored.
+
+### tier-upgrade (MD17 upgrade half, MD18, MD19 upgrade, MD20)
+
+**Objective:** a Standard institute-admin can request an Institution upgrade; the platform owner
+prices and approves it in the Enrolments console; on the institute-admin's mandate authorization the
+switch is immediate (fresh cycle-1 charge, no proration, current-cycle remainder forfeited).
+
+**Scope:**
+- `GET /billing/plan-change/requirements`: server-computed list of fields Standard onboarding omitted
+  and still unset (`expectedStudentCount` / `expectedFacultyCount`).
+- Delta-form (no wizard re-run, no re-OTP): those ranges + optional justification note; length-capped.
+- `InstituteEnrolmentsPage`: a new stage in the existing staged ops console for "upgrade requested" →
+  owner sets `adminSetPrice` and approves → creates the Institution Razorpay `Plan` (M4 design) →
+  notifies the institute-admin.
+- Immediate-swap money path (advisor consult): create + authorize the new Institution sub (charges
+  cycle-1 now at the approved price), **populate `formerRazorpaySubscriptionIds` and swap
+  `razorpaySubscriptionId` before cancelling the old Standard sub**; raise `seatLimit` +
+  recompute `recurringCycleAmounts` atomically with the `plan` swap.
+- ⚠ `handleSubscriptionCharged`: the immediate-upgrade cycle-1 charge is `subscription.charged` /
+  `paid_count === 1` on an already-`active` institute — **guard against re-freezing** a
+  past-`firstActivatedAt` institute back to `frozen-pending-dns`. Highest-severity item; explicit
+  test required.
+- "Schedule at renewal" alternative: same as a downgrade (new sub, `start_at = nextBillingDate`, no
+  charge today).
+- Post-lockout: no self-serve tier picker — a tier change only via the admin-issued `/resume/:token`
+  with the owner setting the target tier/price (MD20; preserves the M8 no-self-serve-after-lockout
+  invariant).
+
+**Verification:** request → price/approve → authorize → Institution active same day, cycle-1 invoice
+generated (itemized, MD11/MD12), `seatLimit`/`recurringCycleAmounts` updated; the already-verified
+institute is **not** re-frozen by the cycle-1 webhook; old Standard sub's trailing cancel is a
+no-op; abandoned authorization leaves the old subscription and access intact.

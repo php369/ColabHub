@@ -24,6 +24,8 @@ export const ROUTES = {
 
   PROFILE: '/dashboard/profile',
   SETTINGS: '/dashboard/settings',
+  /** MD15: the single page an institute-admin can reach while `accessState === 'frozen-pending-dns'`. */
+  VERIFY_DOMAIN: '/dashboard/verify-domain',
   ADMIN: '/dashboard/admin',
   ADMIN_USERS: '/dashboard/admin/users',
   ADMIN_REPORTS: '/dashboard/admin/reports',
@@ -158,6 +160,14 @@ export const ROLE_NAVIGATION = {
   ],
 
 } as const;
+
+// MD15: the nav list an institute-admin sees while `accessState === 'frozen-pending-dns'` —
+// a real dashboard shell with exactly one page (DNS verification). Profile / Settings /
+// Billing are still reachable from the Sidebar profile popover, not from this list. On
+// verification success the portal reloads and the full `institute-admin` list above appears.
+export const FROZEN_INSTITUTE_ADMIN_NAV = [
+  { label: 'DNS Verification', path: ROUTES.VERIFY_DOMAIN, icon: 'Shield', color: 'oklch(55% 0.16 250)' },
+] as const;
 
 function findActiveNavItem(role: string | undefined, pathname: string) {
   const items = role ? (ROLE_NAVIGATION as Record<string, readonly { path: string; color: string }[]>)[role] || [] : [];

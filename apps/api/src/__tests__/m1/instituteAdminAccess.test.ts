@@ -197,7 +197,9 @@ describe('M1 — institute-admin auth, access gating, seat caps', () => {
       expect(adminRes.status).toBe(200);
     });
 
-    it('"frozen-pending-dns" blocks every request, for every role', async () => {
+    // MD15 later carves out the billing routes + own-profile for an institute-admin while
+    // frozen (covered in m4/billingRouteGating.test.ts). /terms is not exempted for anyone.
+    it('"frozen-pending-dns" blocks a non-exempt route (/terms), for every role', async () => {
       await Institute.findByIdAndUpdate(instituteA, { accessState: 'frozen-pending-dns' });
       invalidateInstituteCache();
       const { token: facultyToken } = await makeUser('faculty', instituteA, domainA);

@@ -4,7 +4,6 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Sidebar } from './Sidebar';
 import { ShellBackdrop } from './ShellBackdrop';
 import { UserOnboardingModal } from '../modals/UserOnboardingModal';
-import { InstituteFrozenDnsModal } from '../modals/InstituteFrozenDnsModal';
 import { InstituteBillingLockout } from '../modals/InstituteBillingLockout';
 import { FrozenShellSignOut } from './FrozenShellSignOut';
 import { useAuth } from '../../contexts/AuthContext';
@@ -47,13 +46,12 @@ function AppLayoutInner({ children }: AppLayoutProps) {
   // Google Calendar, mobile OTP) and it belongs to no institute (GD8). Its display
   // name is set server-side on first login / by seed-global-admin instead.
   const needsOnboarding = !!user && !user.name && user.role !== 'admin';
-  // M2/MD2 (revised M3.2): the plan's original "visually present but inert" design left the
-  // Sidebar's profile popover mounted underneath a full-viewport modal, which visually and
-  // interactively blocked it — meaning Sign Out was not actually reachable while frozen. The
-  // dashboard shell now replaces itself with a minimal frozen shell instead (mirroring how
-  // `needsOnboarding` below replaces the shell for onboarding), so Sign Out can be an explicit,
-  // always-reachable affordance rather than trusting an overlay's stacking order. Never gates
-  // admin (accessState is never set for a cross-institute admin, GD8).
+  // M2/MD2 → MD15: the frozen-pending-dns dashboard is now a REAL shell — Sidebar (with a
+  // single "DNS Verification" nav item), profile popover, and the hosted Billing page all
+  // present, exactly as for an active institute-admin. Every /dashboard/* route other than
+  // the DNS page / Profile / Settings is redirected to the DNS page (`frozenRedirect` below).
+  // Supersedes both the original "non-dismissable modal" and the M3.2 minimal-shell design.
+  // Never gates admin (accessState is never set for a cross-institute admin, GD8).
   const isFrozenPendingDns = user?.accessState === 'frozen-pending-dns';
   const isBillingLocked = user?.accessState === 'suspended-non-payment' || user?.accessState === 'cancelled';
   const isInstituteAdmin = user?.role === 'institute-admin';
@@ -66,8 +64,15 @@ function AppLayoutInner({ children }: AppLayoutProps) {
   // View-only accounts (D11) never connect Calendar or receive notifications
   // — both are personal productivity features, not institute-wide read
   // access, so the bell that drives both is simply not shown to them.
-  const showNotificationBell = user?.role !== 'view-only';
   const location = useLocation();
+  // MD15: while frozen-pending-dns, only the DNS page / Profile / Settings are reachable;
+  // every other /dashboard/* route redirects to the DNS page. The bell and feedback widget
+  // are hidden while frozen — their endpoints are gated, so mounting them is pure error noise.
+  const frozenAllowedPath =
+    location.pathname === ROUTES.VERIFY_DOMAIN
+    || location.pathname === ROUTES.PROFILE
+    || location.pathname === ROUTES.SETTINGS;
+  const showNotificationBell = user?.role !== 'view-only' && !isFrozenPendingDns;
   const reduceMotion = useReducedMotion();
   const isFillHeightRoute =
     location.pathname === ROUTES.MASTER_CONTROL
@@ -156,13 +161,10 @@ function AppLayoutInner({ children }: AppLayoutProps) {
         <div className="flex-1">{children}</div>
       )}
 
-      {!needsOnboarding && isFrozenPendingDns && (
-        // M3.2: everything is frozen except Sign Out and the DNS challenge itself — no Sidebar,
-        // no page content mounted at all, just this shell + the non-dismissable modal.
-        <div className="relative flex-1">
-          <FrozenShellSignOut />
-          <InstituteFrozenDnsModal isOpen={true} />
-        </div>
+      {/* MD15: frozen-pending-dns renders the FULL shell below (Sidebar + framed canvas) —
+          this only redirects the routes it must not reach onto the DNS page. */}
+      {!needsOnboarding && !isBillingLocked && isFrozenPendingDns && !frozenAllowedPath && (
+        <Navigate to={ROUTES.VERIFY_DOMAIN} replace />
       )}
 
       {!needsOnboarding && !isFrozenPendingDns && isBillingLocked && (() => {
@@ -195,7 +197,7 @@ function AppLayoutInner({ children }: AppLayoutProps) {
         );
       })()}
 
-      {!needsOnboarding && !isFrozenPendingDns && !isBillingLocked && (
+      {!needsOnboarding && !isBillingLocked && (!isFrozenPendingDns || frozenAllowedPath) && (
         <>
           {/* Sidebar */}
       <Sidebar />
@@ -361,7 +363,7 @@ function AppLayoutInner({ children }: AppLayoutProps) {
         </main>
       </div>
 
-          <FeedbackWidget />
+          {!isFrozenPendingDns && <FeedbackWidget />}
         </>
       )}
     </div >

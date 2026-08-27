@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../utils/api';
 import { useApiMutation, useApiQuery } from '../../hooks/api/useApiQuery';
-import { Button } from '../ui/Button';
+import { Button } from '../../components/ui/Button';
 import { cn } from '../../lib/utils';
 
 interface DnsDomainStatus {
@@ -46,17 +47,22 @@ function formatDeadline(iso?: string): string | null {
 }
 
 /**
- * M2/MD2: non-dismissable overlay while `accessState === 'frozen-pending-dns'`.
- * Server-side gate in middleware/auth.ts is the real boundary; this is presentation only.
+ * MD15 — post-payment DNS verification as a real dashboard page (was
+ * `InstituteFrozenDnsModal`, a `fixed inset-0 z-[100]` overlay — the pattern that
+ * caused the M3.2 Sign-Out bug). Rendered inside AppLayout's framed canvas while
+ * `accessState === 'frozen-pending-dns'`; the Sidebar shows this as its only nav
+ * item. On completion the portal reloads and the full institute-admin nav appears.
+ *
+ * The server-side `accessState` gate (middleware/auth.ts) is the real boundary —
+ * `/institutes/me/dns-status` + `/institutes/me/verify-dns` are its two exempt routes.
  */
-export function InstituteFrozenDnsModal({ isOpen }: { isOpen: boolean }) {
+export function VerifyDomainPage() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [checkResult, setCheckResult] = useState<'idle' | 'not-found'>('idle');
 
   const statusQuery = useApiQuery<DnsStatusResponse>(
-    ['institute-frozen-dns-status'],
+    ['institute-verify-domain-status'],
     () => api.get('/institutes/me/dns-status'),
-    { enabled: isOpen },
   );
 
   const verifyMutation = useApiMutation<
@@ -88,29 +94,43 @@ export function InstituteFrozenDnsModal({ isOpen }: { isOpen: boolean }) {
     );
   };
 
-  if (!isOpen) return null;
-
   const data = statusQuery.data;
   const pendingCount = data?.dnsVerificationStatus.filter((s) => !s.verified).length ?? 0;
   const verifiedCount = data?.dnsVerificationStatus.filter((s) => s.verified).length ?? 0;
   const deadlineLabel = formatDeadline(data?.dnsVerificationDeadline ?? data?.nextBillingDate);
 
+  // Already verified (e.g. an active institute-admin who typed the URL) — nothing to do here.
+  if (data && data.complete && data.accessState !== 'frozen-pending-dns') {
+    return (
+      <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full border border-success/40 bg-success/15 text-success">
+          <CheckCircle2 className="h-6 w-6" aria-hidden />
+        </span>
+        <h1 className="font-heading text-xl font-bold tracking-tight text-text">Domain already verified</h1>
+        <p className="text-sm text-textSecondary">Your institute is fully set up — no DNS action is needed.</p>
+        <Button asChild variant="primary" size="lg" className="mt-1">
+          <Link to="/dashboard">Go to dashboard</Link>
+        </Button>
+      </div>
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/92 px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto w-full max-w-5xl py-4 sm:py-6">
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35, ease: 'easeOut' }}
-        className="flex max-h-[min(90vh,640px)] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-[0_40px_80px_-40px_rgba(0,0,0,0.35)] lg:max-h-[min(88vh,580px)]"
+        className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-[0_24px_60px_-40px_rgba(0,0,0,0.3)]"
       >
         <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
           {/* Left rail — context, progress, primary action */}
           <aside className="flex shrink-0 flex-col border-b border-border lg:border-b-0 lg:border-r">
             <div className="px-6 pb-4 pt-6 sm:px-7">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Domain setup</p>
-              <h2 className="mt-2 font-heading text-2xl font-bold tracking-tight text-text [text-wrap:balance]">
+              <h1 className="mt-2 font-heading text-2xl font-bold tracking-tight text-text [text-wrap:balance]">
                 Verify domain ownership
-              </h2>
+              </h1>
               <p className="mt-2 text-sm leading-relaxed text-textSecondary [text-wrap:pretty]">
                 You&apos;re one step from your portal. Add the TXT record on the right, then run a verification check.
               </p>
@@ -145,12 +165,18 @@ export function InstituteFrozenDnsModal({ isOpen }: { isOpen: boolean }) {
                   ) : (
                     <ShieldCheck className="h-4 w-4" />
                   )}
-                  {pendingCount === 0 ? 'Unlock portal' : 'Check verification'}
+                  {pendingCount === 0 && !!data ? 'Unlock portal' : 'Check verification'}
                 </Button>
 
                 {checkResult === 'not-found' && (
                   <p className="rounded-md border border-warning/25 bg-warning/10 px-3 py-2 text-center text-[11px] leading-snug text-text">
                     Record not found yet — double-check host and value, wait a few minutes, then try again.
+                  </p>
+                )}
+
+                {verifyMutation.isError && (
+                  <p className="rounded-md border border-error/30 bg-error/5 px-3 py-2 text-center text-[11px] leading-snug text-text">
+                    Verification check failed — check your connection and try again in a moment.
                   </p>
                 )}
 
@@ -177,8 +203,10 @@ export function InstituteFrozenDnsModal({ isOpen }: { isOpen: boolean }) {
                 <p className="mt-1 text-sm font-medium text-text">
                   {pendingCount === 1 ? '1 domain remaining' : `${pendingCount} domains remaining`}
                 </p>
-              ) : (
+              ) : data ? (
                 <p className="mt-1 text-sm font-medium text-success">All domains verified</p>
+              ) : (
+                <p className="mt-1 text-sm font-medium text-textSecondary">&nbsp;</p>
               )}
             </div>
 

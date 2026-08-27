@@ -292,7 +292,7 @@ describe('M2 — onboarding/payment/DNS-unlock end-to-end', () => {
     await User.deleteOne({ _id: admin._id });
   }, 30000);
 
-  it('a frozen institute-admin reaches only the two /me DNS routes — every other authenticated route 403s until DNS unlocks it', async () => {
+  it('a frozen institute-admin reaches the DNS routes, billing, and their own profile (MD15) — every other authenticated route 403s until DNS unlocks it', async () => {
     const d = domain('frozen-gate');
     const institute = await Institute.create({
       name: 'M2 Frozen Gate Test', status: 'active',
@@ -312,11 +312,23 @@ describe('M2 — onboarding/payment/DNS-unlock end-to-end', () => {
     });
     const iaToken = generateAccessToken({ userId: instituteAdmin._id.toString(), email: instituteAdmin.email, name: instituteAdmin.name, role: 'institute-admin' as any });
 
-    // The exemption is scoped to exactly these two routes — everything else on this session
-    // still 403s while frozen (middleware/auth.ts's originalUrl check).
+    // MD15: while frozen, an institute-admin keeps the DNS routes, the billing routes, and
+    // their own profile (/users/me). Everything else still 403s (middleware/auth.ts).
     const blockedRes = await request(app).get('/api/v1/terms/').set('Authorization', `Bearer ${iaToken}`);
     expect(blockedRes.status).toBe(403);
     expect(blockedRes.body.error.code).toBe('INSTITUTE_FROZEN_PENDING_DNS');
+
+    const billingRes = await request(app).get('/api/v1/billing/status').set('Authorization', `Bearer ${iaToken}`);
+    expect(billingRes.status).toBe(200);
+
+    const profileRes = await request(app)
+      .patch('/api/v1/users/me')
+      .set('Authorization', `Bearer ${iaToken}`)
+      .send({ cabinLocation: 'Frozen-shell profile edit' });
+    expect(profileRes.status).toBe(200);
+
+    const rosterRes = await request(app).get('/api/v1/users').set('Authorization', `Bearer ${iaToken}`);
+    expect(rosterRes.status).toBe(403); // the exemption is exact-path /users/me, not a /users prefix
 
     const statusRes = await request(app).get('/api/v1/institutes/me/dns-status').set('Authorization', `Bearer ${iaToken}`);
     expect(statusRes.status).toBe(200);

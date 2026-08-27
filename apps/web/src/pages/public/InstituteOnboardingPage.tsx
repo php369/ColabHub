@@ -113,11 +113,12 @@ export function InstituteOnboardingPage() {
     );
   }
 
-  // M2/M3.2: a paid self-serve institute is frozen-pending-dns the instant the webhook lands —
-  // DNS verification for this path now happens inside the authenticated dashboard
-  // (InstituteFrozenDnsModal, gated in AppLayout.tsx), not on this public, unauthenticated token
-  // page, so the POC signs in first. This is a deliberate deviation from MONETIZATION_PLAN.md's
-  // original MD3 mechanics (public-page DNS challenge) — see MONETIZATION_STATUS.md M3.2.
+  // M2/M3.2/MD15: a paid self-serve institute is frozen-pending-dns the instant the webhook
+  // lands — DNS verification for this path now happens inside the authenticated dashboard
+  // (the VerifyDomainPage, the only nav item of the frozen shell in AppLayout.tsx), not on
+  // this public, unauthenticated token page, so the POC signs in first. This is a deliberate
+  // deviation from MONETIZATION_PLAN.md's original MD3 mechanics (public-page DNS challenge)
+  // — see MONETIZATION_STATUS.md M3.2.
   if (state.accessState === 'frozen-pending-dns') {
     return (
       <TerminalShell>

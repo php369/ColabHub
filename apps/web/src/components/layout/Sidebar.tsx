@@ -3,7 +3,7 @@ import { NavLink, Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAuthStore } from '../../stores/authStore';
-import { ROLE_NAVIGATION, ROUTES, getRoleNavColors, getActiveNavColorIndex } from '../../utils/constants';
+import { ROLE_NAVIGATION, FROZEN_INSTITUTE_ADMIN_NAV, ROUTES, getRoleNavColors, getActiveNavColorIndex } from '../../utils/constants';
 import { useActiveRole, useSetActiveDashboard } from '../../hooks/useActiveDashboard';
 import { ShellBackdrop } from './ShellBackdrop';
 import { useNavItemPositions, type NavItemPosition } from '../../contexts/NavItemPositionsContext';
@@ -107,10 +107,18 @@ export function Sidebar() {
   // base role — see hooks/useActiveDashboard.ts.
   const activeRole = useActiveRole();
   const setActiveDashboard = useSetActiveDashboard();
-  const navigationItems = activeRole ? ROLE_NAVIGATION[activeRole] || [] : [];
+  // MD15: while `frozen-pending-dns`, an institute-admin's nav collapses to the single
+  // DNS-verification page (AppLayout redirects every other /dashboard/* route to it).
+  const isFrozenPendingDns = user?.accessState === 'frozen-pending-dns' && user?.role === 'institute-admin';
+  const navigationItems: readonly { label: string; path: string; icon: string; color: string }[] =
+    isFrozenPendingDns
+      ? FROZEN_INSTITUTE_ADMIN_NAV
+      : activeRole ? ROLE_NAVIGATION[activeRole] || [] : [];
   const logout = useAuthStore(state => state.logout);
-  const navColors = getRoleNavColors(activeRole);
-  const activeColorIndex = getActiveNavColorIndex(activeRole, location.pathname);
+  const navColors = isFrozenPendingDns
+    ? FROZEN_INSTITUTE_ADMIN_NAV.map((i) => i.color)
+    : getRoleNavColors(activeRole);
+  const activeColorIndex = isFrozenPendingDns ? 0 : getActiveNavColorIndex(activeRole, location.pathname);
 
   // Ref for nav items to measure position
   const navItemRefs = useRef<{ [key: string]: HTMLAnchorElement | null }>({});

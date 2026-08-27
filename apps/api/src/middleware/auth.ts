@@ -116,6 +116,19 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
         next();
         return;
       }
+      // MD15: the frozen-pending-dns dashboard is a real shell, not a blocking overlay — an
+      // institute-admin keeps their Billing page (cancel / re-subscribe same tier per MD16)
+      // and their own Profile while frozen. Exact paths only — never a bare `/api/v1/users`
+      // prefix, which would also unlock the roster and the scoped user-management routes.
+      if (accessState === 'frozen-pending-dns' && ctx.role === 'institute-admin') {
+        const pathOnly = req.originalUrl.split('?')[0];
+        const isOwnProfileRoute = pathOnly === '/api/v1/users/me';
+        const isMobileVerifyRoute = pathOnly.startsWith('/api/v1/mobile-verification/');
+        if (isBillingRoute || isOwnProfileRoute || isMobileVerifyRoute) {
+          next();
+          return;
+        }
+      }
       if (accessState === 'frozen-pending-dns' || accessState === 'suspended-non-payment' || accessState === 'cancelled') {
         const codeByState = {
           'frozen-pending-dns': 'INSTITUTE_FROZEN_PENDING_DNS',

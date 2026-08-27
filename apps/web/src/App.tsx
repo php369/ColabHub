@@ -83,6 +83,7 @@ const InstituteOnboardingPage = lazy(() => import('./pages/public/InstituteOnboa
 const InstituteEnrollLandingPage = lazy(() => import('./pages/public/InstituteEnrollLandingPage').then(m => ({ default: m.InstituteEnrollLandingPage })));
 const ProfilePage = lazy(() => import('./pages/profile/ProfilePage').then(m => ({ default: m.ProfilePage })));
 const SettingsPage = lazy(() => import('./pages/profile/SettingsPage').then(m => ({ default: m.SettingsPage })));
+const VerifyDomainPage = lazy(() => import('./pages/institute/VerifyDomainPage').then(m => ({ default: m.VerifyDomainPage })));
 const ViewOnlyStudentPerformancePage = lazy(() => import('./pages/dashboard/ViewOnlyStudentPerformancePage').then(m => ({ default: m.ViewOnlyStudentPerformancePage })));
 const ViewOnlyFacultyPerformancePage = lazy(() => import('./pages/dashboard/ViewOnlyFacultyPerformancePage').then(m => ({ default: m.ViewOnlyFacultyPerformancePage })));
 const ViewOnlyMarkDistributionPage = lazy(() => import('./pages/dashboard/ViewOnlyMarkDistributionPage').then(m => ({ default: m.ViewOnlyMarkDistributionPage })));
@@ -155,6 +156,13 @@ function DashboardRoutes() {
       <Route path="/notifications" element={<NotificationsPage />} />
       <Route path="/profile" element={<ProfilePage />} />
       <Route path="/settings" element={<SettingsPage />} />
+      {/* MD15: the single page reachable while `accessState === 'frozen-pending-dns'`
+          (AppLayout redirects every other /dashboard/* path here while frozen). */}
+      <Route path="/verify-domain" element={
+        <AuthGuard requiredRole={['admin', 'institute-admin']}>
+          <VerifyDomainPage />
+        </AuthGuard>
+      } />
       <Route path="/meetings/settings/calendar/callback" element={<CalendarCallbackPage />} />
       <Route path="/application" element={
         <AuthGuard requiredRole="student">
