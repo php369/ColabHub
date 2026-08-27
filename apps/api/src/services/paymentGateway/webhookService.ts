@@ -7,11 +7,11 @@ import { GRACE_PERIOD_MS, beginAccessLockout, clearAccessLockout, restoredAccess
 import { generateInvoiceForPayment } from './invoiceService';
 import { sendNotification } from '../notifications/notificationService';
 import { audit } from '../auditService';
-import { invalidateInstituteCache } from '../instituteService';
+import { invalidateInstituteCache, countInstituteSeats } from '../instituteService';
 import { provisionInstituteOnFirstPayment } from '../instituteProvisioningService';
 import { lockSingleInstitutePromoOnPayment, endRecurringPromoOnInstitute, computeRecurringSnapshot, recordSuccessfulPromoRedemption } from './promoRecurring';
 import { scheduleCancelAtCycleEnd } from './dnsUnverifiedJob';
-import { STANDARD_TIER_MONTHLY_PRICE_PAISE } from './pricingService';
+import { STANDARD_TIER_MONTHLY_PRICE_PAISE, STANDARD_SEAT_CAP } from './pricingService';
 import { config } from '../../config/environment';
 import { logger } from '../../utils/logger';
 
@@ -49,6 +49,8 @@ async function findInstituteBySubscription(subscriptionId: string): Promise<IIns
       { razorpaySubscriptionId: subscriptionId },
       { continuationSubscriptionId: subscriptionId },
       { formerRazorpaySubscriptionIds: subscriptionId },
+      // MD18: a tier-change replacement sub is tracked only here, never on continuationSubscriptionId.
+      { 'pendingReplacement.newSubscriptionId': subscriptionId },
     ],
   });
   if (!institute) {
@@ -196,6 +198,87 @@ export function isUnlimitedPromoHold(institute: Pick<IInstitute, 'appliedPromoCo
   return !!institute.appliedPromoCode && institute.promoEndsAfterPaidCount == null;
 }
 
+function planChangeMonthlyPaise(pr: NonNullable<IInstitute['pendingReplacement']>): number | undefined {
+  if (pr.targetPlan === 'standard') return STANDARD_TIER_MONTHLY_PRICE_PAISE;
+  return pr.targetPricePaise;
+}
+
+/**
+ * MD17–MD19: the atomic tier-change swap, applied when the replacement subscription's first
+ * charge lands. Mirrors `applyAuthorizedContinuation`'s discipline — former-id bookkeeping
+ * BEFORE the pointer swap, so the replaced sub's trailing `subscription.cancelled` is a no-op.
+ * `plan`, `seatLimit`, `adminSetPrice`, `razorpayPlanId` and `recurringCycleAmounts` all move
+ * in the same save. Never re-freezes: the caller only reaches here when `firstActivatedAt` is set.
+ */
+async function applyPlanChangeSwap(institute: IInstitute, sub: any): Promise<void> {
+  const pr = institute.pendingReplacement!;
+  const newSubId: string = sub.id;
+  const oldSubId = institute.razorpaySubscriptionId;
+
+  if (oldSubId && oldSubId !== newSubId) {
+    const former = institute.formerRazorpaySubscriptionIds ?? [];
+    if (!former.includes(oldSubId)) {
+      institute.formerRazorpaySubscriptionIds = [...former, oldSubId];
+    }
+  }
+
+  institute.razorpaySubscriptionId = newSubId;
+  institute.plan = pr.targetPlan;
+  if (pr.targetSeatLimit != null) institute.seatLimit = pr.targetSeatLimit;
+  if (pr.direction === 'upgrade' && pr.targetPricePaise != null) institute.adminSetPrice = pr.targetPricePaise;
+  if (pr.targetRazorpayPlanId) institute.razorpayPlanId = pr.targetRazorpayPlanId;
+  institute.requestedTier = undefined;
+  institute.billingStatus = 'active';
+  // A tier change never carries a promo across — the replacement sub was created without one.
+  institute.appliedPromoCode = undefined;
+  institute.promoEndsAfterPaidCount = undefined;
+  if (sub.charge_at) institute.nextBillingDate = new Date(sub.charge_at * 1000);
+
+  // A tier change never carries a promo across — recompute the cycle-2+ split from the new
+  // plan's own monthly amount (same helper handleSubscriptionCharged uses for a promo expiry).
+  const monthly = planChangeMonthlyPaise(pr);
+  if (monthly) {
+    const addresseeState = institute.billToUniversity ? institute.billingAddress?.state : institute.payerAddress?.state;
+    const providerState = config.PROVIDER_ADDRESS_STATE;
+    const sameState = !!providerState && !!addresseeState
+      && addresseeState.trim().toLowerCase() === providerState.trim().toLowerCase();
+    institute.recurringCycleAmounts = computeRecurringSnapshot(monthly, sameState, undefined);
+  }
+
+  institute.pendingReplacement = undefined;
+
+  if (oldSubId && oldSubId !== newSubId) {
+    try {
+      await getRazorpayGateway().cancelSubscription(oldSubId, false);
+    } catch (error) {
+      logger.warn('Plan change: could not cancel the replaced subscription (it may already have ended)', {
+        instituteId: String(institute._id),
+        oldSubId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+}
+
+/** MD18: the replacement mandate for a pending tier change was authorized (₹0 today). */
+async function tryAuthorizePlanChange(subscriptionId: string): Promise<boolean> {
+  const institute = await findInstituteBySubscription(subscriptionId);
+  if (!institute) return false;
+  const pr = institute.pendingReplacement;
+  if (pr?.kind !== 'plan-change' || pr.newSubscriptionId !== subscriptionId) return false;
+  if (pr.authorizedAt) return true;
+  institute.pendingReplacement = { ...pr, authorizedAt: new Date() };
+  await institute.save();
+  invalidateInstituteCache();
+  await audit({
+    action: 'billing.plan-change-authorized',
+    entity: 'Institute',
+    entityId: institute._id,
+    after: { subscriptionId, direction: pr.direction, targetPlan: pr.targetPlan },
+  });
+  return true;
+}
+
 async function handleSubscriptionCharged(payload: any): Promise<void> {
   const sub = payload.payload.subscription.entity;
   const payment = payload.payload.payment.entity;
@@ -207,6 +290,22 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   }
 
   const isCycleOne = sub.paid_count === 1;
+
+  // MD17–MD19: this charge is the replacement subscription's first charge for a pending tier
+  // change. Do the swap *before* the PaymentRecord block below so the reconstructed invoice
+  // (cycle-end downgrade has no pre-created record) uses the new plan's recurringCycleAmounts,
+  // not the plan being replaced. Only ever reached for an already-verified institute
+  // (`firstActivatedAt` set) — a tier change is impossible before first activation (MD16).
+  const prForSwap = institute.pendingReplacement;
+  const isPlanChangeSwap = prForSwap?.kind === 'plan-change'
+    && prForSwap.newSubscriptionId === sub.id
+    && !!institute.firstActivatedAt;
+  let planChangeDowngradeOverCap = false;
+  if (isPlanChangeSwap) {
+    planChangeDowngradeOverCap = prForSwap!.direction === 'downgrade'
+      && (await countInstituteSeats(institute._id)) > STANDARD_SEAT_CAP;
+    await applyPlanChangeSwap(institute, sub);
+  }
 
   // Idempotency: a retry (dedupe claim released because a *later* step in a previous
   // delivery failed, e.g. institute.save()) must not re-match on status:'pending' — that
@@ -325,7 +424,12 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   } else if (isResume) {
     clearAccessLockout(institute);
     institute.accessState = restoredAccessState(institute);
-  } else if (isCycleOne || isFirstEverAccessState) {
+  } else if ((isCycleOne || isFirstEverAccessState) && !institute.firstActivatedAt) {
+    // MD17: re-freeze guard. A `paid_count === 1` charge on a NEW subscription for an
+    // already-verified institute (`firstActivatedAt` set) — an immediate tier-change swap,
+    // or any other post-activation replacement sub — must never drop the institute back into
+    // frozen-pending-dns behind a DNS challenge it already cleared. `isPlanChangeSwap` above
+    // handles the tier-change case explicitly; this guard is the backstop for every other path.
     // M2: dependent records (SystemConfig, institute-admin User) before the flip — same G14
     // ordering as admin/:id/approve. Idempotent no-op if a prior delivery already provisioned.
     await provisionInstituteOnFirstPayment(institute);
@@ -377,6 +481,32 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
     invoiceUrl: invoice.url,
     nextBillingDate: institute.nextBillingDate?.toISOString() ?? '',
   });
+
+  if (isPlanChangeSwap) {
+    await audit({
+      action: 'billing.plan-changed',
+      entity: 'Institute',
+      entityId: institute._id,
+      after: {
+        direction: prForSwap!.direction,
+        plan: institute.plan,
+        seatLimit: institute.seatLimit,
+        overSeatCap: planChangeDowngradeOverCap,
+      },
+    });
+    if (planChangeDowngradeOverCap) {
+      await notifyInstituteAdmins(institute, 'billing.plan-downgraded-over-seats', {
+        currentSeats: await countInstituteSeats(institute._id),
+        cap: STANDARD_SEAT_CAP,
+      });
+    } else {
+      await notifyInstituteAdmins(institute, 'billing.plan-changed', {
+        targetPlan: institute.plan ?? '',
+        nextBillingDate: institute.nextBillingDate?.toISOString() ?? '',
+        amount: institute.recurringCycleAmounts ? `Rs. ${(institute.recurringCycleAmounts.total / 100).toFixed(2)}` : '',
+      });
+    }
+  }
 }
 
 async function handleSubscriptionPending(payload: any): Promise<void> {
@@ -481,6 +611,36 @@ async function handleSubscriptionCancelled(payload: any): Promise<void> {
     institute.continuationStartsAt = undefined;
     await institute.save();
     invalidateInstituteCache();
+    return;
+  }
+
+  // MD18: the replacement sub of a pending tier change was cancelled before it ever charged —
+  // an explicit undo, or an auto-abort (not authorized / over seat cap). Drop the pending
+  // change; the institute stays on its current plan, access untouched.
+  if (institute.pendingReplacement?.kind === 'plan-change' && institute.pendingReplacement.newSubscriptionId === sub.id) {
+    const direction = institute.pendingReplacement.direction;
+    institute.pendingReplacement = undefined;
+    await institute.save();
+    invalidateInstituteCache();
+    await audit({
+      action: 'billing.plan-change-aborted',
+      entity: 'Institute',
+      entityId: institute._id,
+      after: { subscriptionId: sub.id, direction, via: 'replacement-cancelled' },
+    });
+    return;
+  }
+
+  // MD18: the sub being REPLACED by a pending tier change ended at cycle end (downgrade prep
+  // cancel-scheduled it). This is the expected teardown — do NOT lock out or set
+  // cancelAtCycleEnd. The swap happens when the replacement sub takes its first charge.
+  if (institute.pendingReplacement?.kind === 'plan-change' && institute.razorpaySubscriptionId === sub.id) {
+    await audit({
+      action: 'billing.plan-change-old-sub-ended',
+      entity: 'Institute',
+      entityId: institute._id,
+      after: { subscriptionId: sub.id, direction: institute.pendingReplacement.direction },
+    });
     return;
   }
 
@@ -798,6 +958,9 @@ async function handleZeroChargeMandate(payload: any): Promise<void> {
   const sub = payload.payload.subscription.entity;
   const payment = payload.payload.payment?.entity;
   if (await tryAuthorizeContinuation(sub.id, sub.charge_at, payment)) return;
+  // MD18: a cycle-end tier change's replacement mandate authorizing (₹0 today) — record the
+  // authorization; the actual swap waits for the first real charge on that sub.
+  if (await tryAuthorizePlanChange(sub.id)) return;
   const ok = await finalizeAuthorizedCheckout(sub.id, payment);
   if (!ok) return;
   const institute = await Institute.findOne({ razorpaySubscriptionId: sub.id });

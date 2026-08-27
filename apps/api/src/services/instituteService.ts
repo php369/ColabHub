@@ -366,11 +366,21 @@ export class SeatLimitError extends CustomError {
  * stored role (it's a flag on 'faculty', D10) so it needs no separate term;
  * 'admin' is cross-institute (GD8) and never carries this instituteId anyway.
  */
+/**
+ * MD6: the canonical "seats used" count — every non-`admin` user on the institute
+ * (students + faculty + coordinators + view-only). The single definition shared by
+ * `assertSeatAvailable` (user-creation gate) and the MD19 plan-change seat checks, so
+ * a downgrade can never be evaluated against a different number than the cap enforces.
+ */
+export async function countInstituteSeats(instituteId: string | mongoose.Types.ObjectId): Promise<number> {
+  return User.countDocuments({ instituteId, role: { $ne: 'admin' } });
+}
+
 export async function assertSeatAvailable(instituteId: string | mongoose.Types.ObjectId): Promise<void> {
   const institute = await Institute.findById(instituteId).select('seatLimit').lean();
   if (!institute?.seatLimit) return;
 
-  const count = await User.countDocuments({ instituteId, role: { $ne: 'admin' } });
+  const count = await countInstituteSeats(instituteId);
   if (count >= institute.seatLimit) {
     throw new SeatLimitError(institute.seatLimit);
   }

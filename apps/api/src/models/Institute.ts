@@ -218,6 +218,35 @@ export interface IInstitute extends Document {
   cancelAtCycleEnd?: boolean;
   /** Why cycle-end cancel was scheduled — selects the access-ended email when Razorpay fires cancelled. */
   cancelReason?: 'dns-unverified' | 'payment-method-removed' | 'user-requested';
+  /**
+   * MD17–MD19: a scheduled/in-flight tier change. Separate from every honor-period field on
+   * purpose (see PendingReplacementSchema). Cleared on swap, on undo, or on auto-abort.
+   */
+  pendingReplacement?: {
+    kind: 'plan-change';
+    direction: 'upgrade' | 'downgrade';
+    targetPlan: 'standard' | 'institution';
+    effectiveMode: 'immediate' | 'cycle-end';
+    /** Institution (upgrade) only — owner-set at approval. Integer paise. */
+    targetPricePaise?: number;
+    /** Downgrade: STANDARD_SEAT_CAP. Upgrade: owner-set (> STANDARD_SEAT_CAP). */
+    targetSeatLimit?: number;
+    /** Razorpay Plan the replacement sub runs on (Institution upgrade → per-institute Plan). */
+    targetRazorpayPlanId?: string;
+    /** The replacement Razorpay subscription id, once created. */
+    newSubscriptionId?: string;
+    /** Delta-form (upgrade): ranges Standard onboarding never collected. */
+    expectedStudentCount?: { min: number; max: number };
+    expectedFacultyCount?: { min: number; max: number };
+    note?: string;
+    requestedAt: Date;
+    /** Institution upgrade: platform-owner priced + approved. */
+    approvedAt?: Date;
+    /** Customer authorized the replacement mandate (Autopay). */
+    authorizedAt?: Date;
+    /** Set once the old sub has been cancel-scheduled on Razorpay (cycle-end prep). */
+    oldSubCancelScheduledAt?: Date;
+  };
   cardOnFile?: ICardOnFile;
 
   createdAt: Date;
@@ -257,6 +286,36 @@ CountRangeSchema.pre('validate', function (next) {
   }
   next();
 });
+
+/**
+ * MD17–MD19: a scheduled or in-flight tier change (Standard ↔ Institution). Deliberately its
+ * own sub-document, NOT `continuationSubscriptionId` / `cancelAtCycleEnd` / any honor-period
+ * predicate — a plan change keeps full `active` access and must stay invisible to
+ * `isHonorPeriod` / `isContinuationPendingAuth`, or `POST /billing/checkout` would mint a
+ * third subscription off it. `newSubscriptionId` is the sole replacement-sub pointer;
+ * `findInstituteBySubscription` matches it explicitly.
+ */
+const PendingReplacementSchema = new Schema<NonNullable<IInstitute['pendingReplacement']>>({
+  kind: { type: String, enum: ['plan-change'], required: true },
+  direction: { type: String, enum: ['upgrade', 'downgrade'], required: true },
+  targetPlan: { type: String, enum: ['standard', 'institution'], required: true },
+  effectiveMode: { type: String, enum: ['immediate', 'cycle-end'], required: true },
+  targetPricePaise: {
+    type: Number,
+    min: 0,
+    validate: { validator: (v: number) => v == null || Number.isInteger(v), message: 'targetPricePaise must be an integer (paise)' },
+  },
+  targetSeatLimit: { type: Number, min: 1 },
+  targetRazorpayPlanId: { type: String, trim: true, maxlength: 200 },
+  newSubscriptionId: { type: String, trim: true, maxlength: 200 },
+  expectedStudentCount: { type: CountRangeSchema },
+  expectedFacultyCount: { type: CountRangeSchema },
+  note: { type: String, trim: true, maxlength: 2000 },
+  requestedAt: { type: Date, required: true },
+  approvedAt: { type: Date },
+  authorizedAt: { type: Date },
+  oldSubCancelScheduledAt: { type: Date },
+}, { _id: false });
 
 const DnsVerificationSchema = new Schema<{ domain: string; verifiedAt: Date }>({
   domain: { type: String, trim: true, lowercase: true, required: true },
@@ -433,6 +492,7 @@ const InstituteSchema = new Schema<IInstitute>({
     type: String,
     enum: ['dns-unverified', 'payment-method-removed', 'user-requested'],
   },
+  pendingReplacement: { type: PendingReplacementSchema },
   invoiceCode: {
     type: String,
     trim: true,

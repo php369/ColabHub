@@ -430,6 +430,27 @@ registerSimple('billing.export-requested',
   d => `Data export requested — ${d.instituteName}`,
   d => `${d.pocName || 'An institute admin'} asked for export access for ${d.instituteName}. Review the request on Institute Enrolments.`);
 
+// MD17–MD20: tier-change lifecycle.
+registerSimple('billing.plan-change-requested',
+  d => `Upgrade requested — ${d.instituteName ?? 'an institute'}`,
+  d => `${d.pocName || 'An institute admin'} requested an upgrade to the Institution plan${d.note ? ` — "${d.note}"` : ''}. Set a price and approve it on Institute Enrolments.`);
+
+registerSimple('billing.plan-change-approved',
+  () => `Your Institution upgrade is ready`,
+  d => `Your upgrade to the Institution plan has been priced at ${d.amount}. Open Billing to authorize the new payment mandate — the switch takes effect ${d.effect === 'immediate' ? 'as soon as you authorize it' : `at your next renewal (${formatDate(d.nextBillingDate)})`}.`);
+
+registerSimple('billing.plan-changed',
+  d => `You're now on the ${d.targetPlan === 'institution' ? 'Institution' : 'Standard'} plan`,
+  d => `Your subscription is now the ${d.targetPlan === 'institution' ? 'Institution' : 'Standard'} plan. Your next billing date is ${formatDateTime(d.nextBillingDate)}${d.amount ? ` and the recurring amount is ${d.amount}` : ''}.`);
+
+registerSimple('billing.plan-change-aborted',
+  () => `Your plan change did not go through`,
+  d => `The scheduled change to the ${d.targetPlan === 'institution' ? 'Institution' : 'Standard'} plan was cancelled${d.reason ? ` — ${d.reason}` : ''}. Your current plan continues unchanged. You can start the change again from Billing.`);
+
+registerSimple('billing.plan-downgraded-over-seats',
+  () => `Downgrade complete — seat limit exceeded`,
+  d => `Your plan is now Standard, but this institute has ${d.currentSeats} active users against the ${d.cap} Standard limit. You cannot add users until you reduce headcount or upgrade back to Institution. Existing users are unaffected.`);
+
 registerTemplate('billing.subscription-cancelled', (d) => {
   const retention = formatDate(d.retentionEndsAt);
   const billingUrl = d.billingUrl ? String(d.billingUrl) : '';
