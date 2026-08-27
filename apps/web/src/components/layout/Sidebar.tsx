@@ -1,13 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAuthStore } from '../../stores/authStore';
 import { ROLE_NAVIGATION, ROUTES, getRoleNavColors, getActiveNavColorIndex } from '../../utils/constants';
 import { useActiveRole, useSetActiveDashboard } from '../../hooks/useActiveDashboard';
-import { useApiMutation } from '../../hooks/api/useApiQuery';
-import { apiClient } from '../../utils/api';
 import { ShellBackdrop } from './ShellBackdrop';
 import { useNavItemPositions, type NavItemPosition } from '../../contexts/NavItemPositionsContext';
 import { cn } from '../../utils/cn';
@@ -37,7 +34,7 @@ import {
   Building2Icon,
   PercentIcon,
 } from '../ui/Icons';
-import { CreditCard, ArrowLeftRight, Loader2, UserCog } from 'lucide-react';
+import { CreditCard, ArrowLeftRight } from 'lucide-react';
 
 // Icon components for navigation
 const IconComponents = {
@@ -114,22 +111,6 @@ export function Sidebar() {
   const logout = useAuthStore(state => state.logout);
   const navColors = getRoleNavColors(activeRole);
   const activeColorIndex = getActiveNavColorIndex(activeRole, location.pathname);
-
-  // MD14: institute-admin's own self-service coordinator-flag *grant* only —
-  // always self-targeted (no user id in the request). Revoking it is a
-  // Master Control action instead (uncheck the box on their own row there),
-  // not duplicated here. A self-role change hard-reloads on success (same
-  // reasoning as the institute-admin transfer flow) so every bit of state
-  // derived from the old role/flag — nav, capabilities, this very menu —
-  // re-derives from scratch instead of being patched piecemeal client-side.
-  const coordinatorFlagMutation = useApiMutation<unknown, boolean>(
-    (nextIsCoordinator) => apiClient.patch('/institutes/me/coordinator-flag', { isCoordinator: nextIsCoordinator }),
-    {
-      onSuccess: () => {
-        window.location.reload();
-      },
-    }
-  );
 
   // Ref for nav items to measure position
   const navItemRefs = useRef<{ [key: string]: HTMLAnchorElement | null }>({});
@@ -298,42 +279,24 @@ export function Sidebar() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // MD14: institute-admin's own dual-role affordances, rendered identically
-  // in both the desktop and mobile profile menus below. A pure JSX variable
-  // (not a nested component) so it doesn't remount on every Sidebar render.
-  // Revoking the flag is deliberately NOT offered here — that's a Master
-  // Control action (uncheck the box on their own row there) — this menu only
-  // ever grants it, or switches dashboards once it's already granted.
-  const coordinatorMenuItems = user?.role === 'institute-admin' ? (
+  // MD14: institute-admin's dashboard switcher — only shown once dual-role.
+  // Granting/revoking the coordinator flag itself is a Master Control action
+  // (the checkbox on their own row there), not offered from this menu at all.
+  // A pure JSX variable (not a nested component) so it doesn't remount on
+  // every Sidebar render.
+  const coordinatorMenuItems = user?.role === 'institute-admin' && user.isCoordinator ? (
     <>
-      {user.isCoordinator && (
-        <button
-          onClick={() => {
-            setActiveDashboard(activeRole === 'coordinator' ? 'institute-admin' : 'coordinator');
-            // Hard reload, same reasoning as the coordinator-flag grant below —
-            // nav/dashboard/this menu's own labels all re-derive from scratch.
-            window.location.reload();
-          }}
-          className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
-        >
-          <ArrowLeftRight className="w-4 h-4" />
-          {activeRole === 'coordinator' ? 'Switch to Admin' : 'Switch to Coordinator'}
-        </button>
-      )}
-      {!user.isCoordinator && (
-        <button
-          onClick={() => coordinatorFlagMutation.mutate(true)}
-          disabled={coordinatorFlagMutation.isPending}
-          className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {coordinatorFlagMutation.isPending ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <UserCog className="w-4 h-4" />
-          )}
-          Become a Coordinator
-        </button>
-      )}
+      <button
+        onClick={() => {
+          setActiveDashboard(activeRole === 'coordinator' ? 'institute-admin' : 'coordinator');
+          // Hard reload — nav/dashboard/this menu's own labels all re-derive from scratch.
+          window.location.reload();
+        }}
+        className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm text-text hover:bg-black/5 dark:hover:bg-white/10 rounded-lg transition-colors"
+      >
+        <ArrowLeftRight className="w-4 h-4" />
+        {activeRole === 'coordinator' ? 'Switch to Admin' : 'Switch to Coordinator'}
+      </button>
     </>
   ) : null;
 
