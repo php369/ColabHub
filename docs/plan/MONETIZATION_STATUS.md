@@ -1056,7 +1056,12 @@ once. Read `docs/design/FRONTEND_DESIGN_GUIDE.md` in full before the frontend wo
     downgrade: hand back the existing sub id for mandate auth), `cancelPendingPlanChange` (undo;
     too-late once `oldSubCancelScheduledAt` is set → opens the honor period so "Keep subscription" is
     the recovery), `runPlanChangeEffectPrep` (every 15 min: abort if unauthorized / over-cap / within
-    2h of renewal, else cancel-schedule the outgoing sub ~24h out). Routes in `routes/billing.ts`
+    2h of renewal, else cancel-schedule the outgoing sub ~24h out), `expireStalePlanChangeRequests`
+    (same job: an un-authorized *immediate* upgrade — `effectiveMode: 'immediate'`, no `authorizedAt`,
+    `requestedAt` older than a 7-day TTL — is swept: any dangling replacement sub cancelled + its
+    pending PaymentRecord failed, `pendingReplacement` cleared, `requestedTier` reverted to `plan`,
+    `billing.plan-change-aborted` audit + notify). `cancelPendingPlanChange` and the effect-prep abort
+    now also revert `requestedTier` so the three abort paths leave identical state. Routes in `routes/billing.ts`
     (`GET /plan-change/requirements`, `POST /plan-change`, `/plan-change/checkout`, `/plan-change/cancel`)
     + `routes/institutes.ts` (`POST /admin/:id/approve-plan-change`); `GET /billing/status` now returns
     a `planChange` summary. Job registered in `worker/jobs.ts` (`billing-plan-change-effect-prep`).
@@ -1070,8 +1075,9 @@ once. Read `docs/design/FRONTEND_DESIGN_GUIDE.md` in full before the frontend wo
     upgrade request + owner ping, seat-limit validation, downgrade 409 over cap, downgrade schedules
     the replacement sub, dup/same-plan guards, approve mints the Plan + stores `adminSetPrice`,
     checkout mints the sub + pending PaymentRecord, `NOT_PRICED` guard, undo + too-late honor-period,
-    and `runPlanChangeEffectPrep` proceed/abort-unauthorized/abort-over-cap). **Full API suite
-    68 suites / 585 tests green; API `tsc` green; `pnpm --filter web build:check` green.**
+    `runPlanChangeEffectPrep` proceed/abort-unauthorized/abort-over-cap, and
+    `expireStalePlanChangeRequests` expires past-TTL / never-priced / leaves fresh + authorized alone).
+    **API `tsc` green; `pnpm --filter web build:check` green.**
   - **Residual risk:** live-mode Razorpay behaviour of `createSubscription` with an addon on a second
     sub for an already-active customer (the immediate-upgrade path) is only exercised in test mode /
     mocked — the M4 live-cutover open items apply here too. Worth one test-mode call verifying the

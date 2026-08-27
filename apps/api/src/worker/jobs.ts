@@ -2,7 +2,7 @@ import { WindowService } from '../services/windowService';
 import { purgeExpiredNotifications } from '../services/notifications/retentionService';
 import { runDeadlineReminders } from '../services/deadlineReminderService';
 import { runGracePeriodExpiryCheck, runScheduledCancelExpiry, runUpcomingRenewalReminders, runBillingDataRetentionPurge, runCycleEndAccessWarnings } from '../services/paymentGateway/gracePeriodJob';
-import { runPlanChangeEffectPrep } from '../services/paymentGateway/planChangeService';
+import { runPlanChangeEffectPrep, expireStalePlanChangeRequests } from '../services/paymentGateway/planChangeService';
 import { runUnverifiedDnsSubscriptionExpiry } from '../services/paymentGateway/dnsUnverifiedJob';
 import { purgeAbandonedEnrollments } from '../services/enrollmentCleanupService';
 import { acquireJobLock } from './jobLock';
@@ -101,16 +101,18 @@ const jobs: JobDefinition[] = [
     },
   },
   {
-    // MD19: cycle-end tier-change effect prep — cancel-schedule the outgoing sub ~24h before
-    // renewal, or abort the change if the new mandate is unauthorized / the institute is now
-    // over the Standard cap. Runs alongside the other billing cadence jobs.
+    // MD19/MD20: tier-change maintenance. Effect-prep cancel-schedules the outgoing sub ~24h
+    // before renewal (or aborts a cycle-end change whose mandate is unauthorized / that is now
+    // over the Standard cap); the expiry sweep clears an un-authorized *immediate* upgrade
+    // request past its TTL. Runs alongside the other billing cadence jobs.
     name: 'billing-plan-change-effect-prep',
     schedule: '*/15 * * * *',
     fallbackIntervalMs: 15 * 60 * 1000,
     run: async () => {
       const result = await runPlanChangeEffectPrep();
-      if (result.prepared > 0 || result.aborted > 0) {
-        logger.info(`Plan-change effect prep: ${result.prepared} prepared, ${result.aborted} aborted`);
+      const expiry = await expireStalePlanChangeRequests();
+      if (result.prepared > 0 || result.aborted > 0 || expiry.expired > 0) {
+        logger.info(`Plan-change maintenance: ${result.prepared} prepared, ${result.aborted} aborted, ${expiry.expired} expired`);
       }
     },
   },

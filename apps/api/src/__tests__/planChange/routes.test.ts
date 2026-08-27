@@ -17,7 +17,7 @@ import { generateAccessToken } from '../../services/jwtService';
 import { invalidateInstituteCache } from '../../services/instituteService';
 import { invalidateSystemConfigCache } from '../../services/systemConfigService';
 import { STANDARD_TIER_MONTHLY_PRICE_PAISE, STANDARD_SEAT_CAP } from '../../services/paymentGateway/pricingService';
-import { runPlanChangeEffectPrep } from '../../services/paymentGateway/planChangeService';
+import { runPlanChangeEffectPrep, expireStalePlanChangeRequests } from '../../services/paymentGateway/planChangeService';
 
 let subSeq = 0;
 let planSeq = 0;
@@ -317,6 +317,74 @@ describe('MD17–MD20 — tier-change routes', () => {
       const inst = await Institute.findById(instituteId);
       expect(inst!.pendingReplacement).toBeFalsy();
       expect(inst!.plan).toBe('institution'); // stayed put
+    });
+  });
+
+  describe('expireStalePlanChangeRequests()', () => {
+    const TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+    async function seedImmediateUpgradeRequest(pr: Record<string, unknown>) {
+      await Institute.updateOne({ _id: instituteId }, {
+        $set: {
+          requestedTier: 'institution',
+          pendingReplacement: {
+            kind: 'plan-change', direction: 'upgrade', targetPlan: 'institution', effectiveMode: 'immediate',
+            targetSeatLimit: 6000, requestedAt: new Date(), ...pr,
+          },
+        },
+      });
+      invalidateInstituteCache();
+    }
+
+    it('expires an un-authorized immediate upgrade past its TTL — cancelling any dangling sub and failing its pending charge', async () => {
+      await seedImmediateUpgradeRequest({
+        requestedAt: new Date(Date.now() - TTL_MS - 60_000),
+        approvedAt: new Date(Date.now() - TTL_MS - 30_000),
+        targetPricePaise: 90_00_000,
+        targetRazorpayPlanId: 'plan_inst_stale',
+        newSubscriptionId: 'sub_stale_inst',
+      });
+      // Raw insert — the expiry sweep only flips status via updateMany, so the full MD12
+      // invoice shape isn't needed here.
+      await PaymentRecord.collection.insertOne({
+        instituteId, status: 'pending', razorpaySubscriptionId: 'sub_stale_inst', timestamp: new Date(),
+      } as never);
+
+      const result = await expireStalePlanChangeRequests();
+      expect(result.expired).toBe(1);
+      expect(mockCancelSubscription).toHaveBeenCalledWith('sub_stale_inst', false);
+
+      const inst = await Institute.findById(instituteId);
+      expect(inst!.pendingReplacement).toBeFalsy();
+      expect(inst!.requestedTier).toBe('standard'); // reverted to the plan they kept
+      expect(inst!.plan).toBe('standard');
+
+      const rec = await PaymentRecord.findOne({ razorpaySubscriptionId: 'sub_stale_inst' });
+      expect(rec!.status).toBe('failed');
+      expect(await Notification.findOne({ templateKey: 'billing.plan-change-aborted' })).toBeTruthy();
+    });
+
+    it('expires a stale request that was never priced (no sub minted) without calling Razorpay', async () => {
+      await seedImmediateUpgradeRequest({ requestedAt: new Date(Date.now() - TTL_MS - 60_000) });
+      const result = await expireStalePlanChangeRequests();
+      expect(result.expired).toBe(1);
+      expect(mockCancelSubscription).not.toHaveBeenCalled();
+      const inst = await Institute.findById(instituteId);
+      expect(inst!.pendingReplacement).toBeFalsy();
+    });
+
+    it('leaves a fresh request and an already-authorized one alone', async () => {
+      await seedImmediateUpgradeRequest({ requestedAt: new Date() });
+      expect((await expireStalePlanChangeRequests()).expired).toBe(0);
+      expect((await Institute.findById(instituteId))!.pendingReplacement).toBeTruthy();
+
+      await seedImmediateUpgradeRequest({
+        requestedAt: new Date(Date.now() - TTL_MS - 60_000),
+        newSubscriptionId: 'sub_authd_inst',
+        authorizedAt: new Date(),
+      });
+      expect((await expireStalePlanChangeRequests()).expired).toBe(0);
+      expect((await Institute.findById(instituteId))!.pendingReplacement).toBeTruthy();
     });
   });
 });

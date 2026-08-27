@@ -518,6 +518,7 @@ export async function cancelPendingPlanChange(instituteId: string): Promise<Canc
 
   const tooLate = !!pr.oldSubCancelScheduledAt;
   institute.pendingReplacement = undefined;
+  institute.requestedTier = institute.plan; // leave no trace of the cancelled change
   // Also drop pending PaymentRecords for the abandoned replacement sub so a stray webhook
   // can't reconstruct an invoice from them.
   if (pr.newSubscriptionId) {
@@ -600,6 +601,7 @@ export async function runPlanChangeEffectPrep(): Promise<{ prepared: number; abo
         });
       }
       institute.pendingReplacement = undefined;
+      institute.requestedTier = institute.plan; // leave no trace of the aborted change
       await PaymentRecord.updateMany(
         { instituteId: institute._id, razorpaySubscriptionId: pr.newSubscriptionId, status: 'pending' },
         { $set: { status: 'failed' } },
@@ -644,6 +646,68 @@ export async function runPlanChangeEffectPrep(): Promise<{ prepared: number; abo
 
   if (prepared > 0 || aborted > 0) invalidateInstituteCache();
   return { prepared, aborted };
+}
+
+/**
+ * MD20: TTL for an un-authorized *immediate* Institution upgrade. A "schedule at renewal" change
+ * is bounded by `runPlanChangeEffectPrep` at its cycle boundary; an immediate upgrade has no such
+ * boundary, so a request the institute-admin never authorizes — whether or not ColabHub priced it,
+ * and whether or not checkout got as far as minting the replacement sub — is swept this long after
+ * `requestedAt`. `effectiveMode: 'immediate'` is only ever an upgrade (a downgrade is always
+ * cycle-end), so this query cannot touch a downgrade.
+ */
+const IMMEDIATE_UPGRADE_REQUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export async function expireStalePlanChangeRequests(): Promise<{ expired: number }> {
+  const cutoff = new Date(Date.now() - IMMEDIATE_UPGRADE_REQUEST_TTL_MS);
+  const candidates = await Institute.find({
+    'pendingReplacement.kind': 'plan-change',
+    'pendingReplacement.effectiveMode': 'immediate',
+    'pendingReplacement.authorizedAt': { $exists: false },
+    'pendingReplacement.requestedAt': { $lte: cutoff },
+  });
+
+  let expired = 0;
+  for (const institute of candidates) {
+    const pr = institute.pendingReplacement!;
+
+    // Checkout may have minted the replacement sub before the admin walked away — cancel it and
+    // fail its pending cycle-1 PaymentRecord so no stray webhook can reconstruct an invoice.
+    if (pr.newSubscriptionId) {
+      try {
+        await getRazorpayGateway().cancelSubscription(pr.newSubscriptionId, false);
+      } catch (error) {
+        logger.warn('Plan-change request expiry: could not cancel the dangling replacement subscription', {
+          instituteId: String(institute._id),
+          subscriptionId: pr.newSubscriptionId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+      await PaymentRecord.updateMany(
+        { instituteId: institute._id, razorpaySubscriptionId: pr.newSubscriptionId, status: 'pending' },
+        { $set: { status: 'failed' } },
+      );
+    }
+
+    institute.pendingReplacement = undefined;
+    institute.requestedTier = institute.plan; // leave no trace of the expired request
+    await institute.save();
+    expired++;
+
+    await audit({
+      action: 'billing.plan-change-aborted',
+      entity: 'Institute',
+      entityId: institute._id,
+      after: { via: 'request-expiry', direction: pr.direction, ttlDays: IMMEDIATE_UPGRADE_REQUEST_TTL_MS / (24 * 60 * 60 * 1000) },
+    });
+    await notifyInstituteAdmin(institute, 'billing.plan-change-aborted', {
+      targetPlan: pr.targetPlan,
+      reason: 'the upgrade request expired before the new payment mandate was authorized',
+    });
+  }
+
+  if (expired > 0) invalidateInstituteCache();
+  return { expired };
 }
 
 // Re-export so route code that already imports from this module has one place to catch on.
