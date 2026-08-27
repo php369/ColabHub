@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Bell, Save, Loader2, Mail, Lock, ChevronDown, Maximize2, Minimize2, AlertTriangle, Server, Send } from 'lucide-react';
 import { toast } from 'sonner';
@@ -6,12 +6,12 @@ import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
 import { Checkbox } from '../../components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { AdminPageBody, PageEmptyRegion, PageRoot } from '../../components/layout/PageEmptyRegion';
-import { NotificationChannelsSkeleton } from './AdminPageSkeletons';
 import { useInstituteScope, useDefaultInstituteSelection, InstituteScopeProvider } from '../../hooks/useInstituteScope';
 import { useActiveInstitutes } from '../../hooks/useActiveInstitutes';
 import { InstituteSelect } from '../../components/admin/InstituteSelect';
@@ -257,6 +257,37 @@ function NotificationChannelsPageInner() {
     }
   );
 
+  // "Is MSG91 up" check — sends a real SMS to an admin-supplied number, straight
+  // through the SMS adapter (POST /admin/test-sms-otp), bypassing the OTP ladder.
+  const [showSmsTest, setShowSmsTest] = useState(false);
+  const [smsCountryCode, setSmsCountryCode] = useState(() => {
+    try {
+      const v = localStorage.getItem('adminMobileCountryCode');
+      if (v && /^\+\d{1,4}$/.test(v)) return v;
+    } catch { /* ignore */ }
+    return '+91';
+  });
+  const [smsNumber, setSmsNumber] = useState('');
+  const testSmsMutation = useApiMutation<
+    { phoneE164: string; mode: 'msg91' | 'log-only'; accepted: boolean; requestId: string | null; error: string | null },
+    { countryCode: string; number: string }
+  >(
+    (vars) => api.post('/admin/test-sms-otp', vars),
+    {
+      errorToast: false,
+      onSuccess: (data) => {
+        if (data.mode === 'log-only') {
+          toast.warning('SMS adapter is in log-only mode — MSG91 is not configured on the server');
+        } else if (data.accepted) {
+          toast.success(`MSG91 accepted the test SMS to ${data.phoneE164}${data.requestId ? ` (req ${data.requestId})` : ''} — check that phone`);
+        } else {
+          toast.error(`MSG91 rejected it: ${data.error ?? 'unknown error'}`);
+        }
+      },
+      onError: (err) => toast.error(err.message || 'Could not send test SMS'),
+    }
+  );
+
   const [channels, setChannels] = useState<Record<string, ChannelRule>>({});
   const [dirty, setDirty] = useState(false);
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
@@ -321,21 +352,7 @@ function NotificationChannelsPageInner() {
     )
   ) : undefined;
 
-  if (!instituteId) {
-    if (institutesLoading) return <NotificationChannelsSkeleton />;
-    return (
-      <PageRoot>
-        <PageHeader title="Notifications" icon={<Bell className="w-6 h-6" />} />
-        <PageEmptyRegion variant="belowHeader">
-          <EmptyState
-            variant="empty"
-            title="No active institutes yet"
-            description="Approve an institute enrolment request first — see Institute Enrolments."
-          />
-        </PageEmptyRegion>
-      </PageRoot>
-    );
-  }
+  const canEditChannels = !!instituteId;
 
   return (
     <PageRoot>
@@ -344,23 +361,27 @@ function NotificationChannelsPageInner() {
         icon={<Bell className="w-6 h-6" />}
         iconVariant="bare"
         mobileAction={
-          loading ? (
-            <SkeletonChip tall className="w-10 shrink-0 rounded-lg" />
-          ) : (
-            <Button onClick={save} disabled={!dirty || saving} size="icon" className="h-10 w-10" aria-label="Save">
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            </Button>
-          )
+          canEditChannels ? (
+            loading ? (
+              <SkeletonChip tall className="w-10 shrink-0 rounded-lg" />
+            ) : (
+              <Button onClick={save} disabled={!dirty || saving} size="icon" className="h-10 w-10" aria-label="Save">
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              </Button>
+            )
+          ) : undefined
         }
         actions={
           <div className="flex items-center gap-2">
             <div className="hidden md:block">{switchInstituteAction}</div>
-            {loading ? (
-              <SkeletonChip tall className="hidden w-[5.25rem] md:block" />
-            ) : (
-              <Button onClick={save} disabled={!dirty || saving} size="md" className="hidden md:flex gap-2">
-                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
-              </Button>
+            {canEditChannels && (
+              loading ? (
+                <SkeletonChip tall className="hidden w-[5.25rem] md:block" />
+              ) : (
+                <Button onClick={save} disabled={!dirty || saving} size="md" className="hidden md:flex gap-2">
+                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save
+                </Button>
+              )
             )}
           </div>
         }
@@ -368,68 +389,51 @@ function NotificationChannelsPageInner() {
 
       <AdminPageBody fill className="space-y-6">
           <div className="flex md:hidden">{switchInstituteAction}</div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {opsToolbarLoading ? (
-              <NotificationOpsToolbarSkeleton />
-            ) : opsToolbarReady ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-surface px-3">
-                  <Mail className="h-3.5 w-3.5 shrink-0 text-chart-3" />
-                  <span className="text-sm font-semibold tabular-nums text-text">{volume.currentMonth.toLocaleString()}</span>
-                  <span className="text-sm text-textSecondary">emails sent this month</span>
-                </div>
-                <EmailProviderControl
-                  state={providerQuery.data}
-                  onChange={(provider) => setProviderMutation.mutate({ provider })}
-                  isSaving={setProviderMutation.isPending}
-                />
-                <Button
-                  variant="outline" size="sm" className="gap-2"
-                  onClick={() => { setTestEmailKind('self'); testEmailMutation.mutate({}); }}
-                  disabled={testEmailMutation.isPending}
-                  title="Sends a real test email, through whichever provider is currently live, to your own account email"
-                >
-                  {testEmailKind === 'self' && testEmailMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                  Send test email
+          <NotificationOpsToolbar
+            isAdminScope={isAdminScope}
+            opsToolbarLoading={opsToolbarLoading}
+            opsToolbarReady={opsToolbarReady}
+            volume={volume}
+            providerState={providerQuery.data}
+            onProviderChange={(provider) => setProviderMutation.mutate({ provider })}
+            isProviderSaving={setProviderMutation.isPending}
+            testEmailKind={testEmailKind}
+            testEmailMutation={testEmailMutation}
+            onTestEmailSelf={() => { setTestEmailKind('self'); testEmailMutation.mutate({}); }}
+            onTestEmailBounce={() => { setTestEmailKind('bounce'); testEmailMutation.mutate({ to: 'bounce@simulator.amazonses.com' }); }}
+            onTestEmailComplaint={() => { setTestEmailKind('complaint'); testEmailMutation.mutate({ to: 'complaint@simulator.amazonses.com' }); }}
+            showSmsTest={showSmsTest}
+            onShowSmsTest={setShowSmsTest}
+            smsCountryCode={smsCountryCode}
+            onSmsCountryCodeChange={setSmsCountryCode}
+            smsNumber={smsNumber}
+            onSmsNumberChange={setSmsNumber}
+            testSmsMutation={testSmsMutation}
+            expandAllAction={
+              canEditChannels && !loading && !channelsQuery.isError ? (
+                <Button variant="outline" size="sm" onClick={toggleExpandAll} className="gap-2">
+                  {allExpanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                  {allExpanded ? 'Collapse all' : 'Expand all'}
                 </Button>
-                <Button
-                  variant="outline" size="sm" className="gap-2"
-                  onClick={() => { setTestEmailKind('bounce'); testEmailMutation.mutate({ to: 'bounce@simulator.amazonses.com' }); }}
-                  disabled={testEmailMutation.isPending}
-                  title="Sends to AWS's SES mailbox simulator — generates a genuine hard-bounce SNS event without touching your real sending reputation. Only meaningful once SES is the live provider."
-                >
-                  {testEmailKind === 'bounce' && testEmailMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Test bounce
-                </Button>
-                <Button
-                  variant="outline" size="sm" className="gap-2"
-                  onClick={() => { setTestEmailKind('complaint'); testEmailMutation.mutate({ to: 'complaint@simulator.amazonses.com' }); }}
-                  disabled={testEmailMutation.isPending}
-                  title="Sends to AWS's SES mailbox simulator — generates a genuine spam-complaint SNS event without touching your real sending reputation. Only meaningful once SES is the live provider."
-                >
-                  {testEmailKind === 'complaint' && testEmailMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Test complaint
-                </Button>
-                {volume.failedCurrentMonth > 0 && (
-                  <div className="inline-flex h-8 items-center gap-2 rounded-md border border-warning/30 bg-warning/10 px-3" title="Emails that failed to send this month — check Render logs for the reason">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />
-                    <span className="text-sm font-semibold tabular-nums text-warning">{volume.failedCurrentMonth.toLocaleString()}</span>
-                    <span className="text-sm text-warning">failed this month</span>
-                  </div>
-                )}
-              </div>
-            ) : <div />}
-            {loading ? (
-              <SkeletonChip className="w-[7.5rem]" />
-            ) : !channelsQuery.isError ? (
-              <Button variant="outline" size="sm" onClick={toggleExpandAll} className="gap-2">
-                {allExpanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-                {allExpanded ? 'Collapse all' : 'Expand all'}
-              </Button>
-            ) : null}
-          </div>
+              ) : canEditChannels && loading ? (
+                <SkeletonChip className="w-[7.5rem]" />
+              ) : null
+            }
+          />
 
-          {loading ? (
+          {!canEditChannels ? (
+            institutesLoading ? (
+              <div className="py-12 text-center text-textSecondary">Loading…</div>
+            ) : (
+              <PageEmptyRegion variant="belowHeader" className="flex-1">
+                <EmptyState
+                  variant="empty"
+                  title="No active institutes yet"
+                  description="Approve an institute enrolment request first — see Institute Enrolments."
+                />
+              </PageEmptyRegion>
+            )
+          ) : loading ? (
             <div className="py-12 text-center text-textSecondary">Loading…</div>
           ) : channelsQuery.isError ? (
             <PageEmptyRegion variant="belowHeader" className="flex-1">
@@ -492,6 +496,148 @@ function NotificationChannelsPageInner() {
           )}
       </AdminPageBody>
     </PageRoot>
+  );
+}
+
+function NotificationOpsToolbar({
+  isAdminScope,
+  opsToolbarLoading,
+  opsToolbarReady,
+  volume,
+  providerState,
+  onProviderChange,
+  isProviderSaving,
+  testEmailKind,
+  testEmailMutation,
+  onTestEmailSelf,
+  onTestEmailBounce,
+  onTestEmailComplaint,
+  showSmsTest,
+  onShowSmsTest,
+  smsCountryCode,
+  onSmsCountryCodeChange,
+  smsNumber,
+  onSmsNumberChange,
+  testSmsMutation,
+  expandAllAction,
+}: {
+  isAdminScope: boolean;
+  opsToolbarLoading: boolean;
+  opsToolbarReady: boolean;
+  volume: EmailVolume | null;
+  providerState: EmailProviderState | undefined;
+  onProviderChange: (provider: 'ses' | 'resend' | null) => void;
+  isProviderSaving: boolean;
+  testEmailKind: 'self' | 'bounce' | 'complaint' | null;
+  testEmailMutation: { isPending: boolean };
+  onTestEmailSelf: () => void;
+  onTestEmailBounce: () => void;
+  onTestEmailComplaint: () => void;
+  showSmsTest: boolean;
+  onShowSmsTest: (open: boolean) => void;
+  smsCountryCode: string;
+  onSmsCountryCodeChange: (value: string) => void;
+  smsNumber: string;
+  onSmsNumberChange: (value: string) => void;
+  testSmsMutation: { isPending: boolean; mutate: (vars: { countryCode: string; number: string }) => void };
+  expandAllAction: ReactNode;
+}) {
+  if (!isAdminScope) return null;
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      {opsToolbarLoading ? (
+        <NotificationOpsToolbarSkeleton />
+      ) : opsToolbarReady && volume && providerState ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-surface px-3">
+            <Mail className="h-3.5 w-3.5 shrink-0 text-chart-3" />
+            <span className="text-sm font-semibold tabular-nums text-text">{volume.currentMonth.toLocaleString()}</span>
+            <span className="text-sm text-textSecondary">emails sent this month</span>
+          </div>
+          <EmailProviderControl
+            state={providerState}
+            onChange={onProviderChange}
+            isSaving={isProviderSaving}
+          />
+          <Button
+            variant="outline" size="sm" className="gap-2"
+            onClick={onTestEmailSelf}
+            disabled={testEmailMutation.isPending}
+            title="Sends a real test email, through whichever provider is currently live, to your own account email"
+          >
+            {testEmailKind === 'self' && testEmailMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+            Send test email
+          </Button>
+          <Button
+            variant="outline" size="sm" className="gap-2"
+            onClick={onTestEmailBounce}
+            disabled={testEmailMutation.isPending}
+            title="Sends to AWS's SES mailbox simulator — generates a genuine hard-bounce SNS event without touching your real sending reputation. Only meaningful once SES is the live provider."
+          >
+            {testEmailKind === 'bounce' && testEmailMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Test bounce
+          </Button>
+          <Button
+            variant="outline" size="sm" className="gap-2"
+            onClick={onTestEmailComplaint}
+            disabled={testEmailMutation.isPending}
+            title="Sends to AWS's SES mailbox simulator — generates a genuine spam-complaint SNS event without touching your real sending reputation. Only meaningful once SES is the live provider."
+          >
+            {testEmailKind === 'complaint' && testEmailMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Test complaint
+          </Button>
+          {!showSmsTest ? (
+            <Button
+              variant="outline" size="sm" className="gap-2"
+              onClick={() => onShowSmsTest(true)}
+              title="Sends a real SMS with a throwaway code to a number you enter, straight through MSG91 — a quick way to confirm SMS OTP delivery is working. Does not affect anyone's verification state."
+            >
+              <Send className="h-3.5 w-3.5" />
+              Test SMS
+            </Button>
+          ) : (
+            <div className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-1.5 py-1">
+              <Input
+                className="h-7 w-14 text-center text-sm"
+                value={smsCountryCode}
+                onChange={(e) => {
+                  const v = e.target.value.replace(/[^\d+]/g, '');
+                  onSmsCountryCodeChange(v.startsWith('+') ? v : `+${v}`);
+                }}
+                aria-label="Country code"
+              />
+              <Input
+                className="h-7 w-36 text-sm"
+                inputMode="numeric"
+                placeholder="mobile number"
+                value={smsNumber}
+                onChange={(e) => onSmsNumberChange(e.target.value.replace(/\D/g, '').slice(0, 15))}
+              />
+              <Button
+                size="sm" className="h-7 gap-1.5"
+                onClick={() => testSmsMutation.mutate({ countryCode: smsCountryCode, number: smsNumber })}
+                disabled={testSmsMutation.isPending || !/^\+\d{1,4}$/.test(smsCountryCode) || !/^\d{6,15}$/.test(smsNumber)}
+              >
+                {testSmsMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                Send
+              </Button>
+              <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => onShowSmsTest(false)}>Cancel</Button>
+            </div>
+          )}
+          {volume.failedCurrentMonth > 0 && (
+            <div className="inline-flex h-8 items-center gap-2 rounded-md border border-warning/30 bg-warning/10 px-3" title="Emails that failed to send this month — check Render logs for the reason">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />
+              <span className="text-sm font-semibold tabular-nums text-warning">{volume.failedCurrentMonth.toLocaleString()}</span>
+              <span className="text-sm text-warning">failed this month</span>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div />
+      )}
+      {expandAllAction}
+    </div>
   );
 }
 

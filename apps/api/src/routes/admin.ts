@@ -25,6 +25,9 @@ import { channelPolicyFor, clampChannelRule } from '../services/notifications/ch
 import { getMonthlyEmailVolume, getCurrentMonthEmailCount, getCurrentMonthEmailFailureCount } from '../services/notifications/emailVolumeService';
 import { getEmailAdapter, isSesConfigured, isResendConfigured } from '../services/notifications/emailAdapter';
 import { sendNotification } from '../services/notifications/notificationService';
+import { getSmsOtpAdapter } from '../services/smsOtpAdapter';
+import { testSmsOtpRateLimiter } from '../middleware/userRateLimit';
+import crypto from 'crypto';
 import { PlatformEmailConfig } from '../models/PlatformEmailConfig';
 import {
   getEffectiveSystemConfig,
@@ -411,6 +414,57 @@ router.post('/test-email', authenticate, authorize('admin'), asyncHandler(async 
       status: row?.status ?? 'unknown',
       errors: result.errors,
     },
+  });
+}));
+
+const testSmsOtpSchema = z.object({
+  countryCode: z.string().trim().regex(/^\+\d{1,4}$/, 'Country code must look like "+91"'),
+  number: z.string().trim().regex(/^\d{6,15}$/, 'Enter digits only (no spaces or country code)'),
+}).strict();
+
+/**
+ * POST /admin/test-sms-otp — "is MSG91 up" health check. Sends a real SMS with a
+ * throwaway code straight through getSmsOtpAdapter().sendOtp(), deliberately
+ * bypassing mobileOtpService/MobileOtpVerification: this must not consume the
+ * caller's own resend ladder (5 sends then a 6h lock), and nothing here needs to
+ * be verified afterwards. `accepted` only means MSG91 took the request — check
+ * the phone to confirm delivery. In log-only mode (MSG91 not configured) it
+ * reports `mode: 'log-only'` and never touches the network.
+ */
+router.post('/test-sms-otp', authenticate, authorize('admin'), testSmsOtpRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+  const parsed = testSmsOtpSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: parsed.error.errors[0]?.message ?? 'Invalid request', details: parsed.error.errors },
+    });
+  }
+
+  const phoneE164 = `${parsed.data.countryCode}${parsed.data.number}`;
+  const adapter = getSmsOtpAdapter();
+  const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+
+  let accepted = false;
+  let requestId: string | undefined;
+  let error: string | undefined;
+  try {
+    const result = await adapter.sendOtp(phoneE164, code);
+    accepted = true;
+    requestId = result.id;
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+
+  await audit({
+    req, // actor captured from req.user
+    action: 'admin.test-sms-otp',
+    entity: 'System',
+    after: { phoneE164, mode: adapter.mode, accepted, requestId: requestId ?? null, error: error ?? null },
+  });
+
+  res.json({
+    success: true,
+    data: { phoneE164, mode: adapter.mode, accepted, requestId: requestId ?? null, error: error ?? null },
   });
 }));
 

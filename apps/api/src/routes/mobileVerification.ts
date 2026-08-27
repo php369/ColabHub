@@ -24,11 +24,25 @@ function mobileOtpErrorPayload(error: MobileOtpError) {
   };
 }
 
+// Only the institute-less global admin sends a countryCode (it has no tenant
+// config to read one from); ignored for every other role — see resolvePhoneE164.
+const sendSchema = z.object({
+  countryCode: z.string().trim().regex(/^\+\d{1,4}$/, 'Country code must look like "+91"').optional(),
+}).strict();
+
 router.post('/send', authenticate, otpSendRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   if (!isMobileVerificationRouteAvailable()) {
     return res.status(503).json({
       success: false,
       error: { code: 'MOBILE_VERIFICATION_UNAVAILABLE', message: 'Mobile verification is not available yet' },
+    });
+  }
+
+  const parsed = sendSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: parsed.error.errors[0]?.message ?? 'Invalid request', details: parsed.error.errors },
     });
   }
 
@@ -38,7 +52,7 @@ router.post('/send', authenticate, otpSendRateLimiter, asyncHandler(async (req: 
   }
 
   try {
-    const result = await requestMobileOtp(user, req);
+    const result = await requestMobileOtp(user, req, parsed.data.countryCode);
     res.json({
       success: true,
       data: {

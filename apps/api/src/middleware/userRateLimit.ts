@@ -154,6 +154,35 @@ export const otpSendRateLimiter = rateLimit({
 });
 
 /**
+ * Admin-only "is MSG91 up" health check (POST /admin/test-sms-otp). Each call
+ * sends a real SMS to an admin-supplied number, billed to our MSG91 account, and
+ * bypasses mobileOtpService's per-user resend ladder entirely — so it needs its
+ * own limit rather than sharing otpSendRateLimiter, whose budget belongs to real
+ * users verifying their own numbers.
+ */
+export const testSmsOtpRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10,
+
+  keyGenerator: (req: Request) => (req.user?.id ? `user:${req.user.id}` : `ip:${req.ip}`),
+
+  handler: (req, res) => {
+    logger.warn('Test SMS OTP rate limit exceeded', { userId: req.user?.id, ip: req.ip });
+    res.status(429).json({
+      success: false,
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many test messages. Please try again in 15 minutes.',
+        retryAfter: 900,
+      },
+    });
+  },
+
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/**
  * SMS OTP send limiter for the public institute-enrollment form's point
  * of contact — no session exists on this unauthenticated route, so keyed by
  * the enrollment token + IP instead of a user id (mirrors otpSendRateLimiter's

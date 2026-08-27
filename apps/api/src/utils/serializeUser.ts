@@ -23,6 +23,8 @@ export function serializeUserFields(user: IUser) {
     designation: user.designation,
     dateOfJoining: user.dateOfJoining,
     mobileNumber: user.mobileNumber,
+    mobileVerified: user.mobileVerified ?? false,
+    mobileVerifiedAt: user.mobileVerifiedAt,
     specialisation: user.specialisation,
     departmentOther: user.departmentOther,
     specialisationOther: user.specialisationOther,

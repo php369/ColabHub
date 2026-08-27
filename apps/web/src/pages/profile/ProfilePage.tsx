@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Mail, ShieldCheck, Pencil, User as UserIcon } from 'lucide-react';
+import { Mail, ShieldCheck, Pencil, Phone, Check, User as UserIcon } from 'lucide-react';
 import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/label';
 import { Badge } from '../../components/ui/Badge';
+import { api } from '../../utils/api';
+import { formatOtpCountdown } from '../../utils/mobileOtpResendCooldown';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '../../components/ui/select';
@@ -33,7 +35,7 @@ function initialsFor(user: User | null) {
 
 export function ProfilePage() {
   const { user, updateUser } = useAuth();
-  const { supportEmail } = useInstituteInfo();
+  const { supportEmail, mobileVerificationEnabled } = useInstituteInfo();
   const isStudent = isStudentRole(user?.role);
   const isAdmin = user?.role === 'admin';
   const showCalendar = user?.role !== 'view-only';
@@ -55,7 +57,14 @@ export function ProfilePage() {
           </SurfaceCard>
 
           {isStudent && <CgpaCard user={user} updateUser={updateUser} />}
-          <DetailsCard user={user} updateUser={updateUser} isStudent={isStudent} isAdmin={isAdmin} supportEmail={supportEmail} />
+          <DetailsCard
+            user={user}
+            updateUser={updateUser}
+            isStudent={isStudent}
+            isAdmin={isAdmin}
+            supportEmail={supportEmail}
+            mobileVerificationEnabled={!!mobileVerificationEnabled}
+          />
           <AccountCard user={user} />
           {showCalendar && (
             <section id="calendar" className="scroll-mt-24">
@@ -161,16 +170,38 @@ function buildForm(user: User | null) {
   };
 }
 
-function DetailsCard({ user, updateUser, isStudent, isAdmin, supportEmail }: {
+const ADMIN_MOBILE_CC_KEY = 'adminMobileCountryCode';
+
+function readStoredCountryCode(): string {
+  try {
+    const v = localStorage.getItem(ADMIN_MOBILE_CC_KEY);
+    if (v && /^\+\d{1,4}$/.test(v)) return v;
+  } catch { /* private mode / disabled storage */ }
+  return '+91';
+}
+
+function DetailsCard({ user, updateUser, isStudent, isAdmin, supportEmail, mobileVerificationEnabled }: {
   user: User | null;
   updateUser: (u: Partial<User>) => void;
   isStudent: boolean;
   isAdmin: boolean;
   supportEmail?: string;
+  mobileVerificationEnabled: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(() => buildForm(user));
+  // Global admin only: the country code has no institute config to come from, so
+  // it's a per-browser convenience persisted to localStorage and sent explicitly
+  // on the verify call (see resolvePhoneE164's admin branch).
+  const [countryCode, setCountryCode] = useState(readStoredCountryCode);
+
+  const updateCountryCode = (v: string) => {
+    setCountryCode(v);
+    if (/^\+\d{1,4}$/.test(v)) {
+      try { localStorage.setItem(ADMIN_MOBILE_CC_KEY, v); } catch { /* ignore */ }
+    }
+  };
 
   useEffect(() => {
     if (!editing) setForm(buildForm(user));
@@ -228,7 +259,19 @@ function DetailsCard({ user, updateUser, isStudent, isAdmin, supportEmail }: {
         <Field label="First name" editing={editing} value={form.firstName} onChange={set('firstName')} display={user?.firstName} />
         <Field label="Last name" editing={editing} value={form.lastName} onChange={set('lastName')} display={user?.lastName} />
         <SelectField label="Gender" editing={editing} value={form.gender} onChange={set('gender')} display={user?.gender} options={GENDERS} />
-        <Field label="Mobile number" editing={editing} value={form.mobileNumber} onChange={set('mobileNumber')} display={user?.mobileNumber} />
+        {isAdmin ? (
+          <MobileNumberField
+            editing={editing}
+            countryCode={countryCode}
+            onCountryCodeChange={updateCountryCode}
+            number={form.mobileNumber}
+            onNumberChange={set('mobileNumber')}
+            savedNumber={user?.mobileNumber}
+            verified={!!user?.mobileVerified}
+          />
+        ) : (
+          <Field label="Mobile number" editing={editing} value={form.mobileNumber} onChange={set('mobileNumber')} display={user?.mobileNumber} />
+        )}
 
         {isStudent && <StaticField label="Registration number" value={user?.studentId} />}
         {!isStudent && <StaticField label="Employee ID" value={user?.facultyId} />}
@@ -257,6 +300,10 @@ function DetailsCard({ user, updateUser, isStudent, isAdmin, supportEmail }: {
         )}
       </div>
 
+      {isAdmin && mobileVerificationEnabled && !editing && (
+        <MobileVerifyPanel user={user} updateUser={updateUser} countryCode={countryCode} />
+      )}
+
       {editing ? (
         <div className="mt-4 flex gap-2">
           <Button size="sm" onClick={save} loading={saving}>Save changes</Button>
@@ -268,6 +315,164 @@ function DetailsCard({ user, updateUser, isStudent, isAdmin, supportEmail }: {
         </p>
       )}
     </SurfaceCard>
+  );
+}
+
+function MobileNumberField({
+  editing, countryCode, onCountryCodeChange, number, onNumberChange, savedNumber, verified,
+}: {
+  editing: boolean;
+  countryCode: string;
+  onCountryCodeChange: (v: string) => void;
+  number: string;
+  onNumberChange: (v: string) => void;
+  savedNumber?: string;
+  verified: boolean;
+}) {
+  return (
+    <div>
+      <Label>Mobile number</Label>
+      {editing ? (
+        <div className="mt-1 flex gap-2">
+          <Input
+            className="w-20 shrink-0 text-center"
+            value={countryCode}
+            onChange={e => {
+              const v = e.target.value.replace(/[^\d+]/g, '');
+              onCountryCodeChange(v.startsWith('+') ? v : `+${v}`);
+            }}
+            aria-label="Country code"
+          />
+          <Input
+            className="flex-1"
+            type="tel"
+            inputMode="numeric"
+            value={number}
+            onChange={e => onNumberChange(e.target.value.replace(/\D/g, '').slice(0, 10))}
+            placeholder="10-digit number"
+          />
+        </div>
+      ) : (
+        <p className="mt-1 flex items-center gap-2 text-sm">
+          {savedNumber ? `${countryCode} ${savedNumber}` : '—'}
+          {savedNumber && (
+            verified
+              ? <Badge variant="secondary" size="sm" className="gap-1"><Check className="h-3 w-3" /> Verified</Badge>
+              : <Badge variant="outline" size="sm">Not verified</Badge>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Global-admin mobile OTP verification. The country code comes from the parent
+ * (localStorage-backed) and is sent explicitly — the admin has no institute to
+ * source it from. Only rendered when SMS OTP is actually configured server-side.
+ */
+function MobileVerifyPanel({ user, updateUser, countryCode }: {
+  user: User | null;
+  updateUser: (u: Partial<User>) => void;
+  countryCode: string;
+}) {
+  const [stage, setStage] = useState<'idle' | 'sent'>('idle');
+  const [code, setCode] = useState('');
+  const [sending, setSending] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    timerRef.current = setInterval(() => setCooldown(s => (s <= 1 ? 0 : s - 1)), 1000);
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, [cooldown]);
+
+  if (!user?.mobileNumber) {
+    return (
+      <p className="mt-4 flex items-center gap-1.5 text-xs text-textSecondary">
+        <Phone className="h-3.5 w-3.5" /> Add a mobile number above and save, then verify it here.
+      </p>
+    );
+  }
+
+  if (user.mobileVerified) {
+    return (
+      <p className="mt-4 flex items-center gap-1.5 text-xs text-success">
+        <ShieldCheck className="h-3.5 w-3.5" />
+        Mobile number verified{user.mobileVerifiedAt ? ` on ${new Date(user.mobileVerifiedAt).toLocaleDateString()}` : ''}.
+      </p>
+    );
+  }
+
+  const send = async () => {
+    setSending(true);
+    try {
+      const res = await api.post<{ resendAfterSeconds: number; loggedOnly: boolean }>(
+        '/mobile-verification/send', { countryCode },
+      );
+      setStage('sent');
+      setCode('');
+      setCooldown(res.data?.resendAfterSeconds ?? 30);
+      toast.success(res.data?.loggedOnly
+        ? 'Code generated (dev mode — check server logs)'
+        : `Code sent to ${countryCode} ${user.mobileNumber}`);
+    } catch (e: any) {
+      if (e?.retryAfterSeconds) setCooldown(e.retryAfterSeconds);
+      toast.error(e?.message || 'Could not send the verification code');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const verify = async () => {
+    if (!/^\d{6}$/.test(code)) return;
+    setVerifying(true);
+    try {
+      await api.post('/mobile-verification/verify', { code });
+      updateUser({ mobileVerified: true, mobileVerifiedAt: new Date().toISOString() });
+      toast.success('Mobile number verified');
+    } catch (e: any) {
+      toast.error(e?.message || 'Incorrect code');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 rounded-lg border border-border bg-muted/40 p-3">
+      <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-textSecondary">
+        <Phone className="h-3.5 w-3.5" /> Verify {countryCode} {user.mobileNumber}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {stage === 'sent' && (
+          <Input
+            className="w-28 tracking-widest"
+            inputMode="numeric"
+            placeholder="000000"
+            value={code}
+            onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+          />
+        )}
+        {stage === 'sent' && (
+          <Button size="sm" onClick={verify} loading={verifying} disabled={!/^\d{6}$/.test(code)}>
+            Verify
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={send}
+          loading={sending}
+          disabled={cooldown > 0}
+        >
+          {cooldown > 0
+            ? `Resend in ${formatOtpCountdown(cooldown)}`
+            : stage === 'sent' ? 'Resend code' : 'Send code'}
+        </Button>
+      </div>
+    </div>
   );
 }
 

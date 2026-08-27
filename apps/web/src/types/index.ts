@@ -32,6 +32,9 @@ export interface User {
   designation?: string;
   dateOfJoining?: string;
   mobileNumber?: string;
+  /** G13: true once an SMS OTP to mobileNumber was confirmed. Reset server-side on any number change. */
+  mobileVerified?: boolean;
+  mobileVerifiedAt?: string;
   specialisation?: string;
   departmentOther?: string;
   specialisationOther?: string;

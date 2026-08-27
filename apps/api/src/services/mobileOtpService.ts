@@ -32,20 +32,35 @@ function generateCode(): string {
 }
 
 /** Resolves the E.164 address a code would be sent to, without sending — used to
- * fail fast (missing country code, malformed number) before generating/storing a code. */
-export async function resolvePhoneE164(user: IUser): Promise<string> {
+ * fail fast (missing country code, malformed number) before generating/storing a code.
+ *
+ * Institute users take the country code from their tenant config (G13 — not
+ * user-overridable, so `countryCodeOverride` is ignored for them). The global
+ * admin (GD8) belongs to no institute and supplies its own `+NN` code per
+ * request instead — there is nowhere tenant-scoped to read it from. */
+export async function resolvePhoneE164(user: IUser, countryCodeOverride?: string): Promise<string> {
   if (!user.mobileNumber || !/^\d{10}$/.test(user.mobileNumber)) {
     throw new MobileOtpError('MOBILE_NUMBER_REQUIRED', 'A valid 10-digit mobile number is required first');
   }
   const institute = user.instituteId ? await getInstituteByIdCached(user.instituteId.toString()) : null;
-  if (!institute?.mobileCountryCode) {
-    throw new MobileOtpError('COUNTRY_CODE_NOT_CONFIGURED', "Your institute hasn't configured a mobile country code yet — contact an admin");
+  const adminOverride =
+    user.role === 'admin' && countryCodeOverride && /^\+\d{1,4}$/.test(countryCodeOverride)
+      ? countryCodeOverride
+      : undefined;
+  const countryCode = institute?.mobileCountryCode ?? adminOverride;
+  if (!countryCode) {
+    throw new MobileOtpError(
+      'COUNTRY_CODE_NOT_CONFIGURED',
+      institute
+        ? "Your institute hasn't configured a mobile country code yet — contact an admin"
+        : 'Select a country code for your mobile number first',
+    );
   }
-  return `${institute.mobileCountryCode}${user.mobileNumber}`;
+  return `${countryCode}${user.mobileNumber}`;
 }
 
-export async function requestMobileOtp(user: IUser, req?: Request): Promise<{ loggedOnly: boolean; sendCount: number; attemptsLeft: number; resendAfterSeconds: number }> {
-  const phoneE164 = await resolvePhoneE164(user);
+export async function requestMobileOtp(user: IUser, req?: Request, countryCodeOverride?: string): Promise<{ loggedOnly: boolean; sendCount: number; attemptsLeft: number; resendAfterSeconds: number }> {
+  const phoneE164 = await resolvePhoneE164(user, countryCodeOverride);
 
   const existing = await MobileOtpVerification.findOne({ userId: user._id }).lean();
   try {
