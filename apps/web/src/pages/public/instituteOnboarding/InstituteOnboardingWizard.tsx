@@ -8,6 +8,7 @@ import { useApiMutation } from '../../../hooks/api/useApiQuery';
 import { TurnstileWidget } from '../../../components/common/TurnstileWidget';
 import { Wordmark } from '../../../components/common/Wordmark';
 import { FieldError, FloatingInput, GroupLabel } from '../../../components/modals/onboarding/fields';
+import { useFunnelStepTransition } from '../../../components/modals/onboarding/funnelStepTransition';
 import { ContextBand } from '../../../components/modals/onboarding/illustrations';
 import { SmartAddressForm, SmartAddress } from '../../../components/address/SmartAddressForm';
 import { formatAddressLines } from '../../../utils/addressFormat';
@@ -80,8 +81,6 @@ function parseSeatsRequired(raw: string): { n?: number; error?: string } {
   return { n };
 }
 
-const stepSpring = { type: 'spring' as const, stiffness: 420, damping: 38 };
-
 interface InstituteOnboardingWizardProps {
   token: string;
   prefillName?: string;
@@ -105,7 +104,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
   // link, which doesn't require seeding the field.
   const [form, setForm] = useState<WizardForm>(EMPTY_FORM);
   const [stepIndex, setStepIndex] = useState(0);
-  const [direction, setDirection] = useState(1);
+  const funnel = useFunnelStepTransition();
   // Errors are always derived live from `form` (see getBasicsErrors() etc.
   // below) rather than stored — that's what makes a fixed field's error
   // disappear immediately instead of lingering until the next step change.
@@ -136,8 +135,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
     : matchesAnyDomain(contactEmailDomain ?? '', domainsList);
 
   const goToStep = (id: StepId, dir: number) => {
-    setDirection(dir);
-    setStepIndex(STEPS.indexOf(id));
+    funnel.beginTransition(dir, currentStep, id, () => setStepIndex(STEPS.indexOf(id)));
   };
 
   const submitMutation = useApiMutation<{ status: string }, Record<string, unknown>>(
@@ -371,41 +369,43 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
 
         <div className="relative z-10 -mt-7 flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[28px] bg-[#FFFDF9] shadow-[0_-16px_40px_-20px_rgba(28,54,65,0.45)] lg:mt-0 lg:rounded-none lg:shadow-none">
           <div className="flex min-h-0 flex-1 flex-col lg:items-center lg:justify-center lg:px-14">
-            <div className="flex min-h-0 w-full flex-1 flex-col lg:max-h-[calc(100dvh-5rem)] lg:max-w-[520px] lg:flex-none">
-              {currentStep !== 'welcome' && (
-                <div className="shrink-0 px-5 pb-4 pt-6 sm:px-8 lg:px-0 lg:pt-0">
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1.5 rounded-full bg-[#E3EDEF] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#3E6570]">
-                      <Building2 className="h-3 w-3" /> Enrollment
-                    </span>
-                    <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#A8A094]">Step {stepNumber} of {DATA_STEPS.length}</span>
-                  </div>
-                  <div className="mt-3.5 flex gap-1.5 lg:hidden">
-                    {DATA_STEPS.map((s, i) => (
-                      <div key={s} className="h-1 flex-1 overflow-hidden rounded-full bg-[#EDE7DC]">
-                        <motion.div className="h-full rounded-full bg-[#B85C38]" initial={false} animate={{ width: i < stepNumber ? '100%' : '0%' }} transition={{ type: 'spring', stiffness: 300, damping: 30 }} />
+            <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden lg:max-h-[calc(100dvh-5rem)] lg:max-w-[520px] lg:flex-none">
+              <AnimatePresence mode="wait" custom={funnel.direction}>
+                <motion.div
+                  key={currentStep}
+                  custom={funnel.direction}
+                  variants={funnel.stepVariants}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  transition={funnel.stepTransition}
+                  className={funnel.stepPanelClassName}
+                >
+                  {currentStep !== 'welcome' && (
+                    <div className="shrink-0 px-5 pb-4 pt-6 sm:px-8 lg:px-0 lg:pt-0">
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-1.5 rounded-full bg-[#E3EDEF] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#3E6570]">
+                          <Building2 className="h-3 w-3" /> Enrollment
+                        </span>
+                        <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#A8A094]">Step {stepNumber} of {DATA_STEPS.length}</span>
                       </div>
-                    ))}
-                  </div>
-                  <h2 className="mt-5 font-heading text-[1.4rem] font-bold tracking-tight text-[#2E2A26] sm:text-2xl">{stepMeta[currentStep as Exclude<StepId, 'welcome'>].title}</h2>
-                  <p className="mt-1 text-[13.5px] font-medium text-[#7A736A]">{stepMeta[currentStep as Exclude<StepId, 'welcome'>].subtitle}</p>
-                </div>
-              )}
+                      <div className="mt-3.5 flex gap-1.5 lg:hidden">
+                        {DATA_STEPS.map((s, i) => (
+                          <div key={s} className="h-1 flex-1 overflow-hidden rounded-full bg-[#EDE7DC]">
+                            <motion.div className="h-full rounded-full bg-[#B85C38]" initial={false} animate={{ width: i < stepNumber ? '100%' : '0%' }} transition={{ type: 'tween', duration: 0.35, ease: [0.32, 0.72, 0, 1] }} />
+                          </div>
+                        ))}
+                      </div>
+                      <h2 className="mt-5 font-heading text-[1.4rem] font-bold tracking-tight text-[#2E2A26] sm:text-2xl">{stepMeta[currentStep as Exclude<StepId, 'welcome'>].title}</h2>
+                      <p className="mt-1 text-[13.5px] font-medium text-[#7A736A]">{stepMeta[currentStep as Exclude<StepId, 'welcome'>].subtitle}</p>
+                    </div>
+                  )}
 
-              <div
-                data-lenis-prevent
-                className="min-h-0 flex-1 overflow-y-auto px-5 py-2 sm:px-8 lg:px-0 [scrollbar-color:#D8D2C6_transparent] [scrollbar-gutter:stable] [scrollbar-width:thin]"
-              >
-                <div className={cn('w-full', currentStep === 'welcome' && 'my-auto')}>
-                  <AnimatePresence mode="wait" custom={direction}>
-                    <motion.div
-                      key={currentStep}
-                      custom={direction}
-                      initial={{ opacity: 0, x: direction > 0 ? 28 : -28 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: direction > 0 ? -28 : 28 }}
-                      transition={{ x: stepSpring, opacity: { duration: 0.16 } }}
-                    >
+                  <div
+                    data-lenis-prevent
+                    className={cn(funnel.scrollZoneClassName, currentStep === 'welcome' && 'flex flex-col')}
+                  >
+                    <div className={cn('w-full', currentStep === 'welcome' && 'my-auto')}>
                       {currentStep === 'welcome' && (
                         <div className="space-y-6 py-8 text-center lg:hidden">
                           <EnrollmentHero className="mx-auto w-full max-w-[260px]" />
@@ -723,10 +723,10 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                           <TurnstileWidget onVerify={setTurnstileToken} />
                         </div>
                       )}
-                    </motion.div>
-                  </AnimatePresence>
-                </div>
-              </div>
+                    </div>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
 
               <div className="shrink-0 border-t border-[#EFE9DF] bg-[#FFFDF9] px-5 pt-4 pb-[max(env(safe-area-inset-bottom),1rem)] sm:px-8 lg:px-0">
                 {currentStep === 'welcome' ? (

@@ -34,6 +34,7 @@ import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
 import { TurnstileWidget } from '../common/TurnstileWidget';
 import { formatOtpCountdown } from '../../utils/mobileOtpResendCooldown';
 import { FieldError, FloatingDateField, FloatingInput, FloatingSelect, GroupLabel, PillGroup } from './onboarding/fields';
+import { useFunnelStepTransition } from './onboarding/funnelStepTransition';
 import { MaskedIdInput } from './onboarding/MaskedIdInput';
 import { ClusterHero, ContextBand, DiplomaSigning, JourneyScene } from './onboarding/illustrations';
 import { FunnelOtpPanel } from './onboarding/FunnelOtpPanel';
@@ -99,7 +100,6 @@ const EMPTY_DRAFT: OnboardingDraft = {
     stepIndex: 0,
 };
 
-const stepSpring = { type: 'spring' as const, stiffness: 420, damping: 38 };
 /** Fallback while studentIdFormat hasn't loaded yet, or predates the mask migration. */
 const DEFAULT_STUDENT_ID_MASK = '#'.repeat(11);
 
@@ -228,16 +228,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const [otpVerifyError, setOtpVerifyError] = useState<string | null>(null);
     const mobileVerified = !mobileGateActive || (verifiedNumber !== null && verifiedNumber === draft.mobileNumber);
     const [isChecked, setIsChecked] = useState(false);
-    const [direction, setDirection] = useState(1);
-    // Suppresses the body-zone scrollbar for the duration of the step-slide
-    // animation. Without this, the outgoing (taller) step's content is still
-    // in the DOM mid-exit while the incoming step mounts, and that transient
-    // combined height can momentarily exceed the viewport — a scrollbar
-    // flashes in, then out, once the animation settles. True scroll (for a
-    // genuinely tall step's resting state) is unaffected, since this only
-    // hides overflow for the brief transition window, not permanently.
-    const [isStepTransitioning, setIsStepTransitioning] = useState(false);
-    const stepTransitionTimer = useRef<ReturnType<typeof setTimeout>>();
+    const funnel = useFunnelStepTransition();
     // 'form' → 'success' (diploma-signing sequence) → 'leaving' (fade out, then
     // commit the updated user, which unmounts the modal and reveals the dashboard).
     const [phase, setPhase] = useState<'form' | 'success' | 'leaving'>('form');
@@ -250,17 +241,8 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     };
 
     const goToStep = (id: StepId, dir: number) => {
-        setDirection(dir);
-        setIsStepTransitioning(true);
-        clearTimeout(stepTransitionTimer.current);
-        // Covers the full exit (~opacity 0.16s / x-spring ~350ms, whichever
-        // is longer under mode="wait") + enter sequence with margin — see
-        // isStepTransitioning's own comment for why this exists at all.
-        stepTransitionTimer.current = setTimeout(() => setIsStepTransitioning(false), 700);
-        set('stepIndex', STEPS.indexOf(id));
+        funnel.beginTransition(dir, currentStep, id, () => set('stepIndex', STEPS.indexOf(id)));
     };
-
-    useEffect(() => () => clearTimeout(stepTransitionTimer.current), []);
 
     // Prefill from the authenticated name only when no draft was restored —
     // never clobber input the user already typed.
@@ -600,60 +582,52 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                         <SuccessScreen firstName={firstName} onDone={() => setPhase('leaving')} />
                     ) : (
                         <div className="flex min-h-0 flex-1 flex-col lg:items-center lg:justify-center lg:px-14" onKeyDown={handleStepKeyDown}>
-                            <div className="flex min-h-0 w-full flex-1 flex-col lg:max-h-[calc(100dvh-5rem)] lg:max-w-[520px] lg:flex-none">
-                                    {/* Header zone (fixed) */}
-                                    {currentStep !== 'welcome' && (
-                                        <div className="shrink-0 px-5 pb-4 pt-6 sm:px-8 lg:px-0 lg:pt-0">
-                                            <div className="flex items-center justify-between">
-                                                <span className="flex items-center gap-1.5 rounded-full bg-[#E3EDEF] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#3E6570]">
-                                                    <RoleIcon className="h-3 w-3" />
-                                                    {isStudent ? 'Student profile' : 'Faculty profile'}
-                                                </span>
-                                                <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#A8A094]">
-                                                    Step {stepNumber} of {DATA_STEPS.length}
-                                                </span>
-                                            </div>
-                                            <div className="mt-3.5 flex gap-1.5 lg:hidden">
-                                                {DATA_STEPS.map((s, i) => (
-                                                    <div key={s} className="h-1 flex-1 overflow-hidden rounded-full bg-[#EDE7DC]">
-                                                        <motion.div
-                                                            className="h-full rounded-full bg-[#B85C38]"
-                                                            initial={false}
-                                                            animate={{ width: i < stepNumber ? '100%' : '0%' }}
-                                                            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                                                        />
-                                                    </div>
-                                                ))}
-                                            </div>
-                                            <h2 id="onboarding-step-title" className="mt-5 font-heading text-[1.4rem] font-bold tracking-tight text-[#2E2A26] sm:text-2xl">
-                                                {stepMeta[currentStep as Exclude<StepId, 'welcome'>].title}
-                                            </h2>
-                                            <p className="mt-1 text-[13.5px] font-medium text-[#7A736A]">
-                                                {stepMeta[currentStep as Exclude<StepId, 'welcome'>].subtitle}
-                                            </p>
-                                        </div>
-                                    )}
-
-                                    {/* Body zone (scrollable). overflow-x is hidden outright — the step
-                                        slide animation offsets content ±28px, which would otherwise flash
-                                        a horizontal scrollbar (and, by eating height, a vertical one too)
-                                        on every transition. scrollbar-gutter keeps layout stable when a
-                                        real vertical scrollbar does appear. */}
-                                    <div className={cn(
-                                        'min-h-0 flex-1 overscroll-contain px-5 py-2 sm:px-8 lg:px-0 [scrollbar-color:#D8D2C6_transparent] [scrollbar-gutter:stable] [scrollbar-width:thin]',
-                                        isStepTransitioning ? 'overflow-hidden' : 'overflow-x-hidden overflow-y-auto'
-                                    )}>
-                                        <div className="flex min-h-full flex-col">
-                                            <div className={cn('w-full', currentStep === 'welcome' && 'my-auto')}>
-                                    <AnimatePresence mode="wait" custom={direction}>
+                            <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden lg:max-h-[calc(100dvh-5rem)] lg:max-w-[520px] lg:flex-none">
+                                    <AnimatePresence mode="wait" custom={funnel.direction}>
                                         <motion.div
                                             key={currentStep}
-                                            custom={direction}
-                                            initial={{ opacity: 0, x: direction > 0 ? 28 : -28 }}
-                                            animate={{ opacity: 1, x: 0 }}
-                                            exit={{ opacity: 0, x: direction > 0 ? -28 : 28 }}
-                                            transition={{ x: stepSpring, opacity: { duration: 0.16 } }}
+                                            custom={funnel.direction}
+                                            variants={funnel.stepVariants}
+                                            initial="enter"
+                                            animate="center"
+                                            exit="exit"
+                                            transition={funnel.stepTransition}
+                                            className={funnel.stepPanelClassName}
                                         >
+                                            {currentStep !== 'welcome' && (
+                                                <div className="shrink-0 px-5 pb-4 pt-6 sm:px-8 lg:px-0 lg:pt-0">
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="flex items-center gap-1.5 rounded-full bg-[#E3EDEF] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#3E6570]">
+                                                            <RoleIcon className="h-3 w-3" />
+                                                            {isStudent ? 'Student profile' : 'Faculty profile'}
+                                                        </span>
+                                                        <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#A8A094]">
+                                                            Step {stepNumber} of {DATA_STEPS.length}
+                                                        </span>
+                                                    </div>
+                                                    <div className="mt-3.5 flex gap-1.5 lg:hidden">
+                                                        {DATA_STEPS.map((s, i) => (
+                                                            <div key={s} className="h-1 flex-1 overflow-hidden rounded-full bg-[#EDE7DC]">
+                                                                <motion.div
+                                                                    className="h-full rounded-full bg-[#B85C38]"
+                                                                    initial={false}
+                                                                    animate={{ width: i < stepNumber ? '100%' : '0%' }}
+                                                                    transition={{ type: 'tween', duration: 0.35, ease: [0.32, 0.72, 0, 1] }}
+                                                                />
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                    <h2 id="onboarding-step-title" className="mt-5 font-heading text-[1.4rem] font-bold tracking-tight text-[#2E2A26] sm:text-2xl">
+                                                        {stepMeta[currentStep as Exclude<StepId, 'welcome'>].title}
+                                                    </h2>
+                                                    <p className="mt-1 text-[13.5px] font-medium text-[#7A736A]">
+                                                        {stepMeta[currentStep as Exclude<StepId, 'welcome'>].subtitle}
+                                                    </p>
+                                                </div>
+                                            )}
+
+                                            <div className={cn(funnel.scrollZoneClassName, currentStep === 'welcome' && 'flex flex-col')}>
+                                                <div className={cn('w-full', currentStep === 'welcome' && 'my-auto')}>
                                             {currentStep === 'welcome' && (
                                                 <div className="flex flex-col items-center pb-2 pt-5 text-center lg:pt-0">
                                                     <ClusterHero className="w-[240px] sm:w-[264px]" />
@@ -1059,11 +1033,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                     </div>
                                                 </div>
                                             )}
+                                                </div>
+                                            </div>
                                         </motion.div>
                                     </AnimatePresence>
-                                            </div>
-                                        </div>
-                                    </div>
 
                                     {/* Action bar zone (pinned) */}
                                     <div className="shrink-0 border-t border-[#EFE9DF] bg-[#FFFDF9] px-5 pt-4 pb-[max(env(safe-area-inset-bottom),1rem)] shadow-[0_-10px_20px_-14px_rgba(28,54,65,0.18)] sm:px-8 lg:px-0">
