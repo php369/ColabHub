@@ -85,7 +85,7 @@ export function summarizePendingReplacement(institute: IInstitute): PlanChangeSu
     approvedAt: pr.approvedAt,
     authorizedAt: pr.authorizedAt,
     awaitingPrice: pr.direction === 'upgrade' && !pr.approvedAt,
-    awaitingAuthorization: !!pr.approvedAt || pr.direction === 'downgrade' ? !pr.authorizedAt : false,
+    awaitingAuthorization: !pr.authorizedAt && (pr.direction === 'downgrade' || !!pr.approvedAt),
   };
 }
 
