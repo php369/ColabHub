@@ -6,12 +6,12 @@ const options: swaggerJsdoc.Options = {
   definition: {
     openapi: '3.0.0',
     info: {
-      title: 'SRM Project Portal API',
+      title: 'Project Portal API',
       version: '1.0.0',
-      description: 'A comprehensive project management portal for SRM University-AP with Google integration, assessment management, and real-time collaboration features.',
+      description: 'Per-university project management portal API — Google auth, assessment management, submissions, and collaboration.',
       contact: {
-        name: 'SRM Project Portal Team',
-        email: 'support@example.edu',
+        name: 'ColabHub',
+        email: 'hello@colabhub.in',
       },
       license: {
         name: 'MIT',
@@ -20,8 +20,8 @@ const options: swaggerJsdoc.Options = {
     },
     servers: [
       {
-        url: config.NODE_ENV === 'production' 
-          ? 'https://srm-portal-api.onrender.com' 
+        url: config.NODE_ENV === 'production'
+          ? 'https://api.colabhub.in'
           : `http://localhost:${config.PORT || 3001}`,
         description: config.NODE_ENV === 'production' ? 'Production server' : 'Development server',
       },
@@ -346,7 +346,7 @@ const options: swaggerJsdoc.Options = {
                   url: {
                     type: 'string',
                     format: 'uri',
-                    example: 'https://res.cloudinary.com/srm-portal/raw/upload/v1234567890/submissions/project.zip',
+                    example: 'https://<account-id>.r2.cloudflarestorage.com/<bucket>/solo-submissions/1735571400000_project.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=3600&X-Amz-Signature=...',
                   },
                   size: {
                     type: 'number',

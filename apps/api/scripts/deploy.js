@@ -200,13 +200,19 @@ function validateEnvironment() {
     'JWT_REFRESH_SECRET',
     'GOOGLE_CLIENT_ID',
     'GOOGLE_CLIENT_SECRET',
+    'GOOGLE_REDIRECT_URI',
+    // File storage — Cloudflare R2 (D18); all three required by config/environment.ts
+    'R2_ACCOUNT_ID',
+    'R2_ACCESS_KEY_ID',
+    'R2_SECRET_ACCESS_KEY',
+    'EMAIL_FROM',
   ];
-  
+
   const optionalEnvVars = [
-    'CLOUDINARY_CLOUD_NAME',
-    'CLOUDINARY_API_KEY',
-    'CLOUDINARY_API_SECRET',
     'FRONTEND_URL',
+    'ALLOWED_ORIGINS',
+    'ADMIN_EMAIL',
+    'R2_BUCKET',
   ];
   
   // Check required environment variables

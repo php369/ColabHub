@@ -8,13 +8,13 @@ export interface ISubmission extends Document {
   projectId: mongoose.Types.ObjectId;
   termId: mongoose.Types.ObjectId;
   trackId: mongoose.Types.ObjectId;
-  /** DOM component key from the track (e.g. "cla-1" at SRM — pure data) */
+  /** DOM component key from the track (e.g. "cla-1" — pure config data, not an enum) */
   componentKey: string;
   /** Denormalized from the DOM component at creation time */
   componentKind: 'internal' | 'external';
   githubLink: string;
-  reportUrl: string; // Cloudinary URL for PDF
-  pptUrl?: string; // Cloudinary URL or external link (required for External only)
+  reportUrl: string; // R2 object ref (r2://…) for the PDF; legacy rows may hold an absolute URL
+  pptUrl?: string; // R2 object ref (r2://…) or external link (required for External only)
   presentationUrl?: string; // Alternative field name for compatibility
   submittedBy: mongoose.Types.ObjectId; // Group leader or solo student
   submittedAt: Date;

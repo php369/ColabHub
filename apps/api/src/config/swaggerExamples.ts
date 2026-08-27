@@ -147,13 +147,13 @@ export const swaggerExamples = {
           files: [
             {
               filename: 'project.zip',
-              url: 'https://res.cloudinary.com/srm-portal/raw/upload/v1234567890/submissions/project.zip',
+              url: 'https://<account-id>.r2.cloudflarestorage.com/<bucket>/solo-submissions/1735571400000_project.zip?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=3600&X-Amz-Signature=...',
               size: 1048576,
               contentType: 'application/zip',
             },
             {
               filename: 'documentation.pdf',
-              url: 'https://res.cloudinary.com/srm-portal/raw/upload/v1234567890/submissions/documentation.pdf',
+              url: 'https://<account-id>.r2.cloudflarestorage.com/<bucket>/solo-submissions/1735571400000_documentation.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=3600&X-Amz-Signature=...',
               size: 524288,
               contentType: 'application/pdf',
             },
@@ -358,7 +358,7 @@ export const errorCodes = {
   INVALID_DOMAIN: {
     status: 403,
     description: 'Email domain not allowed (not in the configured domain list)',
-    resolution: 'Use your SRM University email address',
+    resolution: 'Sign in with an institutional email on a domain your institute has configured',
   },
 
   // Validation (400)
@@ -405,7 +405,7 @@ export const errorCodes = {
   },
   EXTERNAL_SERVICE_ERROR: {
     status: 502,
-    description: 'External service (Google, Cloudinary) is unavailable',
+    description: 'External service (Google, Cloudflare R2) is unavailable',
     resolution: 'Try again later when the service is available',
   },
 };
