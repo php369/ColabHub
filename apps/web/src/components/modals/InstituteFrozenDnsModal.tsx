@@ -5,10 +5,10 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
-  Circle,
   Copy,
   Globe,
   Loader2,
+  Lock,
   ShieldCheck,
 } from 'lucide-react';
 import { api } from '../../utils/api';
@@ -101,36 +101,34 @@ export function InstituteFrozenDnsModal({ isOpen }: { isOpen: boolean }) {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35, ease: 'easeOut' }}
-        className="flex max-h-[min(90vh,640px)] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-[0_40px_80px_-40px_rgba(0,0,0,0.35)] lg:max-h-[min(88vh,560px)]"
+        className="flex max-h-[min(90vh,640px)] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-[0_40px_80px_-40px_rgba(0,0,0,0.35)] lg:max-h-[min(88vh,580px)]"
       >
-        <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
           {/* Left rail — context, progress, primary action */}
           <aside className="flex shrink-0 flex-col border-b border-border lg:border-b-0 lg:border-r">
-            <div className="px-6 pb-5 pt-6 sm:px-7">
+            <div className="px-6 pb-4 pt-6 sm:px-7">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Domain setup</p>
               <h2 className="mt-2 font-heading text-2xl font-bold tracking-tight text-text [text-wrap:balance]">
                 Verify domain ownership
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-textSecondary [text-wrap:pretty]">
-                Payment is complete. Add the TXT record at your DNS provider, then check verification to unlock the portal.
+                You&apos;re one step from your portal. Add the TXT record on the right, then run a verification check.
               </p>
               <SetupProgress verifiedCount={verifiedCount} total={data?.dnsVerificationStatus.length ?? 0} />
             </div>
 
-            <div className="flex min-h-0 flex-1 flex-col px-6 pb-6 sm:px-7">
+            <div className="flex min-h-0 flex-1 flex-col px-6 pb-5 sm:px-7">
               {deadlineLabel && pendingCount > 0 && (
-                <div className="mb-4 flex gap-3 rounded-lg border border-warning/25 bg-warning/10 px-4 py-3">
+                <div className="mb-4 flex gap-2.5 rounded-lg border border-warning/25 bg-warning/10 px-3.5 py-2.5">
                   <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
-                  <div>
-                    <p className="text-sm font-medium text-text">Verify before {deadlineLabel}</p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-textSecondary">
-                      You have until the end of your first paid month. If DNS is still unverified then, access ends and the subscription does not renew.
-                    </p>
-                  </div>
+                  <p className="text-xs leading-relaxed text-text">
+                    <span className="font-medium">Verify by {deadlineLabel}.</span>{' '}
+                    <span className="text-textSecondary">Finish DNS within your first paid month to keep access and renewal.</span>
+                  </p>
                 </div>
               )}
 
-              <div className="mt-auto space-y-3 border-t border-border pt-5">
+              <div className="mt-auto space-y-2 border-t border-border pt-4">
                 <Button
                   type="button"
                   variant="primary"
@@ -151,22 +149,18 @@ export function InstituteFrozenDnsModal({ isOpen }: { isOpen: boolean }) {
                 </Button>
 
                 {checkResult === 'not-found' && (
-                  <p className="rounded-lg border border-warning/25 bg-warning/10 px-3 py-2.5 text-center text-xs leading-relaxed text-text">
-                    TXT record not found yet. Confirm host and value at your DNS provider, wait a few minutes, then check again.
+                  <p className="rounded-md border border-warning/25 bg-warning/10 px-3 py-2 text-center text-[11px] leading-snug text-text">
+                    Record not found yet — double-check host and value, wait a few minutes, then try again.
                   </p>
                 )}
 
-                <p className="text-center text-xs text-textSecondary">
-                  DNS updates can take a few minutes to propagate worldwide.
-                </p>
-
-                <p className="text-center text-[11px] leading-relaxed text-textSecondary">
-                  First billing cycle is non-refundable.{' '}
+                <p className="pt-0.5 text-center text-[11px] leading-snug text-textSecondary">
+                  DNS can take a few minutes to propagate.{' '}
                   <a
                     href="/cancellation"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="font-medium text-primary underline-offset-2 hover:underline"
+                    className="text-primary underline-offset-2 hover:underline"
                   >
                     Cancellation policy
                   </a>
@@ -222,43 +216,96 @@ export function InstituteFrozenDnsModal({ isOpen }: { isOpen: boolean }) {
 }
 
 function SetupProgress({ verifiedCount, total }: { verifiedCount: number; total: number }) {
+  const dnsComplete = total > 0 && verifiedCount >= total;
+
   const steps = useMemo(
     () => [
-      { label: 'Payment', done: true },
-      { label: 'DNS', done: total > 0 && verifiedCount >= total, active: verifiedCount < total },
-      { label: 'Portal', done: false, active: total > 0 && verifiedCount >= total },
+      {
+        key: 'payment',
+        title: 'Payment',
+        detail: 'Complete',
+        state: 'done' as const,
+      },
+      {
+        key: 'dns',
+        title: 'DNS verification',
+        detail: dnsComplete ? 'Verified' : 'Pending — add the TXT record',
+        state: dnsComplete ? ('done' as const) : ('current' as const),
+      },
+      {
+        key: 'portal',
+        title: 'Portal access',
+        detail: dnsComplete ? 'Ready to unlock' : 'Unlocks after DNS',
+        state: dnsComplete ? ('current' as const) : ('upcoming' as const),
+      },
     ],
-    [verifiedCount, total],
+    [dnsComplete],
   );
 
   return (
-    <ol className="mt-5 flex items-center gap-2" aria-label="Setup progress">
-      {steps.map((step, index) => (
-        <li key={step.label} className="flex min-w-0 flex-1 items-center gap-2">
-          <span
-            className={cn(
-              'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold',
-              step.done && 'border-success/40 bg-success/15 text-success',
-              !step.done && step.active && 'border-primary/40 bg-primary/10 text-primary',
-              !step.done && !step.active && 'border-border bg-background text-textSecondary',
-            )}
-          >
-            {step.done ? <Check className="h-3.5 w-3.5" /> : step.active ? <Circle className="h-2 w-2 fill-current" /> : index + 1}
-          </span>
-          <span
-            className={cn(
-              'truncate text-xs font-medium',
-              step.done || step.active ? 'text-text' : 'text-textSecondary',
-            )}
-          >
-            {step.label}
-          </span>
-          {index < steps.length - 1 && (
-            <span className="mx-1 h-px min-w-[10px] flex-1 bg-border" aria-hidden />
-          )}
-        </li>
-      ))}
+    <ol className="mt-5 space-y-0" aria-label="Setup progress">
+      {steps.map((step, index) => {
+        const isLast = index === steps.length - 1;
+        return (
+          <li key={step.key} className="flex gap-3">
+            <div className="flex flex-col items-center">
+              <StepIcon state={step.state} stepNumber={index + 1} />
+              {!isLast && (
+                <span
+                  className={cn(
+                    'my-1 w-px flex-1 min-h-[18px]',
+                    step.state === 'done' ? 'bg-success/35' : 'bg-border',
+                  )}
+                  aria-hidden
+                />
+              )}
+            </div>
+            <div className={cn('min-w-0 pb-3.5', isLast && 'pb-0')}>
+              <p
+                className={cn(
+                  'text-sm font-medium leading-tight',
+                  step.state === 'upcoming' ? 'text-textSecondary' : 'text-text',
+                )}
+              >
+                {step.title}
+              </p>
+              <p
+                className={cn(
+                  'mt-0.5 text-xs leading-snug',
+                  step.state === 'current' && 'text-primary',
+                  step.state === 'done' && 'text-success',
+                  step.state === 'upcoming' && 'text-textSecondary',
+                )}
+              >
+                {step.detail}
+              </p>
+            </div>
+          </li>
+        );
+      })}
     </ol>
+  );
+}
+
+function StepIcon({ state, stepNumber }: { state: 'done' | 'current' | 'upcoming'; stepNumber: number }) {
+  if (state === 'done') {
+    return (
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-success/40 bg-success/15 text-success">
+        <Check className="h-3.5 w-3.5" aria-hidden />
+      </span>
+    );
+  }
+  if (state === 'current') {
+    return (
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-primary bg-primary/10 text-primary">
+        <span className="h-2 w-2 rounded-full bg-primary" aria-hidden />
+      </span>
+    );
+  }
+  return (
+    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-background text-textSecondary">
+      {stepNumber === 3 ? <Lock className="h-3 w-3" aria-hidden /> : <span className="text-[11px] font-semibold">{stepNumber}</span>}
+    </span>
   );
 }
 
