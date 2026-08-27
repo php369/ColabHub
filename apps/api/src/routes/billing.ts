@@ -14,6 +14,7 @@ import {
   cancelPendingPlanChange,
   summarizePendingReplacement,
   PlanChangeError,
+  type RequestPlanChangeInput,
 } from '../services/paymentGateway/planChangeService';
 import { processRazorpayWebhook, WebhookVerificationError, deferUnlimitedPromoHold, isUnlimitedPromoHold, hasPaymentMethodSnapshot, resolvePaymentMethodFromSubscription } from '../services/paymentGateway/webhookService';
 import { getRazorpayGateway } from '../services/paymentGateway/razorpayGateway';
@@ -140,7 +141,7 @@ router.post('/plan-change', authenticate, authorize('institute-admin'), asyncHan
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid request data', details: parsed.error.errors } });
   }
   try {
-    const data = await requestPlanChange(req.user!.instituteId!, parsed.data);
+    const data = await requestPlanChange(req.user!.instituteId!, parsed.data as RequestPlanChangeInput);
     res.status(201).json({ success: true, data });
   } catch (error) {
     if (!sendPlanChangeError(res, error)) throw error;

@@ -33,6 +33,7 @@ import { isMobileVerificationRouteAvailable } from '../services/smsOtpAdapter';
 import { requestInstitutePocOtp, verifyInstitutePocOtp, toIndianE164, InstitutePocOtpError } from '../services/institutePocOtpService';
 import { requestInstitutePocEmailOtp, verifyInstitutePocEmailOtp, InstitutePocEmailOtpError } from '../services/institutePocEmailOtpService';
 import { createCheckout, previewCheckout, confirmCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
+import { approvePlanChange, PlanChangeError, type ApprovePlanChangeInput } from '../services/paymentGateway/planChangeService';
 import { finalizeAuthorizedCheckout } from '../services/paymentGateway/webhookService';
 import { gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE, STANDARD_SEAT_CAP, INSTITUTION_SEAT_MAX } from '../services/paymentGateway/pricingService';
 import { sendNotification } from '../services/notifications/notificationService';
@@ -366,6 +367,36 @@ router.post('/admin/:id/set-price-and-approve', authenticate, authorize('admin')
   });
 
   res.json({ success: true, data: { institute } });
+}));
+
+const approvePlanChangeSchema = z.object({
+  adminSetPriceRupees: z.number().positive(),
+  seatLimit: z.number().int().min(1).max(10_000_000).optional(),
+}).strict();
+
+/**
+ * POST /institutes/admin/:id/approve-plan-change — MD20: the platform owner prices and approves
+ * a live institute's Standard -> Institution upgrade request. Creates the per-institute Razorpay
+ * Plan, stores the price on the institute (so `resolveInstitutionPlanId` and the promo-revert
+ * path both read a real value), and notifies the institute-admin to authorize the new mandate.
+ */
+router.post('/admin/:id/approve-plan-change', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const parsed = approvePlanChangeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'A positive price (in rupees) is required', details: parsed.error.errors },
+    });
+  }
+  try {
+    const data = await approvePlanChange(req.params.id, parsed.data as ApprovePlanChangeInput);
+    res.json({ success: true, data });
+  } catch (error) {
+    if (error instanceof PlanChangeError) {
+      return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+    }
+    throw error;
+  }
 }));
 
 /**

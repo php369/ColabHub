@@ -28,8 +28,8 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | lockout-export | Billing lockout desk, honor-period continuation, Enrolments/exports/notifications | DONE | 2026-08-20 | cdbd01b |
 | M3.3 | Dual-role institute-admin + coordinator (MD14, not in original plan — see below) | DONE | 2026-08-27 | 1cf418e |
 | frozen-shell-redesign | Frozen `frozen-pending-dns` dashboard becomes a real shell (MD15/MD16) | CODE COMPLETE — awaiting commit + visual verification | 2026-08-27 | (uncommitted) |
-| tier-downgrade | Institution → Standard downgrade at cycle end, seat-gated (MD17 downgrade / MD18 / MD19) | CORE LANDED (schema + webhook swap + re-freeze guard + tests); routes/job/UI still PLANNED | 2026-08-28 | (uncommitted) |
-| tier-upgrade | Standard → Institution upgrade, immediate, delta-form + owner approval (MD17 upgrade / MD18 / MD19 / MD20) | CORE LANDED (shares tier-downgrade's swap core); routes/approval/UI still PLANNED | 2026-08-28 | (uncommitted) |
+| tier-downgrade | Institution → Standard downgrade at cycle end, seat-gated (MD17 downgrade / MD18 / MD19) | CODE COMPLETE — awaiting commit + visual verification | 2026-08-28 | 726c893 (core) + uncommitted (routes/job/UI) |
+| tier-upgrade | Standard → Institution upgrade, immediate, delta-form + owner approval (MD17 upgrade / MD18 / MD19 / MD20) | CODE COMPLETE — awaiting commit + visual verification | 2026-08-28 | 726c893 (core) + uncommitted (routes/approval/UI) |
 
 > **PLANNED rows are specified but not yet executed.** They were added 2026-08-27 alongside locked
 > decisions MD15–MD20 (see `MONETIZATION_PLAN.md`). Scope stubs are in the "Planned — not yet
@@ -1029,24 +1029,46 @@ once. Read `docs/design/FRONTEND_DESIGN_GUIDE.md` in full before the frontend wo
   to expect billing/profile reachable while frozen, `m1/instituteAdminAccess` note updated. Full API
   suite 66/565 green; `pnpm --filter web build:check` green. **Not yet:** committed to Render,
   visual-verified on 5173.
-- **tier-downgrade / tier-upgrade — CORE LANDED** (the advisor's "first commit-sized chunk: schema +
-  re-freeze guard + webhook swap resolution, before any UI"). `Institute.pendingReplacement` sub-doc
-  (`PendingReplacementSchema`, additive, no default); `webhookService.applyPlanChangeSwap` +
-  `tryAuthorizePlanChange`; `findInstituteBySubscription` `$or` += `pendingReplacement.newSubscriptionId`;
-  `handleSubscriptionCharged` swap branch (runs before the PaymentRecord block so a cycle-end
-  reconstruction uses the new plan's amounts) + the `!firstActivatedAt` re-freeze guard on the
-  provision branch; `handleSubscriptionCancelled` branches for replacement-cancelled (undo/abort) and
-  old-sub-ended (downgrade-prep teardown, no lockout); `handleZeroChargeMandate` calls
-  `tryAuthorizePlanChange`; `instituteService.countInstituteSeats` shared helper; tier-change
-  notification templates (`billing.plan-change-requested/-approved/-changed/-aborted`,
-  `billing.plan-downgraded-over-seats`). Full API suite 66/565 green; API `tsc` green.
-  **Not yet:** the routes (`POST /billing/plan-change`, `/plan-change/checkout`, `/plan-change/cancel`,
-  `GET /billing/plan-change/requirements`, `POST /institutes/admin/:id/approve-plan-change`), the
-  `gracePeriodJob` effect-prep pass (authorize-check + seat re-check + cancel-schedule the old sub
-  ~6h before cycle end + auto-abort), `GET /billing/status` exposing `pendingReplacement`, the
-  Enrolments "Upgrade requested" stage, the billing-portal Change-plan / delta-form / undo UI, and
-  webhook-fixture tests for the swap paths. Advisor consult required again before the
-  `/plan-change/checkout` Razorpay-subscription-creation path (real-money infra, M4-gated).
+- **tier-downgrade / tier-upgrade — CODE COMPLETE.**
+  - **Core (committed, `726c893`):** `Institute.pendingReplacement` sub-doc (`PendingReplacementSchema`,
+    additive, no default — its own `newSubscriptionId` pointer, never `continuationSubscriptionId`, per
+    the revised MD18); `webhookService.applyPlanChangeSwap` + `tryAuthorizePlanChange`;
+    `findInstituteBySubscription` `$or` += `pendingReplacement.newSubscriptionId`;
+    `handleSubscriptionCharged` swap branch (runs before the PaymentRecord block so a cycle-end
+    reconstruction uses the new plan's amounts) + the `!firstActivatedAt` re-freeze guard on the
+    provision branch; `handleSubscriptionCancelled` branches for replacement-cancelled (undo/abort) and
+    old-sub-ended (downgrade-prep teardown, no lockout); `handleZeroChargeMandate` calls
+    `tryAuthorizePlanChange`; `instituteService.countInstituteSeats` shared helper; tier-change
+    notification templates + `channelPolicy` entries.
+  - **Wiring (uncommitted):** new `services/paymentGateway/planChangeService.ts` —
+    `getPlanChangeRequirements`, `requestPlanChange` (downgrade: seat-gate + create the Standard
+    replacement sub at `start_at = nextBillingDate`; upgrade: record the request + owner-notify, no
+    sub yet), `approvePlanChange` (owner prices → creates the Institution Plan → sets
+    `adminSetPrice` **at approval, not swap** per advisor), `createPlanChangeCheckout` (upgrade:
+    addon-funded cycle-1 for immediate / `start_at` for cycle-end + a pending cycle-1 PaymentRecord;
+    downgrade: hand back the existing sub id for mandate auth), `cancelPendingPlanChange` (undo;
+    too-late once `oldSubCancelScheduledAt` is set → opens the honor period so "Keep subscription" is
+    the recovery), `runPlanChangeEffectPrep` (every 15 min: abort if unauthorized / over-cap / within
+    2h of renewal, else cancel-schedule the outgoing sub ~24h out). Routes in `routes/billing.ts`
+    (`GET /plan-change/requirements`, `POST /plan-change`, `/plan-change/checkout`, `/plan-change/cancel`)
+    + `routes/institutes.ts` (`POST /admin/:id/approve-plan-change`); `GET /billing/status` now returns
+    a `planChange` summary. Job registered in `worker/jobs.ts` (`billing-plan-change-effect-prep`).
+  - **UI (uncommitted):** `BillingPortalPage.tsx` "Plan" section (upgrade delta-form / downgrade
+    confirm / pending-state + authorize via Checkout.js / undo); `InstituteEnrolmentsPage.tsx`
+    "Upgrade requests" section + "Price this upgrade" modal (price + seat limit).
+  - **Tests:** `__tests__/planChange/webhookSwap.test.ts` (7 — immediate-upgrade swap without
+    re-freeze, cycle-end-downgrade reconstruction at Standard price, over-cap-at-swap overage notice,
+    the re-freeze guard, replacement-cancelled clears `pendingReplacement`, old-sub-ended no lockout,
+    too-late-undo honor-period recovery) + `__tests__/planChange/routes.test.ts` (13 — requirements,
+    upgrade request + owner ping, seat-limit validation, downgrade 409 over cap, downgrade schedules
+    the replacement sub, dup/same-plan guards, approve mints the Plan + stores `adminSetPrice`,
+    checkout mints the sub + pending PaymentRecord, `NOT_PRICED` guard, undo + too-late honor-period,
+    and `runPlanChangeEffectPrep` proceed/abort-unauthorized/abort-over-cap). **Full API suite
+    68 suites / 585 tests green; API `tsc` green; `pnpm --filter web build:check` green.**
+  - **Not yet:** committed; visual-verified on port 5173 (both themes, 375/768/1280px). Live-mode
+    Razorpay behaviour of `createSubscription` with an addon on a second sub for an already-active
+    customer (the immediate-upgrade path) is only exercised in test mode / mocked — the M4 live-cutover
+    open items apply here too.
 
 ### frozen-shell-redesign (MD15, MD16)
 

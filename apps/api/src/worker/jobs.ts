@@ -2,6 +2,7 @@ import { WindowService } from '../services/windowService';
 import { purgeExpiredNotifications } from '../services/notifications/retentionService';
 import { runDeadlineReminders } from '../services/deadlineReminderService';
 import { runGracePeriodExpiryCheck, runScheduledCancelExpiry, runUpcomingRenewalReminders, runBillingDataRetentionPurge, runCycleEndAccessWarnings } from '../services/paymentGateway/gracePeriodJob';
+import { runPlanChangeEffectPrep } from '../services/paymentGateway/planChangeService';
 import { runUnverifiedDnsSubscriptionExpiry } from '../services/paymentGateway/dnsUnverifiedJob';
 import { purgeAbandonedEnrollments } from '../services/enrollmentCleanupService';
 import { acquireJobLock } from './jobLock';
@@ -96,6 +97,20 @@ const jobs: JobDefinition[] = [
       const result = await runUnverifiedDnsSubscriptionExpiry();
       if (result.scheduled > 0) {
         logger.info(`DNS-unverified cycle end: scheduled cancellation for ${result.scheduled} institute(s)`);
+      }
+    },
+  },
+  {
+    // MD19: cycle-end tier-change effect prep — cancel-schedule the outgoing sub ~24h before
+    // renewal, or abort the change if the new mandate is unauthorized / the institute is now
+    // over the Standard cap. Runs alongside the other billing cadence jobs.
+    name: 'billing-plan-change-effect-prep',
+    schedule: '*/15 * * * *',
+    fallbackIntervalMs: 15 * 60 * 1000,
+    run: async () => {
+      const result = await runPlanChangeEffectPrep();
+      if (result.prepared > 0 || result.aborted > 0) {
+        logger.info(`Plan-change effect prep: ${result.prepared} prepared, ${result.aborted} aborted`);
       }
     },
   },

@@ -35,6 +35,8 @@ const FORCED_BOTH = new Set([
   // recipient — can never gate them: ColabHub must not miss a restore/export ask.
   'billing.resume-requested',
   'billing.export-requested',
+  // MD20: an institute-admin's Institution-upgrade request needs the platform owner to price it.
+  'billing.plan-change-requested',
 ]);
 
 // Billing is money — every billing event lands in-app AND emails by default
@@ -48,6 +50,11 @@ const BILLING_BOTH_DEFAULT = new Set([
   'billing.subscription-completed',
   'billing.dns-unverified-ending',
   'billing.payment-method-removed',
+  // MD17–MD20 tier-change lifecycle — money events, in-app + email, admin-adjustable.
+  'billing.plan-change-approved',
+  'billing.plan-changed',
+  'billing.plan-change-aborted',
+  'billing.plan-downgraded-over-seats',
 ]);
 
 const EMAIL_DEFAULT = new Set([

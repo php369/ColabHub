@@ -30,7 +30,8 @@ export class CheckoutError extends Error {
 
 // MD4: rolling anniversary billing from the subscription's own start date, not calendar-month
 // anchored. 30 days is the deliberate choice within MD4's "30/31-day" allowance.
-const BILLING_PERIOD_SECONDS = 30 * 24 * 60 * 60;
+// Exported for planChangeService (MD17) — a tier change's replacement sub uses the same anchor.
+export const BILLING_PERIOD_SECONDS = 30 * 24 * 60 * 60;
 /**
  * NPCI eNACH / UPI Autopay mandate tenure is capped per category (typically 30 years).
  * Razorpay allows total_count 1200 (100 years) on the Subscription API, but NPCI then
@@ -52,7 +53,7 @@ function isUnknownRazorpayIdError(error: unknown): boolean {
   return /id provided is invalid or could not be found/i.test(message);
 }
 
-function mapGatewayError(error: unknown): CheckoutError {
+export function mapGatewayError(error: unknown): CheckoutError {
   if (error instanceof CheckoutError) return error;
   const message = error instanceof Error ? error.message : String(error);
   const statusMatch = message.match(/Razorpay API error (\d+)/);
@@ -72,7 +73,7 @@ function mapGatewayError(error: unknown): CheckoutError {
   );
 }
 
-async function resolveStandardPlanId(forceRecreate = false): Promise<string> {
+export async function resolveStandardPlanId(forceRecreate = false): Promise<string> {
   const gateway = getRazorpayGateway();
   const existing = await PlatformBillingConfig.findById('singleton');
   const cached = existing?.standardPlanId;
@@ -705,7 +706,7 @@ export async function confirmCheckout(instituteId: string): Promise<{ paymentCom
   return { paymentComplete: !!fresh?.accessState, accessState: fresh?.accessState ?? undefined };
 }
 
-function invoiceParties(institute: IInstitute) {
+export function invoiceParties(institute: IInstitute) {
   return {
     billedTo: (institute.billToUniversity ? 'university' : 'individual') as 'university' | 'individual',
     payer: {
