@@ -11,6 +11,10 @@ process.env.R2_ACCESS_KEY_ID = 'test-r2-access-key';
 process.env.R2_SECRET_ACCESS_KEY = 'test-r2-secret-key';
 process.env.R2_BUCKET = 'test-bucket';
 process.env.FRONTEND_URL = 'http://localhost:3000';
+// Global (cross-institute) admin address — set before config/environment.ts's zod
+// parse, same reasoning as the vars above. Used by the global-admin login-bypass
+// tests; no other suite depends on a specific value here.
+process.env.ADMIN_EMAIL = 'global-admin@example.com';
 // EMAIL_FROM has no schema default (see config/environment.ts) — a real value is required to
 // parse at all, distinct from RESEND_API_KEY/AWS_SES_*/EMAIL_PROVIDER below, which stay log-only.
 process.env.EMAIL_FROM = 'Test Sender <test@example.com>';

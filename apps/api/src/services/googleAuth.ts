@@ -1,6 +1,7 @@
 import { OAuth2Client } from 'google-auth-library';
 import { config } from '../config/environment';
 import { logger } from '../utils/logger';
+import { isGlobalAdminEmail } from '../utils/globalAdmin';
 
 // Initialize Google OAuth2 client
 const oauth2Client = new OAuth2Client(
@@ -97,8 +98,14 @@ export async function verifyGoogleIdToken(idToken: string): Promise<VerifiedGoog
  * or the exact address is in allowlistEmails (D2). The Google hosted-domain
  * claim is intentionally not trusted over the allowlist — allowlisted personal
  * accounts have no hosted domain.
+ *
+ * The global admin (config.ADMIN_EMAIL) is exempt: it is cross-institute (GD8)
+ * and must sign in irrespective of DB state — no Institute, no SystemConfig, or
+ * an empty database. checkUserAuthorization still authorizes it downstream.
+ * See utils/globalAdmin.ts.
  */
 export async function verifyDomainRestriction(email: string, _hostedDomain?: string): Promise<boolean> {
+  if (isGlobalAdminEmail(email)) return true;
   const { isEmailAllowed } = await import('./systemConfigService');
   return isEmailAllowed(email);
 }

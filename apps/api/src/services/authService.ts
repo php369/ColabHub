@@ -1,9 +1,9 @@
 import { User } from '../models/User';
-import { config } from '../config/environment';
 import { getEffectiveSystemConfig } from './systemConfigService';
 import { resolveInstituteByEmail } from './instituteService';
 import { logger } from '../utils/logger';
 import { matchesAnyDomain } from '../utils/emailDomain';
+import { isGlobalAdminEmail } from '../utils/globalAdmin';
 
 /**
  * Effective roles (P1): base User.role plus 'coordinator', which is a faculty
@@ -32,8 +32,11 @@ export interface AuthResult {
  */
 export async function checkUserAuthorization(email: string): Promise<AuthResult> {
   try {
-    // Check if user is admin
-    if (config.ADMIN_EMAIL && email === config.ADMIN_EMAIL) {
+    // Check if user is the global (cross-institute, GD8) admin. This branch stays
+    // ABOVE the User lookup: if a tenant-scoped User doc ever exists for this
+    // address, global-admin still wins. isGlobalAdminEmail trims + lower-cases,
+    // so a differently-cased Google email claim still matches. See utils/globalAdmin.ts.
+    if (isGlobalAdminEmail(email)) {
       logger.info(`Admin access granted for: ${email}`);
       return {
         isAuthorized: true,

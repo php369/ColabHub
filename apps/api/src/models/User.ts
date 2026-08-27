@@ -76,7 +76,12 @@ const UserSchema = new Schema<IUser>({
       // SystemConfig-driven (D1/D2), institute-scoped (G0): regular function (not
       // an arrow fn) so `this` is the document being validated — reads instituteId
       // off it when set, otherwise isEmailAllowed falls back to domain resolution.
+      // The global admin (config.ADMIN_EMAIL) is exempt — it carries no
+      // instituteId (GD8) and its first-ever-login save must succeed even against
+      // an empty DB where nothing resolves. See utils/globalAdmin.ts.
       validator: async function (this: IUser, email: string): Promise<boolean> {
+        const { isGlobalAdminEmail } = await import('../utils/globalAdmin');
+        if (isGlobalAdminEmail(email)) return true;
         const { isEmailAllowed } = await import('../services/systemConfigService');
         return isEmailAllowed(email, this.instituteId);
       },
