@@ -44,7 +44,11 @@ function AppLayoutInner({ children }: AppLayoutProps) {
   // View-only accounts (Deans/HODs) go through the same onboarding wizard as
   // everyone else — profile self-write is allowed for onboarding data
   // collection even though the role is otherwise zero-write (D11).
-  const needsOnboarding = !!user && !user.name;
+  // The global (cross-institute) admin is the one exception: the wizard collects
+  // nothing relevant to it (registration/employee number, department, designation,
+  // Google Calendar, mobile OTP) and it belongs to no institute (GD8). Its display
+  // name is set server-side on first login / by seed-global-admin instead.
+  const needsOnboarding = !!user && !user.name && user.role !== 'admin';
   // M2/MD2 (revised M3.2): the plan's original "visually present but inert" design left the
   // Sidebar's profile popover mounted underneath a full-viewport modal, which visually and
   // interactively blocked it — meaning Sign Out was not actually reachable while frozen. The

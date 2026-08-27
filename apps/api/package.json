@@ -29,6 +29,7 @@
     "reset-db": "tsx src/scripts/reset-database.ts",
     "migrate-meeting-status": "tsx src/scripts/migrate-meeting-status.ts",
     "create-admin": "tsx src/scripts/create-admin.ts",
+    "seed-global-admin": "tsx src/scripts/seed-global-admin.ts",
     "dev-login": "tsx src/scripts/dev-login.ts",
     "seed-onboarding-test-user": "tsx src/scripts/seed-onboarding-test-user.ts",
     "clean": "rm -rf dist",

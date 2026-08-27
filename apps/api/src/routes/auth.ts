@@ -249,6 +249,11 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
       user = new User({
         googleId: googleUser.googleId,
         email: userEmail,
+        // Global admin only: seed the display name from the Google profile so a
+        // fresh-DB first login isn't dropped into the student/faculty onboarding
+        // funnel (which collects nothing an admin needs). Non-admin roles get
+        // their name through the onboarding PATCH — setting it here would skip it.
+        name: authResult.role === 'admin' ? googleUser.name : undefined,
         role: authResult.role === 'coordinator' ? 'faculty' : authResult.role,
         isCoordinator: authResult.role === 'coordinator',
         department: authResult.user?.department,
@@ -268,6 +273,7 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
           user.role = authResult.role === 'coordinator' ? 'faculty' : authResult.role;
           user.googleId = googleUser.googleId;
           user.isCoordinator = authResult.role === 'coordinator';
+          if (authResult.role === 'admin' && !user.name && googleUser.name) user.name = googleUser.name;
           if (authResult.user?.department) user.department = authResult.user.department;
           if (!user.instituteId && authResult.instituteId) user.instituteId = new mongoose.Types.ObjectId(authResult.instituteId);
 
@@ -282,6 +288,12 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
       user.role = authResult.role === 'coordinator' ? 'faculty' : authResult.role;
       user.googleId = googleUser.googleId; // Update Google ID if it was missing or 'pending-'
       user.isCoordinator = authResult.role === 'coordinator';
+
+      // Global admin only: fill a missing display name from Google (see the create
+      // branch above). `!user.name` guard so a seeded/customized name is never clobbered.
+      if (authResult.role === 'admin' && !user.name && googleUser.name) {
+        user.name = googleUser.name;
+      }
 
       // Update department if available
       if (authResult.user?.department) {
