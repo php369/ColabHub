@@ -12,7 +12,7 @@ import { useApiQuery, useApiMutation } from '@/hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '@/lib/queryKeys';
 import { Wordmark } from '@/components/common/Wordmark';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatPlanSeatLabel, PRICING_TIERS } from '@/utils/pricing';
+import { formatPlanSeatLabel, PRICING_TIERS, STANDARD_SEAT_CAP } from '@/utils/pricing';
 import {
   PaymentMethodLogo,
   paymentMethodSubtitle,
@@ -85,6 +85,22 @@ interface BillingStatus {
   appliedPromoCode?: string;
   promoEndsAfterPaidCount?: number;
   pointOfContact?: { name?: string; email?: string; phone?: string };
+  expectedFacultyCount?: { min: number; max: number };
+  adminSetPrice?: number;
+  planChange?: PlanChangeSummary;
+}
+
+interface PlanChangeSummary {
+  direction: 'upgrade' | 'downgrade';
+  targetPlan: 'standard' | 'institution';
+  effectiveMode: 'immediate' | 'cycle-end';
+  targetPricePaise?: number;
+  targetSeatLimit?: number;
+  requestedAt?: string;
+  approvedAt?: string;
+  authorizedAt?: string;
+  awaitingPrice: boolean;
+  awaitingAuthorization: boolean;
 }
 
 interface InvoiceRow {
@@ -644,6 +660,8 @@ export function BillingPortalPage() {
                 )}
               </section>
 
+              <PlanChangeSection status={status} onChanged={() => void statusQuery.refetch()} />
+
               {hasSubscription && (
                 <section className="mt-14">
                   <h2 className={sectionLabel}>Payment method</h2>
@@ -800,5 +818,245 @@ function InfoRow({ label, value }: { label: string; value: string }) {
       <dt className="shrink-0 text-[#7A736A]">{label}</dt>
       <dd className="text-right text-[#2E2A26]">{value}</dd>
     </div>
+  );
+}
+
+const pcInput = 'w-full rounded-md border border-[#D9D2C6] bg-white px-3 py-2 text-sm text-[#2E2A26] outline-none focus:border-[#A8A094]';
+
+/**
+ * MD17–MD20: the Billing "Plan" section. Upgrade (Standard → Institution) is a request → ColabHub
+ * prices it → the admin authorizes the new mandate (immediate switch by default). Downgrade
+ * (Institution → Standard) schedules for cycle end and is seat-gated. Both are undoable while pending.
+ */
+function PlanChangeSection({ status, onChanged }: { status: BillingStatus; onChanged: () => void }) {
+  const pc = status.planChange;
+  const plan = status.plan;
+  const isActive = status.accessState === 'active' || status.accessState === 'overdue';
+  const eligible = isActive && !!status.razorpaySubscriptionId && !status.cancelAtCycleEnd
+    && !status.continuationPending && (plan === 'standard' || plan === 'institution');
+
+  const [mode, setMode] = useState<'idle' | 'upgrade' | 'downgrade'>('idle');
+  const [busy, setBusy] = useState<null | 'request' | 'authorize' | 'cancel'>(null);
+  const [form, setForm] = useState({
+    sMin: String(status.expectedStudentCount?.min ?? ''),
+    sMax: String(status.expectedStudentCount?.max ?? ''),
+    fMin: String(status.expectedFacultyCount?.min ?? ''),
+    fMax: String(status.expectedFacultyCount?.max ?? ''),
+    seats: '',
+    note: '',
+  });
+
+  if (!pc && !eligible) return null;
+
+  const submitUpgrade = async () => {
+    const sMin = Number(form.sMin), sMax = Number(form.sMax), fMin = Number(form.fMin), fMax = Number(form.fMax), seats = Number(form.seats);
+    if (![sMin, sMax, fMin, fMax, seats].every((n) => Number.isFinite(n) && n >= 0)) {
+      toast.error('Enter valid numbers for the expected ranges and seat count.');
+      return;
+    }
+    setBusy('request');
+    try {
+      const res = await apiClient.post('/billing/plan-change', {
+        targetPlan: 'institution',
+        expectedStudentCount: { min: sMin, max: sMax },
+        expectedFacultyCount: { min: fMin, max: fMax },
+        seatLimit: seats,
+        note: form.note.trim() || undefined,
+      });
+      if (!res.success) throw new Error(res.error?.message ?? 'Could not submit the upgrade request.');
+      toast.success('Upgrade requested — ColabHub will send you a price to authorize.');
+      setMode('idle');
+      onChanged();
+    } catch (e: any) {
+      toast.error(e.message ?? 'Something went wrong.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const submitDowngrade = async () => {
+    setBusy('request');
+    try {
+      const res = await apiClient.post('/billing/plan-change', { targetPlan: 'standard' });
+      if (!res.success) throw new Error(res.error?.message ?? 'Could not schedule the downgrade.');
+      toast.success('Downgrade scheduled for the end of your current cycle. Authorize the new (lower) mandate to confirm it.');
+      setMode('idle');
+      onChanged();
+    } catch (e: any) {
+      toast.error(e.message ?? 'Something went wrong.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const authorize = async () => {
+    setBusy('authorize');
+    try {
+      const res = await apiClient.post<{ razorpaySubscriptionId: string; razorpayKeyId?: string; cycleOneAmountPaise: number; immediate: boolean }>(
+        '/billing/plan-change/checkout', {}, undefined, 0,
+      );
+      if (!res.success || !res.data) throw new Error(res.error?.message ?? 'Could not start authorization.');
+      if (!res.data.razorpayKeyId || !res.data.razorpaySubscriptionId) {
+        throw new Error('Authorization is unavailable in this environment.');
+      }
+      const ready = await loadRazorpayCheckoutScript();
+      if (!ready || !(window as any).Razorpay) throw new Error('Could not load the payment element — check your connection and try again.');
+      const poc = status.pointOfContact;
+      const method = razorpayCheckoutMethodOptions();
+      const prefill = razorpayPrefill({ name: poc?.name, email: poc?.email, phone: poc?.phone });
+      const rzp = new (window as any).Razorpay({
+        key: res.data.razorpayKeyId,
+        subscription_id: res.data.razorpaySubscriptionId,
+        name: 'ColabHub',
+        description: res.data.immediate ? 'Institution upgrade — first cycle' : 'Authorize your new plan mandate',
+        image: RAZORPAY_LOGO_URL,
+        theme: { color: FUNNEL_RAZORPAY_THEME_HEX },
+        ...(prefill ? { prefill } : {}),
+        ...(method ? { method } : {}),
+        handler: () => {
+          toast.success(res.data.immediate
+            ? 'Payment received — switching your plan now.'
+            : 'Mandate authorized. Your plan changes at the end of this cycle.');
+          setTimeout(onChanged, 1200);
+        },
+        modal: { ondismiss: () => setBusy(null) },
+      });
+      rzp.open();
+    } catch (e: any) {
+      toast.error(e.message ?? 'Something went wrong.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const cancel = async () => {
+    setBusy('cancel');
+    try {
+      const res = await apiClient.post<{ tooLate?: boolean }>('/billing/plan-change/cancel', {});
+      if (!res.success) throw new Error(res.error?.message ?? 'Could not cancel the plan change.');
+      toast.success(res.data?.tooLate
+        ? 'Too late to undo cleanly — your current subscription is ending at cycle end. Use "Keep subscription" to continue it.'
+        : 'Plan change cancelled. Nothing else changes.');
+      onChanged();
+    } catch (e: any) {
+      toast.error(e.message ?? 'Something went wrong.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const currentLabel = plan === 'institution' ? 'ColabHub Institution' : 'ColabHub Standard';
+
+  return (
+    <section className="mt-14">
+      <h2 className={sectionLabel}>Plan</h2>
+
+      {pc ? (
+        <div className="mt-5 space-y-3">
+          {pc.direction === 'upgrade' && pc.awaitingPrice && (
+            <p className="text-sm text-[#5B5449]">
+              <span className="font-medium text-[#2E2A26]">Institution upgrade requested.</span>{' '}
+              ColabHub is preparing your price — you&apos;ll get an email to authorize the new payment mandate.
+            </p>
+          )}
+          {pc.direction === 'upgrade' && !pc.awaitingPrice && !pc.authorizedAt && (
+            <p className="text-sm text-[#5B5449]">
+              <span className="font-medium text-[#2E2A26]">Institution upgrade priced at {formatPaise(pc.targetPricePaise ?? 0)}/month.</span>{' '}
+              {pc.effectiveMode === 'immediate'
+                ? 'Authorize the new mandate to switch now — the rest of your current Standard cycle is not credited.'
+                : `Authorize the new mandate; the switch happens at your next renewal (${formatDate(status.nextBillingDate)}).`}
+            </p>
+          )}
+          {pc.direction === 'downgrade' && (
+            <p className="text-sm text-[#5B5449]">
+              <span className="font-medium text-[#2E2A26]">Downgrade to Standard scheduled for {formatDate(status.nextBillingDate)}.</span>{' '}
+              {pc.authorizedAt ? 'The new mandate is authorized.' : 'Authorize the new (lower) mandate to confirm it — no charge today.'}
+            </p>
+          )}
+          {pc.authorizedAt && (
+            <p className="text-[13px] text-[#7A736A]">Authorized — nothing more to do. The change applies automatically.</p>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            {((pc.direction === 'upgrade' && !pc.awaitingPrice && !pc.authorizedAt)
+              || (pc.direction === 'downgrade' && !pc.authorizedAt)) && (
+              <button type="button" onClick={() => void authorize()} disabled={busy !== null} className={funnelBillingCtaClass}>
+                {busy === 'authorize' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Authorize new mandate'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void cancel()}
+              disabled={busy !== null}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-[#D9D2C6] bg-white px-4 text-sm font-medium text-[#2E2A26] transition-colors hover:bg-[#FAF7F2] disabled:opacity-60"
+            >
+              {busy === 'cancel' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Cancel this change'}
+            </button>
+          </div>
+        </div>
+      ) : mode === 'idle' ? (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-[#5B5449]">You&apos;re on <span className="font-medium text-[#2E2A26]">{currentLabel}</span>.</p>
+          <button
+            type="button"
+            onClick={() => setMode(plan === 'standard' ? 'upgrade' : 'downgrade')}
+            className="rounded-md border border-[#D9D2C6] bg-white px-3 py-1.5 text-[13px] font-medium text-[#2E2A26] transition-colors hover:bg-[#FAF7F2]"
+          >
+            {plan === 'standard' ? 'Upgrade to Institution' : 'Downgrade to Standard'}
+          </button>
+        </div>
+      ) : mode === 'downgrade' ? (
+        <div className="mt-5 space-y-3">
+          <p className="text-sm text-[#5B5449]">
+            Downgrading takes effect at the end of your current cycle ({formatDate(status.nextBillingDate)}). You keep
+            Institution features until then. It&apos;s blocked if this institute has more than {STANDARD_SEAT_CAP.toLocaleString('en-IN')} active users.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => void submitDowngrade()} disabled={busy !== null} className={funnelBillingCtaClass}>
+              {busy === 'request' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Schedule downgrade'}
+            </button>
+            <button type="button" onClick={() => setMode('idle')} disabled={busy !== null}
+              className="rounded-md border border-[#D9D2C6] px-3 py-1.5 text-[13px] font-medium text-[#5B5449] transition-colors hover:bg-[#FAF7F2]">
+              Keep Institution
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-5 space-y-3">
+          <p className="text-sm text-[#5B5449]">
+            Institution pricing is set per institute. Tell us your expected size — ColabHub will send a price to authorize.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-[13px] text-[#5B5449]">Students (min)
+              <input inputMode="numeric" className={pcInput} value={form.sMin} onChange={(e) => setForm({ ...form, sMin: e.target.value })} />
+            </label>
+            <label className="text-[13px] text-[#5B5449]">Students (max)
+              <input inputMode="numeric" className={pcInput} value={form.sMax} onChange={(e) => setForm({ ...form, sMax: e.target.value })} />
+            </label>
+            <label className="text-[13px] text-[#5B5449]">Faculty (min)
+              <input inputMode="numeric" className={pcInput} value={form.fMin} onChange={(e) => setForm({ ...form, fMin: e.target.value })} />
+            </label>
+            <label className="text-[13px] text-[#5B5449]">Faculty (max)
+              <input inputMode="numeric" className={pcInput} value={form.fMax} onChange={(e) => setForm({ ...form, fMax: e.target.value })} />
+            </label>
+          </div>
+          <label className="block text-[13px] text-[#5B5449]">Total seats needed (more than {STANDARD_SEAT_CAP.toLocaleString('en-IN')})
+            <input inputMode="numeric" className={pcInput} value={form.seats} onChange={(e) => setForm({ ...form, seats: e.target.value })} />
+          </label>
+          <label className="block text-[13px] text-[#5B5449]">Anything else? (optional)
+            <textarea rows={2} className={pcInput} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} maxLength={2000} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => void submitUpgrade()} disabled={busy !== null} className={funnelBillingCtaClass}>
+              {busy === 'request' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Request upgrade'}
+            </button>
+            <button type="button" onClick={() => setMode('idle')} disabled={busy !== null}
+              className="rounded-md border border-[#D9D2C6] px-3 py-1.5 text-[13px] font-medium text-[#5B5449] transition-colors hover:bg-[#FAF7F2]">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

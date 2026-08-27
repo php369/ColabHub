@@ -55,6 +55,17 @@ interface InstituteRow {
   exportRequestedAt?: string;
   exportGrantExpiresAt?: string;
   firstActivatedAt?: string;
+  pendingReplacement?: {
+    kind: 'plan-change';
+    direction: 'upgrade' | 'downgrade';
+    targetPlan: 'standard' | 'institution';
+    effectiveMode: 'immediate' | 'cycle-end';
+    targetPricePaise?: number;
+    targetSeatLimit?: number;
+    note?: string;
+    requestedAt?: string;
+    approvedAt?: string;
+  };
 }
 
 type OpsStage =
@@ -149,6 +160,9 @@ export function InstituteEnrolmentsPage() {
   const [deleteTarget, setDeleteTarget] = useState<InstituteRow | null>(null);
   const [priceTarget, setPriceTarget] = useState<InstituteRow | null>(null);
   const [priceDraft, setPriceDraft] = useState('');
+  const [pcTarget, setPcTarget] = useState<InstituteRow | null>(null);
+  const [pcPrice, setPcPrice] = useState('');
+  const [pcSeats, setPcSeats] = useState('');
   const [search, setSearch] = useState('');
 
   const visible = search.trim()
@@ -161,6 +175,12 @@ export function InstituteEnrolmentsPage() {
     : institutes;
 
   const inbox = visible.filter((i) => i.resumeRequestedAt || i.exportRequestedAt);
+  // MD20: live institutes that have asked to upgrade to Institution and are awaiting a price.
+  const upgradeRequests = visible.filter(
+    (i) => i.pendingReplacement?.kind === 'plan-change'
+      && i.pendingReplacement.direction === 'upgrade'
+      && !i.pendingReplacement.approvedAt,
+  );
   const byStage = new Map<OpsStage, InstituteRow[]>();
   for (const inst of visible) {
     const stage = opsStage(inst);
@@ -177,6 +197,14 @@ export function InstituteEnrolmentsPage() {
       successMessage: 'Priced — a payment link has been emailed to the point of contact',
       invalidates: [queryKeys.admin.institutes()],
       onSuccess: () => { setPriceTarget(null); setPriceDraft(''); },
+    }
+  );
+  const approvePlanChangeMutation = useApiMutation<unknown, { id: string; adminSetPriceRupees: number; seatLimit?: number }>(
+    ({ id, adminSetPriceRupees, seatLimit }) => api.post(`/institutes/admin/${id}/approve-plan-change`, { adminSetPriceRupees, seatLimit }),
+    {
+      successMessage: 'Priced — the institute-admin can now authorize the upgrade from their Billing page',
+      invalidates: [queryKeys.admin.institutes()],
+      onSuccess: () => { setPcTarget(null); setPcPrice(''); setPcSeats(''); },
     }
   );
   const setMobileCountryCodeMutation = useApiMutation<{ institute: InstituteRow }, { id: string; mobileCountryCode: string }>(
@@ -309,6 +337,39 @@ export function InstituteEnrolmentsPage() {
                               <Button size="sm" variant="outline" onClick={() => dismissExportMutation.mutate(inst._id)} disabled={dismissExportMutation.isPending}>Dismiss</Button>
                             </>
                           )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {upgradeRequests.length > 0 && (
+                <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Upgrade requests</p>
+                  <h2 className="mt-2 font-heading text-2xl font-bold tracking-tight text-text">Standard &rarr; Institution</h2>
+                  <p className="mt-1 text-sm text-textSecondary">Set a custom monthly price and seat limit. The institute-admin then authorizes the new mandate from their own Billing page.</p>
+                  <ul className="mt-5 divide-y divide-border">
+                    {upgradeRequests.map((inst) => (
+                      <li key={inst._id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          <p className="text-base font-semibold text-text">{inst.name}</p>
+                          <p className="mt-0.5 text-sm text-textSecondary">
+                            Wants {inst.pendingReplacement?.targetSeatLimit?.toLocaleString('en-IN') ?? '—'} seats
+                            {inst.expectedStudentCount && ` · students ${inst.expectedStudentCount.min}–${inst.expectedStudentCount.max}`}
+                            {inst.expectedFacultyCount && ` · faculty ${inst.expectedFacultyCount.min}–${inst.expectedFacultyCount.max}`}
+                          </p>
+                          {inst.pendingReplacement?.note && (
+                            <p className="mt-0.5 text-sm text-textSecondary">&ldquo;{inst.pendingReplacement.note}&rdquo;</p>
+                          )}
+                          {inst.pointOfContact && (
+                            <p className="mt-0.5 text-sm text-textSecondary">{inst.pointOfContact.name} · {inst.pointOfContact.email}</p>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" onClick={() => { setPcTarget(inst); setPcPrice(''); setPcSeats(String(inst.pendingReplacement?.targetSeatLimit ?? '')); }}>
+                            Set price &amp; approve
+                          </Button>
                         </div>
                       </li>
                     ))}
@@ -464,6 +525,40 @@ export function InstituteEnrolmentsPage() {
           >
             {setPriceMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
             Price & send payment link
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal isOpen={!!pcTarget} onClose={() => { setPcTarget(null); setPcPrice(''); setPcSeats(''); }} title="Price this upgrade" size="sm">
+        <p className="mb-3 text-sm text-textSecondary">
+          {pcTarget?.name} — Standard &rarr; Institution. The institute-admin authorizes the new mandate from Billing after this.
+        </p>
+        <div className="space-y-3">
+          <div>
+            <Label className="mb-1 block">Monthly price (₹, excl. GST)</Label>
+            <div className="relative">
+              <IndianRupee className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-textSecondary" />
+              <Input type="number" min="1" value={pcPrice} onChange={(e) => setPcPrice(e.target.value)} placeholder="e.g. 90000" className="pl-8" autoFocus />
+            </div>
+          </div>
+          <div>
+            <Label className="mb-1 block">Seat limit (more than 3,000)</Label>
+            <Input type="number" min="3001" value={pcSeats} onChange={(e) => setPcSeats(e.target.value)} placeholder="e.g. 6000" />
+          </div>
+        </div>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="outline" onClick={() => { setPcTarget(null); setPcPrice(''); setPcSeats(''); }}>Cancel</Button>
+          <Button
+            disabled={!pcPrice || Number(pcPrice) <= 0 || (!!pcSeats && Number(pcSeats) <= 3000) || approvePlanChangeMutation.isPending}
+            onClick={() => pcTarget && approvePlanChangeMutation.mutate({
+              id: pcTarget._id,
+              adminSetPriceRupees: Number(pcPrice),
+              seatLimit: pcSeats ? Number(pcSeats) : undefined,
+            })}
+            className="gap-2"
+          >
+            {approvePlanChangeMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+            Price &amp; approve
           </Button>
         </div>
       </Modal>
