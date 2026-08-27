@@ -11,7 +11,7 @@ require('dotenv').config();
 async function fixGroupIndex() {
   try {
     // Connect to MongoDB
-    await mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/srm-portal');
+    await mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/colabhub');
     console.log('Connected to MongoDB');
 
     const db = mongoose.connection.db;
