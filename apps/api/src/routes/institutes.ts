@@ -45,6 +45,7 @@ import {
   newResumeToken,
   EXPORT_GRANT_MS,
   isRetentionOpen,
+  resolveFirstPaidCycleEndsAt,
 } from '../services/paymentGateway/billingLifecycle';
 import {
   pocOtpSendRateLimiter,
@@ -1354,6 +1355,8 @@ router.get('/me/dns-status', authenticate, authorize('admin', 'institute-admin')
     return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
   }
 
+  const dnsVerificationDeadline = await resolveFirstPaidCycleEndsAt(institute);
+
   res.json({
     success: true,
     data: {
@@ -1364,6 +1367,7 @@ router.get('/me/dns-status', authenticate, authorize('admin', 'institute-admin')
       dnsVerificationStatus: getDnsVerificationStatus(institute),
       complete: isDnsVerificationComplete(institute),
       nextBillingDate: institute.nextBillingDate?.toISOString(),
+      dnsVerificationDeadline: dnsVerificationDeadline?.toISOString(),
       cancelAtCycleEnd: !!institute.cancelAtCycleEnd,
     },
   });

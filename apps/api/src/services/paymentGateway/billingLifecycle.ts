@@ -44,6 +44,43 @@ export const EXPORT_GRANT_MS = 48 * 60 * 60 * 1000;
 /** Razorpay start_at vs old cycle end can lag by a few hours — stay active through that hole. */
 export const CONTINUATION_SKEW_MS = 6 * 60 * 60 * 1000;
 const CONTINUATION_START_FLOOR_SECONDS = 5 * 60;
+/** MD4: rolling monthly cycle — must stay aligned with checkoutService BILLING_PERIOD_SECONDS. */
+export const BILLING_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
+/** Slack when deciding whether nextBillingDate is a real cycle end vs a deferred Razorpay charge_at. */
+const REASONABLE_CYCLE_SLACK_MS = 15 * 24 * 60 * 60 * 1000;
+
+/**
+ * MD3/DNS: end of the first paid billing cycle (~1 month from first capture).
+ * Razorpay `charge_at` can be pushed years out (100% recurring promo holds) — that is not
+ * the DNS verification window; this helper derives the institute-facing deadline instead.
+ */
+export async function resolveFirstPaidCycleEndsAt(
+  institute: Pick<IInstitute, '_id' | 'nextBillingDate'>,
+): Promise<Date | undefined> {
+  const firstPayment = await PaymentRecord.findOne(
+    { instituteId: institute._id, status: 'success' },
+    { timestamp: 1 },
+    { sort: { timestamp: 1 } },
+  ).lean();
+
+  const fromFirstPayment = firstPayment?.timestamp
+    ? new Date(firstPayment.timestamp.getTime() + BILLING_PERIOD_MS)
+    : undefined;
+
+  const nextBilling = institute.nextBillingDate;
+  if (fromFirstPayment) {
+    if (nextBilling && nextBilling.getTime() <= fromFirstPayment.getTime() + REASONABLE_CYCLE_SLACK_MS) {
+      return nextBilling;
+    }
+    return fromFirstPayment;
+  }
+
+  if (nextBilling && nextBilling.getTime() - Date.now() <= BILLING_PERIOD_MS + REASONABLE_CYCLE_SLACK_MS) {
+    return nextBilling;
+  }
+
+  return undefined;
+}
 
 export function beginAccessLockout(institute: IInstitute): void {
   const now = new Date();

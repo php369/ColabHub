@@ -14,9 +14,10 @@ interface ModalProps {
   title?: string;
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'full';
   className?: string;
+  bodyClassName?: string;
 }
 
-export function Modal({ isOpen, onClose, children, title, size = 'md', className }: ModalProps) {
+export function Modal({ isOpen, onClose, children, title, size = 'md', className, bodyClassName }: ModalProps) {
 
   const sizeClasses = {
     sm: 'max-w-md',
@@ -28,17 +29,28 @@ export function Modal({ isOpen, onClose, children, title, size = 'md', className
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className={cn(sizeClasses[size], className, "max-h-[90vh] overflow-x-hidden overflow-y-auto")}>
+      <DialogContent
+        className={cn(
+          sizeClasses[size],
+          className,
+          'flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0',
+        )}
+      >
         {title && (
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
+          <DialogHeader className="shrink-0 space-y-0 border-b border-border px-6 pb-4 pt-6">
+            <DialogTitle className="font-heading text-xl font-bold tracking-tight">{title}</DialogTitle>
           </DialogHeader>
         )}
-        <div className="mt-2">
+        <div
+          className={cn(
+            'min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5',
+            !title && 'pt-6',
+            bodyClassName,
+          )}
+        >
           {children}
         </div>
       </DialogContent>
     </Dialog>
   );
 }
-

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Building2, Copy, Check, X, Loader2, Info, Trash2, Search, ShieldCheck, IndianRupee, Mail, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../utils/api';
@@ -347,81 +347,100 @@ export function InstituteEnrolmentsPage() {
           )}
       </AdminPageBody>
 
-      <Modal isOpen={!!detailsTarget} onClose={() => setDetailsTarget(null)} title={detailsTarget?.name} size="lg">
+      <Modal
+        isOpen={!!detailsTarget}
+        onClose={() => setDetailsTarget(null)}
+        title={detailsTarget?.name}
+        size="lg"
+        bodyClassName="space-y-5"
+      >
         {detailsTarget && (
-          <dl className="space-y-3 text-sm">
+          <>
             {detailsTarget.expectedContactEmail && detailsTarget.pointOfContact?.email
               && detailsTarget.expectedContactEmail.toLowerCase() !== detailsTarget.pointOfContact.email.toLowerCase() && (
-              <div className="rounded-lg border border-error/30 bg-error/10 p-3 text-xs font-semibold text-error">
-                Contact mismatch: this link was generated for {detailsTarget.expectedContactEmail}, but the form was
-                submitted with contact email {detailsTarget.pointOfContact.email}. Verify before approving.
+              <div className="rounded-lg border border-error/30 bg-error/10 px-4 py-3 text-sm font-medium text-error">
+                Contact mismatch: enrollment was started for {detailsTarget.expectedContactEmail}, but the form was
+                submitted with {detailsTarget.pointOfContact.email}. Verify before approving.
               </div>
             )}
-            <DetailRow label="Link sent to" value={detailsTarget.expectedContactEmail} />
-            <DetailRow label="Short name" value={detailsTarget.shortName} />
-            <DetailRow label="Website" value={detailsTarget.website} />
-            <DetailRow label="Email domains" value={detailsTarget.emailDomains.join(', ')} />
-            <div className="grid grid-cols-2 gap-3">
-              <DetailRow label="Timezone" value={detailsTarget.timezone} />
-              <DetailRow label="Seats" value={typeof detailsTarget.seatLimit === 'number' ? detailsTarget.seatLimit.toLocaleString('en-IN') : undefined} />
-              {detailsTarget.expectedStudentCount && (
-                <DetailRow label="Expected students" value={formatCountRange(detailsTarget.expectedStudentCount)} />
-              )}
-              {detailsTarget.expectedFacultyCount && (
-                <DetailRow label="Expected faculty" value={formatCountRange(detailsTarget.expectedFacultyCount)} />
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-3 border-t border-border pt-2">
-              <DetailRow label="Point of contact" value={detailsTarget.pointOfContact?.name} />
-              <DetailRow label="Contact email" value={detailsTarget.pointOfContact?.email} />
-              <DetailRow label="Contact phone" value={detailsTarget.pointOfContact?.phone} />
-            </div>
+
+            <EnrolmentDetailSection title="Institute" icon={<Building2 className="h-4 w-4" />}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <DetailRow label="Short name" value={detailsTarget.shortName} />
+                <DetailRow label="Website" value={detailsTarget.website} />
+                <DetailRow label="Email domains" value={detailsTarget.emailDomains.join(', ')} className="sm:col-span-2" />
+                <DetailRow label="Timezone" value={detailsTarget.timezone} />
+                <DetailRow label="Seats" value={typeof detailsTarget.seatLimit === 'number' ? detailsTarget.seatLimit.toLocaleString('en-IN') : undefined} />
+                {detailsTarget.expectedStudentCount && (
+                  <DetailRow label="Expected students" value={formatCountRange(detailsTarget.expectedStudentCount)} />
+                )}
+                {detailsTarget.expectedFacultyCount && (
+                  <DetailRow label="Expected faculty" value={formatCountRange(detailsTarget.expectedFacultyCount)} />
+                )}
+              </div>
+            </EnrolmentDetailSection>
+
+            <EnrolmentDetailSection title="Point of contact" icon={<Mail className="h-4 w-4" />}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <DetailRow label="Name" value={detailsTarget.pointOfContact?.name} />
+                <DetailRow label="Email" value={detailsTarget.pointOfContact?.email} />
+                <DetailRow label="Phone" value={detailsTarget.pointOfContact?.phone} className="sm:col-span-2" />
+              </div>
+            </EnrolmentDetailSection>
+
             {detailsTarget.requestedTier && (
-              <div className="grid grid-cols-2 gap-3 border-t border-border pt-2">
-                <DetailRow label="Tier" value={detailsTarget.requestedTier === 'standard' ? 'Standard' : 'Institution'} />
-                <DetailRow label="Price" value={detailsTarget.requestedTier === 'institution' ? formatPaise(detailsTarget.adminSetPrice) ?? 'Not set yet' : '₹40,000/month'} />
-                <DetailRow label="Access state" value={detailsTarget.accessState ?? 'not paid yet'} />
-                <DetailRow label="Billing status" value={detailsTarget.billingStatus ?? 'none'} />
-              </div>
+              <EnrolmentDetailSection title="Billing" icon={<IndianRupee className="h-4 w-4" />}>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <DetailRow label="Tier" value={detailsTarget.requestedTier === 'standard' ? 'Standard' : 'Institution'} />
+                  <DetailRow label="Price" value={detailsTarget.requestedTier === 'institution' ? formatPaise(detailsTarget.adminSetPrice) ?? 'Not set yet' : '₹40,000/month'} />
+                  <DetailRow label="Access state" value={detailsTarget.accessState ?? 'not paid yet'} />
+                  <DetailRow label="Billing status" value={detailsTarget.billingStatus ?? 'none'} />
+                </div>
+              </EnrolmentDetailSection>
             )}
-            <div className="border-t border-border pt-2">
-              <IdFormatDetail label="Student registration number" format={detailsTarget.studentIdFormat} />
-            </div>
-            <IdFormatDetail label="Faculty employee ID" format={detailsTarget.facultyIdFormat} />
+
+            <EnrolmentDetailSection title="ID formats">
+              <div className="space-y-3">
+                <IdFormatDetail label="Student registration number" format={detailsTarget.studentIdFormat} />
+                <IdFormatDetail label="Faculty employee ID" format={detailsTarget.facultyIdFormat} />
+              </div>
+            </EnrolmentDetailSection>
+
             {detailsTarget.requireDnsVerification && (
-              <div className="border-t border-border pt-2">
-                <dt className="mb-1.5 text-sm font-medium text-textSecondary">DNS TXT verification</dt>
-                <dd className="space-y-1">
+              <EnrolmentDetailSection title="DNS verification" icon={<ShieldCheck className="h-4 w-4" />}>
+                <ul className="space-y-2">
                   {detailsTarget.emailDomains.map((domain) => {
                     const verified = (detailsTarget.dnsVerifications ?? []).some((v) => v.domain === domain);
                     return (
-                      <div key={domain} className="flex items-center gap-2 text-text">
-                        <ShieldCheck className={`h-3.5 w-3.5 ${verified ? 'text-success' : 'text-textSecondary'}`} />
-                        <span className="font-mono text-sm">{domain}</span>
-                        <span className="text-sm text-textSecondary">{verified ? 'verified' : 'pending'}</span>
-                      </div>
+                      <li key={domain} className="flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2">
+                        <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${verified ? 'text-success' : 'text-textSecondary'}`} />
+                        <span className="min-w-0 flex-1 truncate font-mono text-sm text-text">{domain}</span>
+                        <span className={`text-xs font-medium ${verified ? 'text-success' : 'text-warning'}`}>
+                          {verified ? 'Verified' : 'Pending'}
+                        </span>
+                      </li>
                     );
                   })}
-                </dd>
-              </div>
+                </ul>
+              </EnrolmentDetailSection>
             )}
-            <div className="border-t border-border pt-3">
-              <Label className="mb-1 block">SMS OTP country code</Label>
-              <p className="mb-2 text-sm text-textSecondary">
-                Prepended to every student/faculty mobile number when sending verification codes.
+
+            <EnrolmentDetailSection title="SMS OTP">
+              <p className="mb-3 text-sm leading-relaxed text-textSecondary">
+                Prepended to every student and faculty mobile number when sending verification codes.
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Input value={mobileCountryCodeDraft} onChange={(e) => setMobileCountryCodeDraft(e.target.value)} placeholder="+91" className="max-w-[120px]" />
                 <Button
                   size="sm"
                   disabled={!mobileCountryCodeDraft.trim() || mobileCountryCodeDraft === (detailsTarget.mobileCountryCode ?? '') || setMobileCountryCodeMutation.isPending}
                   onClick={() => setMobileCountryCodeMutation.mutate({ id: detailsTarget._id, mobileCountryCode: mobileCountryCodeDraft.trim() })}
                 >
-                  {setMobileCountryCodeMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Save'}
+                  {setMobileCountryCodeMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Save country code'}
                 </Button>
               </div>
-            </div>
-          </dl>
+            </EnrolmentDetailSection>
+          </>
         )}
       </Modal>
 
@@ -584,11 +603,31 @@ function InstituteOpsRow({
   );
 }
 
-function DetailRow({ label, value }: { label: string; value?: string }) {
+function EnrolmentDetailSection({
+  title,
+  icon,
+  children,
+}: {
+  title: string;
+  icon?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <div>
-      <dt className="text-sm font-medium text-textSecondary">{label}</dt>
-      <dd className="text-text">{value || '—'}</dd>
+    <section className="rounded-lg border border-border bg-background/60 p-4">
+      <div className="mb-3 flex items-center gap-2">
+        {icon && <span className="text-textSecondary">{icon}</span>}
+        <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-textSecondary">{title}</h3>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function DetailRow({ label, value, className }: { label: string; value?: string; className?: string }) {
+  return (
+    <div className={className}>
+      <dt className="text-xs font-medium text-textSecondary">{label}</dt>
+      <dd className="mt-0.5 text-sm text-text">{value || '—'}</dd>
     </div>
   );
 }
@@ -596,8 +635,8 @@ function DetailRow({ label, value }: { label: string; value?: string }) {
 function IdFormatDetail({ label, format }: { label: string; format?: IdFormat }) {
   return (
     <div>
-      <dt className="text-sm font-medium text-textSecondary">{label}</dt>
-      <dd className="text-text">{format ? `${format.mask} (e.g. ${format.example})` : '—'}</dd>
+      <dt className="text-xs font-medium text-textSecondary">{label}</dt>
+      <dd className="mt-0.5 text-sm text-text">{format ? `${format.mask} (e.g. ${format.example})` : '—'}</dd>
     </div>
   );
 }

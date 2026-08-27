@@ -6,10 +6,9 @@ import { ShellBackdrop } from './ShellBackdrop';
 import { UserOnboardingModal } from '../modals/UserOnboardingModal';
 import { InstituteFrozenDnsModal } from '../modals/InstituteFrozenDnsModal';
 import { InstituteBillingLockout } from '../modals/InstituteBillingLockout';
+import { FrozenShellSignOut } from './FrozenShellSignOut';
 import { useAuth } from '../../contexts/AuthContext';
-import { useAuthStore } from '../../stores/authStore';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
-import { XIcon } from '../ui/Icons';
 import Lenis from 'lenis';
 
 import { useUserRefresh } from '../../hooks/useUserRefresh';
@@ -40,7 +39,6 @@ function AppLayoutInner({ children }: AppLayoutProps) {
   const [isMobile, setIsMobile] = useState(false);
   const { instituteName } = useInstituteInfo();
   const { user } = useAuth();
-  const logout = useAuthStore(state => state.logout);
   // View-only accounts (Deans/HODs) go through the same onboarding wizard as
   // everyone else — profile self-write is allowed for onboarding data
   // collection even though the role is otherwise zero-write (D11).
@@ -162,14 +160,7 @@ function AppLayoutInner({ children }: AppLayoutProps) {
         // M3.2: everything is frozen except Sign Out and the DNS challenge itself — no Sidebar,
         // no page content mounted at all, just this shell + the non-dismissable modal.
         <div className="relative flex-1">
-          <button
-            type="button"
-            onClick={() => logout()}
-            className="fixed right-6 top-6 z-[110] flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-destructive shadow-sm transition-colors hover:bg-destructive/10"
-          >
-            <XIcon className="w-4 h-4" />
-            Sign Out
-          </button>
+          <FrozenShellSignOut />
           <InstituteFrozenDnsModal isOpen={true} />
         </div>
       )}
@@ -177,16 +168,7 @@ function AppLayoutInner({ children }: AppLayoutProps) {
       {!needsOnboarding && !isFrozenPendingDns && isBillingLocked && (() => {
         const onBilling = location.pathname === '/billing' || location.pathname.startsWith('/billing/');
         const onExports = location.pathname.includes('/control/exports');
-        const signOut = (
-          <button
-            type="button"
-            onClick={() => logout()}
-            className="fixed right-6 top-6 z-[110] flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-destructive shadow-sm transition-colors hover:bg-destructive/10"
-          >
-            <XIcon className="w-4 h-4" />
-            Sign Out
-          </button>
-        );
+        const signOut = <FrozenShellSignOut />;
         if (billingDeskOpen && onBilling) {
           return (
             <div className="relative flex-1 overflow-y-auto">

@@ -1,5 +1,6 @@
 import { Institute, IInstitute } from '../../models/Institute';
 import { getRazorpayGateway } from './razorpayGateway';
+import { resolveFirstPaidCycleEndsAt } from './billingLifecycle';
 import { isDnsVerificationComplete, invalidateInstituteCache } from '../instituteService';
 import { sendNotification } from '../notifications/notificationService';
 import { audit } from '../auditService';
@@ -49,13 +50,14 @@ export async function scheduleCancelAtCycleEnd(
   });
 
   if (institute.pointOfContact?.email) {
+    const cycleEnd = await resolveFirstPaidCycleEndsAt(institute);
     const templateKey = reason === 'dns-unverified'
       ? 'billing.dns-unverified-ending'
       : 'billing.payment-method-removed';
     await sendNotification({
       email: institute.pointOfContact.email,
       templateKey,
-      data: { endDate: institute.nextBillingDate?.toISOString() ?? '' },
+      data: { endDate: (cycleEnd ?? institute.nextBillingDate)?.toISOString() ?? '' },
       channels: ['in-app', 'email'],
     });
   }
@@ -71,12 +73,13 @@ export async function runUnverifiedDnsSubscriptionExpiry(): Promise<{ scheduled:
     requireDnsVerification: true,
     razorpaySubscriptionId: { $exists: true, $nin: [null, ''] },
     cancelAtCycleEnd: { $ne: true },
-    nextBillingDate: { $exists: true, $lte: horizon },
   });
 
   let scheduled = 0;
   for (const institute of candidates) {
     if (isDnsVerificationComplete(institute)) continue;
+    const cycleEnd = await resolveFirstPaidCycleEndsAt(institute);
+    if (!cycleEnd || cycleEnd.getTime() > horizon.getTime()) continue;
     if (await scheduleCancelAtCycleEnd(institute, 'dns-unverified')) scheduled++;
   }
   return { scheduled };
