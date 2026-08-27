@@ -189,6 +189,81 @@ export async function resolvePaymentMethodSnapshot(payment: any): Promise<ICardO
   }
 }
 
+function normalizeTokenVpa(vpa: unknown): string | undefined {
+  if (!vpa) return undefined;
+  if (typeof vpa === 'string') return vpa.trim() || undefined;
+  const v = vpa as { address?: string; username?: string; handle?: string };
+  if (v.address) return String(v.address).trim() || undefined;
+  if (v.username && v.handle) return `${v.username}@${v.handle}`;
+  return undefined;
+}
+
+/**
+ * Map a Razorpay Autopay mandate token (from `fetchToken` or a customer-tokens listing) to a
+ * billing-portal payment-method snapshot. The only source for zero-charge checkouts
+ * (₹0 / 100%-off recurring), where no `subscription.charged` payment ever exists to read.
+ */
+export function snapshotFromToken(token: any): ICardOnFile | undefined {
+  if (!token) return undefined;
+  const method = String(token.method ?? '').toLowerCase();
+  if (method === 'emandate' || method === 'nach' || method === 'enach') {
+    return { method: 'emandate', ...extractEmandateDetails(token) };
+  }
+  const card = token.card;
+  if (method === 'card' || card) {
+    return {
+      method: 'card',
+      ...(card?.last4 ? { last4: String(card.last4) } : {}),
+      ...(card?.network ? { network: card.network } : {}),
+      ...(card?.type ? { type: card.type } : {}),
+      ...(card?.expiry_month ? { expiryMonth: Number(card.expiry_month) } : {}),
+      ...(card?.expiry_year ? { expiryYear: Number(card.expiry_year) } : {}),
+    };
+  }
+  if (method === 'upi') {
+    const vpa = normalizeTokenVpa(token.vpa);
+    return { method: 'upi', ...(vpa ? { vpa } : {}) };
+  }
+  return undefined;
+}
+
+function pickMandateToken(tokens: any[]): any | undefined {
+  if (!Array.isArray(tokens) || tokens.length === 0) return undefined;
+  const recurring = tokens.filter((t) => t?.recurring === true || t?.recurring === 1);
+  const pool = recurring.length ? recurring : tokens;
+  // created_at is unix seconds on a Razorpay token entity — newest mandate wins.
+  return [...pool].sort((a, b) => (b?.created_at ?? 0) - (a?.created_at ?? 0))[0];
+}
+
+/**
+ * Snapshot the payment method straight from the subscription's Autopay mandate, for checkouts
+ * that never produce a `subscription.charged` payment (₹0 / 100%-off recurring) — so
+ * `resolvePaymentMethodSnapshot` (which needs a payment) has nothing to work from. Best-effort:
+ * any failure, or log-only mode, yields undefined.
+ */
+export async function resolvePaymentMethodFromSubscription(subscriptionId: string): Promise<ICardOnFile | undefined> {
+  const gateway = getRazorpayGateway();
+  if (gateway.mode !== 'razorpay') return undefined;
+  try {
+    const sub = await gateway.fetchSubscription(subscriptionId);
+    if (sub.tokenId) {
+      const snapshot = snapshotFromToken(await gateway.fetchToken(sub.tokenId));
+      if (snapshot) return snapshot;
+    }
+    if (sub.customerId) {
+      const token = pickMandateToken(await gateway.fetchCustomerTokens(sub.customerId));
+      const snapshot = token ? snapshotFromToken(token) : undefined;
+      if (snapshot) return snapshot;
+    }
+  } catch (error) {
+    logger.warn('Could not resolve payment-method snapshot from subscription mandate', {
+      subscriptionId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  return undefined;
+}
+
 export function hasPaymentMethodSnapshot(snapshot: IInstitute['cardOnFile'] | undefined): boolean {
   if (!snapshot) return false;
   return !!(snapshot.method || snapshot.last4 || snapshot.bank || snapshot.vpa || snapshot.network);
@@ -899,6 +974,13 @@ export async function finalizeAuthorizedCheckout(subscriptionId: string, payment
     }
   }
 
+  // Zero-charge / 100%-off recurring: there is no payment to snapshot from — read the method
+  // straight off the Autopay mandate so the billing portal shows what the customer authorized.
+  if (!hasPaymentMethodSnapshot(institute.cardOnFile)) {
+    const fromMandate = await resolvePaymentMethodFromSubscription(subscriptionId);
+    if (fromMandate) institute.cardOnFile = fromMandate;
+  }
+
   await deferUnlimitedPromoHold(institute);
   if (isUnlimitedPromoHold(institute) && institute.razorpaySubscriptionId) {
     try {
@@ -994,6 +1076,20 @@ async function handlePaymentCaptured(payload: any): Promise<void> {
   const pending = await PaymentRecord.findOne({ razorpaySubscriptionId: subscriptionId, status: 'pending' });
   if (pending && !isRazorpayBillable(pending.total)) {
     await finalizeAuthorizedCheckout(subscriptionId, payment);
+    return;
+  }
+
+  // The pending record was already consumed by subscription.authenticated/activated (which
+  // carries no payment entity), but this real captured payment — the eNACH auth/hold — still
+  // carries the method detail that path never had. Backfill the portal snapshot if it's missing.
+  if (!pending && !hasPaymentMethodSnapshot(institute.cardOnFile)) {
+    const paymentMethod = await resolvePaymentMethodSnapshot(payment)
+      ?? await resolvePaymentMethodFromSubscription(subscriptionId);
+    if (paymentMethod) {
+      institute.cardOnFile = paymentMethod;
+      await institute.save();
+      invalidateInstituteCache();
+    }
     return;
   }
 

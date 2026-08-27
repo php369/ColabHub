@@ -97,6 +97,10 @@ export interface RazorpaySubscription {
   startAt: number;
   paidCount: number;
   remainingCount: number;
+  /** Autopay mandate token, present once the subscription is authenticated. */
+  tokenId: string | null;
+  /** Razorpay customer the mandate belongs to — used to list tokens when `tokenId` is absent. */
+  customerId: string | null;
 }
 
 /** Fields confirmed against Razorpay's "Fetch Invoices for a Subscription" API
@@ -144,6 +148,10 @@ export interface RazorpayGateway {
   fetchPayment(paymentId: string): Promise<RazorpayPayment>;
   /** eNACH mandate metadata (auth_type, bank_details) — POST /v1/tokens/fetch. */
   fetchToken(tokenId: string): Promise<any>;
+  /** Autopay mandate tokens saved against a customer — GET /v1/customers/:id/tokens. Lets us
+   *  snapshot the payment method for a subscription that never produced a charge to read it
+   *  from (₹0 / 100%-off recurring). */
+  fetchCustomerTokens(customerId: string): Promise<any[]>;
   fetchInvoice(invoiceId: string): Promise<{ id: string; subscriptionId: string | null }>;
   refundPayment(paymentId: string, amountPaise?: number): Promise<void>;
   /** HMAC-SHA256 of the exact raw request body, hex-compared against X-Razorpay-Signature. */
@@ -159,6 +167,8 @@ function mapSubscription(raw: any): RazorpaySubscription {
     startAt: raw.start_at,
     paidCount: raw.paid_count ?? 0,
     remainingCount: raw.remaining_count ?? raw.total_count,
+    tokenId: raw.token_id ?? null,
+    customerId: raw.customer_id ?? null,
   };
 }
 
@@ -309,6 +319,11 @@ class LiveRazorpayGateway implements RazorpayGateway {
     });
   }
 
+  async fetchCustomerTokens(customerId: string): Promise<any[]> {
+    const data = await this.request<{ items?: any[] }>(`/customers/${customerId}/tokens`, { method: 'GET' });
+    return data.items ?? [];
+  }
+
   async fetchInvoice(invoiceId: string): Promise<{ id: string; subscriptionId: string | null }> {
     const data = await this.request<any>(`/invoices/${invoiceId}`, { method: 'GET' });
     return { id: data.id, subscriptionId: data.subscription_id ?? null };
@@ -349,12 +364,12 @@ class LogOnlyRazorpayGateway implements RazorpayGateway {
   async createSubscription(params: RazorpaySubscriptionParams): Promise<RazorpaySubscription> {
     const id = `sub_logonly_${crypto.randomBytes(8).toString('hex')}`;
     logger.info(`💳 [log-only razorpay] createSubscription plan=${params.planId} cycleOne=${params.cycleOneAmountPaise} startAt=${params.startAt} -> ${id}`);
-    return { id, status: 'created', shortUrl: null, chargeAt: params.startAt, startAt: params.startAt, paidCount: 0, remainingCount: params.totalCount };
+    return { id, status: 'created', shortUrl: null, chargeAt: params.startAt, startAt: params.startAt, paidCount: 0, remainingCount: params.totalCount, tokenId: null, customerId: null };
   }
 
   async fetchSubscription(subscriptionId: string): Promise<RazorpaySubscription> {
     logger.info(`💳 [log-only razorpay] fetchSubscription ${subscriptionId}`);
-    return { id: subscriptionId, status: 'created', shortUrl: null, chargeAt: null, startAt: 0, paidCount: 0, remainingCount: 0 };
+    return { id: subscriptionId, status: 'created', shortUrl: null, chargeAt: null, startAt: 0, paidCount: 0, remainingCount: 0, tokenId: null, customerId: null };
   }
 
   async cancelSubscription(subscriptionId: string, cancelAtCycleEnd: boolean): Promise<void> {
@@ -390,6 +405,11 @@ class LogOnlyRazorpayGateway implements RazorpayGateway {
   async fetchToken(tokenId: string): Promise<any> {
     logger.info(`💳 [log-only razorpay] fetchToken ${tokenId}`);
     return {};
+  }
+
+  async fetchCustomerTokens(customerId: string): Promise<any[]> {
+    logger.info(`💳 [log-only razorpay] fetchCustomerTokens ${customerId}`);
+    return [];
   }
 
   async fetchInvoice(invoiceId: string): Promise<{ id: string; subscriptionId: string | null }> {

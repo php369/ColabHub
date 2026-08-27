@@ -7,7 +7,15 @@ import { Institute } from '../models/Institute';
 import { User } from '../models/User';
 import { sendNotification } from '../services/notifications/notificationService';
 import { createCheckout, previewCheckout, createContinuationCheckout, CheckoutError } from '../services/paymentGateway/checkoutService';
-import { processRazorpayWebhook, WebhookVerificationError, deferUnlimitedPromoHold, isUnlimitedPromoHold } from '../services/paymentGateway/webhookService';
+import {
+  getPlanChangeRequirements,
+  requestPlanChange,
+  createPlanChangeCheckout,
+  cancelPendingPlanChange,
+  summarizePendingReplacement,
+  PlanChangeError,
+} from '../services/paymentGateway/planChangeService';
+import { processRazorpayWebhook, WebhookVerificationError, deferUnlimitedPromoHold, isUnlimitedPromoHold, hasPaymentMethodSnapshot, resolvePaymentMethodFromSubscription } from '../services/paymentGateway/webhookService';
 import { getRazorpayGateway } from '../services/paymentGateway/razorpayGateway';
 import { gstinMatchesStateName, STANDARD_TIER_MONTHLY_PRICE_PAISE } from '../services/paymentGateway/pricingService';
 import { computeRecurringSnapshot } from '../services/paymentGateway/promoRecurring';
@@ -92,6 +100,68 @@ router.post('/checkout', authenticate, authorize('admin', 'institute-admin'), as
       return res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
     }
     throw error;
+  }
+}));
+
+/* ------------------------------------------------------------------ *
+ * MD17–MD20 — Standard <-> Institution tier changes.
+ * institute-admin only; the target is always the caller's own institute.
+ * ------------------------------------------------------------------ */
+
+function sendPlanChangeError(res: Response, error: unknown): boolean {
+  if (error instanceof PlanChangeError) {
+    res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+    return true;
+  }
+  if (error instanceof CheckoutError) {
+    res.status(error.statusCode).json({ success: false, error: { code: error.code, message: error.message } });
+    return true;
+  }
+  return false;
+}
+
+router.get('/plan-change/requirements', authenticate, authorize('institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+  const data = await getPlanChangeRequirements(req.user!.instituteId!);
+  res.json({ success: true, data });
+}));
+
+const planChangeSchema = z.object({
+  targetPlan: z.enum(['standard', 'institution']),
+  expectedStudentCount: z.object({ min: z.number().int().min(0), max: z.number().int().min(0) }).optional(),
+  expectedFacultyCount: z.object({ min: z.number().int().min(0), max: z.number().int().min(0) }).optional(),
+  seatLimit: z.number().int().min(1).max(10_000_000).optional(),
+  note: z.string().trim().max(2000).optional(),
+  effectiveMode: z.enum(['immediate', 'cycle-end']).optional(),
+}).strict();
+
+router.post('/plan-change', authenticate, authorize('institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+  const parsed = planChangeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid request data', details: parsed.error.errors } });
+  }
+  try {
+    const data = await requestPlanChange(req.user!.instituteId!, parsed.data);
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    if (!sendPlanChangeError(res, error)) throw error;
+  }
+}));
+
+router.post('/plan-change/checkout', authenticate, authorize('institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+  try {
+    const data = await createPlanChangeCheckout(req.user!.instituteId!);
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    if (!sendPlanChangeError(res, error)) throw error;
+  }
+}));
+
+router.post('/plan-change/cancel', authenticate, authorize('institute-admin'), asyncHandler(async (req: Request, res: Response) => {
+  try {
+    const data = await cancelPendingPlanChange(req.user!.instituteId!);
+    res.json({ success: true, data });
+  } catch (error) {
+    if (!sendPlanChangeError(res, error)) throw error;
   }
 }));
 
@@ -229,7 +299,7 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
     return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
   }
   const institute = await Institute.findById(instituteId).select(
-    'plan requestedTier seatLimit expectedStudentCount accessState billingStatus nextBillingDate gracePeriodEndsAt accessSuspendedAt dataRetentionEndsAt dataPurgedAt razorpaySubscriptionId paymentMethodStatus billToUniversity legalName gstin billingAddress payerAddress cancelAtCycleEnd cardOnFile recurringCycleAmounts appliedPromoCode promoEndsAfterPaidCount pointOfContact.name pointOfContact.email pointOfContact.phone billingDeskEndsAt resumeRequestedAt exportRequestedAt exportGrantExpiresAt continuationSubscriptionId continuationStartsAt'
+    'plan requestedTier seatLimit expectedStudentCount expectedFacultyCount adminSetPrice accessState billingStatus nextBillingDate gracePeriodEndsAt accessSuspendedAt dataRetentionEndsAt dataPurgedAt razorpaySubscriptionId paymentMethodStatus billToUniversity legalName gstin billingAddress payerAddress cancelAtCycleEnd cardOnFile recurringCycleAmounts appliedPromoCode promoEndsAfterPaidCount pointOfContact.name pointOfContact.email pointOfContact.phone billingDeskEndsAt resumeRequestedAt exportRequestedAt exportGrantExpiresAt continuationSubscriptionId continuationStartsAt pendingReplacement'
   );
   if (!institute) {
     return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });
@@ -261,6 +331,24 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
       });
     }
   }
+  // Backfill the payment-method snapshot for checkouts that never had a charge to read it from
+  // (₹0 / 100%-off recurring, where `subscription.charged` never fires). Self-disabling — only
+  // runs while cardOnFile is empty; no-ops in log-only mode.
+  if (institute.razorpaySubscriptionId && !hasPaymentMethodSnapshot(institute.cardOnFile)) {
+    try {
+      const snapshot = await resolvePaymentMethodFromSubscription(institute.razorpaySubscriptionId);
+      if (snapshot) {
+        await Institute.updateOne({ _id: institute._id }, { $set: { cardOnFile: snapshot } });
+        institute.cardOnFile = snapshot;
+        invalidateInstituteCache();
+      }
+    } catch (error) {
+      logger.debug('Could not backfill payment-method snapshot on billing status', {
+        instituteId: String(institute._id),
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
   const data = institute.toJSON();
   if (nextBillingDate) data.nextBillingDate = nextBillingDate;
   data.accessState = getEffectiveAccessState(institute);
@@ -284,6 +372,8 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
       billingDeskEndsAt: institute.billingDeskEndsAt,
       exportGrantExpiresAt: institute.exportGrantExpiresAt,
       cancelAtCycleEnd: !!institute.cancelAtCycleEnd && !hasAuthorizedContinuation(institute),
+      // MD17–MD20: a scheduled/in-flight tier change, if any (drives the Billing "Plan" section).
+      planChange: summarizePendingReplacement(institute),
     },
   });
 }));
