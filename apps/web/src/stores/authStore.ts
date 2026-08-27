@@ -43,6 +43,12 @@ interface AuthStore {
    *  expired) while the user was active on a page. Render an in-place
    *  re-auth overlay instead of yanking them to /login (item 7 / O3). */
   sessionExpired: boolean;
+  /** A user-initiated hard logout is in flight: the store has been cleared
+   *  and a full-document navigation to the landing page is already queued.
+   *  Route guards must render nothing (not bounce to /login) for the frame
+   *  or two before the browser tears the SPA down — otherwise the login
+   *  page flashes on the way out (VD8 follow-up). */
+  isLoggingOut: boolean;
 
   // Actions
   login: (credentials: LoginCredentials) => Promise<void>;
@@ -115,6 +121,7 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
     isLoading: false,
     isCheckingAuth: true, // Only true on initial app mount
     sessionExpired: false,
+    isLoggingOut: false,
 
     login: async (credentials: LoginCredentials) => {
       set({ isLoading: true });
@@ -197,6 +204,10 @@ export const useAuthStore = create<AuthStore>()((set, get) => {
         isAuthenticated: false,
         isLoading: false,
         sessionExpired: false,
+        // Only the redirecting (user-initiated) path suppresses the guard's
+        // bounce-to-/login; a background clear (redirect:false) still wants
+        // the normal unauthenticated routing.
+        isLoggingOut: redirect,
       });
 
       clearThemeStorage();

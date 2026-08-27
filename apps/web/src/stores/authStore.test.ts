@@ -94,6 +94,8 @@ describe('authStore — background auth-error handling (O3)', () => {
 
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
     expect(sessionAuthority.restore()).toBeNull();
+    // Background clear keeps normal unauthenticated routing — no guard suppression.
+    expect(useAuthStore.getState().isLoggingOut).toBe(false);
   });
 
   it('logout() full-document navigates to landing (VD8), not login', async () => {
@@ -110,5 +112,7 @@ describe('authStore — background auth-error handling (O3)', () => {
     expect(sessionAuthority.restore()).toBeNull();
     expect(replace).toHaveBeenCalledWith('/');
     expect(replace).not.toHaveBeenCalledWith('/login');
+    // Guards render nothing (not a bounce to /login) until the document nav lands.
+    expect(useAuthStore.getState().isLoggingOut).toBe(true);
   });
 });
