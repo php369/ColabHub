@@ -27,9 +27,9 @@ particular, M4 (payment core) runs *before* M2 (onboarding pays through it).
 | M3.2 | Post-payment DNS verification moves into the dashboard (not in original plan — see below) | DONE | 2026-08-19 | 16e6503 |
 | lockout-export | Billing lockout desk, honor-period continuation, Enrolments/exports/notifications | DONE | 2026-08-20 | cdbd01b |
 | M3.3 | Dual-role institute-admin + coordinator (MD14, not in original plan — see below) | DONE | 2026-08-27 | 1cf418e |
-| frozen-shell-redesign | Frozen `frozen-pending-dns` dashboard becomes a real shell (MD15/MD16) | CODE COMPLETE — awaiting commit + visual verification | 2026-08-27 | (uncommitted) |
-| tier-downgrade | Institution → Standard downgrade at cycle end, seat-gated (MD17 downgrade / MD18 / MD19) | CODE COMPLETE — awaiting commit + visual verification | 2026-08-28 | 726c893 (core) + uncommitted (routes/job/UI) |
-| tier-upgrade | Standard → Institution upgrade, immediate, delta-form + owner approval (MD17 upgrade / MD18 / MD19 / MD20) | CODE COMPLETE — awaiting commit + visual verification | 2026-08-28 | 726c893 (core) + uncommitted (routes/approval/UI) |
+| frozen-shell-redesign | Frozen `frozen-pending-dns` dashboard becomes a real shell (MD15/MD16) | CODE COMPLETE — verify-domain page reworked to the standard dashboard shell (PageRoot/PageHeader/AdminPageBody, no page card) per owner feedback; awaiting commit + visual verification | 2026-08-28 | 3f30c05 (shell + first-pass page) + uncommitted (design-guide rework) |
+| tier-downgrade | Institution → Standard downgrade at cycle end, seat-gated (MD17 downgrade / MD18 / MD19) | DONE — owner-accepted 2026-08-28; live visual verification of the Billing "Plan" section deferred to owner | 2026-08-28 | 726c893 (core) + 34f5aab (routes/job) + 3f30c05 (UI) + d897865 (predicate cleanup) |
+| tier-upgrade | Standard → Institution upgrade, immediate, delta-form + owner approval (MD17 upgrade / MD18 / MD19 / MD20) | DONE — owner-accepted 2026-08-28; live visual verification of the Billing/Enrolments UI deferred to owner | 2026-08-28 | 726c893 (core) + 34f5aab (routes/approval) + 3f30c05 (UI) + d897865 (predicate cleanup) |
 
 > **PLANNED rows are specified but not yet executed.** They were added 2026-08-27 alongside locked
 > decisions MD15–MD20 (see `MONETIZATION_PLAN.md`). Scope stubs are in the "Planned — not yet
@@ -1020,16 +1020,23 @@ upgrade sets the owner-priced figure; the seat count must reuse `countInstituteS
 `firstActivatedAt` re-freeze guard is not upgrade-specific and belongs in `handleSubscriptionCharged`
 once. Read `docs/design/FRONTEND_DESIGN_GUIDE.md` in full before the frontend work.
 
-**Execution progress (2026-08-28), uncommitted:**
-- **frozen-shell-redesign — CODE COMPLETE.** `middleware/auth.ts` gate exemption (billing +
-  `PATCH /users/me` + `/mobile-verification/*` for a frozen institute-admin, exact-path);
-  `AppLayout.tsx` real shell + `frozenAllowedPath` redirect; `Sidebar.tsx` `FROZEN_INSTITUTE_ADMIN_NAV`
-  (single "DNS Verification" item); new `pages/institute/VerifyDomainPage.tsx` (route, not overlay);
-  `InstituteFrozenDnsModal.tsx` deleted. Tests: `m4/billingRouteGating` + `m2/onboardingE2E` inverted
-  to expect billing/profile reachable while frozen, `m1/instituteAdminAccess` note updated. Full API
-  suite 66/565 green; `pnpm --filter web build:check` green. **Not yet:** committed to Render,
-  visual-verified on 5173.
-- **tier-downgrade / tier-upgrade — CODE COMPLETE.**
+**Execution progress:**
+- **frozen-shell-redesign — CODE COMPLETE, redesign iteration uncommitted.** `middleware/auth.ts`
+  gate exemption (billing + `PATCH /users/me` + `/mobile-verification/*` for a frozen institute-admin,
+  exact-path); `AppLayout.tsx` real shell + `frozenAllowedPath` redirect; `Sidebar.tsx`
+  `FROZEN_INSTITUTE_ADMIN_NAV` (single "DNS Verification" item); new
+  `pages/institute/VerifyDomainPage.tsx` (route, not overlay); `InstituteFrozenDnsModal.tsx` deleted.
+  Shell + first-pass page committed `3f30c05`. **2026-08-28 owner feedback:** the first-pass page sat
+  inside its own bordered card, which is redundant inside the app canvas. Reworked to the standard
+  dashboard shell — `PageRoot` + sticky `PageHeader` (title "Verify your domain", `ShieldCheck` icon,
+  check-verification action in the header + a repeat in the records-card footer) + `AdminPageBody`
+  rail, hairline sections (`Setup` progress stepper, deadline strip, `DNS records` card), no
+  page-level card wrapper. `pnpm --filter web build:check` green. **Not yet:** committed to Render,
+  visual-verified on 5173 (both themes, 375/768/1280px).
+- **tier-downgrade / tier-upgrade — DONE (owner-accepted 2026-08-28).** Committed `726c893` (core) +
+  `34f5aab` (routes/job/approval) + `3f30c05` (UI) + `d897865` (predicate cleanup); pushed. Live
+  visual verification of the Billing "Plan" section and Enrolments "Upgrade requests" UI deferred to
+  the owner.
   - **Core (committed, `726c893`):** `Institute.pendingReplacement` sub-doc (`PendingReplacementSchema`,
     additive, no default — its own `newSubscriptionId` pointer, never `continuationSubscriptionId`, per
     the revised MD18); `webhookService.applyPlanChangeSwap` + `tryAuthorizePlanChange`;
@@ -1040,7 +1047,7 @@ once. Read `docs/design/FRONTEND_DESIGN_GUIDE.md` in full before the frontend wo
     old-sub-ended (downgrade-prep teardown, no lockout); `handleZeroChargeMandate` calls
     `tryAuthorizePlanChange`; `instituteService.countInstituteSeats` shared helper; tier-change
     notification templates + `channelPolicy` entries.
-  - **Wiring (uncommitted):** new `services/paymentGateway/planChangeService.ts` —
+  - **Wiring (committed `34f5aab`):** new `services/paymentGateway/planChangeService.ts` —
     `getPlanChangeRequirements`, `requestPlanChange` (downgrade: seat-gate + create the Standard
     replacement sub at `start_at = nextBillingDate`; upgrade: record the request + owner-notify, no
     sub yet), `approvePlanChange` (owner prices → creates the Institution Plan → sets
@@ -1053,7 +1060,7 @@ once. Read `docs/design/FRONTEND_DESIGN_GUIDE.md` in full before the frontend wo
     (`GET /plan-change/requirements`, `POST /plan-change`, `/plan-change/checkout`, `/plan-change/cancel`)
     + `routes/institutes.ts` (`POST /admin/:id/approve-plan-change`); `GET /billing/status` now returns
     a `planChange` summary. Job registered in `worker/jobs.ts` (`billing-plan-change-effect-prep`).
-  - **UI (uncommitted):** `BillingPortalPage.tsx` "Plan" section (upgrade delta-form / downgrade
+  - **UI (committed `3f30c05`):** `BillingPortalPage.tsx` "Plan" section (upgrade delta-form / downgrade
     confirm / pending-state + authorize via Checkout.js / undo); `InstituteEnrolmentsPage.tsx`
     "Upgrade requests" section + "Price this upgrade" modal (price + seat limit).
   - **Tests:** `__tests__/planChange/webhookSwap.test.ts` (7 — immediate-upgrade swap without
@@ -1065,10 +1072,10 @@ once. Read `docs/design/FRONTEND_DESIGN_GUIDE.md` in full before the frontend wo
     checkout mints the sub + pending PaymentRecord, `NOT_PRICED` guard, undo + too-late honor-period,
     and `runPlanChangeEffectPrep` proceed/abort-unauthorized/abort-over-cap). **Full API suite
     68 suites / 585 tests green; API `tsc` green; `pnpm --filter web build:check` green.**
-  - **Not yet:** committed; visual-verified on port 5173 (both themes, 375/768/1280px). Live-mode
-    Razorpay behaviour of `createSubscription` with an addon on a second sub for an already-active
-    customer (the immediate-upgrade path) is only exercised in test mode / mocked — the M4 live-cutover
-    open items apply here too.
+  - **Residual risk:** live-mode Razorpay behaviour of `createSubscription` with an addon on a second
+    sub for an already-active customer (the immediate-upgrade path) is only exercised in test mode /
+    mocked — the M4 live-cutover open items apply here too. Worth one test-mode call verifying the
+    addon shows as a distinct invoice line before anyone runs a live upgrade.
 
 ### frozen-shell-redesign (MD15, MD16)
 
