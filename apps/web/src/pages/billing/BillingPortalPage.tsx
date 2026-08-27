@@ -52,7 +52,6 @@ interface BillingStatus {
   plan?: 'standard' | 'institution';
   requestedTier?: 'standard' | 'institution';
   seatLimit?: number;
-  expectedStudentCount?: { min: number; max: number };
   accessState?: string;
   billingStatus?: string;
   nextBillingDate?: string;
@@ -85,7 +84,6 @@ interface BillingStatus {
   appliedPromoCode?: string;
   promoEndsAfterPaidCount?: number;
   pointOfContact?: { name?: string; email?: string; phone?: string };
-  expectedFacultyCount?: { min: number; max: number };
   adminSetPrice?: number;
   planChange?: PlanChangeSummary;
 }
@@ -349,7 +347,6 @@ export function BillingPortalPage() {
   const seatLabel = formatPlanSeatLabel({
     plan: planId,
     seatLimit: status?.seatLimit,
-    expectedStudentCount: status?.expectedStudentCount,
   });
   const honorPeriod = !!status?.cancelAtCycleEnd && status?.accessState !== 'cancelled' && status?.accessState !== 'suspended-non-payment';
   const hasSubscription = !!status?.razorpaySubscriptionId || honorPeriod || !!status?.canKeepSubscription || !!status?.continuationAuthorized;
@@ -837,29 +834,20 @@ function PlanChangeSection({ status, onChanged }: { status: BillingStatus; onCha
 
   const [mode, setMode] = useState<'idle' | 'upgrade' | 'downgrade'>('idle');
   const [busy, setBusy] = useState<null | 'request' | 'authorize' | 'cancel'>(null);
-  const [form, setForm] = useState({
-    sMin: String(status.expectedStudentCount?.min ?? ''),
-    sMax: String(status.expectedStudentCount?.max ?? ''),
-    fMin: String(status.expectedFacultyCount?.min ?? ''),
-    fMax: String(status.expectedFacultyCount?.max ?? ''),
-    seats: '',
-    note: '',
-  });
+  const [form, setForm] = useState({ seats: '', note: '' });
 
   if (!pc && !eligible) return null;
 
   const submitUpgrade = async () => {
-    const sMin = Number(form.sMin), sMax = Number(form.sMax), fMin = Number(form.fMin), fMax = Number(form.fMax), seats = Number(form.seats);
-    if (![sMin, sMax, fMin, fMax, seats].every((n) => Number.isFinite(n) && n >= 0)) {
-      toast.error('Enter valid numbers for the expected ranges and seat count.');
+    const seats = Number(form.seats);
+    if (!Number.isFinite(seats) || !Number.isInteger(seats) || seats <= STANDARD_SEAT_CAP) {
+      toast.error(`Enter a whole seat count above ${STANDARD_SEAT_CAP.toLocaleString('en-IN')}.`);
       return;
     }
     setBusy('request');
     try {
       const res = await apiClient.post('/billing/plan-change', {
         targetPlan: 'institution',
-        expectedStudentCount: { min: sMin, max: sMax },
-        expectedFacultyCount: { min: fMin, max: fMax },
         seatLimit: seats,
         note: form.note.trim() || undefined,
       });
@@ -1024,24 +1012,17 @@ function PlanChangeSection({ status, onChanged }: { status: BillingStatus; onCha
       ) : (
         <div className="mt-5 space-y-3">
           <p className="text-sm text-[#5B5449]">
-            Institution pricing is set per institute. Tell us your expected size — ColabHub will send a price to authorize.
+            Institution pricing is set per institute. Tell us how many seats you need — ColabHub will
+            send a price to authorize.
           </p>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="text-[13px] text-[#5B5449]">Students (min)
-              <input inputMode="numeric" className={pcInput} value={form.sMin} onChange={(e) => setForm({ ...form, sMin: e.target.value })} />
-            </label>
-            <label className="text-[13px] text-[#5B5449]">Students (max)
-              <input inputMode="numeric" className={pcInput} value={form.sMax} onChange={(e) => setForm({ ...form, sMax: e.target.value })} />
-            </label>
-            <label className="text-[13px] text-[#5B5449]">Faculty (min)
-              <input inputMode="numeric" className={pcInput} value={form.fMin} onChange={(e) => setForm({ ...form, fMin: e.target.value })} />
-            </label>
-            <label className="text-[13px] text-[#5B5449]">Faculty (max)
-              <input inputMode="numeric" className={pcInput} value={form.fMax} onChange={(e) => setForm({ ...form, fMax: e.target.value })} />
-            </label>
-          </div>
-          <label className="block text-[13px] text-[#5B5449]">Total seats needed (more than {STANDARD_SEAT_CAP.toLocaleString('en-IN')})
-            <input inputMode="numeric" className={pcInput} value={form.seats} onChange={(e) => setForm({ ...form, seats: e.target.value })} />
+          <label className="block text-[13px] text-[#5B5449]">Seats required (more than {STANDARD_SEAT_CAP.toLocaleString('en-IN')})
+            <input
+              inputMode="numeric"
+              className={pcInput}
+              value={form.seats}
+              onChange={(e) => setForm({ ...form, seats: e.target.value.replace(/\D/g, '').slice(0, 7) })}
+              placeholder={`e.g. ${(STANDARD_SEAT_CAP * 2).toLocaleString('en-IN')}`}
+            />
           </label>
           <label className="block text-[13px] text-[#5B5449]">Anything else? (optional)
             <textarea rows={2} className={pcInput} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} maxLength={2000} />

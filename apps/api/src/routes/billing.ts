@@ -128,8 +128,7 @@ router.get('/plan-change/requirements', authenticate, authorize('institute-admin
 
 const planChangeSchema = z.object({
   targetPlan: z.enum(['standard', 'institution']),
-  expectedStudentCount: z.object({ min: z.number().int().min(0), max: z.number().int().min(0) }).optional(),
-  expectedFacultyCount: z.object({ min: z.number().int().min(0), max: z.number().int().min(0) }).optional(),
+  // Institution-upgrade only: the total seat count, as the onboarding wizard collects it.
   seatLimit: z.number().int().min(1).max(10_000_000).optional(),
   note: z.string().trim().max(2000).optional(),
   effectiveMode: z.enum(['immediate', 'cycle-end']).optional(),
@@ -300,7 +299,7 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
     return res.status(400).json({ success: false, error: { code: 'NO_INSTITUTE_SCOPE', message: 'instituteId is required' } });
   }
   const institute = await Institute.findById(instituteId).select(
-    'plan requestedTier seatLimit expectedStudentCount expectedFacultyCount adminSetPrice accessState billingStatus nextBillingDate gracePeriodEndsAt accessSuspendedAt dataRetentionEndsAt dataPurgedAt razorpaySubscriptionId paymentMethodStatus billToUniversity legalName gstin billingAddress payerAddress cancelAtCycleEnd cardOnFile recurringCycleAmounts appliedPromoCode promoEndsAfterPaidCount pointOfContact.name pointOfContact.email pointOfContact.phone billingDeskEndsAt resumeRequestedAt exportRequestedAt exportGrantExpiresAt continuationSubscriptionId continuationStartsAt pendingReplacement'
+    'plan requestedTier seatLimit adminSetPrice accessState billingStatus nextBillingDate gracePeriodEndsAt accessSuspendedAt dataRetentionEndsAt dataPurgedAt razorpaySubscriptionId paymentMethodStatus billToUniversity legalName gstin billingAddress payerAddress cancelAtCycleEnd cardOnFile recurringCycleAmounts appliedPromoCode promoEndsAfterPaidCount pointOfContact.name pointOfContact.email pointOfContact.phone billingDeskEndsAt resumeRequestedAt exportRequestedAt exportGrantExpiresAt continuationSubscriptionId continuationStartsAt pendingReplacement'
   );
   if (!institute) {
     return res.status(404).json({ success: false, error: { code: 'INSTITUTE_NOT_FOUND', message: 'Institute not found' } });

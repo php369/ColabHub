@@ -112,20 +112,18 @@ describe('MD17–MD20 — tier-change routes', () => {
 
   const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
 
-  it('GET /billing/plan-change/requirements reports the current plan, seats and missing delta fields', async () => {
+  it('GET /billing/plan-change/requirements reports the current plan, seats and the seat-count the upgrade needs', async () => {
     const res = await request(app).get('/api/v1/billing/plan-change/requirements').set(bearer(iaToken));
     expect(res.status).toBe(200);
     expect(res.body.data.currentPlan).toBe('standard');
     expect(res.body.data.canUpgrade).toBe(true);
     expect(res.body.data.canDowngrade).toBe(false);
-    expect(res.body.data.needs).toEqual(expect.arrayContaining(['expectedStudentCount', 'expectedFacultyCount']));
+    expect(res.body.data.needs).toEqual(['seatLimit']);
   });
 
   it('POST /billing/plan-change (upgrade) records the request, sets requestedTier, and pings the platform owner', async () => {
     const res = await request(app).post('/api/v1/billing/plan-change').set(bearer(iaToken)).send({
       targetPlan: 'institution',
-      expectedStudentCount: { min: 4000, max: 6000 },
-      expectedFacultyCount: { min: 200, max: 400 },
       seatLimit: 6000,
       note: 'Growing fast',
     });
@@ -145,7 +143,7 @@ describe('MD17–MD20 — tier-change routes', () => {
 
   it('POST /billing/plan-change (upgrade) rejects a seat count that is not above the Standard cap', async () => {
     const res = await request(app).post('/api/v1/billing/plan-change').set(bearer(iaToken)).send({
-      targetPlan: 'institution', expectedStudentCount: { min: 1, max: 2 }, expectedFacultyCount: { min: 1, max: 2 }, seatLimit: 3000,
+      targetPlan: 'institution', seatLimit: 3000,
     });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('SEAT_LIMIT_TOO_LOW');
@@ -181,10 +179,10 @@ describe('MD17–MD20 — tier-change routes', () => {
 
   it('rejects a second plan change while one is pending, and a no-op same-plan change', async () => {
     await request(app).post('/api/v1/billing/plan-change').set(bearer(iaToken)).send({
-      targetPlan: 'institution', expectedStudentCount: { min: 4000, max: 6000 }, expectedFacultyCount: { min: 1, max: 2 }, seatLimit: 6000,
+      targetPlan: 'institution', seatLimit: 6000,
     });
     const dup = await request(app).post('/api/v1/billing/plan-change').set(bearer(iaToken)).send({
-      targetPlan: 'institution', expectedStudentCount: { min: 4000, max: 6000 }, expectedFacultyCount: { min: 1, max: 2 }, seatLimit: 6000,
+      targetPlan: 'institution', seatLimit: 6000,
     });
     expect(dup.status).toBe(400);
     expect(dup.body.error.code).toBe('PLAN_CHANGE_ALREADY_PENDING');
@@ -198,7 +196,7 @@ describe('MD17–MD20 — tier-change routes', () => {
 
   it('owner approve-plan-change prices it, mints an Institution Plan, and stores adminSetPrice now (not at swap)', async () => {
     await request(app).post('/api/v1/billing/plan-change').set(bearer(iaToken)).send({
-      targetPlan: 'institution', expectedStudentCount: { min: 4000, max: 6000 }, expectedFacultyCount: { min: 200, max: 400 }, seatLimit: 6000,
+      targetPlan: 'institution', seatLimit: 6000,
     });
     const res = await request(app).post(`/api/v1/institutes/admin/${instituteId}/approve-plan-change`).set(bearer(adminToken)).send({ adminSetPriceRupees: 90000, seatLimit: 7000 });
     expect(res.status).toBe(200);
@@ -218,7 +216,7 @@ describe('MD17–MD20 — tier-change routes', () => {
 
   it('after approval, POST /billing/plan-change/checkout mints the Institution sub and (immediate) a pending cycle-1 PaymentRecord', async () => {
     await request(app).post('/api/v1/billing/plan-change').set(bearer(iaToken)).send({
-      targetPlan: 'institution', expectedStudentCount: { min: 4000, max: 6000 }, expectedFacultyCount: { min: 200, max: 400 }, seatLimit: 6000,
+      targetPlan: 'institution', seatLimit: 6000,
     });
     await request(app).post(`/api/v1/institutes/admin/${instituteId}/approve-plan-change`).set(bearer(adminToken)).send({ adminSetPriceRupees: 90000 });
     mockCreateSubscription.mockClear();
@@ -238,7 +236,7 @@ describe('MD17–MD20 — tier-change routes', () => {
 
   it('checkout is refused before the owner has priced the upgrade', async () => {
     await request(app).post('/api/v1/billing/plan-change').set(bearer(iaToken)).send({
-      targetPlan: 'institution', expectedStudentCount: { min: 4000, max: 6000 }, expectedFacultyCount: { min: 1, max: 2 }, seatLimit: 6000,
+      targetPlan: 'institution', seatLimit: 6000,
     });
     const res = await request(app).post('/api/v1/billing/plan-change/checkout').set(bearer(iaToken)).send({});
     expect(res.status).toBe(400);

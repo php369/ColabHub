@@ -43,18 +43,18 @@ export class PlanChangeError extends Error {
   }
 }
 
-type CountRange = { min: number; max: number };
-
 export interface PlanChangeRequirements {
   currentPlan: 'standard' | 'institution' | null;
   currentSeats: number;
   seatCap: number;
   canUpgrade: boolean;
   canDowngrade: boolean;
-  /** Fields Standard onboarding never collected — the Institution-upgrade delta form (MD20). */
-  needs: Array<'expectedStudentCount' | 'expectedFacultyCount'>;
-  expectedStudentCount?: CountRange;
-  expectedFacultyCount?: CountRange;
+  /**
+   * The single field the Institution-upgrade delta form collects (MD20): a total seat
+   * count, exactly as the onboarding wizard asks it. Standard onboarding never collected
+   * one (its cap is server-stamped at `STANDARD_SEAT_CAP`), so an upgrade always needs it.
+   */
+  needs: Array<'seatLimit'>;
   /** A change already scheduled/in-flight, if any. */
   pending?: PlanChangeSummary;
 }
@@ -98,23 +98,19 @@ async function loadInstitute(instituteId: string): Promise<IInstitute> {
 export async function getPlanChangeRequirements(instituteId: string): Promise<PlanChangeRequirements> {
   const institute = await loadInstitute(instituteId);
   const currentSeats = await countInstituteSeats(institute._id);
-  const needs: PlanChangeRequirements['needs'] = [];
-  if (!institute.expectedStudentCount) needs.push('expectedStudentCount');
-  if (!institute.expectedFacultyCount) needs.push('expectedFacultyCount');
   const active = getEffectiveAccessState(institute) === 'active'
     && !institute.pendingReplacement
     && !institute.continuationSubscriptionId
     && !institute.cancelAtCycleEnd
     && !!institute.razorpaySubscriptionId;
+  const canUpgrade = active && institute.plan === 'standard';
   return {
     currentPlan: institute.plan ?? null,
     currentSeats,
     seatCap: STANDARD_SEAT_CAP,
-    canUpgrade: active && institute.plan === 'standard',
+    canUpgrade,
     canDowngrade: active && institute.plan === 'institution',
-    needs,
-    expectedStudentCount: institute.expectedStudentCount,
-    expectedFacultyCount: institute.expectedFacultyCount,
+    needs: canUpgrade ? ['seatLimit'] : [],
     pending: summarizePendingReplacement(institute),
   };
 }
@@ -193,8 +189,7 @@ async function notifyInstituteAdmin(institute: IInstitute, templateKey: string, 
 
 export interface RequestPlanChangeInput {
   targetPlan: 'standard' | 'institution';
-  expectedStudentCount?: CountRange;
-  expectedFacultyCount?: CountRange;
+  /** Institution-upgrade only: the total seat count, as the onboarding wizard collects it. */
   seatLimit?: number;
   note?: string;
   effectiveMode?: 'immediate' | 'cycle-end';
@@ -273,11 +268,9 @@ export async function requestPlanChange(instituteId: string, input: RequestPlanC
   if (institute.plan !== 'standard') {
     throw new PlanChangeError('PLAN_CHANGE_INVALID', 'Only a Standard-plan institute can upgrade to Institution.');
   }
-  const expectedStudentCount = input.expectedStudentCount ?? institute.expectedStudentCount;
-  const expectedFacultyCount = input.expectedFacultyCount ?? institute.expectedFacultyCount;
-  if (!expectedStudentCount || !expectedFacultyCount) {
-    throw new PlanChangeError('DELTA_FIELDS_REQUIRED', 'Expected student and faculty ranges are required to request an Institution upgrade.');
-  }
+  // The only field the delta form collects: a total seat count, exactly like onboarding's
+  // "Seats required" (which becomes `seatLimit`). No min/max student/faculty ranges — those
+  // were a legacy onboarding field the live wizard no longer asks for.
   const seatLimit = input.seatLimit;
   if (typeof seatLimit !== 'number' || !Number.isFinite(seatLimit)) {
     throw new PlanChangeError('SEAT_LIMIT_REQUIRED', `Enter how many seats you need — more than ${STANDARD_SEAT_CAP.toLocaleString('en-IN')}.`);
@@ -290,8 +283,6 @@ export async function requestPlanChange(instituteId: string, input: RequestPlanC
   }
   assertInvoiceable(institute);
 
-  institute.expectedStudentCount = expectedStudentCount;
-  institute.expectedFacultyCount = expectedFacultyCount;
   institute.requestedTier = 'institution';
   institute.pendingReplacement = {
     kind: 'plan-change',
@@ -299,8 +290,6 @@ export async function requestPlanChange(instituteId: string, input: RequestPlanC
     targetPlan: 'institution',
     effectiveMode: input.effectiveMode === 'cycle-end' ? 'cycle-end' : 'immediate',
     targetSeatLimit: seatLimit,
-    expectedStudentCount,
-    expectedFacultyCount,
     note: input.note?.trim() || undefined,
     requestedAt: new Date(),
   };

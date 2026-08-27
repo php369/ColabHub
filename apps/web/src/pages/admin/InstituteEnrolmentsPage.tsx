@@ -356,8 +356,6 @@ export function InstituteEnrolmentsPage() {
                           <p className="text-base font-semibold text-text">{inst.name}</p>
                           <p className="mt-0.5 text-sm text-textSecondary">
                             Wants {inst.pendingReplacement?.targetSeatLimit?.toLocaleString('en-IN') ?? '—'} seats
-                            {inst.expectedStudentCount && ` · students ${inst.expectedStudentCount.min}–${inst.expectedStudentCount.max}`}
-                            {inst.expectedFacultyCount && ` · faculty ${inst.expectedFacultyCount.min}–${inst.expectedFacultyCount.max}`}
                           </p>
                           {inst.pendingReplacement?.note && (
                             <p className="mt-0.5 text-sm text-textSecondary">&ldquo;{inst.pendingReplacement.note}&rdquo;</p>

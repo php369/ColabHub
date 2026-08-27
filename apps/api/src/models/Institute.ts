@@ -235,9 +235,7 @@ export interface IInstitute extends Document {
     targetRazorpayPlanId?: string;
     /** The replacement Razorpay subscription id, once created. */
     newSubscriptionId?: string;
-    /** Delta-form (upgrade): ranges Standard onboarding never collected. */
-    expectedStudentCount?: { min: number; max: number };
-    expectedFacultyCount?: { min: number; max: number };
+    /** Institution-upgrade delta form: free-text note from the institute-admin. */
     note?: string;
     requestedAt: Date;
     /** Institution upgrade: platform-owner priced + approved. */
@@ -308,8 +306,6 @@ const PendingReplacementSchema = new Schema<NonNullable<IInstitute['pendingRepla
   targetSeatLimit: { type: Number, min: 1 },
   targetRazorpayPlanId: { type: String, trim: true, maxlength: 200 },
   newSubscriptionId: { type: String, trim: true, maxlength: 200 },
-  expectedStudentCount: { type: CountRangeSchema },
-  expectedFacultyCount: { type: CountRangeSchema },
   note: { type: String, trim: true, maxlength: 2000 },
   requestedAt: { type: Date, required: true },
   approvedAt: { type: Date },
