@@ -112,6 +112,30 @@ export function InstituteEnrolmentsSkeleton() {
   );
 }
 
+/** Frozen institute-admin DNS verification page — progress stepper + record cards. */
+export function VerifyDomainPageSkeleton() {
+  return (
+    <AdminContentRail>
+      <div className="space-y-10">
+        <Skeleton className="h-16 w-full rounded-lg" />
+        <div className="space-y-3">
+          <Skeleton className="h-5 w-24 rounded" />
+          <Skeleton className="h-8 w-64 max-w-full rounded" />
+          <Skeleton className="h-4 w-96 max-w-full rounded" />
+          <Skeleton className="mt-5 h-24 w-full rounded-lg" />
+        </div>
+        <div className="space-y-3">
+          <Skeleton className="h-5 w-28 rounded" />
+          <Skeleton className="h-8 w-72 max-w-full rounded" />
+          <Skeleton className="h-4 w-full max-w-lg rounded" />
+          <Skeleton className="mt-5 h-48 w-full rounded-lg" />
+          <Skeleton className="h-48 w-full rounded-lg" />
+        </div>
+      </div>
+    </AdminContentRail>
+  );
+}
+
 export function NotificationChannelsSkeleton() {
   return (
     <>

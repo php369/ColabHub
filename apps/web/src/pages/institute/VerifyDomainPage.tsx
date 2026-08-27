@@ -14,8 +14,12 @@ import {
 import { api } from '../../utils/api';
 import { useApiMutation, useApiQuery } from '../../hooks/api/useApiQuery';
 import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { AdminPageBody, PageEmptyRegion, PageRoot } from '../../components/layout/PageEmptyRegion';
+import { VerifyDomainPageSkeleton } from '../admin/AdminPageSkeletons';
 import { cn } from '../../lib/utils';
 
 interface DnsDomainStatus {
@@ -45,6 +49,18 @@ function formatDeadline(iso?: string): string | null {
     month: 'short',
     year: 'numeric',
   });
+}
+
+function SectionIntro({ eyebrow, title, sub }: { eyebrow: string; title: string; sub?: string }) {
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">{eyebrow}</p>
+      <h2 className="mt-2 font-heading text-2xl font-bold tracking-tight text-text [text-wrap:pretty]">
+        {title}
+      </h2>
+      {sub && <p className="mt-1 max-w-2xl text-sm leading-relaxed text-textSecondary">{sub}</p>}
+    </div>
+  );
 }
 
 /**
@@ -111,71 +127,103 @@ export function VerifyDomainPage() {
   const deadlineLabel = formatDeadline(data?.dnsVerificationDeadline ?? data?.nextBillingDate);
   const checking = verifyMutation.isPending;
   const actionDisabled = checking || statusQuery.isLoading || !data;
-  const actionLabel = allVerified ? 'Unlock portal' : 'Check verification';
+  const actionLabel = allVerified ? 'Unlock portal' : 'Run verification check';
+
+  const pageHeader = (
+    <PageHeader
+      title="Domain verification"
+      description="Confirm you control your institute's email domains. The rest of the portal stays locked until every record checks out."
+      icon={<ShieldCheck className="h-6 w-6" />}
+      iconVariant="bare"
+      mobileAction={
+        <Button
+          onClick={runCheck}
+          disabled={actionDisabled}
+          size="icon"
+          className="h-10 w-10"
+          aria-label={actionLabel}
+        >
+          {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+        </Button>
+      }
+      actions={
+        <Button
+          onClick={runCheck}
+          disabled={actionDisabled}
+          size="md"
+          className="hidden gap-2 md:flex"
+        >
+          {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+          {actionLabel}
+        </Button>
+      }
+    />
+  );
 
   // Already verified (e.g. an active institute-admin who typed the URL) — nothing to do here.
   if (data && data.complete && data.accessState !== 'frozen-pending-dns') {
     return (
       <PageRoot>
-        <PageHeader
-          title="Verify your domain"
-          icon={<ShieldCheck className="h-5 w-5" />}
-        />
+        {pageHeader}
         <PageEmptyRegion variant="belowHeader" className="flex-1">
-          <div className="flex max-w-md flex-col items-center gap-4 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full border border-success/40 bg-success/15 text-success">
-              <CheckCircle2 className="h-6 w-6" aria-hidden />
-            </span>
-            <h2 className="font-heading text-xl font-bold tracking-tight text-text">
-              Domain already verified
-            </h2>
-            <p className="text-sm text-textSecondary">
-              Your institute is fully set up — no DNS action is needed.
-            </p>
-            <Button asChild variant="primary" className="mt-1">
-              <Link to="/dashboard">Go to dashboard</Link>
-            </Button>
-          </div>
+          <EmptyState
+            variant="empty"
+            theme="emerald"
+            icon={CheckCircle2}
+            title="Domain already verified"
+            description="Your institute is fully set up — no DNS action is needed."
+            action={
+              <Button asChild variant="primary" className="mt-1">
+                <Link to="/dashboard">Go to dashboard</Link>
+              </Button>
+            }
+          />
         </PageEmptyRegion>
+      </PageRoot>
+    );
+  }
+
+  if (statusQuery.isLoading && !data) {
+    return (
+      <PageRoot>
+        {pageHeader}
+        <VerifyDomainPageSkeleton />
       </PageRoot>
     );
   }
 
   return (
     <PageRoot>
-      <PageHeader
-        title="Verify your domain"
-        description="Add the TXT record below to your DNS, then run a verification check to open your portal."
-        icon={<ShieldCheck className="h-5 w-5" />}
-        mobileAction={
-          <Button
-            onClick={runCheck}
-            disabled={actionDisabled}
-            size="icon"
-            className="h-10 w-10"
-            aria-label={actionLabel}
-          >
-            {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-          </Button>
-        }
-        actions={
-          <Button
-            onClick={runCheck}
-            disabled={actionDisabled}
-            size="md"
-            className="hidden gap-2 md:flex"
-          >
-            {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-            {actionLabel}
-          </Button>
-        }
-      />
+      {pageHeader}
 
-      <AdminPageBody fill className="space-y-6">
+      <AdminPageBody fill className="space-y-10">
+        {/* Frozen-state context */}
+        {data && (
+          <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm leading-relaxed text-text">
+            <span className="font-medium">Portal locked.</span>{' '}
+            <span className="text-textSecondary">
+              {data.name ? (
+                <>
+                  <span className="font-medium text-text">{data.name}</span> is paid and active, but
+                  the full workspace opens only after domain verification completes.
+                </>
+              ) : (
+                <>Your subscription is active, but the full workspace opens only after domain verification completes.</>
+              )}
+            </span>
+          </div>
+        )}
+
         {/* Setup progress */}
-        <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Setup</p>
-          <SetupProgress verifiedCount={verifiedCount} total={totalDomains} />
+        <section>
+          <SectionIntro
+            eyebrow="Progress"
+            title="Three steps to go live"
+            sub="Payment is done. Add the TXT records, run a check, and your admin workspace unlocks."
+          />
+          <SurfaceCard static className="mt-5">
+            <SetupProgress verifiedCount={verifiedCount} total={totalDomains} />
+          </SurfaceCard>
         </section>
 
         {/* Deadline */}
@@ -183,9 +231,9 @@ export function VerifyDomainPage() {
           <div className="flex gap-3 rounded-lg border border-warning/25 bg-warning/10 px-4 py-3">
             <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
             <p className="text-sm leading-relaxed text-text">
-              <span className="font-medium">Verify by {deadlineLabel}.</span>{' '}
+              <span className="font-medium">Complete verification by {deadlineLabel}.</span>{' '}
               <span className="text-textSecondary">
-                Finish DNS within your first paid month to keep portal access and renewal.
+                Finish DNS within your first paid month to keep portal access and renewal on schedule.
               </span>
             </p>
           </div>
@@ -194,8 +242,8 @@ export function VerifyDomainPage() {
         {/* Check feedback */}
         {checkResult === 'not-found' && (
           <div className="rounded-lg border border-warning/25 bg-warning/10 px-4 py-3 text-sm leading-relaxed text-text">
-            Record not found yet — double-check the host and value, wait a few minutes for DNS to
-            propagate, then run the check again.
+            We could not find a matching TXT record yet. Double-check the host and value, wait a few
+            minutes for propagation, then run the check again.
           </div>
         )}
         {verifyMutation.isError && (
@@ -205,85 +253,72 @@ export function VerifyDomainPage() {
         )}
 
         {/* DNS records */}
-        <section className="rounded-lg border border-border bg-surface">
-          <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-4 sm:px-6">
-            <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">DNS records</p>
-              {statusQuery.isLoading ? (
-                <p className="mt-1 text-sm text-textSecondary">Loading…</p>
-              ) : allVerified ? (
-                <p className="mt-1 text-sm font-medium text-success">All domains verified</p>
-              ) : data ? (
-                <p className="mt-1 text-sm text-textSecondary">
-                  {pendingCount === 1 ? '1 domain still to verify' : `${pendingCount} domains still to verify`}
-                </p>
+        <section className="flex min-h-0 flex-1 flex-col">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <SectionIntro
+              eyebrow="DNS records"
+              title="Add a TXT record for each domain"
+              sub="Share the host and value with whoever manages your DNS. Changes usually propagate within a few minutes."
+            />
+            {data && totalDomains > 0 && (
+              <Badge variant="secondary" size="sm" className="tabular-nums">
+                {verifiedCount} of {totalDomains} verified
+              </Badge>
+            )}
+          </div>
+
+          <div className="mt-5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface">
+            <div className="px-5 py-5 sm:px-6">
+              {!data ? (
+                <EmptyState
+                  variant="error"
+                  title="Could not load domain status"
+                  description="Refresh the page and try again."
+                  size="sm"
+                  action={
+                    <Button variant="outline" size="sm" onClick={() => statusQuery.refetch()}>
+                      Retry
+                    </Button>
+                  }
+                />
               ) : (
-                <p className="mt-1 text-sm text-textSecondary">Could not load</p>
+                <div className="space-y-3">
+                  {data.dnsVerificationStatus.map((domainStatus) => (
+                    <DomainCard
+                      key={domainStatus.domain}
+                      domainStatus={domainStatus}
+                      txtHost={data.dnsVerificationTxtHost}
+                      token={data.dnsVerificationToken}
+                      copiedKey={copiedKey}
+                      onCopy={copyText}
+                    />
+                  ))}
+                </div>
               )}
             </div>
-            {data && totalDomains > 0 && (
-              <span className="shrink-0 text-xs font-medium tabular-nums text-textSecondary">
-                {verifiedCount} / {totalDomains}
-              </span>
-            )}
-          </div>
 
-          <div className="px-5 py-5 sm:px-6">
-            {statusQuery.isLoading ? (
-              <div className="flex flex-col items-center justify-center gap-3 py-12">
-                <Loader2 className="h-6 w-6 animate-spin text-textSecondary" />
-                <p className="text-sm text-textSecondary">Loading your domains…</p>
-              </div>
-            ) : !data ? (
-              <div className="rounded-lg border border-error/30 bg-error/5 px-4 py-6 text-center">
-                <p className="text-sm font-medium text-text">Could not load domain status</p>
-                <p className="mt-1 text-xs text-textSecondary">Refresh the page and try again.</p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-3"
-                  onClick={() => statusQuery.refetch()}
+            <div className="mt-auto flex flex-col gap-3 border-t border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <p className="text-xs leading-snug text-textSecondary">
+                DNS updates can take up to an hour to appear worldwide.{' '}
+                <a
+                  href="/cancellation"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary underline-offset-2 hover:underline"
                 >
-                  Retry
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {data.dnsVerificationStatus.map((domainStatus) => (
-                  <DomainCard
-                    key={domainStatus.domain}
-                    domainStatus={domainStatus}
-                    txtHost={data.dnsVerificationTxtHost}
-                    token={data.dnsVerificationToken}
-                    copiedKey={copiedKey}
-                    onCopy={copyText}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-3 border-t border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <p className="text-xs leading-snug text-textSecondary">
-              DNS changes can take a few minutes to propagate.{' '}
-              <a
-                href="/cancellation"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-primary underline-offset-2 hover:underline"
+                  Cancellation policy
+                </a>
+              </p>
+              <Button
+                onClick={runCheck}
+                disabled={actionDisabled}
+                size="md"
+                className="w-full gap-2 sm:w-auto"
               >
-                Cancellation policy
-              </a>
-            </p>
-            <Button
-              onClick={runCheck}
-              disabled={actionDisabled}
-              size="md"
-              className="w-full gap-2 sm:w-auto"
-            >
-              {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-              {actionLabel}
-            </Button>
+                {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                {actionLabel}
+              </Button>
+            </div>
           </div>
         </section>
       </AdminPageBody>
@@ -299,13 +334,13 @@ function SetupProgress({ verifiedCount, total }: { verifiedCount: number; total:
       { key: 'payment', title: 'Payment', detail: 'Complete', state: 'done' as const },
       {
         key: 'dns',
-        title: 'DNS verification',
+        title: 'Domain check',
         detail: dnsComplete ? 'Verified' : 'In progress',
         state: dnsComplete ? ('done' as const) : ('current' as const),
       },
       {
         key: 'portal',
-        title: 'Portal access',
+        title: 'Full portal',
         detail: dnsComplete ? 'Ready to unlock' : 'Unlocks after DNS',
         state: dnsComplete ? ('current' as const) : ('upcoming' as const),
       },
@@ -314,7 +349,7 @@ function SetupProgress({ verifiedCount, total }: { verifiedCount: number; total:
   );
 
   return (
-    <ol className="mt-4 flex items-start" aria-label="Setup progress">
+    <ol className="flex items-start" aria-label="Setup progress">
       {steps.map((step, index) => {
         const isLast = index === steps.length - 1;
         return (
@@ -408,26 +443,29 @@ function DomainCard({
 
   if (domainStatus.verified) {
     return (
-      <div className="flex items-center gap-3 rounded-lg border border-success/30 bg-success/5 px-4 py-3">
-        <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
-        <div className="min-w-0">
+      <SurfaceCard static className="flex items-center gap-3 border-success/30 bg-success/5 p-4">
+        <CheckCircle2 className="h-5 w-5 shrink-0 text-success" aria-hidden />
+        <div className="min-w-0 flex-1">
           <p className="truncate font-mono text-sm font-semibold text-text">{domainStatus.domain}</p>
           <p className="text-xs text-success">Verified</p>
         </div>
-      </div>
+        <Badge variant="success" size="sm">
+          Verified
+        </Badge>
+      </SurfaceCard>
     );
   }
 
   return (
-    <article className="rounded-lg border border-border bg-background/40">
+    <SurfaceCard static className="overflow-hidden p-0">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <Globe className="h-4 w-4 shrink-0 text-textSecondary" aria-hidden />
           <span className="truncate font-mono text-sm font-semibold text-text">{domainStatus.domain}</span>
         </div>
-        <span className="shrink-0 rounded-full bg-warning/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-warning">
+        <Badge variant="warning" size="sm">
           Pending
-        </span>
+        </Badge>
       </div>
 
       <div className="space-y-3 px-4 py-4">
@@ -463,7 +501,7 @@ function DomainCard({
           Copy full record for IT
         </Button>
       </div>
-    </article>
+    </SurfaceCard>
   );
 }
 
