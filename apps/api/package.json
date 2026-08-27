@@ -38,6 +38,7 @@
     "migrate-institute-model": "tsx src/scripts/migrate-institute-model.ts",
     "migrate-id-format-to-mask": "tsx src/scripts/migrate-id-format-to-mask.ts",
     "backfill-feedback-institute": "tsx src/scripts/backfill-feedback-institute.ts",
+    "backfill-billing-notification-email": "tsx src/scripts/backfill-billing-notification-email.ts",
     "fix-institute-email-domains-index": "tsx src/scripts/fix-institute-email-domains-index.ts"
   },
   "dependencies": {

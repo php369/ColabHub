@@ -154,9 +154,8 @@ describe('M2 — onboarding/payment/DNS-unlock end-to-end', () => {
     expect(instituteAdmin!.instituteId?.toString()).toBe(instituteId.toString());
 
     // MD11: payment-receipt notification fires at capture time — before DNS is ever touched.
-    // channelPolicy.ts's RECEIPT_OPT_IN_EMAIL: the receipt is in-app + the hosted invoice by
-    // default, no extra Resend email unless the institute-admin opts in (the invoice is already
-    // reachable from Billing) — so this looks for the in-app record, not an email-channel one.
+    // channelPolicy.ts's BILLING_BOTH_DEFAULT: the receipt lands in-app AND by email (the email
+    // carries the itemized invoice), both unlocked — this asserts the in-app record specifically.
     const paymentReceipt = await Notification.findOne({ userId: instituteAdmin!._id, channel: 'in-app', templateKey: 'billing.payment-succeeded' }).lean();
     expect(paymentReceipt).not.toBeNull();
     const welcomeBeforeDns = await Notification.findOne({ email: pocEmail, templateKey: 'enrollment.welcome' }).lean();

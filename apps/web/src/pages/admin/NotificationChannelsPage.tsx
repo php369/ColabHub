@@ -71,8 +71,8 @@ interface EventGroup {
 
 /** Never shown on this per-institute page, for either role: 'generic'/'system.test' are internal
  * fallbacks with no meaningful end-user setting, and the two resume/export-request keys notify
- * ColabHub's own global admins via a no-institute channel lookup (notificationService.ts) — toggling
- * them from a specific institute's page has no effect on delivery, so showing them here is misleading. */
+ * ColabHub's own global admins (not any institute) and are locked email + in-app in channelPolicy.ts
+ * (FORCED_BOTH) — there is nothing to configure, so showing them here would only mislead. */
 const HIDDEN_ALWAYS = new Set(['generic', 'system.test', 'billing.resume-requested', 'billing.export-requested']);
 
 const EVENT_GROUPS: EventGroup[] = [
@@ -134,9 +134,9 @@ const EVENT_GROUPS: EventGroup[] = [
   {
     id: 'billing',
     title: 'Billing',
-    blurb: 'Payment failures stay on email and in the portal. Receipts are in-app unless you turn email on.',
+    blurb: 'Every billing event emails and shows in the portal by default. Failures and lockouts are locked on; the rest you can turn down per institute.',
     events: [
-      { key: 'billing.payment-succeeded', title: 'Payment received', when: 'A charge succeeded. Invoice is already on Billing.' },
+      { key: 'billing.payment-succeeded', title: 'Payment received', when: 'A charge succeeded. The email carries the itemized invoice, also on Billing.' },
       { key: 'billing.payment-failed', title: 'Payment failed', when: 'A scheduled charge fails. Locked on.' },
       { key: 'billing.upcoming-renewal', title: 'Upcoming renewal', when: 'Reminder before the next charge.' },
       { key: 'billing.reactivated', title: 'Access restored', when: 'A payment succeeds after being overdue or locked.' },

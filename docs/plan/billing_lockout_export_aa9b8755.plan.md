@@ -223,9 +223,9 @@ Fix audit Download overflow in [SystemAuditLogsModule.tsx](apps/web/src/componen
 **Forced routing (not toggles — hide or lock in the UI):**
 
 - **Email only, never in-app:** `onboarding.email-otp` (no inbox/session yet), `enrollment.resume-link`, `enrollment.payment-link`, `billing.resume-link` (the link *is* the product).
-- **Email + in-app, not disable-able for billing failures:** `billing.payment-failed`, `billing.suspended`, `billing.access-ending-soon`, `billing.access-revoked-*`, `billing.data-purged` (POC). Time-critical; digest was already dangerous here.
+- **Email + in-app, not disable-able for billing failures:** `billing.payment-failed`, `billing.suspended`, `billing.access-ending-soon`, `billing.access-revoked-*`, `billing.data-purged` (POC). Time-critical; digest was already dangerous here. *(2026-08-27: also `billing.resume-requested` / `billing.export-requested` — these notify ColabHub's global admins, not any institute, so the per-institute matrix has no bearing on them; locked so it can never gate them.)*
 - **In-app only by default (save Resend):** almost all application / meeting / panel / group / carry-forward events, including `panel.duty-removed`, attendance, MoM, `system.test`. Institute-admin may turn **email on** for a group (e.g. “Meetings”) if they want it — not 44 independent raw keys as the primary UX.
-- **Receipts:** `billing.payment-succeeded` → in-app + the hosted invoice; **no extra Resend email** unless they opt in (invoice is already on Billing).
+- **Receipts:** `billing.payment-succeeded` → in-app + **email by default** (the email carries the itemized invoice, also on Billing). Unlocked — an admin can turn email off per institute. *(Superseded 2026-08-27: originally in-app-only / opt-in email; billing now emails by default across the whole group — see `channelPolicy.ts`'s `BILLING_BOTH_DEFAULT`, which also covers `billing.reactivated`, `billing.subscription-continued|cancelled|completed`, `billing.dns-unverified-ending`, `billing.payment-method-removed`.)*
 - **Renewal reminder:** `billing.upcoming-renewal` → email to institute-admin only (one per cycle), not every user.
 
 **Channels page redesign** ([NotificationChannelsPage.tsx](apps/web/src/pages/admin/NotificationChannelsPage.tsx)):

@@ -30,10 +30,24 @@ const FORCED_BOTH = new Set([
   'billing.access-revoked-dns',
   'billing.access-revoked-payment-method',
   'billing.data-purged',
+  // Platform-ops alerts to ColabHub's own global admins (not any institute).
+  // Locked so the per-institute matrix — which has no bearing on a no-institute
+  // recipient — can never gate them: ColabHub must not miss a restore/export ask.
+  'billing.resume-requested',
+  'billing.export-requested',
 ]);
 
-const RECEIPT_OPT_IN_EMAIL = new Set([
+// Billing is money — every billing event lands in-app AND emails by default
+// (the payment-succeeded email carries our itemized invoice). Unlocked, unlike
+// FORCED_BOTH: an admin can still turn either channel off per institute.
+const BILLING_BOTH_DEFAULT = new Set([
   'billing.payment-succeeded',
+  'billing.reactivated',
+  'billing.subscription-continued',
+  'billing.subscription-cancelled',
+  'billing.subscription-completed',
+  'billing.dns-unverified-ending',
+  'billing.payment-method-removed',
 ]);
 
 const EMAIL_DEFAULT = new Set([
@@ -49,8 +63,8 @@ export function channelPolicyFor(templateKey: string): ChannelPolicy {
   if (FORCED_BOTH.has(templateKey)) {
     return { inApp: true, email: true, lockInApp: true, lockEmail: true };
   }
-  if (RECEIPT_OPT_IN_EMAIL.has(templateKey)) {
-    return { inApp: true, email: false, lockInApp: false, lockEmail: false };
+  if (BILLING_BOTH_DEFAULT.has(templateKey)) {
+    return { inApp: true, email: true, lockInApp: false, lockEmail: false };
   }
   if (EMAIL_DEFAULT.has(templateKey)) {
     return { inApp: false, email: true, lockInApp: false, lockEmail: false };

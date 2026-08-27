@@ -101,6 +101,11 @@ describe('P8 — notification channel matrix (D19)', () => {
       expect(res.body.data.channels['system.test']).toMatchObject({ inApp: true, email: false, lockInApp: false, lockEmail: false });
       expect(res.body.data.channels['application.accepted']).toMatchObject({ inApp: true, email: false });
       expect(res.body.data.channels['billing.payment-failed']).toMatchObject({ inApp: true, email: true, lockInApp: true, lockEmail: true });
+      // BILLING_BOTH_DEFAULT: billing events email + in-app by default, but unlocked (admin can turn either off).
+      expect(res.body.data.channels['billing.payment-succeeded']).toMatchObject({ inApp: true, email: true, lockInApp: false, lockEmail: false });
+      // Platform-ops alerts to ColabHub's global admins — locked email + in-app, no per-institute toggle.
+      expect(res.body.data.channels['billing.resume-requested']).toMatchObject({ inApp: true, email: true, lockInApp: true, lockEmail: true });
+      expect(res.body.data.channels['billing.export-requested']).toMatchObject({ inApp: true, email: true, lockInApp: true, lockEmail: true });
       expect(res.body.data.channels['onboarding.email-otp']).toMatchObject({ inApp: false, email: true, lockInApp: true, lockEmail: true });
       expect(res.body.data.channels['digest.daily']).toBeUndefined();
     });
