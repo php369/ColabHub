@@ -1,0 +1,14 @@
+---
+description: Git commit standards — no AI co-author trailers
+alwaysApply: true
+---
+
+# Git commits
+
+When creating commits (only when the user explicitly asks):
+
+- **Never** add `Co-authored-by:` trailers for Cursor, Claude, Composer, or any AI assistant.
+- **Never** add `--trailer`, `--co-authored-by`, or similar flags that attribute authorship to an AI tool.
+- Commit messages should contain only the human-authored summary — no co-author lines in the body or footer.
+
+This matches `CLAUDE.md`: do not mention Claude (or any AI) as co-author on commits.
