@@ -87,10 +87,11 @@ describe('Phase 1 — window sequencing', () => {
     invalidateInstituteCache();
     invalidateSystemConfigCache(institute._id);
 
-    // ProjectType.code is globally unique and the model carries no instituteId,
-    // so the code must be unique per run and cleanup must key off the id.
+    // ProjectType is institute-scoped; this suite runs alongside the globally
+    // seeded Institute so getSoleInstitute() can't self-heal — pass instituteId
+    // explicitly. code stays per-run unique + cleanup keys off the id anyway.
     const projectType = await ProjectType.create({
-      code: `TRK${Date.now()}`.slice(0, 20), label: 'Track',
+      instituteId: institute._id, code: `TRK${Date.now()}`.slice(0, 20), label: 'Track',
     });
     projectTypeId = projectType._id;
 

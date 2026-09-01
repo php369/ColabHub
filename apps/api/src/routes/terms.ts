@@ -28,16 +28,13 @@ import {
 
 const router: Router = Router();
 
-// ProjectType ("IDP"/"UROP"/"Capstone") is a global, cross-institute catalog
-// (globally-unique `code`, no instituteId field) — stays admin-only even
-// though it lives in this file. Never widen this one to institute-admin: a
-// single tenant mutating it would mutate what every other tenant sees.
-const adminOnly = [authenticate, authorize('admin')] as const;
-
-// M1/MD7: Term/Track CRUD is institute-scoped data, unlike ProjectType above —
-// institute-admin gets it. Ownership (which institute) is enforced per-route
-// below, never by this middleware alone (admin is cross-institute by design,
-// GD8; institute-admin is pinned to req.user.instituteId).
+// M1/MD7: Term/Track/ProjectType CRUD is institute-scoped data — institute-admin
+// gets it. ProjectType used to be a global admin-only catalog; it is now one
+// list per institute (models/ProjectType.ts), `code` unique per institute, so a
+// tenant defining its own "CAPSTONE" never touches what another tenant sees.
+// Ownership (which institute) is enforced per-route below, never by this
+// middleware alone (admin is cross-institute by design, GD8; institute-admin is
+// pinned to req.user.instituteId).
 const adminOrInstituteAdmin = [authenticate, authorize('admin', 'institute-admin')] as const;
 
 // ── Validation schemas ────────────────────────────────────────────────────────
@@ -105,6 +102,12 @@ const projectTypeSchema = z.object({
   active: z.boolean().optional(),
   /** Succession rank for carry-forward (P7, D6/D7) — e.g. IDP=1, UROP=2, Capstone=3. */
   order: z.number().int().min(0).optional(),
+  /**
+   * G4/GD8: only an admin may send this (the target tenant of the create) — for
+   * every other caller the route ignores the body value and pins to
+   * req.user.instituteId. `.strict()` would otherwise 400 an admin who sends it.
+   */
+  instituteId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
 }).strict();
 
 function handleTermPlanError(res: Response, error: unknown): boolean {
@@ -147,6 +150,31 @@ async function assertOwnsTrack(trackId: string, req: Request, res: Response): Pr
   return true;
 }
 
+/**
+ * Same 404-not-403 precedent as assertOwnsTerm, for the now institute-scoped
+ * ProjectType. Returns the loaded doc on success so the caller doesn't re-query.
+ */
+async function loadOwnedProjectType(id: string, req: Request, res: Response) {
+  const projectType = await ProjectType.findById(id);
+  if (!projectType || (req.user!.role !== 'admin' && projectType.instituteId?.toString() !== req.user!.instituteId)) {
+    res.status(404).json({
+      success: false,
+      error: { code: 'PROJECT_TYPE_NOT_FOUND', message: 'Project type not found' },
+    });
+    return null;
+  }
+  return projectType;
+}
+
+/**
+ * Resolves the institute a project-type read/write targets: an admin's explicit
+ * selection (query for reads, body for writes) or, for every other role, their
+ * own pinned session institute. Mirrors the GET / and POST / term routes.
+ */
+function resolveProjectTypeInstituteId(req: Request, explicit?: string): string | undefined {
+  return req.user!.role === 'admin' ? explicit : req.user!.instituteId;
+}
+
 function validationError(res: Response, parsed: { error?: z.ZodError }): void {
   res.status(400).json({
     success: false,
@@ -158,26 +186,48 @@ function validationError(res: Response, parsed: { error?: z.ZodError }): void {
   });
 }
 
-// ── Project types (admin-managed list — "IDP"/"UROP" are rows, not enums) ─────
+// ── Project types (per-institute list — "IDP"/"UROP" are rows, not enums) ─────
 
-router.get('/project-types', authenticate, asyncHandler(async (_req: Request, res: Response) => {
-  const types = await ProjectType.find().sort({ code: 1 });
+router.get('/project-types', authenticate, asyncHandler(async (req: Request, res: Response) => {
+  // Admin: optional ?instituteId narrows to one tenant; omitted = every tenant
+  // (GD8). Every other role is pinned to its own session institute.
+  const instituteId = resolveProjectTypeInstituteId(req, req.query.instituteId as string | undefined);
+  const filter = instituteId ? { instituteId } : {};
+  const types = await ProjectType.find(filter).sort({ code: 1 });
   res.json({ success: true, data: types });
 }));
 
-router.post('/project-types', ...adminOnly, asyncHandler(async (req: Request, res: Response) => {
+router.post('/project-types', ...adminOrInstituteAdmin, asyncHandler(async (req: Request, res: Response) => {
   const parsed = projectTypeSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
 
-  const existing = await ProjectType.findOne({ code: parsed.data.code.toUpperCase() });
-  if (existing) {
-    return res.status(409).json({
+  const instituteId = resolveProjectTypeInstituteId(req, parsed.data.instituteId);
+  if (!instituteId) {
+    // Admin with neither an instituteId in the body nor a single institute to
+    // fall back to — a real "which tenant?" gap, surfaced as 400 rather than
+    // letting Mongoose's `required` throw a 500.
+    return res.status(400).json({
       success: false,
-      error: { code: 'PROJECT_TYPE_EXISTS', message: `Project type ${parsed.data.code} already exists` },
+      error: { code: 'INSTITUTE_REQUIRED', message: 'instituteId is required (more than one institute exists)' },
     });
   }
 
-  const projectType = await ProjectType.create(parsed.data);
+  const code = parsed.data.code.toUpperCase();
+  const existing = await ProjectType.findOne({ instituteId, code });
+  if (existing) {
+    return res.status(409).json({
+      success: false,
+      error: { code: 'PROJECT_TYPE_EXISTS', message: `Project type ${code} already exists for this institute` },
+    });
+  }
+
+  const projectType = await ProjectType.create({
+    instituteId,
+    code,
+    label: parsed.data.label,
+    active: parsed.data.active,
+    order: parsed.data.order,
+  });
   await audit({
     req,
     action: 'project-type.create',
@@ -188,19 +238,35 @@ router.post('/project-types', ...adminOnly, asyncHandler(async (req: Request, re
   res.status(201).json({ success: true, data: projectType });
 }));
 
-router.patch('/project-types/:id', ...adminOnly, asyncHandler(async (req: Request, res: Response) => {
+router.patch('/project-types/:id', ...adminOrInstituteAdmin, asyncHandler(async (req: Request, res: Response) => {
   const parsed = projectTypeSchema.partial().safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
 
-  const projectType = await ProjectType.findById(req.params.id);
-  if (!projectType) {
-    return res.status(404).json({
-      success: false,
-      error: { code: 'PROJECT_TYPE_NOT_FOUND', message: 'Project type not found' },
+  const projectType = await loadOwnedProjectType(req.params.id, req, res);
+  if (!projectType) return;
+
+  // instituteId is create-time only — a project type can't be reparented to
+  // another tenant (its tracks/projects/coordinators would be orphaned).
+  const { instituteId: _ignored, ...updatable } = parsed.data;
+
+  // Re-check code uniqueness within the owning institute when it changes.
+  if (updatable.code) {
+    const code = updatable.code.toUpperCase();
+    const clash = await ProjectType.findOne({
+      instituteId: projectType.instituteId,
+      code,
+      _id: { $ne: projectType._id },
     });
+    if (clash) {
+      return res.status(409).json({
+        success: false,
+        error: { code: 'PROJECT_TYPE_EXISTS', message: `Project type ${code} already exists for this institute` },
+      });
+    }
   }
+
   const before = projectType.toJSON();
-  projectType.set(parsed.data);
+  projectType.set(updatable);
   await projectType.save();
   await audit({
     req,

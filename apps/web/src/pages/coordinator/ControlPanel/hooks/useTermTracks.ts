@@ -30,7 +30,7 @@ export interface ActiveTermTracksData {
 export async function fetchActiveTermTracksData(instituteId?: string | null): Promise<ActiveTermTracksData> {
   const [termsRes, typesRes] = await Promise.all([
     api.get<Term[]>('/terms', { status: 'active', ...(instituteId ? { instituteId } : {}) }),
-    api.get<ProjectType[]>('/terms/project-types'),
+    api.get<ProjectType[]>('/terms/project-types', instituteId ? { instituteId } : {}),
   ]);
 
   const projectTypes = typesRes.success && Array.isArray(typesRes.data) ? typesRes.data : [];

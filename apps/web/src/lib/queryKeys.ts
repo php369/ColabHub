@@ -27,7 +27,8 @@ export const queryKeys = {
     detail: (termId: string) => ['terms', 'detail', termId] as const,
     list: (status?: string, instituteId?: string | null) =>
       ['terms', 'list', status ?? 'any', instituteId ?? 'any'] as const,
-    projectTypes: () => ['terms', 'project-types'] as const,
+    /** Per-institute project-type list. instituteId: admin's Term Plan picker selection (G4); undefined for every other role, which the server pins to its own session institute. */
+    projectTypes: (instituteId?: string | null) => ['terms', 'project-types', instituteId ?? 'own'] as const,
     /** Active term + its finalized tracks + project-type labels (useTermTracks). instituteId: admin's ControlPanel picker selection (G8); undefined for every other role, which the server pins to its own session institute regardless. */
     activeTracks: (instituteId?: string | null) => ['terms', 'active-tracks', instituteId ?? 'own'] as const,
     /** Lean track-option list for non-coordinator consumers (useActiveTracks). instituteId: G10's Add User drawer (admin only); undefined for every other caller. */

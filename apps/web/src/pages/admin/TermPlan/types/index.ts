@@ -4,6 +4,8 @@
 
 export interface ProjectTypeDTO {
   _id: string;
+  /** Owning institute — project types are per-tenant, not a global catalog. */
+  instituteId: string;
   code: string;
   label: string;
   active: boolean;
@@ -15,6 +17,8 @@ export interface ProjectTypeDTO {
 
 export interface TermDTO {
   _id: string;
+  /** Owning institute (present on every /terms payload via the model's toJSON). */
+  instituteId: string;
   academicYear: string;
   name: string;
   sequence: number;

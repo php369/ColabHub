@@ -62,14 +62,14 @@ describe('G11 — view-only analytics route scoping', () => {
     });
     const token = generateAccessToken({ userId: viewOnly._id.toString(), email: viewOnly.email, name: viewOnly.name, role: 'view-only' as any });
 
-    const projectTypeA = await mongoose.model('ProjectType').create({ code: `G11RA${Date.now()}`.slice(0, 20), label: 'A Type' });
+    const projectTypeA = await mongoose.model('ProjectType').create({ instituteId: instituteA, code: `G11RA${Date.now()}`.slice(0, 20), label: 'A Type' });
     const termA = await createTerm({
       academicYear: '2026-27', name: `G11 Route Term A ${Date.now()}`, sequence: 1,
       startDate: new Date('2026-08-01'), endDate: new Date('2026-12-31'), instituteId: instituteA.toString(),
     });
     const trackA = await addTrack(termA._id.toString(), { projectTypeId: projectTypeA._id.toString(), dom: MINIMAL_DOM as any });
 
-    const projectTypeB = await mongoose.model('ProjectType').create({ code: `G11RB${Date.now()}`.slice(0, 20), label: 'B Type' });
+    const projectTypeB = await mongoose.model('ProjectType').create({ instituteId: instituteB, code: `G11RB${Date.now()}`.slice(0, 20), label: 'B Type' });
     const termB = await createTerm({
       academicYear: '2026-27', name: `G11 Route Term B ${Date.now()}`, sequence: 1,
       startDate: new Date('2026-08-01'), endDate: new Date('2026-12-31'), instituteId: instituteB.toString(),

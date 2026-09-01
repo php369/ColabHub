@@ -78,6 +78,17 @@ const MANAGED_INDEXES: ManagedIndex[] = [
 // whose schema declaration disappears, so without this list they'd survive in production forever.
 const STALE_INDEXES: StaleIndex[] = [
   {
+    collection: 'projecttypes',
+    indexName: 'code_1',
+    // ProjectType became institute-scoped (models/ProjectType.ts): `code` is now
+    // unique per institute, not globally, via the compound
+    // {instituteId:1, code:1} index autoIndex builds from the schema. The old
+    // plain global-unique `code_1` predates that and, left live, keeps blocking
+    // a second institute from defining a code the first one already uses —
+    // exactly the multi-tenant dead-end this change removes.
+    reason: 'ProjectType.code is now unique per institute (compound instituteId+code) — the global code_1 index is obsolete',
+  },
+  {
     collection: 'auditlogs',
     indexName: 'entity_1_entityId_1_createdAt_-1',
     reason: 'entityId is never a query filter — replaced by a single-field entity_1 index',

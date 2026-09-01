@@ -90,7 +90,7 @@ describe('MD14 — dual-role institute-admin + coordinator', () => {
   describe('rbacGuard coordinator fallback', () => {
     it('rejects a plain institute-admin (no coordinator flag) from a coordinator-gated route', async () => {
       const { token } = await makeUser('institute-admin');
-      const projectType = await ProjectType.create({ code: `MD14RB${uidCounter}`, label: 'MD14 Type' });
+      const projectType = await ProjectType.create({ instituteId, code: `MD14RB${uidCounter}`, label: 'MD14 Type' });
 
       const res = await request(app)
         .get(`/api/v1/analytics/project-types/${projectType._id}/term-comparison`)
@@ -102,7 +102,7 @@ describe('MD14 — dual-role institute-admin + coordinator', () => {
 
     it('lets a dual-role institute-admin (coordinator flag set) reach the same route', async () => {
       const { token } = await makeUser('institute-admin', { isCoordinator: true });
-      const projectType = await ProjectType.create({ code: `MD14RB${++uidCounter}`, label: 'MD14 Type' });
+      const projectType = await ProjectType.create({ instituteId, code: `MD14RB${++uidCounter}`, label: 'MD14 Type' });
 
       const res = await request(app)
         .get(`/api/v1/analytics/project-types/${projectType._id}/term-comparison`)
@@ -260,7 +260,7 @@ describe('MD14 — dual-role institute-admin + coordinator', () => {
 
     it('actually unlocks a coordinator-gated route on the very next request (cache invalidated immediately)', async () => {
       const { token } = await makeUser('institute-admin');
-      const projectType = await ProjectType.create({ code: `MD14SF${uidCounter}`, label: 'MD14 Type' });
+      const projectType = await ProjectType.create({ instituteId, code: `MD14SF${uidCounter}`, label: 'MD14 Type' });
 
       const before = await request(app)
         .get(`/api/v1/analytics/project-types/${projectType._id}/term-comparison`)
@@ -356,7 +356,7 @@ describe('MD14 — dual-role institute-admin + coordinator', () => {
 
       // End-to-end: the demoted actor's own (stale) token now resolves as
       // 'coordinator', not 'faculty' — proven by reaching a coordinator-only route.
-      const projectType = await ProjectType.create({ code: `MD14TR${uidCounter}`, label: 'MD14 Type' });
+      const projectType = await ProjectType.create({ instituteId, code: `MD14TR${uidCounter}`, label: 'MD14 Type' });
       const followUp = await request(app)
         .get(`/api/v1/analytics/project-types/${projectType._id}/term-comparison`)
         .set('Authorization', `Bearer ${actorToken}`);

@@ -37,9 +37,15 @@ export interface TrackInput {
 }
 
 export const termPlanApi = {
-  listProjectTypes: () => apiClient.get<ProjectTypeDTO[]>('/terms/project-types'),
-  createProjectType: (data: { code: string; label: string; active?: boolean; order?: number }) =>
-    apiClient.post<ProjectTypeDTO>('/terms/project-types', data),
+  // instituteId is only sent by admin (Term Plan's institute picker); every
+  // other role is pinned server-side to its own session institute.
+  listProjectTypes: (instituteId?: string | null) =>
+    apiClient.get<ProjectTypeDTO[]>('/terms/project-types', instituteId ? { instituteId } : {}),
+  createProjectType: (
+    data: { code: string; label: string; active?: boolean; order?: number },
+    instituteId?: string | null,
+  ) =>
+    apiClient.post<ProjectTypeDTO>('/terms/project-types', instituteId ? { ...data, instituteId } : data),
   updateProjectType: (id: string, data: Partial<{ code: string; label: string; active: boolean; order: number }>) =>
     apiClient.patch<ProjectTypeDTO>(`/terms/project-types/${id}`, data),
 

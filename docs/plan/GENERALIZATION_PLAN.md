@@ -108,6 +108,7 @@ New/changed MongoDB collections. Names are canonical for phases G0+.
 - `User` — gains `instituteId` (required once provisioned). `studentId`/`facultyId` (`User.ts:121-132`, currently `sparse: true, unique: true` globally) become compound-unique on `(instituteId, studentId)` / `(instituteId, facultyId)`.
 - `Term` — gains `instituteId`; unique index `{academicYear, name}` (`Term.ts:75`) becomes `{instituteId, academicYear, name}`.
 - `Project`, `Application`, `Group`, `MeetingLog`, `AuditLog` — gain `instituteId` (denormalized per GD6, populated from the acting user's/track's institute at write time).
+- `ProjectType` — **initially left global on purpose** (see the G8 evidence-log note), then reversed on 2026-09-02 (see the "Post-G14 amendment" in `GENERALIZATION_STATUS.md`): gains required `instituteId`; global `{code}` unique index becomes compound `{instituteId, code}`; `POST`/`PATCH /terms/project-types` widen to `institute-admin`.
 
 ---
 

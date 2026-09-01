@@ -4,6 +4,7 @@ import { authenticate } from '../middleware/auth';
 import { rbacGuard } from '../middleware/rbac';
 import { asyncHandler } from '../middleware/errorHandler';
 import { requireTrackInInstitute } from '../middleware/instituteScopeGuard';
+import { ProjectType } from '../models/ProjectType';
 import {
   getFacultyPerformance,
   getStudentPerformance,
@@ -69,10 +70,13 @@ router.get('/project-types/:projectTypeId/term-comparison', authenticate, rbacGu
   if (!mongoose.Types.ObjectId.isValid(req.params.projectTypeId)) {
     return res.status(400).json({ success: false, error: { code: 'INVALID_PROJECT_TYPE_ID', message: 'Invalid project type ID' } });
   }
-  // ProjectType carries no instituteId of its own (shared, globally-coded
-  // lookup), so this scopes by the caller's own institute unless they're
-  // admin (GD8: deliberately cross-institute) — otherwise two institutes
-  // reusing the same project type code would blend into one comparison.
+  // ProjectType is institute-scoped now: a non-admin caller may only compare a
+  // type their own institute owns — a foreign or unknown id 404s rather than
+  // returning an empty comparison. Admin is cross-institute (GD8).
+  const projectType = await ProjectType.findById(req.params.projectTypeId).select('instituteId').lean();
+  if (!projectType || (req.user!.role !== 'admin' && projectType.instituteId?.toString() !== req.user!.instituteId)) {
+    return res.status(404).json({ success: false, error: { code: 'PROJECT_TYPE_NOT_FOUND', message: 'Project type not found' } });
+  }
   const instituteId = req.user!.role === 'admin' ? undefined : req.user!.instituteId;
   const data = await getTermComparison(req.params.projectTypeId, instituteId);
   res.json({ success: true, data });

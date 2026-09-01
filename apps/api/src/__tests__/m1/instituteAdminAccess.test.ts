@@ -145,7 +145,7 @@ describe('M1 — institute-admin auth, access gating, seat caps', () => {
 
     it('404s GET /eligibility/track-roster/:trackId for an institute-admin whose institute does not own the track', async () => {
       const { token } = await makeUser('institute-admin', instituteA, domainA);
-      const projectType = await ProjectType.create({ code: `M1-${Date.now()}`, label: 'M1 Type' });
+      const projectType = await ProjectType.create({ instituteId: instituteB, code: `M1-${Date.now()}`, label: 'M1 Type' });
       const termB = await Term.create({
         instituteId: instituteB, academicYear: '2026-27', name: 'M1 Term B2', sequence: 1,
         startDate: new Date('2026-08-01'), endDate: new Date('2026-12-31'), status: 'draft',

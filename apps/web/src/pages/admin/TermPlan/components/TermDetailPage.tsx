@@ -189,6 +189,7 @@ export function TermDetailPage() {
         onClose={() => setAddTrackOpen(false)}
         existingProjectTypeIds={existingProjectTypeIds}
         onAdd={addTrack}
+        instituteId={term.instituteId}
       />
 
       <ConfirmDialog

@@ -84,7 +84,7 @@ describe('G10 — Master Control institute scoping', () => {
 
   async function makeTrackFor(instituteId: mongoose.Types.ObjectId): Promise<any> {
     seq++;
-    const projectType = await mongoose.model('ProjectType').create({ code: `G10-${seq}`, label: 'G10 Type' });
+    const projectType = await mongoose.model('ProjectType').create({ instituteId, code: `G10-${seq}`, label: 'G10 Type' });
     const term = await createTerm({
       academicYear: '2026-27', name: `G10 Term ${Date.now()}-${seq}`, sequence: 1,
       startDate: new Date('2026-08-01'), endDate: new Date('2026-12-31'),

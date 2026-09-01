@@ -840,3 +840,66 @@ pending) keeps G2's exact approve behavior untouched.
 - **No browser verification** — same `VITE_API_BASE_URL`-targets-deployed-Render reason every prior
   phase has recorded; push this phase's API changes to Render before attempting visual verification
   on port 5173, per `CLAUDE.md`.
+
+---
+
+### Post-G14 amendment (2026-09-02): ProjectType is now institute-scoped
+
+**Trigger:** an institute-admin created a term, hit *Add track → Create project type*, and got
+`Insufficient permissions to access this resource`. `POST /terms/project-types` was `authorize('admin')`
+only, because `ProjectType` was deliberately kept a **global, cross-institute catalog** (G8-era note
+at `terms.ts:31-34`, "Never widen this one to institute-admin"). Owner call (2026-09-02): true
+generalization means nothing global — each institute owns its own project types, terms and tracks.
+This reverses that G8 note.
+
+**What changed:**
+- `models/ProjectType.ts` — gains required `instituteId` (`ref: 'Institute'`); `code` unique index
+  goes from global `{code}` to compound `{instituteId, code}` (two institutes may each define
+  `CAPSTONE`); `pre('validate')` self-heals `instituteId` to the sole institute for direct-model
+  writes (same G1 idiom as `Term.ts`); `{instituteId}` secondary index added.
+- `config/ensureIndexes.ts` — `projecttypes.code_1` added to `STALE_INDEXES` so the old global-unique
+  index is dropped on boot; autoIndex builds the compound one from the schema. (Same mechanism the
+  `emailDomains_1` fix uses — the live DB never drops an index just because the schema stopped
+  declaring `unique`.)
+- `routes/terms.ts` — `POST` / `PATCH /project-types` widen from `adminOnly` to
+  `adminOrInstituteAdmin` (`adminOnly` const removed); all three routes scope by institute (admin
+  passes `?instituteId` / body `instituteId` per GD8, everyone else pinned to `req.user.instituteId`);
+  `GET` filters by institute; `POST` scopes the 409 duplicate-code check to `{instituteId, code}` and
+  400s (`INSTITUTE_REQUIRED`) an admin who gives neither an id nor a sole institute; `PATCH` gets a
+  `loadOwnedProjectType` 404-not-403 ownership guard and refuses to reparent `instituteId`.
+- `services/termPlanService.ts` `addTrack` — asserts `projectType.instituteId === term.instituteId`
+  (closes the "institute-admin passes another tenant's `projectTypeId` in the body" gap the route's
+  term-ownership check alone didn't cover).
+- `routes/analytics.ts` `/project-types/:id/term-comparison` — 404s a missing or foreign
+  `projectTypeId` for a non-admin caller instead of silently returning an empty comparison; stale
+  "ProjectType carries no instituteId" comment corrected (also in `analyticsService.getTermComparison`).
+- `scripts/backfill-projecttype-institute.ts` (new, `pnpm --filter @srm-portal/api backfill-projecttype-institute`,
+  dry-run by default, `--yes` to write) — assigns `instituteId` to every pre-existing row by deriving
+  the owner from its referrers (`TermTrack`→`Term.instituteId`, `Project.projectTypeId`,
+  `User.coordinatorProjectTypeId`): one institute → assign; several → keep the row with the
+  heaviest referencer and **clone** per other institute, repointing that institute's TermTracks /
+  Projects / coordinator Users; zero references → `getSoleInstitute()`, else left unresolved and the
+  script exits non-zero. Also drops `code_1` / ensures the compound index at the end.
+- Frontend — `queryKeys.terms.projectTypes(instituteId?)`, `termPlanApi.listProjectTypes/createProjectType`
+  take an optional `instituteId`, threaded through `useProjectTypes(instituteId)` → `AddTrackModal`
+  (new `instituteId` prop, fed `term.instituteId` from `TermDetailPage`). `AddTrackModal`'s "no
+  project types" state now routes into the create flow instead of a dead end. `useActiveTracks` /
+  `useTermTracks` pass `instituteId` into their `/terms/project-types` sub-fetch so an admin
+  switching institutes doesn't read a cached foreign list.
+
+**Tests:** new `apps/api/src/__tests__/projectTypes/instituteScoping.test.ts` (institute-admin can
+create — the reported 403 is gone; scoped to caller's institute even if the body names another;
+two institutes share a code; per-institute 409; `GET` isolation; cross-institute `PATCH` 404;
+`addTrack` rejects a foreign type; admin body/query `instituteId`; `INSTITUTE_REQUIRED`). Multi-
+institute suites that built a `ProjectType` with no `instituteId` updated to pass one (m1, g8,
+m3×2, g10, g11×2, windows/windowSequencing). `g11/termComparisonInstituteScoping` rewritten — its
+"one shared ProjectType spans two institutes" premise is now impossible by construction; it asserts
+the same-code-different-institute separation instead.
+
+**Verification:** `tsc -p apps/api/tsconfig.build.json` and `pnpm --filter web build:check` both
+green. Full API suite green except a **pre-existing** cross-suite flake (`institutes` `emailDomains_1`
+E11000 `dup key: { emailDomains: undefined }` — the dormant index bug `ensureIndexes.ts` fixes at
+boot but the Jest harness never invokes; reproduces on stashed `main`, failing suite rotates per
+run). Every ProjectType-touching suite passes. Advisor sign-off obtained before implementation
+(schema change). **Not done:** backfill run against a real database, and browser verification —
+both need the API deployed to Render first, per `CLAUDE.md`.

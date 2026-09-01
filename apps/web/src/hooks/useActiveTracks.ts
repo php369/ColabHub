@@ -37,7 +37,7 @@ interface TermDTO {
 async function fetchActiveTrackOptions(instituteId?: string | null): Promise<ActiveTrackOption[]> {
   const [termsRes, typesRes] = await Promise.all([
     api.get<TermDTO[]>('/terms', { status: 'active', ...(instituteId ? { instituteId } : {}) }),
-    api.get<ProjectTypeDTO[]>('/terms/project-types'),
+    api.get<ProjectTypeDTO[]>('/terms/project-types', instituteId ? { instituteId } : {}),
   ]);
 
   const activeTerms = termsRes.success && Array.isArray(termsRes.data) ? termsRes.data : [];

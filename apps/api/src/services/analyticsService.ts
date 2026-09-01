@@ -210,12 +210,10 @@ export interface TermComparisonRow {
 
 /**
  * Every track of a given project type, across every term (active + archived), with aggregate marks
- * stats. `ProjectType` is a shared, globally-coded lookup (no `instituteId` of its own — same "code
- * is a config row, not a tenant field" shape as everywhere else), so two institutes could in
- * principle reference the same projectTypeId; `instituteId`, when passed, restricts the comparison
- * to that institute's own tracks (via each track's term). Omitted for admin (GD8: deliberately
- * cross-institute), required in practice for every other caller (route resolves it from
- * `req.user.instituteId`).
+ * stats. `ProjectType` is institute-scoped, so a given projectTypeId already belongs to exactly one
+ * institute; `instituteId`, when passed, is a defensive second filter on each track's term. Omitted
+ * for admin (GD8: deliberately cross-institute); the route resolves it from `req.user.instituteId`
+ * for every other caller and 404s a foreign projectTypeId before reaching here.
  */
 export async function getTermComparison(projectTypeId: string, instituteId?: string): Promise<TermComparisonRow[]> {
   const tracks = await TermTrack.find({ projectTypeId }).populate('termId').lean();

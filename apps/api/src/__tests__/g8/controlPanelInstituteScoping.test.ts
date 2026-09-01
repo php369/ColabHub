@@ -93,7 +93,7 @@ describe('G8 — Control Panel institute scoping', () => {
   }
 
   async function makeTrackFor(instituteId: mongoose.Types.ObjectId): Promise<any> {
-    const projectType = await ProjectType.create({ code: `G8-${Date.now()}`, label: 'G8 Type' });
+    const projectType = await ProjectType.create({ instituteId, code: `G8-${Date.now()}`, label: 'G8 Type' });
     const term = await createTerm({
       academicYear: '2026-27', name: `G8 Term ${Date.now()}`, sequence: 1,
       startDate: new Date('2026-08-01'), endDate: new Date('2026-12-31'),

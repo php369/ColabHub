@@ -82,13 +82,13 @@ describe('G11 — Institute Registry route scoping (view-only)', () => {
       academicYear: '2026-27', name: `G11 Reg Term A ${Date.now()}`, sequence: 1,
       startDate: new Date('2026-08-01'), endDate: new Date('2026-12-31'), instituteId: instituteA.toString(),
     });
-    const projectTypeA = await mongoose.model('ProjectType').create({ code: `G11RGA${Date.now()}`.slice(0, 20), label: 'A Type' });
+    const projectTypeA = await mongoose.model('ProjectType').create({ instituteId: instituteA, code: `G11RGA${Date.now()}`.slice(0, 20), label: 'A Type' });
     const trackA = await addTrack(termA._id.toString(), { projectTypeId: projectTypeA._id.toString(), dom: MINIMAL_DOM as any });
     const termB = await createTerm({
       academicYear: '2026-27', name: `G11 Reg Term B ${Date.now()}`, sequence: 1,
       startDate: new Date('2026-08-01'), endDate: new Date('2026-12-31'), instituteId: instituteB.toString(),
     });
-    const projectTypeB = await mongoose.model('ProjectType').create({ code: `G11RGB${Date.now()}`.slice(0, 20), label: 'B Type' });
+    const projectTypeB = await mongoose.model('ProjectType').create({ instituteId: instituteB, code: `G11RGB${Date.now()}`.slice(0, 20), label: 'B Type' });
     const trackB = await addTrack(termB._id.toString(), { projectTypeId: projectTypeB._id.toString(), dom: MINIMAL_DOM as any });
 
     const projA = await Project.create({

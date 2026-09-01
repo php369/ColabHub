@@ -106,15 +106,29 @@ async function main() {
   // Import models after connection (registers all schemas).
   // Everything is pulled from the index module — importing a model file both
   // via the index and directly makes tsx double-register the schema.
-  const { SystemConfig, User, ProjectType, Term, TermTrack } = await import('../models');
+  const { SystemConfig, User, ProjectType, Term, TermTrack, Institute } = await import('../models');
   const { audit } = await import('../services/auditService');
 
   console.log('🧹  Dropping database (D2: wipe test data, no migration)...');
   await mongoose.connection.dropDatabase();
   console.log('✅  Database wiped.');
 
+  // G1/GD7: every tenant-scoped row (SystemConfig, ProjectType, Term, …) hangs
+  // off an Institute now — create the one this seed represents first.
+  console.log('🏛️   Creating institute...');
+  const institute = await Institute.create({
+    name: SEED_CONFIG.instituteName,
+    shortName: SEED_CONFIG.instituteShortName,
+    status: 'active',
+    emailDomains: SEED_CONFIG.allowedEmailDomains,
+    timezone: 'Asia/Kolkata',
+    approvedAt: new Date(),
+  });
+  const instituteId = institute._id;
+  console.log(`✅  Institute created: ${institute.name} (${instituteId}).`);
+
   console.log('⚙️   Creating SystemConfig...');
-  const systemConfig = await SystemConfig.create(SEED_CONFIG);
+  const systemConfig = await SystemConfig.create({ ...SEED_CONFIG, instituteId });
   console.log(`✅  SystemConfig created (${systemConfig._id}).`);
 
   console.log('👤  Creating admin users...');
@@ -135,13 +149,13 @@ async function main() {
   console.log('🏷️   Creating project types (rows, not enums)...');
   const projectTypes = [];
   for (const spec of SEED_PROJECT_TYPES) {
-    const projectType = await ProjectType.create({ ...spec, active: true });
+    const projectType = await ProjectType.create({ ...spec, instituteId, active: true });
     projectTypes.push(projectType);
     console.log(`✅  ProjectType created: ${projectType.code}`);
   }
 
   console.log('📅  Creating sample term...');
-  const term = await Term.create(SEED_TERM);
+  const term = await Term.create({ ...SEED_TERM, instituteId });
   console.log(`✅  Term created: ${term.academicYear} ${term.name} (${term.status}).`);
 
   console.log('🛤️   Creating tracks with the classic SRM DOM (as config data)...');

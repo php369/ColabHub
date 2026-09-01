@@ -13,10 +13,12 @@ interface AddTrackModalProps {
   onClose: () => void;
   existingProjectTypeIds: string[];
   onAdd: (projectTypeId: string) => Promise<unknown>;
+  /** The term's owning institute — threads through so an admin creates the type in the right tenant. Undefined for a real institute-admin (server pins to their session institute). */
+  instituteId?: string | null;
 }
 
-export function AddTrackModal({ isOpen, onClose, existingProjectTypeIds, onAdd }: AddTrackModalProps) {
-  const { projectTypes, loading, createProjectType } = useProjectTypes();
+export function AddTrackModal({ isOpen, onClose, existingProjectTypeIds, onAdd, instituteId }: AddTrackModalProps) {
+  const { projectTypes, loading, createProjectType } = useProjectTypes(instituteId);
   const [selected, setSelected] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [creatingNew, setCreatingNew] = useState(false);
@@ -88,9 +90,20 @@ export function AddTrackModal({ isOpen, onClose, existingProjectTypeIds, onAdd }
               {loading ? (
                 <p className="text-sm text-textSecondary">Loading project types…</p>
               ) : available.length === 0 ? (
-                <p className="text-sm text-textSecondary">
-                  No available project types (all are already tracked in this term, or none exist yet).
-                </p>
+                <div className="space-y-2">
+                  <p className="text-sm text-textSecondary">
+                    {projectTypes.length === 0
+                      ? 'This institute has no project types yet.'
+                      : 'Every project type is already tracked in this term.'}
+                  </p>
+                  <button
+                    type="button"
+                    className="text-sm text-primary underline underline-offset-2"
+                    onClick={() => setCreatingNew(true)}
+                  >
+                    + Create a new project type
+                  </button>
+                </div>
               ) : (
                 <Select value={selected} onValueChange={setSelected}>
                   <SelectTrigger>
@@ -106,13 +119,15 @@ export function AddTrackModal({ isOpen, onClose, existingProjectTypeIds, onAdd }
                 </Select>
               )}
             </div>
-            <button
-              type="button"
-              className="text-sm text-primary underline underline-offset-2"
-              onClick={() => setCreatingNew(true)}
-            >
-              + Create a new project type instead
-            </button>
+            {available.length > 0 && (
+              <button
+                type="button"
+                className="text-sm text-primary underline underline-offset-2"
+                onClick={() => setCreatingNew(true)}
+              >
+                + Create a new project type instead
+              </button>
+            )}
             <div className="flex justify-end gap-3 pt-2">
               <Button variant="ghost" onClick={handleClose} disabled={submitting}>Cancel</Button>
               <Button variant="primary" onClick={handleAddTrack} disabled={submitting || !selected}>

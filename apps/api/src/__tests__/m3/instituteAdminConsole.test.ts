@@ -137,7 +137,7 @@ describe('M3 — institute-admin scoped console', () => {
   /** One Term/Track/Project/Application, all denormalized to `instituteId`, for cross-institute list checks. */
   async function makeProjectFixture(instituteId: mongoose.Types.ObjectId, tag: string, domain: string) {
     uidCounter += 1;
-    const projectType = await ProjectType.create({ code: `M3${tag}${uidCounter}`.slice(0, 20), label: 'M3 Type' });
+    const projectType = await ProjectType.create({ instituteId, code: `M3${tag}${uidCounter}`.slice(0, 20), label: 'M3 Type' });
     const term = await Term.create({
       instituteId, academicYear: '2026-27', name: `M3 Term ${tag}`, sequence: 1,
       startDate: new Date('2026-08-01'), endDate: new Date('2026-12-31'), status: 'active',

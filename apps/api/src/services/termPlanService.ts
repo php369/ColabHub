@@ -89,6 +89,13 @@ export async function addTrack(termId: string, input: TrackInput): Promise<ITerm
   if (!projectType || !projectType.active) {
     throw new TermPlanError('PROJECT_TYPE_INVALID', 'Project type not found or inactive');
   }
+  // ProjectType is institute-scoped: a term may only use a type its own
+  // institute owns. The route already asserts term ownership, so this closes
+  // the remaining gap — an institute-admin passing another tenant's
+  // projectTypeId in the body.
+  if (projectType.instituteId?.toString() !== term.instituteId?.toString()) {
+    throw new TermPlanError('PROJECT_TYPE_INVALID', 'Project type belongs to a different institute');
+  }
 
   const duplicate = await TermTrack.findOne({ termId, projectTypeId: input.projectTypeId });
   if (duplicate) {
