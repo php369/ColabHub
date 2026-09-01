@@ -4,7 +4,7 @@ import { RazorpayWebhookEvent } from '../../models/RazorpayWebhookEvent';
 import { User } from '../../models/User';
 import { getRazorpayGateway, isRazorpayBillable, UNLIMITED_PROMO_HOLD_SECONDS } from './razorpayGateway';
 import { GRACE_PERIOD_MS, BILLING_PERIOD_MS, beginAccessLockout, clearAccessLockout, restoredAccessState, applyAuthorizedContinuation, isFormerRazorpaySubscription, resolveNextBillingDateSync } from './billingLifecycle';
-import { generateInvoiceForPayment } from './invoiceService';
+import { generateInvoiceForPayment, hostedInvoiceUrl } from './invoiceService';
 import { sendNotification } from '../notifications/notificationService';
 import { audit } from '../auditService';
 import { invalidateInstituteCache, countInstituteSeats } from '../instituteService';
@@ -574,7 +574,7 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   await notifyInstituteAdmins(institute, (wasOverdue || isResume) ? 'billing.reactivated' : 'billing.payment-succeeded', {
     amount: `Rs. ${(record.total / 100).toFixed(2)}`,
     invoiceNumber: invoice.invoiceNumber,
-    invoiceUrl: invoice.url,
+    invoiceUrl: invoice.invoiceNumber ? hostedInvoiceUrl(invoice.invoiceNumber) : '',
     nextBillingDate: institute.nextBillingDate?.toISOString() ?? '',
   });
 
@@ -1019,7 +1019,7 @@ export async function finalizeAuthorizedCheckout(subscriptionId: string, payment
     await notifyInstituteAdmins(institute, 'billing.payment-succeeded', {
       amount: 'Rs. 0.00',
       invoiceNumber: record.ourInvoiceNumber ?? '',
-      invoiceUrl: record.ourInvoiceUrl ?? '',
+      invoiceUrl: record.ourInvoiceNumber ? hostedInvoiceUrl(record.ourInvoiceNumber) : '',
       nextBillingDate: institute.nextBillingDate?.toISOString() ?? '',
     });
   }

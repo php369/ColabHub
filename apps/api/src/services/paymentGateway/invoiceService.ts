@@ -35,6 +35,16 @@ export function invoicePdfFilename(invoiceNumber: string): string {
   return `Invoice-${invoiceNumber}.pdf`;
 }
 
+/**
+ * Absolute link to the authenticated hosted-invoice page (`/billing/invoice/{number}`), for
+ * notification emails. Never put `PaymentRecord.ourInvoiceUrl` in an email — that is an internal
+ * `r2://…` object ref, not a resolvable URL, and it dead-ends the moment a mail client wraps it
+ * in click tracking.
+ */
+export function hostedInvoiceUrl(invoiceNumber: string): string {
+  return `${config.FRONTEND_URL}/billing/invoice/${encodeURIComponent(invoiceNumber)}`;
+}
+
 export function newInvoicePublicToken(): string {
   return crypto.randomBytes(18).toString('base64url');
 }
