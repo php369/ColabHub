@@ -210,7 +210,9 @@ export function AuthCallbackPage() {
             </motion.div>
           )}
 
-          {authState === 'error' && error && (
+          {authState === 'error' && error && (() => {
+            const isInReview = error.code === 'ONBOARDING_IN_REVIEW';
+            return (
             <motion.div
               key="error"
               initial={{ opacity: 0, y: 15, scale: 0.96 }}
@@ -222,42 +224,66 @@ export function AuthCallbackPage() {
                 <div className="w-16 h-16 mx-auto rounded-full bg-warning/10 flex items-center justify-center">
                   <WifiOff className="w-7 h-7 text-warning" />
                 </div>
+              ) : isInReview ? (
+                <div className="w-16 h-16 mx-auto rounded-full bg-warning/10 flex items-center justify-center">
+                  <Mail className="w-7 h-7 text-warning" />
+                </div>
               ) : (
                 <UnauthorizedCharacter3D />
               )}
 
               <div className="space-y-1.5">
                 <h2 className="text-xl font-bold text-text tracking-tight">
-                  {error.code === 'NETWORK_ERROR' ? 'Connection problem' : 'Not authorized'}
+                  {error.code === 'NETWORK_ERROR'
+                    ? 'Connection problem'
+                    : isInReview
+                      ? 'Your request is in review'
+                      : 'Not authorized'}
                 </h2>
                 <p className="text-textSecondary text-sm leading-relaxed">
-                  {error.guidance || 'Your account isn\'t on the authorized list for this portal.'}
+                  {error.guidance
+                    || (isInReview
+                      ? "Your onboarding request is being reviewed. You'll get a payment link by email once it's approved; sign in here after payment to finish setup."
+                      : 'Your account isn\'t on the authorized list for this portal.')}
                 </p>
               </div>
 
               <div className="flex flex-col gap-2.5">
-                <button
-                  onClick={() => navigate(ROUTES.LOGIN, { replace: true })}
-                  className="flex items-center justify-center gap-2 h-11 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg font-semibold transition-colors duration-200 text-sm"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  Try again
-                </button>
+                {isInReview ? (
+                  <button
+                    onClick={() => window.location.href = ROUTES.LANDING_PAGE}
+                    className="flex items-center justify-center gap-2 h-11 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg font-semibold transition-colors duration-200 text-sm"
+                  >
+                    <Home className="w-4 h-4" />
+                    Back to home
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => navigate(ROUTES.LOGIN, { replace: true })}
+                    className="flex items-center justify-center gap-2 h-11 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg font-semibold transition-colors duration-200 text-sm"
+                  >
+                    <RefreshCw className="w-4 h-4" />
+                    Try again
+                  </button>
+                )}
                 <ContactLink className="flex w-full items-center justify-center gap-2 h-11 bg-surface hover:bg-surfaceAlt text-text rounded-lg font-semibold transition-colors duration-200 border border-border text-sm">
                   <Mail className="w-4 h-4 text-primary" />
                   Contact support
                 </ContactLink>
               </div>
 
-              <button
-                onClick={() => window.location.href = ROUTES.LANDING_PAGE}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-textSecondary hover:text-text transition-colors"
-              >
-                <Home className="w-3.5 h-3.5" />
-                Back to home
-              </button>
+              {!isInReview && (
+                <button
+                  onClick={() => window.location.href = ROUTES.LANDING_PAGE}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-textSecondary hover:text-text transition-colors"
+                >
+                  <Home className="w-3.5 h-3.5" />
+                  Back to home
+                </button>
+              )}
             </motion.div>
-          )}
+            );
+          })()}
         </AnimatePresence>
       </div>
     </LoginLayout>

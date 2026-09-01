@@ -69,6 +69,49 @@ export async function resolveInstituteByEmail(email: string): Promise<IInstitute
   return institutes.find(inst => matchesAnyDomain(domain, inst.emailDomains)) ?? null;
 }
 
+export interface PendingInstitutionOnboarding {
+  instituteName: string;
+  /**
+   * `adminSetPrice` already stamped → the deal was priced/approved and the
+   * tokenized payment link has been emailed to the POC. Unset → still awaiting
+   * the platform owner's pricing/review.
+   */
+  paymentLinkSent: boolean;
+}
+
+/**
+ * A submitted-but-not-yet-provisioned Institution-tier onboarding request whose
+ * point of contact is `email`. Lets the OAuth routes swap the generic "not
+ * authorized" rejection for a "your request is in review" message when a
+ * prospect signs in during the window between submitting the onboarding form
+ * and their institute being priced, paid, and provisioned — after which a real
+ * institute-admin User exists and the normal login path takes over.
+ *
+ * Institution tier only: Standard pays inside the wizard, so it never has this
+ * waiting window (and there is no review or emailed payment link for it).
+ * Matched case-insensitively because the submit handler stores
+ * `pointOfContact.email` as typed, not normalized.
+ */
+export async function findPendingInstitutionOnboardingForPoc(
+  email: string,
+): Promise<PendingInstitutionOnboarding | null> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return null;
+
+  const institute = await Institute.findOne({
+    status: 'pending',
+    submittedAt: { $ne: null },
+    requestedTier: 'institution',
+    'pointOfContact.email': new RegExp(`^${escapeRegExp(normalized)}$`, 'i'),
+  }).select('name adminSetPrice');
+
+  if (!institute) return null;
+  return {
+    instituteName: institute.name,
+    paymentLinkSent: typeof institute.adminSetPrice === 'number',
+  };
+}
+
 /**
  * Bridge for write paths that need an instituteId but have no session/email
  * context yet (Term creation before G4's institute picker lands, etc.) — only

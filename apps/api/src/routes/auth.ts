@@ -17,13 +17,36 @@ import {
 } from '../services/jwtService';
 import { checkUserAuthorization } from '../services/authService';
 import { getEffectiveSystemConfig } from '../services/systemConfigService';
-import { getInstituteByIdCached, getEffectiveAccessState } from '../services/instituteService';
+import { getInstituteByIdCached, getEffectiveAccessState, findPendingInstitutionOnboardingForPoc } from '../services/instituteService';
 import { isBillingDeskOpen, isExportGrantActive, hasAuthorizedContinuation } from '../services/paymentGateway/billingLifecycle';
 import { asyncHandler } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
 import { serializeUserFields } from '../utils/serializeUser';
 
 const router: Router = Router();
+
+/**
+ * Both OAuth routes reject a brand-new email at one of two gates — the
+ * domain/allowlist check (verifyDomainRestriction) or the eligibility-roster
+ * check (checkUserAuthorization). For the point of contact of an Institution-tier
+ * onboarding request that has been submitted but not yet paid/provisioned,
+ * neither "Not authorized" wording is right: their request is simply still in
+ * the pipeline. Returns a tailored 403 error body for that case, or null to let
+ * the caller fall through to its normal rejection.
+ */
+async function onboardingInReviewError(email: string) {
+  const pending = await findPendingInstitutionOnboardingForPoc(email);
+  if (!pending) return null;
+  const guidance = pending.paymentLinkSent
+    ? `Your onboarding request for ${pending.instituteName} has been approved. We've emailed a payment link to ${email} — once payment is complete you can sign in here to finish setup.`
+    : `Your onboarding request for ${pending.instituteName} is being reviewed. Once it's approved, we'll email a payment link to ${email}; after payment you can sign in here to finish setup.`;
+  return {
+    code: 'ONBOARDING_IN_REVIEW',
+    message: 'Your onboarding request is in review',
+    guidance,
+    details: { email },
+  };
+}
 
 // Validation schemas
 const googleAuthSchema = z.object({
@@ -189,6 +212,10 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
 
     // Verify domain restriction (SystemConfig-driven: allowed domains + allowlist)
     if (!(await verifyDomainRestriction(googleUser.email, googleUser.hostedDomain))) {
+      const inReview = await onboardingInReviewError(googleUser.email);
+      if (inReview) {
+        return res.status(403).json({ success: false, error: inReview });
+      }
       const sysConfig = await getEffectiveSystemConfig();
       logger.warn(`Domain restriction failed for email: ${googleUser.email}`);
       return res.status(403).json({
@@ -209,6 +236,10 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
     const authResult = await checkUserAuthorization(googleUser.email);
 
     if (!authResult.isAuthorized) {
+      const inReview = await onboardingInReviewError(googleUser.email);
+      if (inReview) {
+        return res.status(403).json({ success: false, error: inReview });
+      }
       logger.warn(`Authorization failed for email: ${googleUser.email}`);
       return res.status(403).json({
         success: false,
@@ -859,6 +890,10 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
 
     // Verify domain restriction (SystemConfig-driven: allowed domains + allowlist)
     if (!(await verifyDomainRestriction(googleUser.email, googleUser.hostedDomain))) {
+      const inReview = await onboardingInReviewError(googleUser.email);
+      if (inReview) {
+        return res.status(403).json({ success: false, error: inReview });
+      }
       const sysConfig = await getEffectiveSystemConfig();
       logger.warn(`Domain restriction failed for email: ${googleUser.email}`);
       return res.status(403).json({
@@ -879,6 +914,10 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
     const authResult = await checkUserAuthorization(googleUser.email);
 
     if (!authResult.isAuthorized) {
+      const inReview = await onboardingInReviewError(googleUser.email);
+      if (inReview) {
+        return res.status(403).json({ success: false, error: inReview });
+      }
       logger.warn(`Authorization failed for email: ${googleUser.email}`);
       return res.status(403).json({
         success: false,

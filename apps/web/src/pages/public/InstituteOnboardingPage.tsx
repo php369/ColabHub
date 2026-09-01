@@ -189,11 +189,6 @@ export function InstituteOnboardingPage() {
             ? "We're pricing your plan — you'll get a payment link by email once it's ready."
             : 'An admin will approve or follow up soon.'}
         </p>
-        <p className="mt-3 text-xs text-[#A8A094]">
-          {state.pointOfContactEmail
-            ? `We've also emailed a link to ${state.pointOfContactEmail} so you can pick this up later if you close this tab.`
-            : "We've also emailed you a link so you can pick this up later if you close this tab."}
-        </p>
       </TerminalShell>
     );
   }
