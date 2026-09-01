@@ -17,7 +17,7 @@ import {
 } from '../services/jwtService';
 import { checkUserAuthorization } from '../services/authService';
 import { getEffectiveSystemConfig } from '../services/systemConfigService';
-import { getInstituteByIdCached, getEffectiveAccessState, findPendingInstitutionOnboardingForPoc } from '../services/instituteService';
+import { getInstituteByIdCached, getEffectiveAccessState, findPendingOnboardingForPoc } from '../services/instituteService';
 import { isBillingDeskOpen, isExportGrantActive, hasAuthorizedContinuation } from '../services/paymentGateway/billingLifecycle';
 import { asyncHandler } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
@@ -26,24 +26,38 @@ import { serializeUserFields } from '../utils/serializeUser';
 const router: Router = Router();
 
 /**
- * Both OAuth routes reject a brand-new email at one of two gates — the
- * domain/allowlist check (verifyDomainRestriction) or the eligibility-roster
- * check (checkUserAuthorization). For the point of contact of an Institution-tier
- * onboarding request that has been submitted but not yet paid/provisioned,
- * neither "Not authorized" wording is right: their request is simply still in
- * the pipeline. Returns a tailored 403 error body for that case, or null to let
- * the caller fall through to its normal rejection.
+ * Both OAuth routes reject a brand-new email at one of two gates — the domain/allowlist check
+ * (verifyDomainRestriction) or the eligibility-roster check (checkUserAuthorization). When that
+ * email is the exact point of contact of an onboarding request that's been submitted but not
+ * yet paid/provisioned, neither "Not authorized" wording fits: their request is just still in
+ * the pipeline. Returns a tailored 403 body for that person, or null to let the caller fall
+ * through to its normal rejection. Never throws.
  */
 async function onboardingInReviewError(email: string) {
-  const pending = await findPendingInstitutionOnboardingForPoc(email);
-  if (!pending) {
-    logger.info(`[onboarding-in-review] no pending Institution-tier onboarding matched ${email} — falling through to the generic rejection`);
+  let pending: Awaited<ReturnType<typeof findPendingOnboardingForPoc>> = null;
+  try {
+    pending = await findPendingOnboardingForPoc(email);
+  } catch (err) {
+    logger.warn(`[onboarding-in-review] check errored for ${email}: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
-  logger.info(`[onboarding-in-review] ${email} is the POC of pending onboarding "${pending.instituteName}" (paymentLinkSent=${pending.paymentLinkSent}) — showing the in-review screen`);
-  const guidance = pending.paymentLinkSent
-    ? `Your onboarding request for ${pending.instituteName} has been approved. We've emailed a payment link to ${email} — once payment is complete you can sign in here to finish setup.`
-    : `Your onboarding request for ${pending.instituteName} is being reviewed. Once it's approved, we'll email a payment link to ${email}; after payment you can sign in here to finish setup.`;
+
+  if (!pending) {
+    logger.info(`[onboarding-in-review] ${email} is not the POC of any submitted, unpaid onboarding — generic rejection stands`);
+    return null;
+  }
+
+  const { instituteName, requestedTier, paymentLinkSent } = pending;
+  let guidance: string;
+  if (requestedTier === 'standard') {
+    guidance = `Your onboarding for ${instituteName} isn't finished yet — open the link we emailed to ${email} to complete payment, then sign in here.`;
+  } else if (paymentLinkSent) {
+    guidance = `Your onboarding request for ${instituteName} has been approved and a payment link is on its way to ${email}. Once payment is complete, sign in here to finish setup.`;
+  } else {
+    guidance = `Your onboarding request for ${instituteName} is being reviewed. Once it's approved we'll email a payment link to ${email}; after payment, sign in here to finish setup.`;
+  }
+
+  logger.info(`[onboarding-in-review] ${email} → POC of pending "${instituteName}" (tier=${requestedTier}, paymentLinkSent=${paymentLinkSent}) — showing the in-review screen`);
   return {
     code: 'ONBOARDING_IN_REVIEW',
     message: 'Your onboarding request is in review',

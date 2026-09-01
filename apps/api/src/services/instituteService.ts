@@ -69,65 +69,65 @@ export async function resolveInstituteByEmail(email: string): Promise<IInstitute
   return institutes.find(inst => matchesAnyDomain(domain, inst.emailDomains)) ?? null;
 }
 
-export interface PendingInstitutionOnboarding {
+export interface PendingOnboardingForPoc {
   instituteName: string;
+  requestedTier: 'standard' | 'institution';
   /**
-   * `adminSetPrice` already stamped → the deal was priced/approved and the
-   * tokenized payment link has been emailed to the POC. Unset → still awaiting
-   * the platform owner's pricing/review.
+   * Institution tier only: `adminSetPrice` is stamped → the deal has been priced and the
+   * tokenized payment link emailed to the POC. Unset → still awaiting the owner's pricing.
+   * Always false for Standard (fixed price, paid straight from the wizard — no review step).
    */
   paymentLinkSent: boolean;
 }
 
 /**
- * A submitted-but-not-yet-provisioned Institution-tier onboarding request that
- * `email` belongs to. Lets the OAuth routes swap the generic "not authorized"
- * rejection for a "your request is in review" message when a prospect signs in
- * during the window between submitting the onboarding form and their institute
- * being priced, paid, and provisioned — after which a real institute-admin User
- * exists and the normal login path takes over.
+ * The submitted-but-not-yet-provisioned onboarding request for which `email` is the exact
+ * point of contact. Lets the OAuth routes replace the generic "not authorized" rejection with
+ * a "your request is in review" screen for the one person legitimately caught in the window
+ * between submitting the onboarding form and their institute going live — after which a real
+ * institute-admin User exists and the normal login path takes over.
  *
- * Matches on either the exact point-of-contact address OR any address at a
- * domain the request is trying to register (`emailDomains`) — a POC very often
- * signs in with a different mailbox at the same institutional domain than the
- * one they typed on the form. Both stored fields are schema-lowercased, so a
- * plain equality match is case-safe.
+ * Deliberately narrow:
+ *  - the address must equal `pointOfContact.email` exactly (case-insensitively — the field is
+ *    schema-lowercased, the regex guards any legacy row that isn't). A colleague at the same
+ *    email domain is NOT the POC and still gets the generic screen.
+ *  - `status: 'pending'` + `submittedAt` set + a self-serve `requestedTier`. All three live in
+ *    the query so a `findOne` can only ever return a fully-qualifying row (an earlier abandoned
+ *    draft for the same POC can't shadow the real one).
+ *  - both tiers: Standard pays from the wizard, Institution waits on the owner's price, but in
+ *    both cases a sign-in before payment should explain itself rather than read as "rejected".
  *
- * Institution tier only: Standard pays inside the wizard, so it never has this
- * waiting window (and there is no review or emailed payment link for it).
+ * Never throws — any lookup failure resolves to `null`, leaving the caller's normal rejection
+ * untouched.
  */
-export async function findPendingInstitutionOnboardingForPoc(
-  email: string,
-): Promise<PendingInstitutionOnboarding | null> {
+export async function findPendingOnboardingForPoc(email: string): Promise<PendingOnboardingForPoc | null> {
   const normalized = email.trim().toLowerCase();
-  const domain = normalized.split('@')[1];
-  if (!normalized || !domain) return null;
+  if (!normalized || !normalized.includes('@')) return null;
 
-  // `status: 'pending'` is the not-yet-live window — provisionInstituteOnFirstPayment
-  // flips it to 'active' on the first successful charge.
-  const institute = await Institute.findOne({
-    status: 'pending',
-    $or: [
-      { 'pointOfContact.email': normalized },
-      { emailDomains: domain },
-    ],
-  }).select('name adminSetPrice requestedTier submittedAt');
+  try {
+    const institute = await Institute.findOne({
+      status: 'pending',
+      submittedAt: { $ne: null },
+      requestedTier: { $in: ['standard', 'institution'] },
+      'pointOfContact.email': new RegExp(`^${escapeRegExp(normalized)}$`, 'i'),
+    })
+      .select('name requestedTier adminSetPrice')
+      .lean();
 
-  if (!institute) return null;
+    if (!institute) return null;
+    if (institute.requestedTier !== 'standard' && institute.requestedTier !== 'institution') return null;
 
-  if (institute.requestedTier !== 'institution' || !institute.submittedAt) {
-    logger.info(
-      `[onboarding-in-review] a pending institute (${institute._id}) claims ${normalized}, `
-      + `but requestedTier=${institute.requestedTier ?? 'unset'} submittedAt=${!!institute.submittedAt} `
-      + '— leaving the generic rejection in place',
+    return {
+      instituteName: (institute.name || '').trim() || 'your institute',
+      requestedTier: institute.requestedTier,
+      paymentLinkSent: institute.requestedTier === 'institution' && typeof institute.adminSetPrice === 'number',
+    };
+  } catch (err) {
+    logger.warn(
+      `[onboarding-in-review] lookup for ${normalized} failed: ${err instanceof Error ? err.message : String(err)}`,
     );
     return null;
   }
-
-  return {
-    instituteName: institute.name,
-    paymentLinkSent: typeof institute.adminSetPrice === 'number',
-  };
 }
 
 /**

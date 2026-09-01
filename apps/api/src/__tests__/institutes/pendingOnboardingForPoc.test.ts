@@ -1,77 +1,120 @@
 /**
- * findPendingInstitutionOnboardingForPoc — drives the "your request is in review"
- * message the OAuth routes show when the point of contact of a submitted-but-not-
- * yet-provisioned Institution-tier onboarding request signs in via Google (before
- * a real institute-admin User exists). Browser-reproducing that screen needs a
- * controlled POC Google account, so these assertions are the coverage substitute.
+ * findPendingOnboardingForPoc — drives the "your request is in review" screen the OAuth routes
+ * show when the exact point of contact of a submitted-but-not-yet-provisioned onboarding
+ * request signs in via Google (before a real institute-admin User exists). Browser-reproducing
+ * that screen needs a controlled POC Google account, so these assertions are the coverage
+ * substitute.
+ *
+ * NOTE: this suite must not disturb the global seed Institute ("Test University") that
+ * globalSetup.ts creates for getSoleInstitute()'s fallback — it only ever deletes the rows it
+ * creates itself (tracked by _id), never `Institute.deleteMany({})`.
  */
 import mongoose from 'mongoose';
 import { connectDatabase } from '../../config/database';
 import { Institute } from '../../models/Institute';
-import { findPendingInstitutionOnboardingForPoc } from '../../services/instituteService';
+import { findPendingOnboardingForPoc } from '../../services/instituteService';
 
-describe('findPendingInstitutionOnboardingForPoc', () => {
+describe('findPendingOnboardingForPoc', () => {
+  const created: mongoose.Types.ObjectId[] = [];
+
+  const makeInstitute = async (over: Record<string, unknown> = {}) => {
+    const doc = await Institute.create({
+      name: 'Review-Window University',
+      status: 'pending',
+      enrollmentToken: `pend-onb-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      requestedTier: 'institution',
+      submittedAt: new Date(),
+      emailDomains: [],
+      pointOfContact: { name: 'Dr. POC', email: 'Poc@Uni.Edu', emailVerified: true },
+      ...over,
+    });
+    created.push(doc._id);
+    return doc;
+  };
+
   beforeAll(async () => {
     await connectDatabase();
+  });
+
+  afterEach(async () => {
+    if (created.length) {
+      await Institute.deleteMany({ _id: { $in: created.splice(0) } });
+    }
   });
 
   afterAll(async () => {
     await mongoose.connection.close();
   });
 
-  beforeEach(async () => {
-    await Institute.deleteMany({});
-  });
-
-  const baseRow = (over: Record<string, unknown> = {}) => ({
-    name: 'Review-Window University',
-    status: 'pending',
-    enrollmentToken: `pend-onb-${Date.now()}-${Math.random()}`,
-    requestedTier: 'institution',
-    submittedAt: new Date(),
-    emailDomains: ['uni.edu'],
-    pointOfContact: { name: 'Dr. POC', email: 'Poc@Uni.Edu', emailVerified: true },
-    ...over,
-  });
-
   it('matches a submitted Institution-tier request by the exact POC address (case-insensitively)', async () => {
-    await Institute.create(baseRow({ emailDomains: [] }));
+    await makeInstitute();
 
-    const result = await findPendingInstitutionOnboardingForPoc('poc@uni.edu');
+    const result = await findPendingOnboardingForPoc('poc@uni.edu');
     expect(result).not.toBeNull();
     expect(result?.instituteName).toBe('Review-Window University');
+    expect(result?.requestedTier).toBe('institution');
     expect(result?.paymentLinkSent).toBe(false);
   });
 
-  it('matches any mailbox at a domain the request is registering, not just the POC address', async () => {
-    await Institute.create(baseRow({ pointOfContact: { name: 'Dr. POC', email: 'someone-else@uni.edu' } }));
+  it('matches a submitted Standard-tier request too', async () => {
+    await makeInstitute({ requestedTier: 'standard' });
 
-    const result = await findPendingInstitutionOnboardingForPoc('registrar@uni.edu');
+    const result = await findPendingOnboardingForPoc('poc@uni.edu');
+    expect(result?.requestedTier).toBe('standard');
+    expect(result?.paymentLinkSent).toBe(false);
+  });
+
+  it('does NOT match a colleague at the same email domain — only the exact POC address', async () => {
+    await makeInstitute();
+
+    expect(await findPendingOnboardingForPoc('registrar@uni.edu')).toBeNull();
+    expect(await findPendingOnboardingForPoc('poc@uni.edu')).not.toBeNull();
+  });
+
+  it('reports paymentLinkSent once an Institution deal has been priced (adminSetPrice stamped)', async () => {
+    await makeInstitute({ adminSetPrice: 4_500_00 });
+
+    expect((await findPendingOnboardingForPoc('poc@uni.edu'))?.paymentLinkSent).toBe(true);
+  });
+
+  it('never reports paymentLinkSent for Standard, even if adminSetPrice somehow got set', async () => {
+    await makeInstitute({ requestedTier: 'standard', adminSetPrice: 999_00 });
+
+    expect((await findPendingOnboardingForPoc('poc@uni.edu'))?.paymentLinkSent).toBe(false);
+  });
+
+  it('returns null when the request was never submitted', async () => {
+    await makeInstitute({ submittedAt: undefined });
+
+    expect(await findPendingOnboardingForPoc('poc@uni.edu')).toBeNull();
+  });
+
+  it('is not shadowed by an earlier abandoned draft for the same POC', async () => {
+    // An older row the same person started and never submitted must not win the findOne and
+    // suppress the real, submitted one.
+    await makeInstitute({ submittedAt: undefined });
+    await makeInstitute();
+
+    const result = await findPendingOnboardingForPoc('poc@uni.edu');
+    expect(result).not.toBeNull();
     expect(result?.instituteName).toBe('Review-Window University');
   });
 
-  it('reports paymentLinkSent once the deal has been priced (adminSetPrice stamped)', async () => {
-    await Institute.create(baseRow({ adminSetPrice: 4_500_00 }));
-
-    const result = await findPendingInstitutionOnboardingForPoc('poc@uni.edu');
-    expect(result?.paymentLinkSent).toBe(true);
-  });
-
-  it('returns null for a Standard-tier request or one that was never submitted', async () => {
-    await Institute.create(baseRow({ requestedTier: 'standard', emailDomains: ['std.edu'] }));
-    await Institute.create(baseRow({
-      submittedAt: undefined,
-      emailDomains: ['draft.edu'],
-      pointOfContact: { name: 'Dr. POC', email: 'draft@draft.edu' },
-    }));
-
-    expect(await findPendingInstitutionOnboardingForPoc('anyone@std.edu')).toBeNull();
-    expect(await findPendingInstitutionOnboardingForPoc('draft@draft.edu')).toBeNull();
-  });
-
   it('returns null once the institute has been provisioned (status no longer pending)', async () => {
-    await Institute.create(baseRow({ status: 'active' }));
+    await makeInstitute({ status: 'active' });
 
-    expect(await findPendingInstitutionOnboardingForPoc('poc@uni.edu')).toBeNull();
+    expect(await findPendingOnboardingForPoc('poc@uni.edu')).toBeNull();
+  });
+
+  it('returns null for a legacy admin-generated link with no requestedTier', async () => {
+    await makeInstitute({ requestedTier: undefined });
+
+    expect(await findPendingOnboardingForPoc('poc@uni.edu')).toBeNull();
+  });
+
+  it('tolerates junk input without throwing', async () => {
+    expect(await findPendingOnboardingForPoc('')).toBeNull();
+    expect(await findPendingOnboardingForPoc('not-an-email')).toBeNull();
+    expect(await findPendingOnboardingForPoc('  ')).toBeNull();
   });
 });
