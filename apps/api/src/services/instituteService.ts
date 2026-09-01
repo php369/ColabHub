@@ -103,25 +103,49 @@ export interface PendingOnboardingForPoc {
 export async function findPendingOnboardingForPoc(email: string): Promise<PendingOnboardingForPoc | null> {
   const normalized = email.trim().toLowerCase();
   if (!normalized || !normalized.includes('@')) return null;
+  const exact = new RegExp(`^${escapeRegExp(normalized)}$`, 'i');
 
   try {
     const institute = await Institute.findOne({
       status: 'pending',
       submittedAt: { $ne: null },
       requestedTier: { $in: ['standard', 'institution'] },
-      'pointOfContact.email': new RegExp(`^${escapeRegExp(normalized)}$`, 'i'),
+      'pointOfContact.email': exact,
     })
       .select('name requestedTier adminSetPrice')
       .lean();
 
-    if (!institute) return null;
-    if (institute.requestedTier !== 'standard' && institute.requestedTier !== 'institution') return null;
+    if (institute && (institute.requestedTier === 'standard' || institute.requestedTier === 'institution')) {
+      return {
+        instituteName: (institute.name || '').trim() || 'your institute',
+        requestedTier: institute.requestedTier,
+        paymentLinkSent: institute.requestedTier === 'institution' && typeof institute.adminSetPrice === 'number',
+      };
+    }
 
-    return {
-      instituteName: (institute.name || '').trim() || 'your institute',
-      requestedTier: institute.requestedTier,
-      paymentLinkSent: institute.requestedTier === 'institution' && typeof institute.adminSetPrice === 'number',
-    };
+    // Miss — say why, so the login screen behaviour is debuggable from the API log alone.
+    const anyByPoc = await Institute.findOne({ 'pointOfContact.email': exact })
+      .select('status requestedTier submittedAt')
+      .lean();
+    if (anyByPoc) {
+      logger.info(
+        `[onboarding-in-review] ${normalized} is a POC of institute ${anyByPoc._id}, but it does not qualify `
+        + `(status=${anyByPoc.status} requestedTier=${anyByPoc.requestedTier ?? 'unset'} submitted=${!!anyByPoc.submittedAt})`,
+      );
+    } else {
+      const domain = normalized.split('@')[1];
+      const byDomain = await Institute.findOne({ status: 'pending', emailDomains: domain })
+        .select('pointOfContact.email requestedTier submittedAt')
+        .lean();
+      logger.info(
+        `[onboarding-in-review] no institute has pointOfContact.email=${normalized}. `
+        + (byDomain
+          ? `A pending institute (${byDomain._id}) registers @${domain} with POC ${byDomain.pointOfContact?.email ?? 'unset'} `
+            + `(requestedTier=${byDomain.requestedTier ?? 'unset'} submitted=${!!byDomain.submittedAt}).`
+          : `No pending institute registers @${domain} either.`),
+      );
+    }
+    return null;
   } catch (err) {
     logger.warn(
       `[onboarding-in-review] lookup for ${normalized} failed: ${err instanceof Error ? err.message : String(err)}`,

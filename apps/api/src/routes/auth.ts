@@ -66,6 +66,48 @@ async function onboardingInReviewError(email: string) {
   };
 }
 
+/** Last-resort guidance so a rejection body is never sent without one (the login screen would
+ *  otherwise fall back to its bare "not on the authorized list" line). */
+const GENERIC_ACCESS_GUIDANCE =
+  'This Google account is not on the access list for this portal. If your institution is onboarding, '
+  + 'sign in with the exact point-of-contact email used on the enrollment form, or reach out at hello@colabhub.in.';
+
+/**
+ * Build the 403 error body for an OAuth sign-in that failed a gate. The exact point of contact
+ * of a submitted-but-unpaid onboarding request gets the tailored "in review" screen; everyone
+ * else gets `fallback`, guaranteed to carry a `guidance` string. Never throws.
+ */
+async function buildOAuthRejection(
+  email: string,
+  fallback: { code: string; message: string; guidance?: string; details?: Record<string, unknown> },
+) {
+  let inReview: Awaited<ReturnType<typeof onboardingInReviewError>> = null;
+  try {
+    inReview = await onboardingInReviewError(email);
+  } catch (err) {
+    logger.warn(`[onboarding-in-review] rejection builder swallowed an error for ${email}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (inReview) return inReview;
+  return {
+    code: fallback.code || 'AUTHORIZATION_FAILED',
+    message: fallback.message || 'Oops... You are not authorized to access this portal',
+    guidance: fallback.guidance || GENERIC_ACCESS_GUIDANCE,
+    details: { email, ...(fallback.details ?? {}) },
+  };
+}
+
+/** verifyDomainRestriction, but a thrown error (bad SystemConfig, DB blip) resolves to "not
+ *  allowed" instead of bubbling to the route's 500 handler — the caller still runs the
+ *  onboarding-in-review check and returns a guidance-bearing rejection. */
+async function isSignInDomainAllowed(email: string, hostedDomain?: string): Promise<boolean> {
+  try {
+    return await verifyDomainRestriction(email, hostedDomain);
+  } catch (err) {
+    logger.error(`verifyDomainRestriction threw for ${email} — treating as not allowed: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
+}
+
 // Validation schemas
 const googleAuthSchema = z.object({
   code: z.string().min(1, 'Authorization code is required'),
@@ -227,26 +269,20 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
 
     // Verify ID token and extract user info
     const googleUser = await verifyGoogleIdToken(tokens.idToken);
+    logger.info(`OAuth callback (/google) processing sign-in for: ${googleUser.email}`);
 
     // Verify domain restriction (SystemConfig-driven: allowed domains + allowlist)
-    if (!(await verifyDomainRestriction(googleUser.email, googleUser.hostedDomain))) {
-      const inReview = await onboardingInReviewError(googleUser.email);
-      if (inReview) {
-        return res.status(403).json({ success: false, error: inReview });
-      }
+    if (!(await isSignInDomainAllowed(googleUser.email, googleUser.hostedDomain))) {
       const sysConfig = await getEffectiveSystemConfig();
       logger.warn(`Domain restriction failed for email: ${googleUser.email}`);
       return res.status(403).json({
         success: false,
-        error: {
+        error: await buildOAuthRejection(googleUser.email, {
           code: 'DOMAIN_RESTRICTION_FAILED',
           message: 'Oops... You are not authorized to access this portal',
           guidance: 'Please ensure you are signing in with an authorized institutional email account. If you would like to onboard your campus or request portal access, please reach out to me directly at hello@colabhub.in.',
-          details: {
-            email: googleUser.email,
-            allowedDomains: sysConfig.allowedEmailDomains,
-          },
-        },
+          details: { allowedDomains: sysConfig.allowedEmailDomains },
+        }),
       });
     }
 
@@ -254,21 +290,14 @@ router.post('/google', asyncHandler(async (req: Request, res: Response) => {
     const authResult = await checkUserAuthorization(googleUser.email);
 
     if (!authResult.isAuthorized) {
-      const inReview = await onboardingInReviewError(googleUser.email);
-      if (inReview) {
-        return res.status(403).json({ success: false, error: inReview });
-      }
       logger.warn(`Authorization failed for email: ${googleUser.email}`);
       return res.status(403).json({
         success: false,
-        error: {
+        error: await buildOAuthRejection(googleUser.email, {
           code: authResult.error?.code || 'AUTHORIZATION_FAILED',
           message: authResult.error?.message || 'User not authorized to access the portal',
           guidance: authResult.error?.guidance,
-          details: {
-            email: googleUser.email,
-          },
-        },
+        }),
       });
     }
 
@@ -905,26 +934,20 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
 
     // Verify ID token and extract user info
     const googleUser = await verifyGoogleIdToken(tokens.idToken);
+    logger.info(`OAuth callback (/callback) processing sign-in for: ${googleUser.email}`);
 
     // Verify domain restriction (SystemConfig-driven: allowed domains + allowlist)
-    if (!(await verifyDomainRestriction(googleUser.email, googleUser.hostedDomain))) {
-      const inReview = await onboardingInReviewError(googleUser.email);
-      if (inReview) {
-        return res.status(403).json({ success: false, error: inReview });
-      }
+    if (!(await isSignInDomainAllowed(googleUser.email, googleUser.hostedDomain))) {
       const sysConfig = await getEffectiveSystemConfig();
       logger.warn(`Domain restriction failed for email: ${googleUser.email}`);
       return res.status(403).json({
         success: false,
-        error: {
+        error: await buildOAuthRejection(googleUser.email, {
           code: 'DOMAIN_RESTRICTION_FAILED',
           message: `Only ${sysConfig.instituteName} students and faculty are allowed to access the portal`,
           guidance: `Please use your official institutional email address (${sysConfig.allowedEmailDomains.map(d => '@' + d).join(', ')}) to sign in`,
-          details: {
-            email: googleUser.email,
-            allowedDomains: sysConfig.allowedEmailDomains,
-          },
-        },
+          details: { allowedDomains: sysConfig.allowedEmailDomains },
+        }),
       });
     }
 
@@ -932,21 +955,14 @@ router.post('/callback', asyncHandler(async (req: Request, res: Response) => {
     const authResult = await checkUserAuthorization(googleUser.email);
 
     if (!authResult.isAuthorized) {
-      const inReview = await onboardingInReviewError(googleUser.email);
-      if (inReview) {
-        return res.status(403).json({ success: false, error: inReview });
-      }
       logger.warn(`Authorization failed for email: ${googleUser.email}`);
       return res.status(403).json({
         success: false,
-        error: {
+        error: await buildOAuthRejection(googleUser.email, {
           code: authResult.error?.code || 'AUTHORIZATION_FAILED',
           message: authResult.error?.message || 'User not authorized to access the portal',
           guidance: authResult.error?.guidance,
-          details: {
-            email: googleUser.email,
-          },
-        },
+        }),
       });
     }
 
