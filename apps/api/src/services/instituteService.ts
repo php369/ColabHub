@@ -80,32 +80,50 @@ export interface PendingInstitutionOnboarding {
 }
 
 /**
- * A submitted-but-not-yet-provisioned Institution-tier onboarding request whose
- * point of contact is `email`. Lets the OAuth routes swap the generic "not
- * authorized" rejection for a "your request is in review" message when a
- * prospect signs in during the window between submitting the onboarding form
- * and their institute being priced, paid, and provisioned — after which a real
- * institute-admin User exists and the normal login path takes over.
+ * A submitted-but-not-yet-provisioned Institution-tier onboarding request that
+ * `email` belongs to. Lets the OAuth routes swap the generic "not authorized"
+ * rejection for a "your request is in review" message when a prospect signs in
+ * during the window between submitting the onboarding form and their institute
+ * being priced, paid, and provisioned — after which a real institute-admin User
+ * exists and the normal login path takes over.
+ *
+ * Matches on either the exact point-of-contact address OR any address at a
+ * domain the request is trying to register (`emailDomains`) — a POC very often
+ * signs in with a different mailbox at the same institutional domain than the
+ * one they typed on the form. Both stored fields are schema-lowercased, so a
+ * plain equality match is case-safe.
  *
  * Institution tier only: Standard pays inside the wizard, so it never has this
  * waiting window (and there is no review or emailed payment link for it).
- * Matched case-insensitively because the submit handler stores
- * `pointOfContact.email` as typed, not normalized.
  */
 export async function findPendingInstitutionOnboardingForPoc(
   email: string,
 ): Promise<PendingInstitutionOnboarding | null> {
   const normalized = email.trim().toLowerCase();
-  if (!normalized) return null;
+  const domain = normalized.split('@')[1];
+  if (!normalized || !domain) return null;
 
+  // `status: 'pending'` is the not-yet-live window — provisionInstituteOnFirstPayment
+  // flips it to 'active' on the first successful charge.
   const institute = await Institute.findOne({
     status: 'pending',
-    submittedAt: { $ne: null },
-    requestedTier: 'institution',
-    'pointOfContact.email': new RegExp(`^${escapeRegExp(normalized)}$`, 'i'),
-  }).select('name adminSetPrice');
+    $or: [
+      { 'pointOfContact.email': normalized },
+      { emailDomains: domain },
+    ],
+  }).select('name adminSetPrice requestedTier submittedAt');
 
   if (!institute) return null;
+
+  if (institute.requestedTier !== 'institution' || !institute.submittedAt) {
+    logger.info(
+      `[onboarding-in-review] a pending institute (${institute._id}) claims ${normalized}, `
+      + `but requestedTier=${institute.requestedTier ?? 'unset'} submittedAt=${!!institute.submittedAt} `
+      + '— leaving the generic rejection in place',
+    );
+    return null;
+  }
+
   return {
     instituteName: institute.name,
     paymentLinkSent: typeof institute.adminSetPrice === 'number',

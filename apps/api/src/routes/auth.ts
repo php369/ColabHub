@@ -36,7 +36,11 @@ const router: Router = Router();
  */
 async function onboardingInReviewError(email: string) {
   const pending = await findPendingInstitutionOnboardingForPoc(email);
-  if (!pending) return null;
+  if (!pending) {
+    logger.info(`[onboarding-in-review] no pending Institution-tier onboarding matched ${email} — falling through to the generic rejection`);
+    return null;
+  }
+  logger.info(`[onboarding-in-review] ${email} is the POC of pending onboarding "${pending.instituteName}" (paymentLinkSent=${pending.paymentLinkSent}) — showing the in-review screen`);
   const guidance = pending.paymentLinkSent
     ? `Your onboarding request for ${pending.instituteName} has been approved. We've emailed a payment link to ${email} — once payment is complete you can sign in here to finish setup.`
     : `Your onboarding request for ${pending.instituteName} is being reviewed. Once it's approved, we'll email a payment link to ${email}; after payment you can sign in here to finish setup.`;

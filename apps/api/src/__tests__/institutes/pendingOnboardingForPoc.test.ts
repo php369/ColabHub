@@ -29,17 +29,25 @@ describe('findPendingInstitutionOnboardingForPoc', () => {
     enrollmentToken: `pend-onb-${Date.now()}-${Math.random()}`,
     requestedTier: 'institution',
     submittedAt: new Date(),
+    emailDomains: ['uni.edu'],
     pointOfContact: { name: 'Dr. POC', email: 'Poc@Uni.Edu', emailVerified: true },
     ...over,
   });
 
-  it('matches a submitted Institution-tier request case-insensitively by POC email', async () => {
-    await Institute.create(baseRow());
+  it('matches a submitted Institution-tier request by the exact POC address (case-insensitively)', async () => {
+    await Institute.create(baseRow({ emailDomains: [] }));
 
     const result = await findPendingInstitutionOnboardingForPoc('poc@uni.edu');
     expect(result).not.toBeNull();
     expect(result?.instituteName).toBe('Review-Window University');
     expect(result?.paymentLinkSent).toBe(false);
+  });
+
+  it('matches any mailbox at a domain the request is registering, not just the POC address', async () => {
+    await Institute.create(baseRow({ pointOfContact: { name: 'Dr. POC', email: 'someone-else@uni.edu' } }));
+
+    const result = await findPendingInstitutionOnboardingForPoc('registrar@uni.edu');
+    expect(result?.instituteName).toBe('Review-Window University');
   });
 
   it('reports paymentLinkSent once the deal has been priced (adminSetPrice stamped)', async () => {
@@ -50,15 +58,15 @@ describe('findPendingInstitutionOnboardingForPoc', () => {
   });
 
   it('returns null for a Standard-tier request or one that was never submitted', async () => {
-    await Institute.create(baseRow({ requestedTier: 'standard', enrollmentToken: `std-${Date.now()}` }));
+    await Institute.create(baseRow({ requestedTier: 'standard', emailDomains: ['std.edu'] }));
     await Institute.create(baseRow({
       submittedAt: undefined,
-      pointOfContact: { name: 'Dr. POC', email: 'draft@uni.edu', emailVerified: false },
-      enrollmentToken: `draft-${Date.now()}`,
+      emailDomains: ['draft.edu'],
+      pointOfContact: { name: 'Dr. POC', email: 'draft@draft.edu' },
     }));
 
-    expect(await findPendingInstitutionOnboardingForPoc('poc@uni.edu')).toBeNull();
-    expect(await findPendingInstitutionOnboardingForPoc('draft@uni.edu')).toBeNull();
+    expect(await findPendingInstitutionOnboardingForPoc('anyone@std.edu')).toBeNull();
+    expect(await findPendingInstitutionOnboardingForPoc('draft@draft.edu')).toBeNull();
   });
 
   it('returns null once the institute has been provisioned (status no longer pending)', async () => {
