@@ -22,7 +22,15 @@ import {
   purgeInstituteAcademicData,
   applyAuthorizedContinuation,
   isContinuationPendingAuth,
+  BILLING_PERIOD_SECONDS,
+  BILLING_PERIOD_MS,
+  deriveNextBillingFromSubscriptionAnchor,
+  isReasonableNextBillingDate,
+  resolveNextBillingDateSync,
+  resolveNextBillingDate,
+  rollingMonthlyFrom,
 } from '../../services/paymentGateway/billingLifecycle';
+import { UNLIMITED_PROMO_HOLD_SECONDS } from '../../services/paymentGateway/razorpayGateway';
 import { runGracePeriodExpiryCheck } from '../../services/paymentGateway/gracePeriodJob';
 import { getEffectiveAccessState } from '../../services/instituteService';
 
@@ -276,5 +284,87 @@ describe('billing lifecycle — lockout, export, resume, purge', () => {
     expect(after!.dataPurgedAt).toBeDefined();
     expect(after!.emailDomains).toEqual([]);
     expect(canResumeSubscription(after!)).toBe(false);
+  });
+
+  describe('resolveNextBillingDate', () => {
+    it('ignores eNACH mandate-end charge_at and derives the next cycle from start_at', () => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const startAt = nowSec + BILLING_PERIOD_SECONDS;
+      const mandateEndAt = nowSec + UNLIMITED_PROMO_HOLD_SECONDS;
+      const resolved = resolveNextBillingDateSync(undefined, {
+        chargeAt: mandateEndAt,
+        startAt,
+        paidCount: 1,
+      });
+      expect(resolved).toBeDefined();
+      expect(isReasonableNextBillingDate(resolved!)).toBe(true);
+      expect(resolved!.getTime()).toBe(startAt * 1000);
+    });
+
+    it('trusts charge_at when it is within one billing period', () => {
+      const soon = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
+      const resolved = resolveNextBillingDateSync(undefined, {
+        chargeAt: Math.floor(soon.getTime() / 1000),
+        startAt: Math.floor(Date.now() / 1000),
+        paidCount: 2,
+      });
+      expect(Math.floor(resolved!.getTime() / 1000)).toBe(Math.floor(soon.getTime() / 1000));
+    });
+
+    it('derives rolling anniversary from start_at and paid_count', () => {
+      const startAt = Math.floor(Date.now() / 1000) + 5 * 24 * 60 * 60;
+      const derived = deriveNextBillingFromSubscriptionAnchor({ startAt, paidCount: 3 });
+      expect(derived!.getTime()).toBe((startAt + 2 * BILLING_PERIOD_SECONDS) * 1000);
+    });
+
+    it('applyAuthorizedContinuation keeps continuationStartsAt when mandate charge_at is far out', () => {
+      const honorUntil = new Date(Date.now() + 12 * 24 * 60 * 60 * 1000);
+      const institute = {
+        razorpaySubscriptionId: 'sub_old',
+        continuationSubscriptionId: 'sub_new',
+        continuationStartsAt: honorUntil,
+        nextBillingDate: honorUntil,
+      } as any;
+      applyAuthorizedContinuation(institute, 'sub_new', {
+        chargeAt: Math.floor(Date.now() / 1000) + UNLIMITED_PROMO_HOLD_SECONDS,
+        startAt: Math.floor(Date.now() / 1000) + UNLIMITED_PROMO_HOLD_SECONDS,
+        paidCount: 0,
+      });
+      expect(institute.nextBillingDate!.getTime()).toBe(honorUntil.getTime());
+    });
+
+    it('rollingMonthlyFrom advances a stale anchor to the next future monthly boundary', () => {
+      const anchor = new Date(Date.now() - 70 * 24 * 60 * 60 * 1000);
+      const next = rollingMonthlyFrom(anchor);
+      expect(next.getTime()).toBeGreaterThan(Date.now());
+      expect(next.getTime()).toBeLessThanOrEqual(Date.now() + BILLING_PERIOD_MS);
+      // Whole number of periods past the anchor.
+      expect((next.getTime() - anchor.getTime()) % BILLING_PERIOD_MS).toBe(0);
+    });
+
+    it('unlimited 100%-off promo: shows the rolling monthly cycle, not the 10-year hold or a blank', async () => {
+      const parked = Math.floor(Date.now() / 1000) + UNLIMITED_PROMO_HOLD_SECONDS;
+      await PaymentRecord.create({
+        instituteId,
+        subtotal: 0,
+        discountAmount: 0,
+        taxAmount: { cgst: 0, sgst: 0, igst: 0 },
+        total: 0,
+        status: 'success',
+        timestamp: new Date(Date.now() - 70 * 24 * 60 * 60 * 1000),
+        billedTo: 'individual',
+        payer: { name: 'A', email: 'a@example.com', mobile: '9999999999' },
+        addressee: { line1: '1 St', city: 'Mumbai', state: 'Maharashtra', pin: '400001' },
+      });
+
+      const resolved = await resolveNextBillingDate(
+        { _id: instituteId, nextBillingDate: undefined, continuationStartsAt: undefined },
+        { chargeAt: parked, startAt: parked, paidCount: 0 },
+      );
+
+      expect(resolved).toBeDefined();
+      expect(resolved!.getTime()).toBeGreaterThan(Date.now());
+      expect(resolved!.getTime()).toBeLessThanOrEqual(Date.now() + BILLING_PERIOD_MS + 1000);
+    });
   });
 });

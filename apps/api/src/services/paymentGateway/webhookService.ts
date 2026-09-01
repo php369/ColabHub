@@ -3,7 +3,7 @@ import { PaymentRecord } from '../../models/PaymentRecord';
 import { RazorpayWebhookEvent } from '../../models/RazorpayWebhookEvent';
 import { User } from '../../models/User';
 import { getRazorpayGateway, isRazorpayBillable, UNLIMITED_PROMO_HOLD_SECONDS } from './razorpayGateway';
-import { GRACE_PERIOD_MS, beginAccessLockout, clearAccessLockout, restoredAccessState, applyAuthorizedContinuation, isFormerRazorpaySubscription } from './billingLifecycle';
+import { GRACE_PERIOD_MS, BILLING_PERIOD_MS, beginAccessLockout, clearAccessLockout, restoredAccessState, applyAuthorizedContinuation, isFormerRazorpaySubscription, resolveNextBillingDateSync } from './billingLifecycle';
 import { generateInvoiceForPayment } from './invoiceService';
 import { sendNotification } from '../notifications/notificationService';
 import { audit } from '../auditService';
@@ -280,6 +280,18 @@ export function isUnlimitedPromoHold(institute: Pick<IInstitute, 'appliedPromoCo
   return !!institute.appliedPromoCode && institute.promoEndsAfterPaidCount == null;
 }
 
+function applyNextBillingDateFromRazorpay(
+  institute: IInstitute,
+  sub: { charge_at?: number | null; start_at?: number; paid_count?: number },
+): void {
+  const resolved = resolveNextBillingDateSync(institute.nextBillingDate, {
+    chargeAt: sub.charge_at,
+    startAt: sub.start_at,
+    paidCount: sub.paid_count,
+  });
+  if (resolved) institute.nextBillingDate = resolved;
+}
+
 function planChangeMonthlyPaise(pr: NonNullable<IInstitute['pendingReplacement']>): number | undefined {
   if (pr.targetPlan === 'standard') return STANDARD_TIER_MONTHLY_PRICE_PAISE;
   return pr.targetPricePaise;
@@ -314,7 +326,7 @@ async function applyPlanChangeSwap(institute: IInstitute, sub: any): Promise<voi
   // A tier change never carries a promo across — the replacement sub was created without one.
   institute.appliedPromoCode = undefined;
   institute.promoEndsAfterPaidCount = undefined;
-  if (sub.charge_at) institute.nextBillingDate = new Date(sub.charge_at * 1000);
+  if (sub.charge_at || sub.start_at) applyNextBillingDateFromRazorpay(institute, sub);
 
   // A tier change never carries a promo across — recompute the cycle-2+ split from the new
   // plan's own monthly amount (same helper handleSubscriptionCharged uses for a promo expiry).
@@ -368,7 +380,11 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
   if (!institute) return;
   if (isFormerRazorpaySubscription(institute, sub.id)) return;
   if (institute.continuationSubscriptionId === sub.id) {
-    applyAuthorizedContinuation(institute, sub.id, sub.charge_at);
+    applyAuthorizedContinuation(institute, sub.id, {
+      chargeAt: sub.charge_at,
+      startAt: sub.start_at,
+      paidCount: sub.paid_count,
+    });
   }
 
   const isCycleOne = sub.paid_count === 1;
@@ -487,9 +503,7 @@ async function handleSubscriptionCharged(payload: any): Promise<void> {
     && institute.accessState !== 'suspended-non-payment';
   const isFirstEverAccessState = !institute.accessState && !isResume;
   institute.billingStatus = 'active';
-  if (sub.charge_at) {
-    institute.nextBillingDate = new Date(sub.charge_at * 1000);
-  }
+  if (sub.charge_at || sub.start_at) applyNextBillingDateFromRazorpay(institute, sub);
   institute.gracePeriodEndsAt = undefined;
   if (isContinuationFirstCharge) {
     institute.continuationStartsAt = undefined;
@@ -872,13 +886,9 @@ export async function deferUnlimitedPromoHold(institute: IInstitute): Promise<vo
   if (chargeSoon) {
     try {
       await gateway.updateSubscriptionStartAt(institute.razorpaySubscriptionId, targetStart);
-      const refreshed = await gateway.fetchSubscription(institute.razorpaySubscriptionId);
-      if (refreshed.chargeAt) {
-        await Institute.updateOne(
-          { _id: institute._id },
-          { $set: { nextBillingDate: new Date(refreshed.chargeAt * 1000) } },
-        );
-      }
+      // Leave nextBillingDate alone — pushing Razorpay's start_at out is not a cycle change.
+      // The display date is computed from payment history by resolveNextBillingDate (billing
+      // status), which also repairs any stale stored value.
       invalidateInstituteCache();
       return;
     } catch (error) {
@@ -989,15 +999,11 @@ export async function finalizeAuthorizedCheckout(subscriptionId: string, payment
   }
 
   await deferUnlimitedPromoHold(institute);
-  if (isUnlimitedPromoHold(institute) && institute.razorpaySubscriptionId) {
-    try {
-      const live = await getRazorpayGateway().fetchSubscription(institute.razorpaySubscriptionId);
-      if (live.chargeAt) {
-        institute.nextBillingDate = new Date(live.chargeAt * 1000);
-      }
-    } catch {
-      // GET /billing/status re-syncs on portal load.
-    }
+  // A 100%-off recurring promo never fires `subscription.charged`, so nothing later stamps a
+  // next-cycle date — seed the first rolling monthly cycle now. It's shown with a ₹0 amount;
+  // a blank date would read as "cancelled".
+  if (isUnlimitedPromoHold(institute) && !institute.nextBillingDate) {
+    institute.nextBillingDate = new Date(Date.now() + BILLING_PERIOD_MS);
   }
   await institute.save();
   invalidateInstituteCache();
@@ -1053,8 +1059,8 @@ async function handleZeroChargeMandate(payload: any): Promise<void> {
   const ok = await finalizeAuthorizedCheckout(sub.id, payment);
   if (!ok) return;
   const institute = await Institute.findOne({ razorpaySubscriptionId: sub.id });
-  if (institute && sub.charge_at) {
-    institute.nextBillingDate = new Date(sub.charge_at * 1000);
+  if (institute && (sub.charge_at || sub.start_at)) {
+    applyNextBillingDateFromRazorpay(institute, sub);
     await institute.save();
     invalidateInstituteCache();
   }

@@ -38,6 +38,7 @@ import {
   hasAuthorizedContinuation,
   canRequestResumeOrExport,
   isExportGrantActive,
+  resolveNextBillingDate,
 } from '../services/paymentGateway/billingLifecycle';
 import { checkoutPreviewRateLimiter, onboardingCheckoutRateLimiter } from '../middleware/userRateLimit';
 
@@ -316,13 +317,21 @@ router.get('/status', authenticate, authorize('admin', 'institute-admin'), async
   if (institute.razorpaySubscriptionId && !institute.cancelAtCycleEnd && !institute.continuationSubscriptionId) {
     try {
       const live = await getRazorpayGateway().fetchSubscription(institute.razorpaySubscriptionId);
-      if (live.chargeAt) {
-        nextBillingDate = new Date(live.chargeAt * 1000);
-        const storedMs = institute.nextBillingDate?.getTime();
-        if (storedMs !== nextBillingDate.getTime()) {
-          await Institute.updateOne({ _id: institute._id }, { $set: { nextBillingDate } });
-          invalidateInstituteCache();
+      const resolved = await resolveNextBillingDate(institute, {
+        chargeAt: live.chargeAt,
+        startAt: live.startAt,
+        paidCount: live.paidCount,
+      });
+      nextBillingDate = resolved;
+      const storedMs = institute.nextBillingDate?.getTime();
+      const resolvedMs = resolved?.getTime();
+      if (storedMs !== resolvedMs) {
+        if (resolved) {
+          await Institute.updateOne({ _id: institute._id }, { $set: { nextBillingDate: resolved } });
+        } else {
+          await Institute.updateOne({ _id: institute._id }, { $unset: { nextBillingDate: '' } });
         }
+        invalidateInstituteCache();
       }
     } catch (error) {
       logger.debug('Could not sync nextBillingDate from Razorpay', {

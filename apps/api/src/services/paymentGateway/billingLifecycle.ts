@@ -46,8 +46,111 @@ export const CONTINUATION_SKEW_MS = 6 * 60 * 60 * 1000;
 const CONTINUATION_START_FLOOR_SECONDS = 5 * 60;
 /** MD4: rolling monthly cycle — must stay aligned with checkoutService BILLING_PERIOD_SECONDS. */
 export const BILLING_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
+export const BILLING_PERIOD_SECONDS = BILLING_PERIOD_MS / 1000;
 /** Slack when deciding whether nextBillingDate is a real cycle end vs a deferred Razorpay charge_at. */
 const REASONABLE_CYCLE_SLACK_MS = 15 * 24 * 60 * 60 * 1000;
+/**
+ * Razorpay parks `charge_at` / `start_at` this far out for two intentional cases: an eNACH
+ * mandate's `charge_at` is the mandate end (10 years), and a 100%-off recurring promo delays
+ * `start_at` by `UNLIMITED_PROMO_HOLD_SECONDS`. A date beyond this threshold is one of those
+ * sentinels, never a real next cycle — even a long "N free months" promo stays well under it.
+ */
+const PARKED_DATE_THRESHOLD_MS = 2 * 365 * 24 * 60 * 60 * 1000;
+
+export interface RazorpayBillingAnchor {
+  chargeAt?: number | null;
+  startAt?: number;
+  paidCount?: number;
+}
+
+/**
+ * True when `date` is plausibly the *current* monthly cycle boundary: not parked years out
+ * (upper bound), and not a stale value from a cycle that already rolled over — a few days'
+ * overdue slack still counts as current (lower bound).
+ */
+export function isReasonableNextBillingDate(date: Date, nowMs = Date.now()): boolean {
+  const delta = date.getTime() - nowMs;
+  return delta > -REASONABLE_CYCLE_SLACK_MS && delta <= BILLING_PERIOD_MS + REASONABLE_CYCLE_SLACK_MS;
+}
+
+/** A date so far in the future it can only be a Razorpay mandate-end / promo-hold sentinel. */
+function isParkedFarFuture(date: Date, nowMs = Date.now()): boolean {
+  return date.getTime() - nowMs > PARKED_DATE_THRESHOLD_MS;
+}
+
+/** Rolling anniversary from Razorpay `start_at` + completed payments (MD4). */
+export function deriveNextBillingFromSubscriptionAnchor(anchor: RazorpayBillingAnchor): Date | undefined {
+  const startAt = anchor.startAt;
+  if (!startAt) return undefined;
+  const paidCount = anchor.paidCount ?? 0;
+  const unix = startAt + Math.max(0, paidCount - 1) * BILLING_PERIOD_SECONDS;
+  return new Date(unix * 1000);
+}
+
+/**
+ * Advance a fixed anchor date by whole billing periods until it lands in the future — the
+ * rolling monthly anniversary, used when Razorpay's own dates can't be trusted (a 100%-off
+ * recurring promo parks `start_at`/`charge_at` ~10 years out, and `subscription.charged`
+ * never fires to correct it).
+ */
+export function rollingMonthlyFrom(anchor: Date, nowMs = Date.now()): Date {
+  const anchorMs = anchor.getTime();
+  if (anchorMs > nowMs) return new Date(anchorMs);
+  const periods = Math.floor((nowMs - anchorMs) / BILLING_PERIOD_MS) + 1;
+  return new Date(anchorMs + periods * BILLING_PERIOD_MS);
+}
+
+/**
+ * Best next-cycle date from Razorpay subscription fields alone (no DB read). Rejects the parked
+ * mandate-end / promo-hold sentinels; returns undefined when nothing here is trustworthy, so
+ * the async `resolveNextBillingDate` can fall back to payment history.
+ */
+export function resolveNextBillingDateSync(
+  stored: Date | undefined,
+  anchor: RazorpayBillingAnchor | undefined,
+  nowMs = Date.now(),
+): Date | undefined {
+  if (anchor?.chargeAt) {
+    const fromCharge = new Date(anchor.chargeAt * 1000);
+    if (!isParkedFarFuture(fromCharge, nowMs)) return fromCharge;
+  }
+  if (stored && isReasonableNextBillingDate(stored, nowMs)) return stored;
+  const derived = anchor ? deriveNextBillingFromSubscriptionAnchor(anchor) : undefined;
+  if (derived && !isParkedFarFuture(derived, nowMs) && derived.getTime() > nowMs - REASONABLE_CYCLE_SLACK_MS) {
+    return derived;
+  }
+  return undefined;
+}
+
+/**
+ * Institute-facing next billing date for the billing portal. Prefers trustworthy Razorpay
+ * signals; when those are all parked far out — a 100%-off recurring promo, or an eNACH mandate
+ * whose `charge_at` is the mandate end — falls back to the rolling monthly anniversary of the
+ * first successful payment. That date is still shown (with a ₹0 amount for a 100%-off promo);
+ * a blank next-billing date reads as "cancelled", which is misleading.
+ */
+export async function resolveNextBillingDate(
+  institute: Pick<IInstitute, '_id' | 'nextBillingDate' | 'continuationStartsAt'>,
+  anchor?: RazorpayBillingAnchor,
+): Promise<Date | undefined> {
+  if (institute.continuationStartsAt && isReasonableNextBillingDate(institute.continuationStartsAt)) {
+    return institute.continuationStartsAt;
+  }
+
+  const fromSignals = resolveNextBillingDateSync(institute.nextBillingDate, anchor);
+  if (fromSignals) return fromSignals;
+
+  const firstPayment = await PaymentRecord.findOne(
+    { instituteId: institute._id, status: 'success' },
+    { timestamp: 1 },
+    { sort: { timestamp: 1 } },
+  ).lean();
+  if (firstPayment?.timestamp) {
+    return rollingMonthlyFrom(firstPayment.timestamp);
+  }
+
+  return institute.nextBillingDate;
+}
 
 /**
  * MD3/DNS: end of the first paid billing cycle (~1 month from first capture).
@@ -227,7 +330,7 @@ export function continuationStartUnix(honorUntil: Date, nowMs = Date.now()): num
 export function applyAuthorizedContinuation(
   institute: IInstitute,
   newSubscriptionId: string,
-  chargeAtUnix?: number | null,
+  anchor?: RazorpayBillingAnchor | number | null,
 ): void {
   if (institute.razorpaySubscriptionId && institute.razorpaySubscriptionId !== newSubscriptionId) {
     const former = institute.formerRazorpaySubscriptionIds ?? [];
@@ -237,9 +340,14 @@ export function applyAuthorizedContinuation(
   }
   institute.razorpaySubscriptionId = newSubscriptionId;
   institute.continuationSubscriptionId = undefined;
-  const start = chargeAtUnix
-    ? new Date(chargeAtUnix * 1000)
-    : institute.continuationStartsAt;
+  const billingAnchor: RazorpayBillingAnchor | undefined = typeof anchor === 'number'
+    ? { chargeAt: anchor }
+    : anchor ?? undefined;
+  const resolved = resolveNextBillingDateSync(
+    institute.continuationStartsAt ?? institute.nextBillingDate,
+    billingAnchor,
+  );
+  const start = resolved ?? institute.continuationStartsAt;
   if (start) {
     institute.continuationStartsAt = start;
     institute.nextBillingDate = start;

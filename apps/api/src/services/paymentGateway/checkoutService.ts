@@ -664,7 +664,11 @@ export async function confirmCheckout(instituteId: string): Promise<{ paymentCom
     try {
       const live = await getRazorpayGateway().fetchSubscription(institute.continuationSubscriptionId);
       if (isAuthorizedSubscriptionStatus(live.status)) {
-        applyAuthorizedContinuation(institute, institute.continuationSubscriptionId, live.chargeAt);
+        applyAuthorizedContinuation(institute, institute.continuationSubscriptionId, {
+          chargeAt: live.chargeAt,
+          startAt: live.startAt,
+          paidCount: live.paidCount,
+        });
         await institute.save();
         invalidateInstituteCache();
         return { paymentComplete: true, accessState: institute.accessState, continuation: true };
