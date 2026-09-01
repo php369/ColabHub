@@ -110,19 +110,23 @@ export function AuthCallbackPage() {
           guidance = 'We couldn\'t reach the server — this usually happens right after your device wakes up and the network is still reconnecting. Please check your connection and try again.';
           code = 'NETWORK_ERROR';
         } else if (err instanceof Error) {
-          try {
-            // Try to parse JSON error response
-            const errorData = JSON.parse(err.message);
-            if (errorData.error) {
-              errorMessage = 'Oops... You are not authorized to access this portal';
-              guidance = errorData.error.guidance;
-              code = errorData.error.code;
-              details = errorData.error.details;
-            }
-          } catch {
-            // If not JSON, use the error message directly if polite, or fallback
-            if (err.message.includes('authorized') || err.message.includes('eligible')) {
-              errorMessage = 'Oops... You are not authorized to access this portal';
+          // apiClient (utils/api.ts) attaches the structured fields straight onto the Error.
+          const apiErr = err as Error & { code?: string; guidance?: string; details?: unknown };
+          if (apiErr.code || apiErr.guidance) {
+            code = apiErr.code;
+            guidance = apiErr.guidance;
+            details = apiErr.details;
+          } else {
+            // Legacy path: a few callers still throw `new Error(JSON.stringify(responseBody))`.
+            try {
+              const errorData = JSON.parse(err.message);
+              if (errorData.error) {
+                guidance = errorData.error.guidance;
+                code = errorData.error.code;
+                details = errorData.error.details;
+              }
+            } catch {
+              // Not JSON and no structured fields — fall through to the generic messaging.
             }
           }
         }

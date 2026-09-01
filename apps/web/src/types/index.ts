@@ -186,6 +186,7 @@ export interface ApiResponse<T = any> {
   error?: {
     code: string;
     message: string;
+    guidance?: string;
     details?: any;
     retryAfterSeconds?: number;
     attemptsLeft?: number;

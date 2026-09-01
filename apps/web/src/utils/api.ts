@@ -5,6 +5,8 @@ import { sessionAuthority } from '../lib/sessionAuthority';
 type ApiClientError = Error & {
   status?: number;
   code?: string;
+  guidance?: string;
+  details?: any;
   retryAfterSeconds?: number;
   attemptsLeft?: number;
 };
@@ -84,6 +86,8 @@ class ApiClient {
         const err = new Error(data.error.message);
         (err as ApiClientError).status = response.status;
         (err as ApiClientError).code = data.error.code;
+        (err as ApiClientError).guidance = data.error.guidance;
+        (err as ApiClientError).details = data.error.details;
         (err as ApiClientError).retryAfterSeconds = data.error.retryAfterSeconds;
         (err as ApiClientError).attemptsLeft = data.error.attemptsLeft;
         throw err;
