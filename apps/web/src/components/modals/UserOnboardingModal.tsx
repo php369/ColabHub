@@ -228,6 +228,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     const [otpVerifyError, setOtpVerifyError] = useState<string | null>(null);
     const mobileVerified = !mobileGateActive || (verifiedNumber !== null && verifiedNumber === draft.mobileNumber);
     const [isChecked, setIsChecked] = useState(false);
+    // Terms/Privacy consent on the review step — a pure client-side gate, same
+    // as the institute-onboarding wizard's final-step checkbox (not persisted
+    // in the autosaved draft, so a restored mid-session draft re-asks).
+    const [agreedToTerms, setAgreedToTerms] = useState(false);
     const funnel = useFunnelStepTransition();
     // 'form' → 'success' (diploma-signing sequence) → 'leaving' (fade out, then
     // commit the updated user, which unmounts the modal and reveals the dashboard).
@@ -348,7 +352,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     };
 
     const getReviewErrors = (): Record<string, string> => {
-        return isChecked ? {} : { agreement: 'Confirm your details are accurate before continuing' };
+        const e: Record<string, string> = {};
+        if (!isChecked) e.agreement = 'Confirm your details are accurate before continuing';
+        if (!agreedToTerms) e.terms = 'Agree to the Terms of Service and Privacy Policy to continue';
+        return e;
     };
 
     const handleNext = () => {
@@ -411,7 +418,9 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
             return;
         }
         if (Object.keys(reviewErrors).length > 0) {
-            toast.error('Please confirm the details above are accurate');
+            toast.error(reviewErrors.terms && !reviewErrors.agreement
+                ? 'Please agree to the Terms of Service and Privacy Policy'
+                : 'Please confirm the details above before submitting');
             return;
         }
 
@@ -1026,6 +1035,43 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                             </span>
                                                         </div>
                                                         {!isChecked && <FieldError message={errors.agreement} className="ml-8" />}
+                                                        <div className="mt-3 flex items-start gap-2.5 border-t border-[#EAD9C4]/70 pt-3">
+                                                            <button
+                                                                type="button"
+                                                                role="checkbox"
+                                                                aria-checked={agreedToTerms}
+                                                                onClick={() => setAgreedToTerms((v) => !v)}
+                                                                className={cn(
+                                                                    'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B85C38]/40',
+                                                                    agreedToTerms ? 'border-[#B85C38] bg-[#B85C38]' : 'border-[#D8CDBB] bg-white',
+                                                                    errors.terms && !agreedToTerms && 'border-[#D26A55]'
+                                                                )}
+                                                            >
+                                                                {agreedToTerms && <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} />}
+                                                            </button>
+                                                            <span className="select-none text-xs font-semibold leading-snug text-[#5C554C]">
+                                                                I agree to the{' '}
+                                                                <Link
+                                                                    to="/terms"
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    className="font-bold text-[#B85C38] underline decoration-dotted underline-offset-2 hover:text-[#2E2A26]"
+                                                                >
+                                                                    Terms of Service
+                                                                </Link>{' '}
+                                                                and{' '}
+                                                                <Link
+                                                                    to="/privacy"
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    className="font-bold text-[#B85C38] underline decoration-dotted underline-offset-2 hover:text-[#2E2A26]"
+                                                                >
+                                                                    Privacy Policy
+                                                                </Link>.{' '}
+                                                                <span className="text-[#BE4D3A]">*</span>
+                                                            </span>
+                                                        </div>
+                                                        {!agreedToTerms && <FieldError message={errors.terms} className="ml-8" />}
                                                     </div>
 
                                                     <div className="flex justify-center">
