@@ -1,5 +1,4 @@
 import { useState, useMemo } from 'react';
-import { cn } from '../../utils/cn';
 import { Plus, CalendarClock, Brain, FolderOpen, RotateCw } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
@@ -148,7 +147,7 @@ export function FacultyProjectsPage() {
   }
 
   return (
-    <>
+    <StudentPageRoot>
       <PageHeader
         title="Project proposals"
         actions={
@@ -172,54 +171,54 @@ export function FacultyProjectsPage() {
         }
       />
 
-      <div className="lg:px-6 lg:pb-6">
-        <div className="mx-auto max-w-6xl space-y-6">
-          <div className={cn('flex w-full flex-col', projects.length === 0 ? 'flex-1 items-center justify-center' : 'flex-1')}>
-            {projects.length === 0 ? (
-                <EmptyState
-                  variant="empty"
-                  theme="indigo"
-                  size="lg"
-                  icon={FolderOpen}
-                  subtitle="Projects"
-                  title="No project proposals yet"
-                  description={
-                    hasActiveWindow
-                      ? 'The proposal window is open. Create your first project so students can discover and apply.'
-                      : 'The proposal window has closed for now. Your proposals will appear here once you create them in a future open window.'
-                  }
-                  action={hasActiveWindow ? (
-                    <Button onClick={handleOpenCreateModal}>
-                      <Plus className="mr-2 h-4 w-4" />
-                      Create proposal
-                    </Button>
-                  ) : undefined}
-                />
-            ) : (
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {projects.map((project, i) => (
-                  <div
-                    key={project._id}
-                    className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both motion-reduce:animate-none"
-                    style={{ animationDelay: `${Math.min(i, 8) * 60}ms`, animationDuration: '350ms' }}
-                  >
-                    <ProjectCard
-                      project={project}
-                      onEdit={handleEdit}
-                      onDelete={() => handleDelete(project)}
-                      onView={(p) => {
-                        setViewingProject(p);
-                        setShowDetailsModal(true);
-                      }}
-                      isProposalOpen={openTrackIds.has(project.trackId)}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
+      {projects.length === 0 ? (
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <EmptyState
+            variant="empty"
+            theme="indigo"
+            size="lg"
+            icon={FolderOpen}
+            subtitle="Projects"
+            title="No project proposals yet"
+            description={
+              hasActiveWindow
+                ? 'The proposal window is open. Create your first project so students can discover and apply.'
+                : 'The proposal window has closed for now. Your proposals will appear here once you create them in a future open window.'
+            }
+            action={hasActiveWindow ? (
+              <Button onClick={handleOpenCreateModal}>
+                <Plus className="mr-2 h-4 w-4" />
+                Create proposal
+              </Button>
+            ) : undefined}
+          />
+        </PageEmptyRegion>
+      ) : (
+        <div className="lg:px-6 lg:pb-6">
+          <div className="mx-auto max-w-6xl space-y-6">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {projects.map((project, i) => (
+                <div
+                  key={project._id}
+                  className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both motion-reduce:animate-none"
+                  style={{ animationDelay: `${Math.min(i, 8) * 60}ms`, animationDuration: '350ms' }}
+                >
+                  <ProjectCard
+                    project={project}
+                    onEdit={handleEdit}
+                    onDelete={() => handleDelete(project)}
+                    onView={(p) => {
+                      setViewingProject(p);
+                      setShowDetailsModal(true);
+                    }}
+                    isProposalOpen={openTrackIds.has(project.trackId)}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       <ProjectForm
         open={showModal}
@@ -246,7 +245,7 @@ export function FacultyProjectsPage() {
         destructive
         onConfirm={confirmDelete}
       />
-    </>
+    </StudentPageRoot>
   );
 }
 

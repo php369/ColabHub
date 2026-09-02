@@ -494,19 +494,17 @@ export function FacultyAssessmentPage() {
 
   if (roster.length === 0) {
     return (
-      <>
+      <StudentPageRoot>
         <PageHeader title="Assessment" icon={<Users className="w-6 h-6" />} />
-        <div className="lg:px-6 lg:pb-6">
-          <div className="mx-auto max-w-6xl">
-            <DashedEmptyRegion
-              size="lg"
-              icon={Users}
-              title="No students assigned yet"
-              description="When students are assigned to your projects, they will appear here for grading."
-            />
-          </div>
-        </div>
-      </>
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion
+            size="lg"
+            icon={Users}
+            title="No students assigned yet"
+            description="When students are assigned to your projects, they will appear here for grading."
+          />
+        </PageEmptyRegion>
+      </StudentPageRoot>
     );
   }
 

@@ -4,6 +4,7 @@ import { api } from '../../utils/api';
 import { useApiQuery } from '../../hooks/api/useApiQuery';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { PageEmptyRegion, StudentPageRoot } from '../../components/layout/PageEmptyRegion';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { useTermTracks } from '../coordinator/ControlPanel/hooks/useTermTracks';
@@ -37,6 +38,22 @@ export function ViewOnlyStudentPerformancePage() {
   );
   const studentRows = studentQuery.data ?? [];
 
+  if (!tracksLoading && trackOptions.length === 0) {
+    return (
+      <StudentPageRoot>
+        <PageHeader
+          title="Student Performance"
+          icon={<GraduationCap className="w-6 h-6" />}
+          iconVariant="bare"
+        />
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <EmptyState variant="not-yet-open" title="No active term"
+            description="There's no active term to show student performance for yet." />
+        </PageEmptyRegion>
+      </StudentPageRoot>
+    );
+  }
+
   return (
     <>
       <PageHeader
@@ -47,11 +64,7 @@ export function ViewOnlyStudentPerformancePage() {
 
       <div className="lg:px-6 lg:pb-6">
         <div className="max-w-6xl mx-auto space-y-6">
-          {!tracksLoading && trackOptions.length === 0 ? (
-            <EmptyState variant="not-yet-open" title="No active term"
-              description="There's no active term to show student performance for yet." />
-          ) : (
-            <>
+          <>
               <div className="space-y-2 max-w-md">
                 <label className="text-sm font-semibold text-textSecondary">Track</label>
                 <Select value={selectedTrackId} onValueChange={setSelectedTrackId}>
@@ -125,8 +138,7 @@ export function ViewOnlyStudentPerformancePage() {
                   </>
                 )}
               </section>
-            </>
-          )}
+          </>
         </div>
       </div>
     </>

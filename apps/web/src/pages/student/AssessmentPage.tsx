@@ -113,21 +113,19 @@ export function AssessmentPage() {
     return (
       <StudentPageRoot>
         <PageHeader title="Assessment" />
-        <div className="lg:px-6 lg:pb-6">
-          <div className="mx-auto max-w-6xl">
-            <DashedEmptyRegion
-              size="lg"
-              icon={Award}
-              title="Assessment unlocks after project assignment"
-              description="Complete your application and wait for faculty approval — then your assessment journey begins here."
-              action={
-                <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
-                  Go to Application
-                </Button>
-              }
-            />
-          </div>
-        </div>
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion
+            size="lg"
+            icon={Award}
+            title="Assessment unlocks after project assignment"
+            description="Complete your application and wait for faculty approval — then your assessment journey begins here."
+            action={
+              <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
+                Go to Application
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
       </StudentPageRoot>
     );
   }
@@ -136,16 +134,14 @@ export function AssessmentPage() {
     return (
       <StudentPageRoot>
         <PageHeader title="Assessment" />
-        <div className="lg:px-6 lg:pb-6">
-          <div className="mx-auto max-w-6xl">
-            <DashedEmptyRegion
-              size="lg"
-              icon={Clock}
-              title="Assessment structure pending"
-              description="Your track's assessment components haven't been configured yet."
-            />
-          </div>
-        </div>
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion
+            size="lg"
+            icon={Clock}
+            title="Assessment structure pending"
+            description="Your track's assessment components haven't been configured yet."
+          />
+        </PageEmptyRegion>
       </StudentPageRoot>
     );
   }
@@ -159,27 +155,25 @@ export function AssessmentPage() {
     return (
       <StudentPageRoot>
         <PageHeader title="Assessment" />
-        <div className="lg:px-6 lg:pb-6">
-          <div className="mx-auto max-w-6xl">
-            <DashedEmptyRegion
-              size="lg"
-              icon={Upload}
-              title="No submissions yet"
-              description={
-                loadingSubmissions
-                  ? 'Checking for submitted work…'
-                  : 'Once you submit work for evaluation, your grades and feedback will appear here.'
-              }
-              action={
-                !loadingSubmissions ? (
-                  <Button variant="primary" onClick={() => navigate('/dashboard/submission')}>
-                    Go to Submissions
-                  </Button>
-                ) : undefined
-              }
-            />
-          </div>
-        </div>
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion
+            size="lg"
+            icon={Upload}
+            title="No submissions yet"
+            description={
+              loadingSubmissions
+                ? 'Checking for submitted work…'
+                : 'Once you submit work for evaluation, your grades and feedback will appear here.'
+            }
+            action={
+              !loadingSubmissions ? (
+                <Button variant="primary" onClick={() => navigate('/dashboard/submission')}>
+                  Go to Submissions
+                </Button>
+              ) : undefined
+            }
+          />
+        </PageEmptyRegion>
       </StudentPageRoot>
     );
   }

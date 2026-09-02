@@ -5,6 +5,7 @@ import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { PageEmptyRegion } from '../../../components/layout/PageEmptyRegion';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { ProjectLineage } from '../../../components/common/ProjectLineage';
 import { useRevokeApplication, useOutgoingJoinRequests, useDecideJoinRequest } from './hooks';
@@ -51,9 +52,9 @@ export function MyApplications({ trackId, state, windowOpen, onBrowseProjects }:
     return <AcceptedProjectView project={acceptedProject} state={state} />;
   }
 
-  return (
-    <div className="space-y-4">
-      {pending.length === 0 && pendingJoinRequests.length === 0 && (
+  if (pending.length === 0 && pendingJoinRequests.length === 0) {
+    return (
+      <PageEmptyRegion variant="belowHeader" className="flex-1">
         <EmptyState
           variant="empty"
           size="sm"
@@ -67,7 +68,12 @@ export function MyApplications({ trackId, state, windowOpen, onBrowseProjects }:
             ) : undefined
           }
         />
-      )}
+      </PageEmptyRegion>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
 
       {pendingJoinRequests.map(r => (
         <SurfaceCard key={r._id} className="p-5">

@@ -73,7 +73,7 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
   }, [tab]);
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
+    <div className="flex min-h-0 flex-1 flex-col space-y-6 animate-in fade-in duration-500">
       {accepted && acceptedProject && (
         <SurfaceCard static className="border-success/40">
           <div className="flex items-center gap-3">
@@ -115,19 +115,21 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
         )}
       </div>
 
-      <div key={tab} className="animate-in fade-in slide-in-from-bottom-1 duration-200">
-        {tab === 'marketplace' && !accepted && (
-          <Marketplace trackId={trackId} state={state} windowOpen={windowOpen} />
-        )}
-        {tab === 'applications' && (
-          <MyApplications trackId={trackId} state={state} windowOpen={windowOpen} onBrowseProjects={() => setTab('marketplace')} />
-        )}
-        {tab === 'group' && state.group && (
-          <div className="space-y-6">
-            <GroupCard trackId={trackId} state={state} windowOpen={windowOpen} />
-            <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} />
-          </div>
-        )}
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div key={tab} className="flex min-h-0 flex-1 flex-col animate-in fade-in slide-in-from-bottom-1 duration-200">
+          {tab === 'marketplace' && !accepted && (
+            <Marketplace trackId={trackId} state={state} windowOpen={windowOpen} />
+          )}
+          {tab === 'applications' && (
+            <MyApplications trackId={trackId} state={state} windowOpen={windowOpen} onBrowseProjects={() => setTab('marketplace')} />
+          )}
+          {tab === 'group' && state.group && (
+            <div className="space-y-6">
+              <GroupCard trackId={trackId} state={state} windowOpen={windowOpen} />
+              <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} />
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ import {
 import { SkeletonList } from '../../../components/ui/skeletons';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
+import { PageEmptyRegion } from '../../../components/layout/PageEmptyRegion';
 import { toastAfterClose } from '../../../hooks/ui/toastAfterClose';
 
 interface CarryForwardMember {
@@ -87,18 +88,20 @@ export function CarryForwardPanel() {
   const decided = (requests ?? []).filter(r => r.status !== 'pending');
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col">
       {isLoading ? (
         <SkeletonList count={2} />
       ) : pending.length === 0 && decided.length === 0 ? (
-        <DashedEmptyRegion
-          size="lg"
-          icon={History}
-          title="No continuation requests yet"
-          description="When a former student asks to carry a completed project into this term, it will appear here."
-        />
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion
+            size="lg"
+            icon={History}
+            title="No continuation requests yet"
+            description="When a former student asks to carry a completed project into this term, it will appear here."
+          />
+        </PageEmptyRegion>
       ) : (
-        <>
+        <div className="space-y-4">
           <div className="flex items-center gap-2">
             <History className="h-5 w-5 text-primary" />
             <h2 className="text-lg font-semibold text-text">Carry-forward requests</h2>
@@ -161,7 +164,7 @@ export function CarryForwardPanel() {
           ))}
         </div>
       )}
-        </>
+        </div>
       )}
 
       <Dialog open={decision !== null} onOpenChange={v => !v && setDecision(null)}>

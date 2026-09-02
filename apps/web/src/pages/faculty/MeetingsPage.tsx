@@ -270,7 +270,7 @@ export function FacultyMeetingsPage() {
   }
 
   return (
-    <>
+    <StudentPageRoot>
       <PageHeader
         title="Meetings & Logs"
         description="Manage your schedule and review student MoM submissions"
@@ -281,8 +281,8 @@ export function FacultyMeetingsPage() {
         }
       />
 
-      <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex min-h-0 flex-1 flex-col lg:px-6 lg:pb-6">
+        <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col space-y-6">
       {/* Incoming meeting requests — absorbed from the retired application-phase "Meeting requests" tab */}
       {pendingRequests.length > 0 && (
         <div className="space-y-3">
@@ -321,7 +321,7 @@ export function FacultyMeetingsPage() {
         </Card>
       )}
 
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'meetings' | 'logs' | 'settings')} className="w-full">
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'meetings' | 'logs' | 'settings')} className="flex min-h-0 w-full flex-1 flex-col">
         <TabsList className="grid w-full grid-cols-3 lg:w-[520px] mb-8 p-1 bg-surfaceAlt rounded-xl">
           <TabsTrigger value="meetings" className="data-[state=active]:bg-surface data-[state=active]:shadow-sm rounded-lg">Schedule</TabsTrigger>
           <TabsTrigger value="logs" className="data-[state=active]:bg-surface data-[state=active]:shadow-sm rounded-lg">
@@ -332,7 +332,7 @@ export function FacultyMeetingsPage() {
         </TabsList>
 
         <AnimatePresence mode="wait">
-          <TabsContent key="meetings" value="meetings" className="space-y-6 focus-visible:outline-none">
+          <TabsContent key="meetings" value="meetings" className="flex min-h-0 flex-1 flex-col space-y-6 focus-visible:outline-none">
             <div className="flex items-center gap-4 border-b border-border pb-4 overflow-x-auto">
               <div className="flex gap-2">
                 {(['upcoming', 'past'] as const).map((tab) => (
@@ -348,8 +348,10 @@ export function FacultyMeetingsPage() {
 
             {meetingsSubTab === 'upcoming' ? (
               upcoming.length === 0 ? (
-                <EmptyState variant="empty" theme="cyan" icon={Calendar} title="No scheduled meetings" description="Schedule a meeting to check in with your students."
-                  action={<Button variant="primary" onClick={() => setShowScheduleModal(true)}><Plus className="w-4 h-4 mr-2" />Schedule meeting</Button>} />
+                <PageEmptyRegion variant="belowHeader" className="flex-1">
+                  <EmptyState variant="empty" theme="cyan" icon={Calendar} title="No scheduled meetings" description="Schedule a meeting to check in with your students."
+                    action={<Button variant="primary" onClick={() => setShowScheduleModal(true)}><Plus className="w-4 h-4 mr-2" />Schedule meeting</Button>} />
+                </PageEmptyRegion>
               ) : (
                 <div className="space-y-3">
                   {upcoming.map((meeting) => (
@@ -405,7 +407,9 @@ export function FacultyMeetingsPage() {
               )
             ) : (
               past.length === 0 ? (
-                <EmptyState variant="empty" theme="slate" icon={Clock} title="No past meetings" description="Approved and cancelled meetings will appear here." />
+                <PageEmptyRegion variant="belowHeader" className="flex-1">
+                  <EmptyState variant="empty" theme="slate" icon={Clock} title="No past meetings" description="Approved and cancelled meetings will appear here." />
+                </PageEmptyRegion>
               ) : (
                 <div className="divide-y divide-border rounded-lg border border-border">
                   {past.map((meeting) => (
@@ -431,7 +435,7 @@ export function FacultyMeetingsPage() {
             )}
           </TabsContent>
 
-          <TabsContent key="logs" value="logs" className="space-y-6 focus-visible:outline-none">
+          <TabsContent key="logs" value="logs" className="flex min-h-0 flex-1 flex-col space-y-6 focus-visible:outline-none">
             <div className="flex items-center gap-4 border-b border-border pb-4 overflow-x-auto">
               <div className="flex shrink-0 gap-2">
                 <button onClick={() => setLogsSubTab('pending')} className={cn("px-4 py-2 text-sm font-medium rounded-full transition-all border whitespace-nowrap",
@@ -447,7 +451,9 @@ export function FacultyMeetingsPage() {
 
             {logsSubTab === 'pending' ? (
               pendingLogs.length === 0 ? (
-                <EmptyState variant="empty" theme="emerald" icon={CheckCircle} title="All caught up" description="No MoM submissions are pending review." />
+                <PageEmptyRegion variant="belowHeader" className="flex-1">
+                  <EmptyState variant="empty" theme="emerald" icon={CheckCircle} title="All caught up" description="No MoM submissions are pending review." />
+                </PageEmptyRegion>
               ) : (
                 <div className="grid gap-4">
                   {pendingLogs.map((log) => (
@@ -474,7 +480,9 @@ export function FacultyMeetingsPage() {
               )
             ) : (
               approvedLogs.length === 0 ? (
-                <EmptyState variant="empty" theme="emerald" icon={CheckCircle} title="No approved logs" description="Approved MoM submissions will appear here." />
+                <PageEmptyRegion variant="belowHeader" className="flex-1">
+                  <EmptyState variant="empty" theme="emerald" icon={CheckCircle} title="No approved logs" description="Approved MoM submissions will appear here." />
+                </PageEmptyRegion>
               ) : (
                 <div className="grid gap-4">
                   {approvedLogs.map((log) => (
@@ -788,7 +796,7 @@ export function FacultyMeetingsPage() {
           onClose={() => setMomViewer(null)}
         />
       )}
-    </>
+    </StudentPageRoot>
   );
 }
 

@@ -4,6 +4,7 @@ import { Avatar } from '../../../components/ui/Avatar';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { PageEmptyRegion } from '../../../components/layout/PageEmptyRegion';
 import { Input } from '../../../components/ui/Input';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -81,7 +82,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
   const hasActiveFilters = activeFilterCount > 0 || q.trim().length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="flex min-h-0 flex-1 flex-col space-y-6">
       <div className="space-y-3">
         {/* R47: search stays inline at every width; the department/availability/sort
             dropdowns are visible inline only at xl:+ — below that they collapse into
@@ -304,29 +305,31 @@ export function Marketplace({ trackId, state, windowOpen }: {
       </div>
 
       {market && market.faculty.length === 0 && (
-        hasActiveFilters ? (
-          <EmptyState
-            variant="filtered-out"
-            size="sm"
-            title="No projects match your filters"
-            description="Try a different search term or clear the department/availability filters."
-            action={
-              <Button
-                variant="outline"
-                onClick={() => { setQ(''); setDepartment(''); setAvailability(''); setSort('faculty'); }}
-              >
-                Clear filters
-              </Button>
-            }
-          />
-        ) : (
-          <EmptyState
-            variant="empty"
-            size="sm"
-            title="No projects posted yet"
-            description="Faculty haven't listed any projects for this track yet — check back soon."
-          />
-        )
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          {hasActiveFilters ? (
+            <EmptyState
+              variant="filtered-out"
+              size="sm"
+              title="No projects match your filters"
+              description="Try a different search term or clear the department/availability filters."
+              action={
+                <Button
+                  variant="outline"
+                  onClick={() => { setQ(''); setDepartment(''); setAvailability(''); setSort('faculty'); }}
+                >
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              variant="empty"
+              size="sm"
+              title="No projects posted yet"
+              description="Faculty haven't listed any projects for this track yet — check back soon."
+            />
+          )}
+        </PageEmptyRegion>
       )}
 
       <ApplicationFormDialog

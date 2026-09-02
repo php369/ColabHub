@@ -264,21 +264,19 @@ export function SubmissionPage() {
     return (
       <StudentPageRoot>
         <PageHeader title="Submissions" icon={<Shield className="w-6 h-6" />} />
-        <div className="lg:px-6 lg:pb-6">
-          <div className="mx-auto max-w-6xl">
-            <DashedEmptyRegion
-              size="lg"
-              icon={FileUp}
-              title="Complete your application first"
-              description="You need an approved project assignment before you can submit work."
-              action={
-                <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
-                  Go to Application
-                </Button>
-              }
-            />
-          </div>
-        </div>
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion
+            size="lg"
+            icon={FileUp}
+            title="Complete your application first"
+            description="You need an approved project assignment before you can submit work."
+            action={
+              <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
+                Go to Application
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
       </StudentPageRoot>
     );
   }
@@ -287,16 +285,14 @@ export function SubmissionPage() {
     return (
       <StudentPageRoot>
         <PageHeader title="Submissions" icon={<Shield className="w-6 h-6" />} />
-        <div className="lg:px-6 lg:pb-6">
-          <div className="mx-auto max-w-6xl">
-            <DashedEmptyRegion
-              size="lg"
-              icon={FileUp}
-              title="Submission structure pending"
-              description="Your track's assessment components haven't been configured yet. Check back once your coordinator finalises the term's assessment structure."
-            />
-          </div>
-        </div>
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion
+            size="lg"
+            icon={FileUp}
+            title="Submission structure pending"
+            description="Your track's assessment components haven't been configured yet. Check back once your coordinator finalises the term's assessment structure."
+          />
+        </PageEmptyRegion>
       </StudentPageRoot>
     );
   }

@@ -273,11 +273,11 @@ export function FacultyApplicationsPage() {
   }
 
   return (
-    <>
+    <StudentPageRoot>
       <PageHeader title="Applications" />
 
-      <div className="lg:px-6 lg:pb-6">
-        <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex min-h-0 flex-1 flex-col lg:px-6 lg:pb-6">
+        <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col space-y-6">
           <div className="relative border-b border-border">
             <div ref={scrollRef} className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-2">
               {tabs.map(t => (
@@ -304,12 +304,24 @@ export function FacultyApplicationsPage() {
             )}
           </div>
 
-          {tab === 'join-requests' && <FacultyJoinRequestsPanel />}
-          {tab === 'extensions' && <ExtensionRequestsPanel myProjects={myProjects ?? []} />}
-          {tab === 'carry-forward' && <CarryForwardPanel />}
+          {tab === 'join-requests' && (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <FacultyJoinRequestsPanel />
+            </div>
+          )}
+          {tab === 'extensions' && (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <ExtensionRequestsPanel myProjects={myProjects ?? []} />
+            </div>
+          )}
+          {tab === 'carry-forward' && (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <CarryForwardPanel />
+            </div>
+          )}
 
           {tab === 'applications' && (
-            <>
+            <div className="flex min-h-0 flex-1 flex-col space-y-6">
               {showApplicationsFilters && (
                 <SurfaceCard static className="border-border/80 bg-surfaceAlt/40 p-4">
                 <div className="flex items-center gap-3">
@@ -397,20 +409,22 @@ export function FacultyApplicationsPage() {
               )}
 
               {filtered.length === 0 && (
-                <DashedEmptyRegion
-                  size="lg"
-                  variant={hasFilters ? 'filtered-out' : 'empty'}
-                  icon={hasFilters ? undefined : Inbox}
-                  title={hasFilters ? 'No applications match your filters' : 'No applications yet'}
-                  description={hasFilters
-                    ? 'Try adjusting your search or filters, or clear them to see all applications.'
-                    : 'When students apply to your projects, they will appear here for you to review.'}
-                  action={hasFilters ? (
-                    <Button variant="outline" onClick={() => { setQ(''); setStatus('all'); setProjectFilter(''); }}>
-                      Clear filters
-                    </Button>
-                  ) : undefined}
-                />
+                <PageEmptyRegion variant="belowHeader" className="flex-1">
+                  <DashedEmptyRegion
+                    size="lg"
+                    variant={hasFilters ? 'filtered-out' : 'empty'}
+                    icon={hasFilters ? undefined : Inbox}
+                    title={hasFilters ? 'No applications match your filters' : 'No applications yet'}
+                    description={hasFilters
+                      ? 'Try adjusting your search or filters, or clear them to see all applications.'
+                      : 'When students apply to your projects, they will appear here for you to review.'}
+                    action={hasFilters ? (
+                      <Button variant="outline" onClick={() => { setQ(''); setStatus('all'); setProjectFilter(''); }}>
+                        Clear filters
+                      </Button>
+                    ) : undefined}
+                  />
+                </PageEmptyRegion>
               )}
 
               <div className="space-y-3">
@@ -424,7 +438,7 @@ export function FacultyApplicationsPage() {
                   />
                 ))}
               </div>
-            </>
+            </div>
           )}
         </div>
       </div>
@@ -467,7 +481,7 @@ export function FacultyApplicationsPage() {
           onClose={() => setPickTarget(null)}
         />
       )}
-    </>
+    </StudentPageRoot>
   );
 }
 

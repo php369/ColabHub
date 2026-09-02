@@ -14,6 +14,7 @@ import {
 } from '../../../components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select';
 import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
+import { PageEmptyRegion } from '../../../components/layout/PageEmptyRegion';
 
 interface ExtensionRequest {
   _id: string;
@@ -87,21 +88,23 @@ export function ExtensionRequestsPanel({ myProjects }: {
   const valid = projectId && Number(requestedMaxSize) >= 2 && reason.trim().length >= 10;
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col">
       {!requests?.length ? (
-        <DashedEmptyRegion
-          size="lg"
-          icon={Maximize2}
-          title="No extension requests yet"
-          description="Use one when a group needs to grow beyond the track's member cap."
-          action={assignedProjects.length > 0 ? (
-            <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
-              <Plus className="mr-1 h-4 w-4" /> New request
-            </Button>
-          ) : undefined}
-        />
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion
+            size="lg"
+            icon={Maximize2}
+            title="No extension requests yet"
+            description="Use one when a group needs to grow beyond the track's member cap."
+            action={assignedProjects.length > 0 ? (
+              <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
+                <Plus className="mr-1 h-4 w-4" /> New request
+              </Button>
+            ) : undefined}
+          />
+        </PageEmptyRegion>
       ) : (
-        <>
+        <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Maximize2 className="h-5 w-5 text-primary" />
@@ -132,7 +135,7 @@ export function ExtensionRequestsPanel({ myProjects }: {
               </div>
             </SurfaceCard>
           ))}
-        </>
+        </div>
       )}
 
       <Dialog open={creating} onOpenChange={v => !v && setCreating(false)}>

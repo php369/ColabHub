@@ -205,21 +205,19 @@ export function MeetingsPage() {
     return (
       <StudentPageRoot>
         <PageHeader title="Meetings" />
-        <div className="lg:px-6 lg:pb-6">
-          <div className="mx-auto max-w-6xl">
-            <DashedEmptyRegion
-              size="lg"
-              icon={Calendar}
-              title="Meetings unlock after project assignment"
-              description="Once you're assigned a project (and in a group, for internal meetings), you can schedule faculty syncs and group meets here."
-              action={
-                <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
-                  Go to Application
-                </Button>
-              }
-            />
-          </div>
-        </div>
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion
+            size="lg"
+            icon={Calendar}
+            title="Meetings unlock after project assignment"
+            description="Once you're assigned a project (and in a group, for internal meetings), you can schedule faculty syncs and group meets here."
+            action={
+              <Button variant="primary" onClick={() => navigate('/dashboard/application')}>
+                Go to Application
+              </Button>
+            }
+          />
+        </PageEmptyRegion>
       </StudentPageRoot>
     );
   }

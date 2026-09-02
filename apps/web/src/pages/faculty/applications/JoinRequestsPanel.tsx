@@ -5,6 +5,7 @@ import { api } from '../../../utils/api';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
 import { DashedEmptyRegion } from '../../../components/ui/DashedEmptyRegion';
+import { PageEmptyRegion } from '../../../components/layout/PageEmptyRegion';
 import { toastAfterClose } from '../../../hooks/ui/toastAfterClose';
 
 interface FacultyJoinRequest {
@@ -61,16 +62,18 @@ export function FacultyJoinRequestsPanel() {
   });
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col">
       {!isLoading && !requests?.length ? (
-        <DashedEmptyRegion
-          size="lg"
-          icon={UserCheck}
-          title="Nothing waiting on you"
-          description="Once one of your assigned projects has a member vacancy, students requesting to join will need your approval here."
-        />
+        <PageEmptyRegion variant="belowHeader" className="flex-1">
+          <DashedEmptyRegion
+            size="lg"
+            icon={UserCheck}
+            title="Nothing waiting on you"
+            description="Once one of your assigned projects has a member vacancy, students requesting to join will need your approval here."
+          />
+        </PageEmptyRegion>
       ) : (
-        <>
+        <div className="space-y-4">
           <div className="flex items-center gap-2">
             <UserCheck className="h-5 w-5 text-primary" />
             <h2 className="text-lg font-semibold text-text">Join requests</h2>
@@ -110,7 +113,7 @@ export function FacultyJoinRequestsPanel() {
               </div>
             </SurfaceCard>
           ))}
-        </>
+        </div>
       )}
     </div>
   );
