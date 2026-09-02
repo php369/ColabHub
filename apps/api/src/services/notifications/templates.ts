@@ -732,16 +732,25 @@ registerSimple('window.opened',
   d => d.reopened === 'true'
     ? `${d.trackLabel}: ${d.phaseLabel} window has reopened`
     : `${d.trackLabel}: ${d.phaseLabel} window is open`,
-  d => `The ${String(d.phaseLabel).toLowerCase()} window for ${d.trackLabel} `
+  d => `The ${d.phaseLabel} window for ${d.trackLabel} `
     + (d.reopened === 'true' ? 'has reopened and is accepting entries again' : 'is now open')
     + (d.closesAt ? `, closing ${formatDateTime(d.closesAt)}` : '')
     + `.`);
 
 registerSimple('window.closed',
   d => `${d.trackLabel}: ${d.phaseLabel} window has closed`,
-  d => `The ${String(d.phaseLabel).toLowerCase()} window for ${d.trackLabel} closed`
+  d => `The ${d.phaseLabel} window for ${d.trackLabel} closed`
     + (d.closedAt ? ` on ${formatDateTime(d.closedAt)}` : '')
     + `. Contact your coordinator or administrator if you need assistance.`);
+
+registerSimple('window.reschedule',
+  d => d.extended === 'true'
+    ? `${d.trackLabel}: ${d.phaseLabel} window extended`
+    : `${d.trackLabel}: ${d.phaseLabel} deadline moved earlier`,
+  d => `The ${d.phaseLabel} window for ${d.trackLabel} now closes `
+    + `${formatDateTime(d.newEndAt)}`
+    + (d.previousEndAt ? ` (was ${formatDateTime(d.previousEndAt)})` : '')
+    + `.`);
 
 // ---------------------------------------------------------------------------
 // Account lifecycle (Batch 2, point 12) — sent once, when a user finishes the

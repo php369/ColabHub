@@ -23,6 +23,7 @@ import {
   reopenWindow,
 } from '../services/windowSchedulingService';
 import { getTrackHealth } from '../services/trackHealthService';
+import { notifyWindowRescheduled } from '../services/windowTransitionNotifyService';
 import mongoose from 'mongoose';
 
 const router: Router = Router();
@@ -278,6 +279,8 @@ router.put('/windows/:id', authenticate, isCoordinatorOrAdmin, async (req: Reque
 
     // Editing corrects the CURRENT run in place; it never archives a run. Only
     // the explicit /reopen action does that.
+    const prevStart = window.startDate;
+    const prevEnd = window.endDate;
     const nextStart = startDate ? new Date(startDate) : window.startDate;
     const nextEnd = endDate ? new Date(endDate) : window.endDate;
 
@@ -295,11 +298,26 @@ router.put('/windows/:id', authenticate, isCoordinatorOrAdmin, async (req: Reque
 
     await window.save();
 
+    await audit({
+      req,
+      action: 'window.edit',
+      entity: 'Window',
+      entityId: window._id,
+      before: { startDate: prevStart, endDate: prevEnd },
+      after: { startDate: window.startDate, endDate: window.endDate },
+      termId: window.termId,
+    });
+
     res.json({
       success: true,
       message: 'Window updated successfully',
       data: window
     });
+
+    // Point 4 follow-up: tell an open window's audience its deadline moved.
+    // Fire-and-forget after the response — never blocks the coordinator's save,
+    // no-ops unless the window is open and its end time actually changed.
+    void notifyWindowRescheduled(window._id, prevEnd);
   } catch (error: any) {
     const scheduling = schedulingErrorResponse(error);
     if (scheduling) {

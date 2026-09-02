@@ -170,8 +170,9 @@ const EVENT_GROUPS: EventGroup[] = [
     title: 'Deadlines & windows',
     blurb: 'Window openings and closings, deadline reminders, and continuation requests.',
     events: [
-      { key: 'window.opened', title: 'Window opened', when: 'A track’s proposal, application, submission, or assessment window opens — sent only to that window’s applicable audience.' },
+      { key: 'window.opened', title: 'Window opened', when: 'A track’s proposal, application, submission, or assessment window opens (or reopens) — sent only to that window’s applicable audience.' },
       { key: 'window.closed', title: 'Window closed', when: 'That window closes — same targeted audience.' },
+      { key: 'window.reschedule', title: 'Window deadline changed', when: 'An open window’s end time is edited to another time.' },
       { key: 'reminder.deadline', title: 'Deadline reminder', when: 'A submission window is closing.' },
       { key: 'extension.decided', title: 'Extension decided', when: 'A group-size extension is approved or declined.' },
       { key: 'carry-forward.received', title: 'Continuation received', when: 'A carry-forward request arrives.' },

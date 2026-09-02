@@ -10,16 +10,21 @@ import { sendNotification } from './notifications/notificationService';
 import { logger } from '../utils/logger';
 
 /**
- * Batch 2, point 4 — announce a track's window opening / closing to the people
- * it actually affects, in-app and by email.
+ * Batch 2, point 4 — announce a track's window opening / closing / rescheduling
+ * to the people it actually affects, in-app and by email.
  *
- * Runs as its own cron job (worker/jobs.ts), never from `updateWindowStatuses`
- * — that is called from request paths several times per page load. Detection is
- * edge-free: query on dates + a per-run dedupe marker (an existing Notification
- * row carrying the same `data.runKey`), so a missed tick or a restart is
- * harmless and nothing double-sends. `runKey` is keyed on the run's own
- * start/end ISO timestamp, which is immutable per run — a reopen archives the
- * finished run and takes fresh dates, so it gets fresh keys automatically.
+ * Open + close run as a cron job (worker/jobs.ts), never from
+ * `updateWindowStatuses` — that is called from request paths several times per
+ * page load. Detection is edge-free: query on dates + a per-run dedupe marker
+ * (an existing Notification row carrying the same `data.runKey`), so a missed
+ * tick or a restart is harmless and nothing double-sends. `runKey` is keyed on
+ * the run's own start/end ISO timestamp, which is immutable per run — a reopen
+ * archives the finished run and takes fresh dates, so it gets fresh keys.
+ *
+ * "Rescheduled" is the one case the cron can't see (an open window's end time
+ * changing to another future time leaves no date edge), so it is dispatched
+ * straight from the edit route — a single deliberate admin action, fire-and-
+ * forget after the response.
  *
  * The RECENT_MS bound means a window that transitioned during a long outage is
  * simply not announced days later, and it caps the steady-state scan to a
@@ -95,6 +100,28 @@ async function audienceFor(window: WindowLike, instituteId: string | null): Prom
   return enrollments.map((e) => e.userId);
 }
 
+/** Send one templated notification to every applicable recipient, deduped on runKey. */
+async function fanOutToAudience(
+  audience: mongoose.Types.ObjectId[],
+  templateKey: string,
+  data: Record<string, string>,
+  runKey: string,
+  label: string,
+): Promise<number> {
+  let sent = 0;
+  for (const userId of audience) {
+    try {
+      const already = await Notification.exists({ userId, templateKey, 'data.runKey': runKey });
+      if (already) continue;
+      await sendNotification({ userId, templateKey, data });
+      sent++;
+    } catch (error) {
+      logger.error(`${label} notify failed for user ${userId}:`, error);
+    }
+  }
+  return sent;
+}
+
 async function fanOut(window: WindowLike, event: 'opened' | 'closed'): Promise<number> {
   const runAt = event === 'opened' ? window.startDate : window.endDate;
   const runKey = `${window._id}:${runAt.toISOString()}:${event}`;
@@ -119,18 +146,45 @@ async function fanOut(window: WindowLike, event: 'opened' | 'closed'): Promise<n
         }
       : { trackLabel: ctx.trackLabel, phaseLabel: ctx.phaseLabel, closedAt: window.endDate.toISOString(), runKey };
 
-  let sent = 0;
-  for (const userId of audience) {
-    try {
-      const already = await Notification.exists({ userId, templateKey, 'data.runKey': runKey });
-      if (already) continue;
-      await sendNotification({ userId, templateKey, data });
-      sent++;
-    } catch (error) {
-      logger.error(`window.${event} notify failed for user ${userId} / window ${window._id}:`, error);
-    }
-  }
-  return sent;
+  return fanOutToAudience(audience, templateKey, data, runKey, `window.${event}`);
+}
+
+/**
+ * Fired from `PUT /control/windows/:id` when an OPEN window's end time is
+ * changed to another future time — the cron sees no edge for this. No-ops for
+ * an unchanged end date, a not-yet-open window (page still gated), or an edit
+ * that pushes the end into the past (the cron's `window.closed` covers that).
+ */
+export async function notifyWindowRescheduled(
+  windowId: string | mongoose.Types.ObjectId,
+  previousEndDate: Date,
+): Promise<{ sent: number }> {
+  const window = await Window.findById(windowId)
+    .select('windowType componentKey trackId startDate endDate previousRuns')
+    .lean();
+  if (!window) return { sent: 0 };
+
+  const now = new Date();
+  const nowOpen = window.startDate <= now && window.endDate > now;
+  const endChanged = +new Date(previousEndDate) !== +window.endDate;
+  if (!nowOpen || !endChanged) return { sent: 0 };
+
+  const runKey = `${window._id}:${window.endDate.toISOString()}:reschedule`;
+  const ctx = await resolveTrackContext(window as WindowLike);
+  const audience = await audienceFor(window as WindowLike, ctx.instituteId);
+  if (audience.length === 0) return { sent: 0 };
+
+  const data = {
+    trackLabel: ctx.trackLabel,
+    phaseLabel: ctx.phaseLabel,
+    previousEndAt: new Date(previousEndDate).toISOString(),
+    newEndAt: window.endDate.toISOString(),
+    extended: String(window.endDate > new Date(previousEndDate)),
+    runKey,
+  };
+  const sent = await fanOutToAudience(audience, 'window.reschedule', data, runKey, 'window.reschedule');
+  if (sent > 0) logger.info(`Window reschedule notifications: ${sent} sent for window ${window._id}`);
+  return { sent };
 }
 
 export async function runWindowTransitionNotifications(): Promise<{ opened: number; closed: number }> {

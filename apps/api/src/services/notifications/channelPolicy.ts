@@ -69,6 +69,7 @@ const EMAIL_DEFAULT = new Set([
 const LIFECYCLE_BOTH_DEFAULT = new Set([
   'window.opened',
   'window.closed',
+  'window.reschedule',
   'user.onboarding-complete',
 ]);
 
