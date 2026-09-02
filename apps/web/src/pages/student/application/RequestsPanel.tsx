@@ -37,6 +37,9 @@ export function JoinRequestsPanel({ trackId, windowOpen }: { trackId: string; wi
   const { data: incoming } = useIncomingJoinRequests();
   const { data: outgoing } = useOutgoingJoinRequests(trackId);
   const decide = useDecideJoinRequest();
+  const acting = decide.isPending ? decide.variables : undefined;
+  const isActing = (id: string, action: 'accept' | 'decline' | 'cancel') =>
+    acting?.id === id && acting.action === action;
 
   const hasAny = (incoming?.length ?? 0) + (outgoing?.length ?? 0) > 0;
   if (!hasAny) return null;
@@ -64,6 +67,7 @@ export function JoinRequestsPanel({ trackId, windowOpen }: { trackId: string; wi
                   <Button
                     size="sm"
                     variant="primary"
+                    loading={isActing(r._id, 'accept')}
                     disabled={!windowOpen || decide.isPending}
                     onClick={() => decide.mutate({ id: r._id, action: 'accept' })}
                   >
@@ -72,6 +76,7 @@ export function JoinRequestsPanel({ trackId, windowOpen }: { trackId: string; wi
                   <Button
                     size="sm"
                     variant="outline"
+                    loading={isActing(r._id, 'decline')}
                     disabled={decide.isPending}
                     onClick={() => decide.mutate({ id: r._id, action: 'decline' })}
                   >
@@ -109,6 +114,7 @@ export function JoinRequestsPanel({ trackId, windowOpen }: { trackId: string; wi
                   <Button
                     size="sm"
                     variant="outline"
+                    loading={isActing(r._id, 'cancel')}
                     disabled={decide.isPending}
                     onClick={() => decide.mutate({ id: r._id, action: 'cancel' })}
                   >

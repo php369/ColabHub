@@ -33,6 +33,9 @@ export function GroupCard({ trackId, state, windowOpen }: {
   const [hasSearched, setHasSearched] = useState(false);
 
   const cap = group.maxSizeOverride ?? state.track.groupRules.maxSize;
+  // Hold the spinner from the confirm click through the phase-state refetch
+  // that unmounts this card.
+  const leaving = leaveGroup.isPending || leaveGroup.isSuccess;
 
   const copyCode = () => {
     navigator.clipboard.writeText(group.groupCode)
@@ -69,7 +72,7 @@ export function GroupCard({ trackId, state, windowOpen }: {
             {group.maxSizeOverride ? ' (extended)' : ''}
           </Badge>
           {!isLeader && !group.assignedProjectId && (
-            <Button size="sm" variant="outline" onClick={() => setConfirmLeave(true)}>
+            <Button size="sm" variant="outline" loading={leaving} onClick={() => setConfirmLeave(true)}>
               <LogOut className="mr-1 h-4 w-4" /> Leave
             </Button>
           )}

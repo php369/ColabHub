@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Users, UserPlus, Search } from 'lucide-react';
+import { Users, UserPlus, Search, Loader2 } from 'lucide-react';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -25,6 +25,12 @@ export function GroupFormation({ trackId, state, windowOpen }: {
   const [results, setResults] = useState<StudentLookupResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+
+  // Stay inert from the click until the phase-state refetch swaps this stage
+  // out for the group workspace — isSuccess bridges that gap.
+  const busyCreate = createGroup.isPending || createGroup.isSuccess;
+  const busyJoin = joinByCode.isPending || joinByCode.isSuccess;
+  const busy = busyCreate || busyJoin;
 
   const runLookup = async () => {
     if (search.trim().length < 2) return;
@@ -55,10 +61,12 @@ export function GroupFormation({ trackId, state, windowOpen }: {
               value={groupName}
               onChange={e => setGroupName(e.target.value)}
               maxLength={100}
+              disabled={busy}
             />
             <Button
               variant="primary"
-              disabled={!windowOpen || createGroup.isPending}
+              loading={busyCreate}
+              disabled={!windowOpen || busy}
               onClick={() => createGroup.mutate(groupName || undefined)}
             >
               Create
@@ -81,10 +89,12 @@ export function GroupFormation({ trackId, state, windowOpen }: {
               onChange={e => setCode(e.target.value.toUpperCase())}
               maxLength={6}
               className="font-mono tracking-widest uppercase"
+              disabled={busy}
             />
             <Button
               variant="primary"
-              disabled={!windowOpen || code.length !== 6 || joinByCode.isPending}
+              loading={busyJoin}
+              disabled={!windowOpen || code.length !== 6 || busy}
               onClick={() => joinByCode.mutate(code)}
             >
               Join
@@ -92,6 +102,13 @@ export function GroupFormation({ trackId, state, windowOpen }: {
           </div>
         </SurfaceCard>
       </div>
+
+      {busy && (
+        <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          {busyCreate ? 'Setting up your group…' : 'Joining the group…'}
+        </p>
+      )}
 
       <SurfaceCard static>
         <div className="mb-4 flex items-center gap-2">
@@ -107,8 +124,9 @@ export function GroupFormation({ trackId, state, windowOpen }: {
             value={search}
             onChange={e => { setSearch(e.target.value); setHasSearched(false); }}
             onKeyDown={e => e.key === 'Enter' && runLookup()}
+            disabled={busy}
           />
-          <Button variant="outline" onClick={runLookup} disabled={searching || search.trim().length < 2}>
+          <Button variant="outline" onClick={runLookup} disabled={searching || search.trim().length < 2 || busy}>
             {searching ? 'Searching…' : 'Search'}
           </Button>
         </div>
@@ -128,7 +146,7 @@ export function GroupFormation({ trackId, state, windowOpen }: {
                     size="sm"
                     variant="outline"
                     className="shrink-0"
-                    disabled={!windowOpen || createRequest.isPending}
+                    disabled={!windowOpen || createRequest.isPending || busy}
                     onClick={() => createRequest.mutate({ kind: 'team-up', trackId, targetUserId: r._id })}
                   >
                     Send team-up request
