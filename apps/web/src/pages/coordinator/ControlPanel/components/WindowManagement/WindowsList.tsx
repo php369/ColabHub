@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, ChevronDown, ChevronRight, Calendar } from 'lucide-react';
 import { Window, TrackOption } from '../../types';
-import { getWorkflowOrder } from '../../utils/windowHelpers';
+import { getWorkflowOrder, getWindowStatus } from '../../utils/windowHelpers';
 import { WindowCard } from './WindowCard';
 import { WindowsListSkeleton } from '../LoadingSkeletons';
 import { AnimatedCheckbox } from './AnimatedCheckbox';
@@ -118,6 +118,18 @@ export function WindowsList({
 
           if (trackWindows.length === 0) return null;
 
+          // "Latest" and "has an open window" are judged against every window on
+          // the track (not just the filtered/visible set) so hiding closed
+          // windows never changes which card stays editable.
+          const orderOf = (w: Window) =>
+            getWorkflowOrder(w.windowType, w.componentKey, track.dom.components) * 1e13
+            + new Date(w.startDate).getTime();
+          const allTrackWindows = windows.filter(w => w.trackId === track._id);
+          const latestWindowId = allTrackWindows.length
+            ? allTrackWindows.reduce((a, b) => (orderOf(b) >= orderOf(a) ? b : a))._id
+            : undefined;
+          const trackHasActiveWindow = allTrackWindows.some(w => getWindowStatus(w).isActive);
+
           const trackWindowIds = trackWindows.map(w => w._id);
           const allTrackSelected = trackWindowIds.every(id => selectedIds.includes(id));
           const someTrackSelected = trackWindowIds.some(id => selectedIds.includes(id)) && !allTrackSelected;
@@ -199,10 +211,11 @@ export function WindowsList({
                         >
                           <WindowCard
                             window={window}
-                            trackLabel={option.projectType.label}
                             componentName={window.componentKey
                               ? track.dom.components.find(c => c.key === window.componentKey)?.name
                               : undefined}
+                            isLatestForTrack={window._id === latestWindowId}
+                            trackHasActiveWindow={trackHasActiveWindow}
                             onEdit={onEditWindow}
                             onDelete={onDeleteWindow}
                             onEndNow={onEndWindow}

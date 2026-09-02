@@ -81,24 +81,28 @@ export function WindowForm({
           <div className="grid grid-cols-2 gap-4">
             <div className="p-4 bg-surfaceAlt border border-border rounded-xl">
               <label className="text-xs font-semibold text-textSecondary uppercase tracking-wider block mb-1">Window Type</label>
-              <div className="flex items-center gap-2 font-semibold text-text">
-                <Calendar className="w-4 h-4 text-textSecondary" />
-                {editingWindow.windowType.charAt(0).toUpperCase() + editingWindow.windowType.slice(1)}
+              <div className="flex items-center gap-2 font-semibold text-text min-w-0">
+                <Calendar className="w-4 h-4 text-textSecondary shrink-0" />
+                <span className="truncate">
+                  {editingWindow.windowType.charAt(0).toUpperCase() + editingWindow.windowType.slice(1)}
+                </span>
               </div>
             </div>
             <div className="p-4 bg-surfaceAlt border border-border rounded-xl">
               <label className="text-xs font-semibold text-textSecondary uppercase tracking-wider block mb-1">Track</label>
-              <div className="flex items-center gap-2 font-semibold text-text">
-                <Layers className="w-4 h-4 text-textSecondary" />
-                {editTrackOption?.label ?? 'Unknown track'}
+              <div className="flex items-center gap-2 font-semibold text-text min-w-0">
+                <Layers className="w-4 h-4 text-textSecondary shrink-0" />
+                <span className="truncate" title={editTrackOption?.label}>
+                  {editTrackOption?.projectType.code ?? 'Unknown track'}
+                </span>
               </div>
             </div>
             {editComponent && (
               <div className="p-4 bg-surfaceAlt border border-border rounded-xl col-span-2">
                 <label className="text-xs font-semibold text-textSecondary uppercase tracking-wider block mb-1">Component</label>
-                <div className="flex items-center gap-2 font-semibold text-text">
-                  <ClipboardList className="w-4 h-4 text-textSecondary" />
-                  {editComponent.name}
+                <div className="flex items-center gap-2 font-semibold text-text min-w-0">
+                  <ClipboardList className="w-4 h-4 text-textSecondary shrink-0" />
+                  <span className="truncate">{editComponent.name}</span>
                 </div>
               </div>
             )}

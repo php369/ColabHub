@@ -367,6 +367,7 @@ export function ManageWindowsPage() {
                     if (!open) setWindowToDelete(null);
                 }}
                 onConfirm={confirmDeleteWindow}
+                loading={deleteLoading}
                 title={isBulkDelete ? `Delete ${selectedWindowIds.length} Windows` : 'Delete Window'}
                 confirmText={isBulkDelete ? `Delete ${selectedWindowIds.length} Windows` : 'Delete Window'}
                 destructive
@@ -431,6 +432,7 @@ export function ManageWindowsPage() {
                     if (!open) setWindowToEnd(null);
                 }}
                 onConfirm={confirmEndWindow}
+                loading={actionLoading}
                 title="End this window now?"
                 confirmText="End window"
                 description={
@@ -464,13 +466,13 @@ export function ManageWindowsPage() {
                     if (!open) setWindowToReopen(null);
                 }}
                 onConfirm={confirmReopenWindow}
+                loading={actionLoading}
                 title="Reopen this window?"
                 confirmText="Reopen window"
                 description={
                     <div className="space-y-3 text-left">
                         <p>
-                            The window reopens now and runs until the time you choose. Its previous run
-                            is kept on record rather than overwritten.
+                            The window reopens now and runs until the time you choose.
                         </p>
                         {windowToReopen && (
                             <div className="rounded-lg border bg-muted/40 p-3 text-xs space-y-1">
@@ -493,9 +495,6 @@ export function ManageWindowsPage() {
                                 className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text"
                             />
                         </label>
-                        <p className="text-xs text-textSecondary">
-                            Only one window can be open per track — end the current one first if this is refused.
-                        </p>
                     </div>
                 }
             />

@@ -18,6 +18,13 @@ interface ConfirmDialogProps {
   cancelText?: string;
   destructive?: boolean;
   onConfirm: () => void;
+  /**
+   * Pass a boolean to run in "managed" mode: the confirm button shows an inline
+   * spinner while true, the dialog does NOT auto-close on confirm (the caller
+   * closes it once the async work settles), and Cancel is disabled meanwhile.
+   * Omit entirely for the legacy fire-and-close behaviour.
+   */
+  loading?: boolean;
 }
 
 /**
@@ -39,21 +46,24 @@ export function ConfirmDialog({
   cancelText = 'Cancel',
   destructive = false,
   onConfirm,
+  loading,
 }: ConfirmDialogProps) {
+  const managed = loading !== undefined;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (!(managed && loading)) onOpenChange(next); }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" disabled={managed && loading} onClick={() => onOpenChange(false)}>
             {cancelText}
           </Button>
           <Button
             variant={destructive ? 'destructive' : 'default'}
-            onClick={() => { onConfirm(); onOpenChange(false); }}
+            loading={managed ? loading : undefined}
+            onClick={() => { onConfirm(); if (!managed) onOpenChange(false); }}
           >
             {confirmText}
           </Button>

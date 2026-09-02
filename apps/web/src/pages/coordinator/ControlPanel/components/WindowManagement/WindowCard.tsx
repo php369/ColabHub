@@ -6,8 +6,11 @@ import { AnimatedCheckbox } from './AnimatedCheckbox';
 
 interface WindowCardProps {
   window: Window;
-  trackLabel: string;
   componentName?: string;
+  /** Last window in this track's workflow order — the only one that stays editable. */
+  isLatestForTrack: boolean;
+  /** Any window in this track is currently open — blocks reopening an earlier one. */
+  trackHasActiveWindow: boolean;
   onEdit: (window: Window) => void;
   onDelete: (window: Window) => void;
   onEndNow: (window: Window) => void;
@@ -17,12 +20,21 @@ interface WindowCardProps {
 }
 
 export function WindowCard({
-  window, trackLabel, componentName, onEdit, onDelete, onEndNow, onReopen, isSelected, onSelect,
+  window, componentName, isLatestForTrack, trackHasActiveWindow,
+  onEdit, onDelete, onEndNow, onReopen, isSelected, onSelect,
 }: WindowCardProps) {
   const { isActive, hasEnded, isUpcoming } = getWindowStatus(window);
-  // Ended windows are editable by coordinators too, not just admins — correcting
-  // or reopening a closed window is a normal end-of-term operation.
   const previousRuns = window.previousRuns ?? [];
+
+  // The latest window in the track keeps Edit in every state — extending its end
+  // date is how you re-open it. Earlier windows use Reopen instead (which
+  // archives the finished run), and only when the track has nothing open.
+  const canReopen = !isLatestForTrack && hasEnded && !trackHasActiveWindow;
+  const reopenTitle = !hasEnded
+    ? 'Only a closed window can be reopened'
+    : trackHasActiveWindow
+      ? 'End this track’s open window before reopening an earlier one'
+      : 'Reopen this window';
 
   return (
     <div
@@ -54,11 +66,6 @@ export function WindowCard({
             <h3 className="font-bold text-text capitalize text-lg truncate">
               {window.windowType.replace('_', ' ')}
             </h3>
-
-            {/* Track Badge */}
-            <span className="px-2 py-0.5 bg-surfaceAlt text-textSecondary rounded text-xs font-semibold border border-border">
-              {trackLabel}
-            </span>
 
             {/* DOM Component Badge */}
             {componentName && (
@@ -126,21 +133,26 @@ export function WindowCard({
         >
           <StopCircle className="w-4 h-4" />
         </button>
-        <button
-          onClick={() => onReopen(window)}
-          disabled={!hasEnded}
-          className="p-2 text-textSecondary hover:text-primary hover:bg-primary/10 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-          title={hasEnded ? 'Reopen this window' : 'Only a closed window can be reopened'}
-        >
-          <RotateCcw className="w-4 h-4" />
-        </button>
-        <button
-          onClick={() => onEdit(window)}
-          className="p-2 text-textSecondary hover:text-primary hover:bg-primary/10 rounded-lg transition-all"
-          title="Edit window"
-        >
-          <Edit2 className="w-4 h-4" />
-        </button>
+
+        {isLatestForTrack ? (
+          <button
+            onClick={() => onEdit(window)}
+            className="p-2 text-textSecondary hover:text-primary hover:bg-primary/10 rounded-lg transition-all"
+            title="Edit window"
+          >
+            <Edit2 className="w-4 h-4" />
+          </button>
+        ) : (
+          <button
+            onClick={() => onReopen(window)}
+            disabled={!canReopen}
+            className="p-2 text-textSecondary hover:text-primary hover:bg-primary/10 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+            title={reopenTitle}
+          >
+            <RotateCcw className="w-4 h-4" />
+          </button>
+        )}
+
         <button
           onClick={() => onDelete(window)}
           className="p-2 text-textSecondary hover:text-error hover:bg-error/10 rounded-lg transition-all"
