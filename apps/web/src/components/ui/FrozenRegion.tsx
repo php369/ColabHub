@@ -20,6 +20,12 @@ interface FrozenRegionProps {
  * `position: fixed`, so any dialog/modal must stay mounted outside this
  * component. When inactive it renders `children` untouched (no extra wrapper,
  * no stacking context).
+ *
+ * The blurred subtree is `overflow-hidden` + `min-h-0` so tall page content
+ * can't grow the flex chain and hand the app card a scrollbar — it stays
+ * clamped to the visible area, frozen and static, and the overlay centres in
+ * that visible box (below the sticky page header), not in a virtual full-
+ * content-height box that needs scrolling to reach.
  */
 export function FrozenRegion({ active, overlay, children, className }: FrozenRegionProps) {
   const contentRef = useRef<HTMLDivElement>(null);
@@ -32,11 +38,11 @@ export function FrozenRegion({ active, overlay, children, className }: FrozenReg
   if (!active) return <>{children}</>;
 
   return (
-    <div className={cn('relative flex min-h-0 flex-1 flex-col', className)}>
+    <div className={cn('relative flex min-h-0 flex-1 flex-col overflow-hidden', className)}>
       <div
         ref={contentRef}
         aria-hidden
-        className="flex min-h-0 flex-1 flex-col select-none opacity-60 blur-sm pointer-events-none motion-safe:transition-[filter,opacity] motion-safe:duration-300"
+        className="flex min-h-0 flex-1 flex-col select-none overflow-hidden opacity-60 blur-sm pointer-events-none motion-safe:transition-[filter,opacity] motion-safe:duration-300"
       >
         {children}
       </div>
