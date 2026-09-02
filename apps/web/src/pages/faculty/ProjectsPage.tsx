@@ -68,12 +68,11 @@ export function FacultyProjectsPage() {
       .map(([value, label]) => ({ value, label }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [projects]);
-  const showTrackTypeFilter = trackTypeOptions.length > 1;
 
   const visibleProjects = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const filtered = projects.filter((p) => {
-      if (showTrackTypeFilter && trackType !== 'all') {
+      if (trackType !== 'all') {
         const ptId = p.projectTypeId && typeof p.projectTypeId === 'object' ? p.projectTypeId._id : p.projectTypeId;
         if (ptId !== trackType) return false;
       }
@@ -89,10 +88,10 @@ export function FacultyProjectsPage() {
       const db = new Date(b.createdAt).getTime();
       return sort === 'oldest' ? da - db : db - da;
     });
-  }, [projects, q, trackType, sort, showTrackTypeFilter]);
+  }, [projects, q, trackType, sort]);
 
   const activeFilterCount =
-    (showTrackTypeFilter && trackType !== 'all' ? 1 : 0) + (sort !== 'recent' ? 1 : 0);
+    (trackType !== 'all' ? 1 : 0) + (sort !== 'recent' ? 1 : 0);
   const hasFilters = activeFilterCount > 0 || q.trim().length > 0;
   const clearFilters = () => { setQ(''); setTrackType('all'); setSort('recent'); };
 
@@ -261,17 +260,15 @@ export function FacultyProjectsPage() {
                 />
               </div>
 
-              {showTrackTypeFilter && (
-                <Select value={trackType} onValueChange={setTrackType}>
-                  <SelectTrigger className="hidden w-[200px] shrink-0 xl:flex"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All track types</SelectItem>
-                    {trackTypeOptions.map((o) => (
-                      <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
+              <Select value={trackType} onValueChange={setTrackType}>
+                <SelectTrigger className="hidden w-[200px] shrink-0 xl:flex"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All track types</SelectItem>
+                  {trackTypeOptions.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
               <Select value={sort} onValueChange={setSort}>
                 <SelectTrigger className="hidden w-[180px] shrink-0 xl:flex"><SelectValue /></SelectTrigger>
@@ -304,7 +301,7 @@ export function FacultyProjectsPage() {
               onApply={() => setMobileFiltersOpen(false)}
               onClear={clearFilters}
               categories={[
-                ...(showTrackTypeFilter ? [{
+                {
                   id: 'trackType',
                   label: 'Track type',
                   type: 'radio' as const,
@@ -314,7 +311,7 @@ export function FacultyProjectsPage() {
                     { value: 'all', label: 'All track types' },
                     ...trackTypeOptions,
                   ],
-                }] : []),
+                },
                 {
                   id: 'sort',
                   label: 'Sort',

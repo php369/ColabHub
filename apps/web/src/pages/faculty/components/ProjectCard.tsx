@@ -62,16 +62,16 @@ export function ProjectCard({ project, onEdit, onDelete, onView, isProposalOpen 
 
     return (
         <SurfaceCard static className="group flex h-full flex-col p-0">
-            <div className="space-y-2 border-b border-border p-5 pb-4">
-                <div className="flex items-center justify-end gap-2">
-                    {getStatusBadge(project.status)}
+            <div className="border-b border-border p-5">
+                <div className="flex items-start justify-between gap-3">
+                    <h3
+                        className="line-clamp-2 min-h-[2.75rem] text-lg font-semibold leading-tight text-text"
+                        title={project.title}
+                    >
+                        {project.title}
+                    </h3>
+                    <span className="shrink-0">{getStatusBadge(project.status)}</span>
                 </div>
-                <h3
-                    className="line-clamp-2 min-h-[2.75rem] text-lg font-semibold leading-tight text-text"
-                    title={project.title}
-                >
-                    {project.title}
-                </h3>
             </div>
 
             <div className="flex flex-1 flex-col space-y-4 p-5 pt-4">
