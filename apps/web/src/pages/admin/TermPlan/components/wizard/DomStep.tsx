@@ -208,7 +208,7 @@ export function DomStep({ dom, readOnly, saving, onSave, onNext, onBack }: DomSt
                 </div>
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Rubric text (optional, max 20000 chars)</Label>
+                <Label className="text-xs">Rubric text (optional)</Label>
                 <Textarea
                   value={c.rubricText ?? ''}
                   maxLength={20000}

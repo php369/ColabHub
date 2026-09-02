@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Modal } from '../../../../components/ui/Modal';
 import { Button } from '../../../../components/ui/Button';
@@ -90,19 +91,15 @@ export function AddTrackModal({ isOpen, onClose, existingProjectTypeIds, onAdd, 
               {loading ? (
                 <p className="text-sm text-textSecondary">Loading project types…</p>
               ) : available.length === 0 ? (
-                <div className="space-y-2">
+                <div className="space-y-3">
                   <p className="text-sm text-textSecondary">
                     {projectTypes.length === 0
                       ? 'This institute has no project types yet.'
                       : 'Every project type is already tracked in this term.'}
                   </p>
-                  <button
-                    type="button"
-                    className="text-sm text-primary underline underline-offset-2"
-                    onClick={() => setCreatingNew(true)}
-                  >
-                    + Create a new project type
-                  </button>
+                  <Button variant="outline" size="sm" onClick={() => setCreatingNew(true)}>
+                    <Plus className="mr-1.5 h-4 w-4" /> Create a project type
+                  </Button>
                 </div>
               ) : (
                 <Select value={selected} onValueChange={setSelected}>
@@ -120,18 +117,14 @@ export function AddTrackModal({ isOpen, onClose, existingProjectTypeIds, onAdd, 
               )}
             </div>
             {available.length > 0 && (
-              <button
-                type="button"
-                className="text-sm text-primary underline underline-offset-2"
-                onClick={() => setCreatingNew(true)}
-              >
-                + Create a new project type instead
-              </button>
+              <Button variant="outline" size="sm" onClick={() => setCreatingNew(true)}>
+                <Plus className="mr-1.5 h-4 w-4" /> Create a new project type instead
+              </Button>
             )}
             <div className="flex justify-end gap-3 pt-2">
               <Button variant="ghost" onClick={handleClose} disabled={submitting}>Cancel</Button>
-              <Button variant="primary" onClick={handleAddTrack} disabled={submitting || !selected}>
-                {submitting ? 'Adding…' : 'Add track'}
+              <Button variant="primary" onClick={handleAddTrack} loading={submitting} disabled={!selected}>
+                Add track
               </Button>
             </div>
           </>
@@ -163,21 +156,21 @@ export function AddTrackModal({ isOpen, onClose, existingProjectTypeIds, onAdd, 
                 id="ptOrder"
                 type="number"
                 min={0}
-                placeholder='e.g. "1" for IDP, "2" for UROP, "3" for Capstone'
+                placeholder="e.g. 1, 2, 3…"
                 value={newOrder}
                 onChange={(e) => setNewOrder(e.target.value)}
               />
               <p className="text-xs text-textSecondary">
-                Used by carry-forward (P7) to check a continuation moves to a later-stage project type.
-                Leave blank to skip that check for this type.
+                Sets this type's position in the succession order. Carry-forward uses it to confirm a
+                continuation moves to a later-stage type. Leave blank to skip that check.
               </p>
             </div>
             <div className="flex justify-between pt-2">
-              <button type="button" className="text-sm text-textSecondary underline underline-offset-2" onClick={() => setCreatingNew(false)}>
+              <Button variant="outline" size="sm" onClick={() => setCreatingNew(false)} disabled={submitting}>
                 Back to selection
-              </button>
-              <Button variant="primary" onClick={handleCreateProjectType} disabled={submitting}>
-                {submitting ? 'Creating…' : 'Create project type'}
+              </Button>
+              <Button variant="primary" onClick={handleCreateProjectType} loading={submitting}>
+                Create project type
               </Button>
             </div>
           </>

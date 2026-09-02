@@ -49,7 +49,6 @@ export function ReviewStep({ track, readOnly, onFinalize, onArchiveTrack, onBack
           )}
           <SummaryRow label="Group size" value={`${track.groupRules.minSize}–${track.groupRules.maxSize}${track.groupRules.allowSolo ? ' (solo allowed)' : ''}`} />
           <SummaryRow label="Internal marks visible to students" value={track.visibility.internalMarksVisibleToStudents ? 'Yes' : 'No'} />
-          <SummaryRow label="Field limits configured" value={track.fieldLimits.length} />
           <SummaryRow label="Panel mode" value={track.panelConfig.mode} />
           <SummaryRow label="Project ID pattern" value={<code className="bg-surfaceAlt rounded px-1">{track.projectIdPattern}</code>} />
         </div>

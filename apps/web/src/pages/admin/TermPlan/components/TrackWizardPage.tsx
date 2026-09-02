@@ -10,17 +10,15 @@ import { WizardNav, WizardStepDef } from './wizard/WizardNav';
 import { DomStep } from './wizard/DomStep';
 import { GroupRulesStep } from './wizard/GroupRulesStep';
 import { VisibilityStep } from './wizard/VisibilityStep';
-import { FieldLimitsStep } from './wizard/FieldLimitsStep';
 import { PanelConfigStep } from './wizard/PanelConfigStep';
 import { ProjectIdPatternStep } from './wizard/ProjectIdPatternStep';
 import { ReviewStep } from './wizard/ReviewStep';
-import { Dom, GroupRules, Visibility, FieldLimit, PanelConfig, projectTypeLabel } from '../types';
+import { Dom, GroupRules, Visibility, PanelConfig, projectTypeLabel } from '../types';
 
 const STEPS: WizardStepDef[] = [
   { id: 'dom', label: 'Assessment DOM' },
   { id: 'group-rules', label: 'Group rules' },
   { id: 'visibility', label: 'Visibility' },
-  { id: 'field-limits', label: 'Field limits' },
   { id: 'panel-config', label: 'Panel config' },
   { id: 'project-id', label: 'Project ID pattern' },
   { id: 'review', label: 'Review & finalize' },
@@ -180,16 +178,6 @@ export function TrackWizardPage({ forceReadOnly }: TrackWizardPageProps) {
               readOnly={fullyReadOnly}
               saving={saving}
               onSave={(visibility: Visibility) => withSaving(() => updateTrack(track._id, { visibility }))}
-              onNext={goNext}
-              onBack={goBack}
-            />
-          )}
-          {currentStep === 'field-limits' && (
-            <FieldLimitsStep
-              fieldLimits={track.fieldLimits}
-              readOnly={fullyReadOnly}
-              saving={saving}
-              onSave={(fieldLimits: FieldLimit[]) => withSaving(() => updateTrack(track._id, { fieldLimits }))}
               onNext={goNext}
               onBack={goBack}
             />
