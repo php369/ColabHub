@@ -1,9 +1,7 @@
 import {
     Edit2,
     Trash2,
-    Clock,
     Eye,
-    CheckCircle,
     Building2,
     Calendar,
     Code
@@ -11,7 +9,6 @@ import {
 import { Project } from '../types';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
-import { Badge } from '../../../components/ui/Badge';
 
 interface ProjectCardProps {
     project: Project;
@@ -22,56 +19,18 @@ interface ProjectCardProps {
 }
 
 export function ProjectCard({ project, onEdit, onDelete, onView, isProposalOpen }: ProjectCardProps) {
-    const getStatusBadge = (status: string) => {
-        const config = {
-            draft: {
-                icon: Clock,
-                className: 'bg-surfaceAlt text-textSecondary hover:bg-surfaceAlt border-border',
-                label: 'Draft'
-            },
-            published: {
-                icon: Eye,
-                className: 'bg-info/10 text-info hover:bg-info/20 border-info/20',
-                label: 'Published'
-            },
-            frozen: {
-                icon: Clock,
-                className: 'bg-warning/10 text-warning hover:bg-warning/20 border-warning/20',
-                label: 'Frozen'
-            },
-            assigned: {
-                icon: CheckCircle,
-                className: 'bg-success/10 text-success hover:bg-success/20 border-success/20',
-                label: 'Assigned'
-            }
-        };
-
-        const style = config[status as keyof typeof config] || config.draft;
-        const Icon = style.icon;
-
-        return (
-            <Badge variant="outline" className={`${style.className} gap-1.5 px-2.5 py-1 transition-colors`}>
-                <Icon className="h-3.5 w-3.5" />
-                {style.label}
-            </Badge>
-        );
-    };
-
     const isEditable = true;
     const isDeletable = project.status !== 'assigned' && isProposalOpen;
 
     return (
         <SurfaceCard static className="group flex h-full flex-col p-0">
             <div className="border-b border-border p-5">
-                <div className="flex items-start justify-between gap-3">
-                    <h3
-                        className="line-clamp-2 min-h-[2.75rem] text-lg font-semibold leading-tight text-text"
-                        title={project.title}
-                    >
-                        {project.title}
-                    </h3>
-                    <span className="shrink-0">{getStatusBadge(project.status)}</span>
-                </div>
+                <h3
+                    className="line-clamp-2 min-h-[2.75rem] text-lg font-semibold leading-tight text-text"
+                    title={project.title}
+                >
+                    {project.title}
+                </h3>
             </div>
 
             <div className="flex flex-1 flex-col space-y-4 p-5 pt-4">
