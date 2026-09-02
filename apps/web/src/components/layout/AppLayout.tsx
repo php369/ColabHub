@@ -158,7 +158,15 @@ function AppLayoutInner({ children }: AppLayoutProps) {
       <UserOnboardingModal isOpen={needsOnboarding && !isCalendarCallbackRoute} />
 
       {needsOnboarding && isCalendarCallbackRoute && (
-        <div className="flex-1">{children}</div>
+        <div className="flex-1">
+          {/* CalendarCallbackPage is lazy()-loaded — this mid-onboarding bypass
+              renders it outside the main shell's <Suspense> (AppLayout below),
+              so it needs its own boundary. Without one, the chunk suspending on
+              this synchronous OAuth redirect throws React #426 and the
+              ErrorBoundary swallows the callback instead of finishing the token
+              exchange and handing back to /dashboard. */}
+          <Suspense fallback={<PageLoader />}>{children}</Suspense>
+        </div>
       )}
 
       {/* MD15: frozen-pending-dns renders the FULL shell below (Sidebar + framed canvas) —
