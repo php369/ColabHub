@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { RotateCcw, GraduationCap, RotateCw, Lock } from 'lucide-react';
+import { RotateCcw, GraduationCap, RotateCw, Lock, CalendarClock } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { FrozenRegion } from '../../../components/ui/FrozenRegion';
 import { PageEmptyRegion, StudentPageRoot } from '../../../components/layout/PageEmptyRegion';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import {
@@ -36,11 +37,11 @@ export function ApplicationPhasePage() {
 
   const trackId = activeEnrollment ? trackIdOf(activeEnrollment) : undefined;
   const { data: state, isLoading: stateLoading, isError: stateError, refetch: refetchState } = usePhaseState(trackId);
-  const { data: windowStatus } = useApplicationWindow(trackId);
+  const { data: windowStatus, isLoading: windowLoading } = useApplicationWindow(trackId);
   const restart = useRestartPhase(trackId);
   const [showRestart, setShowRestart] = useState(false);
 
-  if (enrollmentsLoading || (trackId && stateLoading)) {
+  if (enrollmentsLoading || (trackId && (stateLoading || windowLoading))) {
     // No PageHeader during load — title must not flash before content settles.
     return <ApplicationPhaseSkeleton />;
   }
@@ -89,6 +90,14 @@ export function ApplicationPhasePage() {
   const applicationPhaseStarted = windowStatus?.hasOpened ?? false;
   const hasPath = !!state?.enrollment.applicationPath;
 
+  // Window has run and closed without this student landing an approved
+  // application (solo or via their group). The page freezes — the "Closed" pill
+  // alone isn't a firm enough stop. Only an accepted student keeps full access
+  // to read their own status; "applied but nothing approved" freezes too, with
+  // its own copy.
+  const frozen = applicationPhaseStarted && !windowOpen && !isAccepted;
+  const frozenButApplied = frozen && (state?.applications?.length ?? 0) > 0;
+
   // Page unlocks when the application window has started (stays active for the
   // rest of the term). Before that — full empty gate, no chrome.
   if (!hasPath && !applicationPhaseStarted) {
@@ -122,7 +131,7 @@ export function ApplicationPhasePage() {
               <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', windowOpen ? 'bg-success' : 'bg-warning')} />
               {windowOpen ? 'Active' : 'Closed'}
             </span>
-            {hasPath && !isAccepted && (
+            {hasPath && !isAccepted && !frozen && (
               <Button variant="outline" size="sm" className="h-8 px-2" loading={restart.isPending} onClick={() => setShowRestart(true)}>
                 <RotateCcw className="mr-1 h-3.5 w-3.5" /> Restart
               </Button>
@@ -148,7 +157,7 @@ export function ApplicationPhasePage() {
               <span className={cn('h-1.5 w-1.5 rounded-full shrink-0', windowOpen ? 'bg-success' : 'bg-warning')} />
               {windowOpen ? 'Active' : 'Closed'}
             </span>
-            {hasPath && !isAccepted && (
+            {hasPath && !isAccepted && !frozen && (
               <Button variant="outline" size="sm" loading={restart.isPending} onClick={() => setShowRestart(true)}>
                 <RotateCcw className="mr-1 h-4 w-4" /> Restart
               </Button>
@@ -157,6 +166,26 @@ export function ApplicationPhasePage() {
         }
       />
 
+      <FrozenRegion
+        active={frozen}
+        overlay={
+          <EmptyState
+            variant="empty"
+            theme="amber"
+            size="lg"
+            icon={CalendarClock}
+            subtitle="Applications"
+            title="Application window ended"
+            description={
+              frozenButApplied
+                ? "The application window has closed and none of your applications were approved."
+                : "The application window has closed and you don't have an application on record."
+            }
+            subDescription="Please contact your coordinator or the administrator for assistance."
+            className="bg-surface shadow-[0_40px_80px_-40px_rgba(0,0,0,0.35)]"
+          />
+        }
+      >
       <div className="flex min-h-0 flex-1 flex-col lg:px-6 lg:pb-6">
         <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col space-y-6">
           {state && hasPath && (
@@ -180,6 +209,7 @@ export function ApplicationPhasePage() {
           )}
         </div>
       </div>
+      </FrozenRegion>
 
       <ConfirmDialog
         open={showRestart}

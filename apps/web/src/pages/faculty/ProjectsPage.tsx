@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { Plus, CalendarClock, Brain, FolderOpen, RotateCw, Search, Filter } from 'lucide-react';
+import { FrozenRegion } from '../../components/ui/FrozenRegion';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -49,6 +50,8 @@ export function FacultyProjectsPage() {
   const hasActiveWindow = availableTracks.length > 0;
   /** Proposal phase has begun this term — unlocks the page for the rest of term. */
   const pageActive = proposalPhaseStarted;
+  /** Phase ran and every track's proposal window has since closed. */
+  const proposalWindowEnded = proposalPhaseStarted && !hasActiveWindow;
 
   const projectsQuery = useApiQuery<Project[]>(
     queryKeys.projects.faculty(),
@@ -219,6 +222,22 @@ export function FacultyProjectsPage() {
         }
       />
 
+      <FrozenRegion
+        active={proposalWindowEnded && projects.length === 0}
+        overlay={
+          <EmptyState
+            variant="empty"
+            theme="amber"
+            size="lg"
+            icon={CalendarClock}
+            subtitle="Projects"
+            title="Proposal window ended"
+            description="The proposal window has closed and you didn't submit any project proposals this term."
+            subDescription="Please contact your coordinator or the administrator for assistance."
+            className="bg-surface shadow-[0_40px_80px_-40px_rgba(0,0,0,0.35)]"
+          />
+        }
+      >
       {projects.length === 0 ? (
         <PageEmptyRegion variant="belowHeader" className="flex-1">
           <EmptyState
@@ -365,6 +384,7 @@ export function FacultyProjectsPage() {
           </div>
         </div>
       )}
+      </FrozenRegion>
 
       <ProjectForm
         open={showModal}

@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Users, User as UserIcon, Search, CheckCircle, XCircle, GraduationCap,
   FileText, Maximize2, UserPlus, History, Eye, Filter, UserCheck, RotateCw, Inbox, Lock,
+  CalendarClock,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
@@ -28,6 +29,7 @@ import { toastAfterClose } from '../../../hooks/ui/toastAfterClose';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { PageEmptyRegion, StudentPageRoot } from '../../../components/layout/PageEmptyRegion';
 import { FacultyApplicationsPageSkeleton } from '../FacultyPageSkeletons';
+import { FrozenRegion } from '../../../components/ui/FrozenRegion';
 import { cn } from '../../../lib/utils';
 import { useTracksWindowPhase } from '../../../hooks/useTracksWindowPhase';
 import { ExtensionRequestsPanel } from './ExtensionRequestsPanel';
@@ -180,10 +182,20 @@ export function FacultyApplicationsPage() {
       || a.groupId?.members.some(match) || rx.test(a.projectId.title));
   }, [applications, q]);
 
-  const { hasOpened: applicationPhaseStarted, loading: applicationPhaseLoading } = useTracksWindowPhase('application');
+  const {
+    hasOpened: applicationPhaseStarted,
+    isOpen: applicationWindowOpen,
+    loading: applicationPhaseLoading,
+  } = useTracksWindowPhase('application');
 
   const activeFilterCount = (status !== 'all' ? 1 : 0) + (projectFilter ? 1 : 0);
   const hasFilters = activeFilterCount > 0 || !!q.trim();
+  // Window ran and every track's application window has since closed with no
+  // applications received at all (not merely filtered to empty) — freeze the
+  // Applications tab; the other tabs stay live.
+  const applicationsFrozen =
+    applicationPhaseStarted && !applicationWindowOpen
+    && !hasFilters && (applications?.length ?? 0) === 0;
   const isApplicationsEmpty = (applications?.length ?? 0) === 0;
   const showApplicationsFilters = tab === 'applications' && (isApplicationsEmpty ? hasFilters : true);
   const initialLoading =
@@ -321,6 +333,22 @@ export function FacultyApplicationsPage() {
           )}
 
           {tab === 'applications' && (
+            <FrozenRegion
+              active={applicationsFrozen}
+              overlay={
+                <EmptyState
+                  variant="empty"
+                  theme="amber"
+                  size="lg"
+                  icon={CalendarClock}
+                  subtitle="Applications"
+                  title="Application window ended"
+                  description="The application window has closed and you didn't receive any applications this term."
+                  subDescription="Please contact your coordinator or the administrator for assistance."
+                  className="bg-surface shadow-[0_40px_80px_-40px_rgba(0,0,0,0.35)]"
+                />
+              }
+            >
             <div className="flex min-h-0 flex-1 flex-col space-y-6">
               {showApplicationsFilters && (
                 <SurfaceCard static className="border-border/80 bg-surfaceAlt/40 p-4">
@@ -439,6 +467,7 @@ export function FacultyApplicationsPage() {
                 ))}
               </div>
             </div>
+            </FrozenRegion>
           )}
         </div>
       </div>
