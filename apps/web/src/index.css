@@ -280,9 +280,9 @@
 }
 
 /* .scrollbar-hide (D9): referenced by several components (carousel tab nav,
-   TimeScroller, onboarding modal) that expect scroll-snap/swipe interaction
-   without a visible scrollbar — was never actually defined until now, so it
-   was a silent no-op everywhere it was used. */
+   onboarding modal) that expect scroll-snap/swipe interaction without a
+   visible scrollbar — was never actually defined until now, so it was a
+   silent no-op everywhere it was used. */
 .scrollbar-hide {
   -ms-overflow-style: none;
   scrollbar-width: none;

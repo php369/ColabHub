@@ -403,7 +403,10 @@ function ProjectCard({ project, facultyName, selected, selectable, onToggle, onR
           selected
             ? 'border-border border-l-primary bg-primary/10'
             : 'border-border bg-surfaceAlt',
-          selectable && 'cursor-pointer hover:border-text/20 hover:bg-black/5 dark:hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40'
+          selectable && 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+          // Hover recolour is for unselected cards only — a selected card keeps
+          // its blue fill on hover instead of muddying it with the grey wash.
+          selectable && !selected && 'hover:border-text/20 hover:bg-black/5 dark:hover:bg-white/5'
         )}
       >
         <button

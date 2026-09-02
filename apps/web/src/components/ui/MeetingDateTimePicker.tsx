@@ -10,7 +10,6 @@ import {
 } from "./popover"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./Sheet"
 import { CustomCalendar } from "./CustomCalendar"
-import { TimeScroller } from "./TimeScroller"
 import { cn } from "../../utils/cn"
 import { useIsMobile } from "../../hooks/useIsMobile"
 import { TOUCH_TARGET_CLASS } from "./responsive"
@@ -24,6 +23,33 @@ interface MeetingDateTimePickerProps {
 
 const pad2 = (n: number) => String(n).padStart(2, "0")
 
+/**
+ * Minimal manual time field — a native `time` input, themed to match. Replaces
+ * the old scroll-wheel picker: typing "0930" or clicking the native stepper is
+ * far less friction than dragging three snap columns.
+ */
+function TimeField({ value, onChange }: { value: Date; onChange: (date: Date) => void }) {
+    return (
+        <div className="mt-4 border-t border-border/50 pt-4">
+            <label className="mb-1.5 block text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                Time
+            </label>
+            <input
+                type="time"
+                value={`${pad2(value.getHours())}:${pad2(value.getMinutes())}`}
+                onChange={(e) => {
+                    const [h, m] = e.target.value.split(":").map(Number)
+                    if (Number.isNaN(h) || Number.isNaN(m)) return
+                    const d = new Date(value)
+                    d.setHours(h, m, 0, 0)
+                    onChange(d)
+                }}
+                className="w-full rounded-lg bg-muted/40 px-3 py-2 text-sm font-medium outline-none transition hover:bg-muted focus:bg-muted [color-scheme:light] dark:[color-scheme:dark]"
+            />
+        </div>
+    )
+}
+
 function dateToText(d?: Date): string {
     if (!d || Number.isNaN(d.getTime())) return ""
     return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
@@ -31,8 +57,8 @@ function dateToText(d?: Date): string {
 
 /**
  * Compact date+time field: typing a 12-digit ddmmyyyyHHMM mask commits directly,
- * or the calendar-icon button opens the same CustomCalendar + TimeScroller popover
- * as before for click-to-pick. Both paths write through the same onChange(Date).
+ * or the calendar-icon button opens a CustomCalendar + manual time input popover
+ * for click-to-pick. Both paths write through the same onChange(Date).
  */
 export function MeetingDateTimePicker({
     value,
@@ -149,7 +175,7 @@ export function MeetingDateTimePicker({
                         </div>
                         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 pb-[max(env(safe-area-inset-bottom),1rem)]">
                             <CustomCalendar value={displayDate} onChange={commitFromPicker} />
-                            <TimeScroller value={displayDate} onChange={commitFromPicker} />
+                            <TimeField value={displayDate} onChange={commitFromPicker} />
                         </div>
                     </SheetContent>
                 </Sheet>
@@ -173,7 +199,7 @@ export function MeetingDateTimePicker({
                         onTouchMove={(e) => e.stopPropagation()}
                     >
                         <CustomCalendar value={displayDate} onChange={commitFromPicker} />
-                        <TimeScroller value={displayDate} onChange={commitFromPicker} />
+                        <TimeField value={displayDate} onChange={commitFromPicker} />
                     </PopoverContent>
                 </Popover>
             )}
