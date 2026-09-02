@@ -113,12 +113,6 @@ export function StudentDashboard({ user, dashboardData, evaluations, refreshData
                     selectedTrackKey={activeEnrollmentId ?? undefined}
                     onTrackPickerChange={setSelectedEnrollmentId}
                     onNavigateToApplication={() => navigate('/dashboard/application')}
-                    suppressApplicationCta={
-                        !!priorityAction &&
-                        priorityAction.href === '/dashboard/application' &&
-                        !selectedTrack.applicationPath &&
-                        !selectedTrack.group
-                    }
                     onRequestRemoveMember={(id, name) =>
                         selectedTrack.group && setMemberToRemove({ groupId: selectedTrack.group._id, id, name })
                     }

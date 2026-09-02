@@ -67,8 +67,6 @@ interface TrackWorkspaceProps {
     delay?: number;
     onNavigateToApplication: () => void;
     onRequestRemoveMember: (id: string, name: string) => void;
-    /** Hide duplicate application CTA when PriorityAction already covers it. */
-    suppressApplicationCta?: boolean;
     /** Track switcher — shown top-right even when only one track. */
     trackPickerOptions?: TrackPickerOption[];
     selectedTrackKey?: string;
@@ -83,7 +81,6 @@ export function TrackWorkspace({
     delay = 0,
     onNavigateToApplication,
     onRequestRemoveMember,
-    suppressApplicationCta = false,
     trackPickerOptions,
     selectedTrackKey,
     onTrackPickerChange,
@@ -94,6 +91,13 @@ export function TrackWorkspace({
     const applicationWindow = track.windows.find(w => w.windowType === 'application');
     const isApplicationWindowOpen = applicationWindow?.state === 'open';
     const hasDomComponents = track.dom.components.length > 0;
+
+    const applicationWindowWaitingCopy =
+        applicationWindow?.state === 'upcoming'
+            ? `The application window for ${trackName} hasn't opened yet — you'll be able to pick solo or team up once it does.`
+            : applicationWindow?.state === 'closed'
+                ? `The application window for ${trackName} has closed.`
+                : `The application window for ${trackName} hasn't been scheduled yet.`;
 
     return (
         <Reveal delay={delay}>
@@ -134,14 +138,15 @@ export function TrackWorkspace({
                 <div className="space-y-6 p-5 sm:p-6">
                     {isPreFormation ? (
                         <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">
-                            {isApplicationWindowOpen && !suppressApplicationCta ? (
+                            {isApplicationWindowOpen ? (
                                 <SurfaceCard className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                                     <div className="min-w-0">
                                         <h3 className="font-heading text-lg font-bold tracking-tight text-text">
                                             Choose how you&apos;ll work
                                         </h3>
                                         <p className="mt-1.5 text-sm leading-relaxed text-textSecondary">
-                                            Pick solo or team up with classmates to start your {trackName} application.
+                                            The application window for {trackName} is open — pick solo or team
+                                            up with classmates to start your application.
                                         </p>
                                     </div>
                                     <Button variant="primary" onClick={onNavigateToApplication} className="w-full shrink-0 gap-2 sm:w-auto">
@@ -155,9 +160,7 @@ export function TrackWorkspace({
                                         Choose how you&apos;ll work
                                     </h3>
                                     <p className="mt-1.5 text-sm leading-relaxed text-textSecondary">
-                                        {applicationWindow
-                                            ? `The application window for ${trackName} hasn't opened yet — you'll be able to pick solo or team up once it does.`
-                                            : `The application window for ${trackName} hasn't been scheduled yet.`}
+                                        {applicationWindowWaitingCopy}
                                     </p>
                                 </SurfaceCard>
                             )}
@@ -173,18 +176,37 @@ export function TrackWorkspace({
                                         isGroupLeader={!!(userId && String(getLeaderId(track.group.leaderId)) === String(userId))}
                                         onRemoveMember={onRequestRemoveMember}
                                     />
+                                ) : track.applicationPath === 'group' ? (
+                                    <SurfaceCard className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                                        <div className="min-w-0">
+                                            <div className="mb-3 flex items-center gap-2">
+                                                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                                    <Users className="h-4 w-4" />
+                                                </div>
+                                                <h3 className="text-sm font-semibold text-text">Team up</h3>
+                                            </div>
+                                            <p className="text-sm leading-relaxed text-textSecondary">
+                                                You chose to work in a team — create a group or accept an invite
+                                                from the Application tab.
+                                            </p>
+                                        </div>
+                                        <Button variant="primary" onClick={onNavigateToApplication} className="w-full shrink-0 gap-2 sm:w-auto">
+                                            Form your group
+                                            <ArrowRight className="h-4 w-4" />
+                                        </Button>
+                                    </SurfaceCard>
                                 ) : (
                                     <SurfaceCard static>
                                         <div className="mb-3 flex items-center gap-2">
                                             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
                                                 <User className="h-4 w-4" />
                                             </div>
-                                            <h3 className="text-sm font-semibold text-text">Solo project</h3>
+                                            <h3 className="text-sm font-semibold text-text">Solo application</h3>
                                         </div>
                                         <p className="text-sm leading-relaxed text-textSecondary">
                                             {track.project
                                                 ? 'Working individually on your assigned project.'
-                                                : 'Your application is being processed — check the Application tab for status.'}
+                                                : "You're applying on your own — browse open projects and apply from the Application tab."}
                                         </p>
                                     </SurfaceCard>
                                 )}

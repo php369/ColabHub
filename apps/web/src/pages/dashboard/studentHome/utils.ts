@@ -104,16 +104,9 @@ export function getPriorityAction(tracks: TrackSummary[]): {
                 actionLabel: 'View assessment',
             };
         }
-        const openApplication = track.windows.find(w => w.windowType === 'application' && w.state === 'open');
-        if (openApplication && !track.applicationPath && !track.group) {
-            const name = track.trackLabel || track.trackCode || 'your track';
-            return {
-                label: 'Start your application',
-                description: `The application window for ${name} is open — choose solo or team up.`,
-                href: '/dashboard/application',
-                actionLabel: 'Start application',
-            };
-        }
+        // The open-application nudge is intentionally NOT a priority banner: the
+        // track workspace's "Choose how you'll work" card is the dedicated home
+        // for that CTA and carries the full solo/team-up context.
     }
     return null;
 }
