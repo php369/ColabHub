@@ -34,7 +34,7 @@ const PHASE_LABEL: Record<IWindow['windowType'], string> = {
 };
 
 /** The fields this service reads off a window — satisfied by a `.lean()` doc. */
-type WindowLike = Pick<IWindow, 'windowType' | 'componentKey' | 'startDate' | 'endDate'> & {
+type WindowLike = Pick<IWindow, 'windowType' | 'componentKey' | 'startDate' | 'endDate' | 'previousRuns'> & {
   _id: mongoose.Types.ObjectId;
   trackId: mongoose.Types.ObjectId;
 };
@@ -104,9 +104,19 @@ async function fanOut(window: WindowLike, event: 'opened' | 'closed'): Promise<n
   const audience = await audienceFor(window, ctx.instituteId);
   if (audience.length === 0) return 0;
 
+  // A run that isn't the window's first — reopenWindow archives the finished
+  // run and takes fresh dates, so a non-empty previousRuns means "opened again".
+  const reopened = (window.previousRuns?.length ?? 0) > 0;
+
   const data =
     event === 'opened'
-      ? { trackLabel: ctx.trackLabel, phaseLabel: ctx.phaseLabel, closesAt: window.endDate.toISOString(), runKey }
+      ? {
+          trackLabel: ctx.trackLabel,
+          phaseLabel: ctx.phaseLabel,
+          closesAt: window.endDate.toISOString(),
+          reopened: String(reopened),
+          runKey,
+        }
       : { trackLabel: ctx.trackLabel, phaseLabel: ctx.phaseLabel, closedAt: window.endDate.toISOString(), runKey };
 
   let sent = 0;

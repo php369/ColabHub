@@ -729,8 +729,11 @@ registerTemplate('enrollment.payment-link', (d) => {
 // ---------------------------------------------------------------------------
 
 registerSimple('window.opened',
-  d => `${d.trackLabel}: ${d.phaseLabel} window is open`,
-  d => `The ${String(d.phaseLabel).toLowerCase()} window for ${d.trackLabel} is now open`
+  d => d.reopened === 'true'
+    ? `${d.trackLabel}: ${d.phaseLabel} window has reopened`
+    : `${d.trackLabel}: ${d.phaseLabel} window is open`,
+  d => `The ${String(d.phaseLabel).toLowerCase()} window for ${d.trackLabel} `
+    + (d.reopened === 'true' ? 'has reopened and is accepting entries again' : 'is now open')
     + (d.closesAt ? `, closing ${formatDateTime(d.closesAt)}` : '')
     + `.`);
 
