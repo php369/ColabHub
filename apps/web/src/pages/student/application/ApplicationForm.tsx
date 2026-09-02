@@ -96,7 +96,7 @@ export function ApplicationFormDialog({ open, onClose, trackId, state, selectedP
   };
 
   return (
-    <Dialog open={open} onOpenChange={v => !v && onClose()}>
+    <Dialog open={open} onOpenChange={v => { if (!v && !submit.isPending) onClose(); }}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Apply to {selectedProjects.length} project{selectedProjects.length === 1 ? '' : 's'}</DialogTitle>
@@ -114,14 +114,11 @@ export function ApplicationFormDialog({ open, onClose, trackId, state, selectedP
             <ReadOnlyField label="Department" value={department || '—'} />
             <ReadOnlyField label="Specialisation" value={specialisation || '—'} />
           </div>
-          <p className="text-xs text-muted-foreground">
-            These come from your profile and can't be edited here — update your profile if something is wrong.
-          </p>
 
           {teammatesMissingCgpa.length > 0 && (
             <p className="rounded-md border border-warning/20 bg-warning/10 px-3 py-2 text-xs text-warning">
-              Waiting on CGPA from {teammatesMissingCgpa.map(m => m.name).join(', ')} — each group member
-              needs to set their own CGPA from their Profile page before this application can be submitted.
+              {teammatesMissingCgpa.map(m => m.name).join(', ')} still need
+              {teammatesMissingCgpa.length === 1 ? 's' : ''} to add their CGPA from Profile before you can submit.
             </p>
           )}
 
@@ -156,7 +153,7 @@ export function ApplicationFormDialog({ open, onClose, trackId, state, selectedP
 
           <div>
             <Label>Research areas * (1–5)</Label>
-            <div className="mt-2 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
+            <div className="mt-2 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto rounded-lg border border-border p-2">
               {catalogue.map(area => (
                 <button
                   key={area}
@@ -181,9 +178,9 @@ export function ApplicationFormDialog({ open, onClose, trackId, state, selectedP
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!valid || submit.isPending} onClick={handleSubmit}>
-            {submit.isPending ? 'Submitting…' : 'Submit application'}
+          <Button variant="outline" disabled={submit.isPending} onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={!valid} loading={submit.isPending} onClick={handleSubmit}>
+            Submit application
           </Button>
         </DialogFooter>
       </DialogContent>
