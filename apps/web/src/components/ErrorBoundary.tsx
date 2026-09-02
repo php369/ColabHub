@@ -1,5 +1,7 @@
 import { Component, ReactNode } from 'react';
+import { AlertTriangle, Home, RefreshCw } from 'lucide-react';
 import { logger } from '../utils/logger';
+import { Button } from './ui/Button';
 
 interface Props {
   children: ReactNode;
@@ -76,6 +78,10 @@ export class ErrorBoundary extends Component<Props, State> {
     // this.setState({ hasError: false, error: undefined, errorInfo: undefined });
   };
 
+  handleGoHome = () => {
+    window.location.href = '/';
+  };
+
   render() {
     if (this.state.hasError) {
       // Custom fallback UI
@@ -85,65 +91,54 @@ export class ErrorBoundary extends Component<Props, State> {
 
       // Default fallback UI
       return (
-        <div className="min-h-screen flex items-center justify-center bg-background p-4">
-          <div className="max-w-md w-full">
-            <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-8 text-center">
-              {/* Error Icon */}
-              <div className="w-16 h-16 bg-error/20 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg
-                  className="w-8 h-8 text-error"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                  />
-                </svg>
+        <div className="relative min-h-screen flex items-center justify-center overflow-hidden bg-background text-text p-6">
+          {/* CSS backdrop: radial brand tint + masked grid — theme-aware via tokens */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_50%_at_50%_0%,color-mix(in_oklch,var(--primary)_6%,transparent),transparent_70%)]"
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,color-mix(in_oklch,var(--border)_55%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_oklch,var(--border)_55%,transparent)_1px,transparent_1px)] bg-[size:56px_56px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_0%,black,transparent_75%)]"
+          />
+
+          <div className="relative w-full max-w-lg animate-fade-in-up opacity-0 motion-reduce:animate-none motion-reduce:opacity-100">
+            <div className="rounded-lg border border-border bg-surface p-8 sm:p-10 shadow-[0_40px_80px_-40px_rgba(0,0,0,0.35)]">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-error/10 text-error">
+                <AlertTriangle className="h-6 w-6" aria-hidden />
               </div>
 
-              {/* Error Message */}
-              <h1 className="text-2xl font-bold text-text mb-2">
-                Oops! Something went wrong
+              <h1 className="mt-6 font-heading text-2xl font-semibold tracking-tight text-text">
+                Something went wrong
               </h1>
-              <p className="text-textSecondary mb-6">
-                We're sorry for the inconvenience. The error has been logged and we'll look into it.
+              <p className="mt-3 text-textSecondary leading-relaxed">
+                This page ran into an unexpected error and couldn&rsquo;t finish loading. The problem
+                has been logged, and our team will look into it. Reloading the page will often get you
+                moving again.
               </p>
 
               {/* Error Details (Development Only) */}
               {import.meta.env.DEV && this.state.error && (
-                <div className="mb-6 text-left">
-                  <details className="bg-black/20 rounded-lg p-4">
-                    <summary className="cursor-pointer text-sm font-medium text-text mb-2">
-                      Error Details (Dev Only)
-                    </summary>
-                    <div className="text-xs text-textSecondary font-mono overflow-auto max-h-40">
-                      <p className="text-error mb-2">{this.state.error.message}</p>
-                      <pre className="whitespace-pre-wrap">
-                        {this.state.error.stack}
-                      </pre>
-                    </div>
-                  </details>
-                </div>
+                <details className="mt-6 rounded-md border border-border bg-surfaceAlt p-4 text-left">
+                  <summary className="cursor-pointer text-sm font-medium text-text">
+                    Error details (dev only)
+                  </summary>
+                  <div className="mt-3 max-h-48 overflow-auto font-mono text-xs text-textSecondary">
+                    <p className="mb-2 text-error">{this.state.error.message}</p>
+                    <pre className="whitespace-pre-wrap">{this.state.error.stack}</pre>
+                  </div>
+                </details>
               )}
 
-              {/* Action Buttons */}
-              <div className="flex gap-3">
-                <button
-                  onClick={this.handleReset}
-                  className="flex-1 px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-lg text-text transition-all"
-                >
-                  Try Again
-                </button>
-                <button
-                  onClick={() => window.location.href = '/'}
-                  className="flex-1 px-4 py-2 bg-primary hover:bg-primary/90 rounded-lg text-white transition-all"
-                >
-                  Go Home
-                </button>
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <Button variant="primary" className="sm:flex-1" onClick={this.handleReset}>
+                  <RefreshCw className="mr-2 h-4 w-4" aria-hidden />
+                  Reload page
+                </Button>
+                <Button variant="default" className="sm:flex-1" onClick={this.handleGoHome}>
+                  <Home className="mr-2 h-4 w-4" aria-hidden />
+                  Back to home
+                </Button>
               </div>
             </div>
           </div>
