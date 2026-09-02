@@ -29,8 +29,9 @@ interface ProjectFormProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     project?: Project | null;
-    onSubmit: (data: { title: string; brief: string; prerequisites: string; department: string; trackId: string }) => Promise<void>;
+    onSubmit: (data: { title: string; brief: string; prerequisites: string; trackId: string }) => Promise<void>;
     loading: boolean;
+    /** The proposer's own department — the project inherits it (read-only here). */
     userDepartment?: string;
     availableTracks: ActiveTrackOption[];
     readOnly?: boolean;
@@ -50,7 +51,6 @@ export function ProjectForm({
         title: '',
         brief: '',
         prerequisites: '',
-        department: '',
         trackId: '',
     });
 
@@ -60,7 +60,6 @@ export function ProjectForm({
                 title: project.title,
                 brief: project.brief,
                 prerequisites: project.prerequisites || '',
-                department: project.department,
                 trackId: project.trackId,
             });
         } else {
@@ -68,11 +67,14 @@ export function ProjectForm({
                 title: '',
                 brief: '',
                 prerequisites: '',
-                department: userDepartment || '',
                 trackId: availableTracks[0]?.trackId ?? '',
             });
         }
-    }, [project, open, userDepartment, availableTracks]);
+    }, [project, open, availableTracks]);
+
+    // Shown read-only: an existing project keeps the department it was filed
+    // under; a new one inherits the proposer's profile department.
+    const departmentLabel = (project ? project.department : userDepartment) || '—';
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -176,11 +178,15 @@ export function ProjectForm({
                                 <Label htmlFor="department">Department</Label>
                                 <Input
                                     id="department"
-                                    value={formData.department}
-                                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                                    required
-                                    disabled={readOnly || loading}
+                                    value={departmentLabel}
+                                    disabled
+                                    className="disabled:cursor-not-allowed disabled:opacity-70"
                                 />
+                                {!readOnly && (
+                                    <p className="text-xs text-textSecondary">
+                                        {project ? 'Set when this project was proposed.' : 'From your faculty profile.'}
+                                    </p>
+                                )}
                             </div>
                             <div className="grid gap-2">
                                 <Label htmlFor="prerequisites">Prerequisites <span className="font-normal text-textSecondary">(optional)</span></Label>

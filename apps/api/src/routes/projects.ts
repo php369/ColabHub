@@ -18,7 +18,8 @@ const createProjectSchema = z.object({
   brief: z.string().min(1, 'Brief description is required').max(1000, 'Brief too long'),
   description: z.string().max(2000, 'Description too long').optional(),
   trackId: z.string().regex(/^[a-f\d]{24}$/i, 'A valid trackId is required'),
-  department: z.string().min(1, 'Department is required'),
+  // department is NOT accepted from the client — it is taken from the
+  // proposing faculty's own profile (see POST handler).
   prerequisites: z.string().max(1000, 'Prerequisites too long').optional(),
   researchAreas: z.array(z.string().max(80)).max(5, 'At most 5 research areas').optional(),
   capacity: z.number().min(1, 'Capacity must be at least 1').max(10, 'Capacity cannot exceed 10').optional()
@@ -285,8 +286,7 @@ router.get('/departments', async (_req: Request, res: Response) => {
  *             required:
  *               - title
  *               - brief
- *               - type
- *               - department
+ *               - trackId
  *             properties:
  *               title:
  *                 type: string
@@ -300,8 +300,6 @@ router.get('/departments', async (_req: Request, res: Response) => {
  *               trackId:
  *                 type: string
  *                 description: TermTrack id (carries the project type)
- *               department:
- *                 type: string
  *               prerequisites:
  *                 type: string
  *                 maxLength: 1000
@@ -336,6 +334,22 @@ router.post('/', authenticate, facultyGuard(), requireProposalWindow, async (req
         error: {
           code: 'FACULTY_INFO_MISSING',
           message: 'Faculty information not found'
+        }
+      });
+    }
+
+    // Department is the proposing faculty's own department — never typed per
+    // project. Mirrors the "Other" → free-text resolution used for students.
+    const resolvedDepartment = facultyInfo.department === 'Other' && facultyInfo.departmentOther
+      ? facultyInfo.departmentOther
+      : facultyInfo.department;
+
+    if (!resolvedDepartment) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'DEPARTMENT_REQUIRED',
+          message: 'Your faculty profile has no department set. Complete your profile before proposing a project.'
         }
       });
     }
@@ -380,6 +394,7 @@ router.post('/', authenticate, facultyGuard(), requireProposalWindow, async (req
     // Create project
     const project = new Project({
       ...projectFields,
+      department: resolvedDepartment,
       projectId,
       termId: track.termId,
       trackId: track._id,
@@ -608,8 +623,6 @@ router.get('/:id', authenticate, facultyGuard(), async (req: Request, res: Respo
  *               trackId:
  *                 type: string
  *                 description: TermTrack id (carries the project type)
- *               department:
- *                 type: string
  *               prerequisites:
  *                 type: string
  *                 maxLength: 1000

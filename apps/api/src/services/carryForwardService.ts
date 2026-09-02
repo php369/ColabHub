@@ -394,6 +394,13 @@ export async function decideCarryForwardRequest(
     facultyIdNumber,
   });
 
+  // Department follows the receiving faculty (same rule as a fresh proposal),
+  // not the source project — a project picked up by a different-department
+  // faculty is filed under that faculty's department.
+  const carriedDepartment = faculty.department === 'Other' && faculty.departmentOther
+    ? faculty.departmentOther
+    : (faculty.department || sourceProject.department);
+
   const newProject = await Project.create({
     projectId: officialProjectId,
     title: sourceProject.title,
@@ -402,7 +409,7 @@ export async function decideCarryForwardRequest(
     termId: request.termId,
     trackId: request.trackId,
     projectTypeId: track.projectTypeId,
-    department: sourceProject.department,
+    department: carriedDepartment,
     facultyId,
     facultyName: faculty.name,
     facultyIdNumber,

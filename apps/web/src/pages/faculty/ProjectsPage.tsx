@@ -111,7 +111,7 @@ export function FacultyProjectsPage() {
     { invalidates: [queryKeys.projects.all] }
   );
 
-  const handleCreateProject = async (data: { title: string; brief: string; prerequisites: string; department: string; trackId: string }) => {
+  const handleCreateProject = async (data: { title: string; brief: string; prerequisites: string; trackId: string }) => {
     if (projects.length >= 5 && !editingProject) {
       toast.error('You can only create up to 5 projects');
       return;
@@ -125,7 +125,6 @@ export function FacultyProjectsPage() {
       title: data.title,
       brief: data.brief,
       prerequisites: data.prerequisites,
-      department: data.department,
       trackId: data.trackId,
     };
 
@@ -373,7 +372,11 @@ export function FacultyProjectsPage() {
         project={editingProject}
         onSubmit={handleCreateProject}
         loading={saveProject.isPending}
-        userDepartment={user?.profile?.department}
+        userDepartment={
+          user?.department === 'Other' && user?.departmentOther
+            ? user.departmentOther
+            : (user?.department || user?.profile?.department)
+        }
         availableTracks={availableTracks}
       />
 
