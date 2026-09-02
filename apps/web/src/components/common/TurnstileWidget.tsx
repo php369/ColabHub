@@ -11,6 +11,15 @@ import { useEffect, useRef, useState } from 'react';
 const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
 const SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
 
+/**
+ * True when a Turnstile site key is configured, i.e. the widget will actually
+ * render a challenge and a token is expected. Callers that gate a submit button
+ * on verification should require the token only when this is true (and treat a
+ * load failure — surfaced via `onError` — as fail-open), mirroring the
+ * log-only-until-credentials contract above.
+ */
+export const TURNSTILE_ENABLED = Boolean(SITE_KEY);
+
 declare global {
   interface Window {
     turnstile?: {
@@ -38,9 +47,11 @@ function loadTurnstileScript(): Promise<void> {
 
 interface TurnstileWidgetProps {
   onVerify: (token: string | undefined) => void;
+  /** Fired when the Turnstile script can't load — lets callers fail open. */
+  onError?: () => void;
 }
 
-export function TurnstileWidget({ onVerify }: TurnstileWidgetProps) {
+export function TurnstileWidget({ onVerify, onError }: TurnstileWidgetProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -63,7 +74,10 @@ export function TurnstileWidget({ onVerify }: TurnstileWidgetProps) {
           'expired-callback': () => onVerify(undefined),
         });
       })
-      .catch(() => setFailed(true));
+      .catch(() => {
+        setFailed(true);
+        onError?.();
+      });
 
     return () => {
       cancelled = true;

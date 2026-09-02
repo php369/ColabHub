@@ -52,20 +52,25 @@ function PaperPlane({ x, y, color = INK.cream, flip = false }: { x: number; y: n
 /* Desktop left panel: winding milestone path synced to the live step  */
 /* ------------------------------------------------------------------ */
 
-const JOURNEY_PATH = 'M60 430 C140 432 226 402 220 352 C214 306 92 314 84 264 C77 218 204 226 206 172 C208 128 172 104 150 78';
+// Two journeys: a 3-milestone curve (view-only flow) and a longer 4-milestone
+// curve (student/faculty flow, which has the extra Calendar step). Each node's
+// (x, y) below is an exact on-curve anchor of the matching path so every
+// milestone circle sits on the line — never floating beside it.
+const JOURNEY_PATH_3 = 'M60 430 C140 432 226 402 220 352 C214 306 92 314 84 264 C77 218 204 226 206 172 C208 128 172 104 150 78';
+const JOURNEY_PATH_4 = 'M60 430 C132 434 230 396 218 358 C208 320 96 322 86 286 C78 250 224 250 214 214 C206 178 100 186 94 142 C90 116 126 96 150 78';
 const NODES_3: { x: number; y: number; labelX: number; anchor: 'start' | 'end' }[] = [
     { x: 220, y: 352, labelX: 196, anchor: 'end' },
     { x: 84, y: 264, labelX: 108, anchor: 'start' },
     { x: 206, y: 172, labelX: 182, anchor: 'end' },
 ];
 const NODES_4: { x: number; y: number; labelX: number; anchor: 'start' | 'end' }[] = [
-    { x: 220, y: 352, labelX: 196, anchor: 'end' },
-    { x: 84, y: 264, labelX: 108, anchor: 'start' },
-    { x: 206, y: 172, labelX: 182, anchor: 'end' },
-    { x: 138, y: 128, labelX: 112, anchor: 'start' },
+    { x: 218, y: 358, labelX: 194, anchor: 'end' },
+    { x: 86, y: 286, labelX: 110, anchor: 'start' },
+    { x: 214, y: 214, labelX: 190, anchor: 'end' },
+    { x: 94, y: 142, labelX: 118, anchor: 'start' },
 ];
 const STEP_FRACTION_3 = [0.04, 0.3, 0.58, 0.83, 1];
-const STEP_FRACTION_4 = [0.04, 0.22, 0.42, 0.62, 0.82, 1];
+const STEP_FRACTION_4 = [0.04, 0.2, 0.4, 0.6, 0.8, 1];
 
 export function JourneyScene({
     step,
@@ -78,6 +83,7 @@ export function JourneyScene({
 }) {
     const fourMilestones = labels.length >= 4;
     const nodes = fourMilestones ? NODES_4 : NODES_3;
+    const journeyPath = fourMilestones ? JOURNEY_PATH_4 : JOURNEY_PATH_3;
     const fractions = fourMilestones ? STEP_FRACTION_4 : STEP_FRACTION_3;
     const maxStep = fractions.length - 1;
     const summitStep = fourMilestones ? 5 : 4;
@@ -99,9 +105,9 @@ export function JourneyScene({
             <PaperPlane x={44} y={166} flip />
 
             {/* the journey */}
-            <motion.path d={JOURNEY_PATH} {...stroke} stroke={INK.cream} strokeWidth={1.5} strokeDasharray="1 8" opacity={0.5} {...draw(0.2, 1.2)} />
+            <motion.path d={journeyPath} {...stroke} stroke={INK.cream} strokeWidth={1.5} strokeDasharray="1 8" opacity={0.5} {...draw(0.2, 1.2)} />
             <motion.path
-                d={JOURNEY_PATH} {...stroke} stroke={INK.terra} strokeWidth={2.5}
+                d={journeyPath} {...stroke} stroke={INK.terra} strokeWidth={2.5}
                 initial={{ pathLength: 0 }}
                 animate={{ pathLength: fraction }}
                 transition={{ type: 'spring', stiffness: 55, damping: 20 }}

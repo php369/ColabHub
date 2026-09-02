@@ -31,7 +31,7 @@ import {
 import { cn } from '../../lib/utils';
 import { useForceLightMode } from '../../hooks/useForceLightMode';
 import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
-import { TurnstileWidget } from '../common/TurnstileWidget';
+import { TurnstileWidget, TURNSTILE_ENABLED } from '../common/TurnstileWidget';
 import { formatOtpCountdown } from '../../utils/mobileOtpResendCooldown';
 import { FieldError, FloatingDateField, FloatingInput, FloatingSelect, GroupLabel, PillGroup } from './onboarding/fields';
 import { useFunnelStepTransition } from './onboarding/funnelStepTransition';
@@ -116,6 +116,11 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     // template exist server-side — ships disabled (no UI, no gate) otherwise.
     const mobileGateActive = Boolean(mobileVerificationEnabled);
     const [turnstileToken, setTurnstileToken] = useState<string | undefined>();
+    const [turnstileFailed, setTurnstileFailed] = useState(false);
+    // Verification is satisfied when Turnstile isn't configured, its script
+    // failed to load (fail-open, same as the widget's own no-op contract), or
+    // a token has come back.
+    const turnstileSatisfied = !TURNSTILE_ENABLED || turnstileFailed || Boolean(turnstileToken);
     // R21 groups onboarding with the public/unauthenticated surfaces — strict
     // light-mode only while this full-screen modal is up, regardless of the
     // user's saved dark-mode preference.
@@ -421,6 +426,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
             toast.error(reviewErrors.terms && !reviewErrors.agreement
                 ? 'Please agree to the Terms of Service and Privacy Policy'
                 : 'Please confirm the details above before submitting');
+            return;
+        }
+        if (!turnstileSatisfied) {
+            toast.error('Please complete the verification challenge to continue');
             return;
         }
 
@@ -1075,7 +1084,10 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                     </div>
 
                                                     <div className="flex justify-center">
-                                                        <TurnstileWidget onVerify={setTurnstileToken} />
+                                                        <TurnstileWidget
+                                                            onVerify={setTurnstileToken}
+                                                            onError={() => setTurnstileFailed(true)}
+                                                        />
                                                     </div>
                                                 </div>
                                             )}
@@ -1105,7 +1117,7 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                     <button
                                                         type="button"
                                                         onClick={handleSubmit}
-                                                        disabled={isSubmitting}
+                                                        disabled={isSubmitting || !isChecked || !agreedToTerms || !turnstileSatisfied}
                                                         className={funnelCtaPrimary('flex-1 disabled:opacity-60 disabled:hover:bg-[#B85C38]')}
                                                     >
                                                         {isSubmitting ? (

@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { ArrowLeft, ArrowRight, Building2, Check, Info, Loader2, Mail, Phone, ShieldAlert, ShieldCheck, User } from 'lucide-react';
 import { api } from '../../../utils/api';
 import { useApiMutation } from '../../../hooks/api/useApiQuery';
-import { TurnstileWidget } from '../../../components/common/TurnstileWidget';
+import { TurnstileWidget, TURNSTILE_ENABLED } from '../../../components/common/TurnstileWidget';
 import { Wordmark } from '../../../components/common/Wordmark';
 import { FieldError, FloatingInput, GroupLabel } from '../../../components/modals/onboarding/fields';
 import { useFunnelStepTransition } from '../../../components/modals/onboarding/funnelStepTransition';
@@ -116,6 +116,10 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
   const [attemptedSteps, setAttemptedSteps] = useState<Partial<Record<StepId, boolean>>>({});
   const touch = (field: string) => setTouched((t) => (t[field] ? t : { ...t, [field]: true }));
   const [turnstileToken, setTurnstileToken] = useState<string | undefined>();
+  const [turnstileFailed, setTurnstileFailed] = useState(false);
+  // Satisfied when Turnstile isn't configured, its script failed to load
+  // (fail-open, matching the widget's no-op contract), or a token is in hand.
+  const turnstileSatisfied = !TURNSTILE_ENABLED || turnstileFailed || Boolean(turnstileToken);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [phoneVerified, setPhoneVerified] = useState(false);
@@ -274,6 +278,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
     if (Object.keys(idFormatErrors).length > 0) { toast.error('Please fix the ID formats'); goToStep('idFormats', -1); return; }
     if (Object.keys(billingErrors).length > 0) { toast.error('Please fix the billing details'); goToStep('billing', -1); return; }
     if (!agreedToTerms) { toast.error('Please agree to the Terms of Service and Privacy Policy'); return; }
+    if (!turnstileSatisfied) { toast.error('Please complete the verification challenge to continue'); return; }
 
     setIsSubmitting(true);
     try {
@@ -720,7 +725,10 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                               </Link>.
                             </p>
                           </div>
-                          <TurnstileWidget onVerify={setTurnstileToken} />
+                          <TurnstileWidget
+                            onVerify={setTurnstileToken}
+                            onError={() => setTurnstileFailed(true)}
+                          />
                         </div>
                       )}
                     </div>
@@ -742,7 +750,7 @@ export function InstituteOnboardingWizard({ token, prefillName, tier, mobileVeri
                       <button
                         type="button"
                         onClick={handleSubmit}
-                        disabled={isSubmitting || !agreedToTerms}
+                        disabled={isSubmitting || !agreedToTerms || !turnstileSatisfied}
                         className={funnelCtaPrimary('flex-1 disabled:opacity-60')}
                       >
                         {isSubmitting
