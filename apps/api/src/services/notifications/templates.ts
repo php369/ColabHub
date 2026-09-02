@@ -4,6 +4,8 @@
  * Templates receive a flat data object and must escape user-provided values.
  */
 
+import { renderBrandedEmail, emailButton } from './layout';
+
 export interface RenderedTemplate {
   subject: string;
   html: string;
@@ -73,7 +75,12 @@ function formatDate(value: TemplateData[string]): string {
 
 function billingLinkHtml(url: unknown, label: string): string {
   if (!url) return '';
-  return `<p><a href="${escapeHtml(String(url))}">${escapeHtml(label)}</a></p>`;
+  return emailButton(String(url), label);
+}
+
+/** Institute name off a template's flat data bag, when present. */
+function instituteOf(data: TemplateData): string | undefined {
+  return typeof data.instituteName === 'string' && data.instituteName ? data.instituteName : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -85,14 +92,14 @@ function billingLinkHtml(url: unknown, label: string): string {
 registerTemplate('generic', (data) => {
   const subject = String(data.subject ?? 'Notification');
   const message = String(data.message ?? '');
-  const institute = data.instituteName ? String(data.instituteName) : '';
   return {
     subject,
     text: message,
-    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto">`
-      + (institute ? `<p style="color:#666;font-size:12px">${escapeHtml(institute)}</p>` : '')
-      + `<p>${escapeHtml(message)}</p>`
-      + `</div>`,
+    html: renderBrandedEmail({
+      heading: subject,
+      contentHtml: `<p style="margin:0;">${escapeHtml(message)}</p>`,
+      instituteName: instituteOf(data),
+    }),
   };
 });
 
@@ -100,7 +107,10 @@ registerTemplate('generic', (data) => {
 registerTemplate('system.test', (data) => ({
   subject: 'Notification service test',
   text: `Notification service is wired correctly. Marker: ${data.marker ?? 'none'}`,
-  html: `<p>Notification service is wired correctly. Marker: <b>${escapeHtml(data.marker ?? 'none')}</b></p>`,
+  html: renderBrandedEmail({
+    heading: 'Notification service test',
+    contentHtml: `<p style="margin:0;">Notification service is wired correctly. Marker: <strong>${escapeHtml(data.marker ?? 'none')}</strong></p>`,
+  }),
 }));
 
 const TEST_EMAIL_PROVIDER_LABEL: Record<string, string> = {
@@ -124,13 +134,17 @@ registerTemplate('admin.test-email', (data) => {
   return {
     subject: 'ColabHub test email',
     text: `This is a test email from ColabHub, sent to verify the email provider is working.\n\n${lines.join('\n')}`,
-    html: `<p>This is a test email from ColabHub, sent to verify the email provider is working.</p>`
-      + `<table style="color:#666;font-size:12px;border-collapse:collapse">`
-      + lines.map(l => {
-        const [label, value] = l.split(/: (.+)/);
-        return `<tr><td style="padding:2px 8px 2px 0;font-weight:600">${escapeHtml(label)}:</td><td>${escapeHtml(value ?? '')}</td></tr>`;
-      }).join('')
-      + `</table>`,
+    html: renderBrandedEmail({
+      heading: 'Test email',
+      contentHtml:
+        `<p style="margin:0 0 12px;">This is a test email from ColabHub, sent to verify the email provider is working.</p>`
+        + `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="font-size:13px;">`
+        + lines.map(l => {
+          const [label, value] = l.split(/: (.+)/);
+          return `<tr><td style="padding:2px 12px 2px 0;font-weight:600;">${escapeHtml(label)}</td><td style="padding:2px 0;">${escapeHtml(value ?? '')}</td></tr>`;
+        }).join('')
+        + `</table>`,
+    }),
   };
 });
 
@@ -146,7 +160,11 @@ function registerSimple(key: string, subject: (d: TemplateData) => string, body:
     return {
       subject: s,
       text: b,
-      html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto"><p>${escapeHtml(b)}</p></div>`,
+      html: renderBrandedEmail({
+        heading: s,
+        contentHtml: `<p style="margin:0;">${escapeHtml(b)}</p>`,
+        instituteName: instituteOf(data),
+      }),
     };
   });
 }
@@ -373,10 +391,12 @@ registerTemplate('billing.payment-succeeded', (d) => {
   return {
     subject,
     text,
-    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto">`
+    html: renderBrandedEmail({ heading: subject, instituteName: instituteOf(d), contentHtml:
+        ''
       + `<p>We've received your payment of ${escapeHtml(d.amount)}. ${invoiceLine}</p>`
       + `<p>Your next billing date is ${escapeHtml(formatDateTime(d.nextBillingDate))}.</p>`
-      + `</div>`,
+      ,
+    }),
   };
 });
 
@@ -391,12 +411,14 @@ registerTemplate('billing.payment-failed', (d) => {
   return {
     subject,
     text,
-    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+    html: renderBrandedEmail({ heading: subject, instituteName: instituteOf(d), contentHtml:
+        ''
       + `<p>Your scheduled payment of ${escapeHtml(d.amount)} could not be processed. Full portal access continues until <strong>${escapeHtml(graceEnds)}</strong>.</p>`
       + `<p>Pay from the billing page to keep access uninterrupted.</p>`
       + billingLinkHtml(billingUrl, 'Open billing')
       + `<p>If the payment is still unresolved after this date, access is locked. We then keep academic data for one month. Restore after lockout is only through an approved ColabHub payment link.</p>`
-      + `</div>`,
+      ,
+    }),
   };
 });
 
@@ -411,12 +433,14 @@ registerTemplate('billing.suspended', (d) => {
   return {
     subject,
     text,
-    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+    html: renderBrandedEmail({ heading: subject, instituteName: instituteOf(d), contentHtml:
+        ''
       + `<p>Portal access for your institute is locked after ${escapeHtml(d.graceDays ?? 2)} days of an unresolved payment failure.</p>`
       + `<p>For seven days you can request restore or a data export from the billing page. ColabHub must approve those requests. We keep academic data until <strong>${escapeHtml(retention)}</strong>.</p>`
       + billingLinkHtml(billingUrl, 'Open billing')
       + `<p>After that date academic data is removed and cannot be restored. Invoices stay on file.</p>`
-      + `</div>`,
+      ,
+    }),
   };
 });
 
@@ -477,12 +501,14 @@ registerTemplate('billing.subscription-cancelled', (d) => {
   return {
     subject,
     text,
-    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+    html: renderBrandedEmail({ heading: subject, instituteName: instituteOf(d), contentHtml:
+        ''
       + `<p>Your ColabHub subscription has ended and portal access for this institute is locked.</p>`
       + `<p>${escapeHtml(retainLine)}</p>`
       + billingLinkHtml(billingUrl, 'Open billing')
       + `<p>Invoices stay on file.</p>`
-      + `</div>`,
+      ,
+    }),
   };
 });
 
@@ -513,7 +539,8 @@ registerTemplate('billing.access-revoked-dns', (d) => {
   return {
     subject,
     text,
-    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+    html: renderBrandedEmail({ heading: subject, instituteName: instituteOf(d), contentHtml:
+        ''
       + `<p>Dear ${escapeHtml(name)},</p>`
       + `<p>Thank you for starting with ColabHub for <strong>${escapeHtml(institute)}</strong>.</p>`
       + `<p>Your first billing cycle was paid. Completing domain (DNS) verification was required to unlock the portal. That step was not finished by the end of the paid cycle, so the subscription has now ended and access is locked.</p>`
@@ -521,7 +548,8 @@ registerTemplate('billing.access-revoked-dns', (d) => {
       + `<p>${escapeHtml(retainLine)}</p>`
       + billingLinkHtml(billingUrl, 'Open billing')
       + `<p>The ColabHub team</p>`
-      + `</div>`,
+      ,
+    }),
   };
 });
 
@@ -542,13 +570,15 @@ registerTemplate('billing.access-revoked-payment-method', (d) => {
   return {
     subject,
     text,
-    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+    html: renderBrandedEmail({ heading: subject, instituteName: instituteOf(d), contentHtml:
+        ''
       + `<p>Dear ${escapeHtml(name)},</p>`
       + `<p>Your ColabHub subscription for <strong>${escapeHtml(institute)}</strong> has ended. The payment method on file was no longer available, so the subscription could not renew. Access is now locked.</p>`
       + `<p>The cycle already paid is not refunded. ${escapeHtml(retainLine)}</p>`
       + billingLinkHtml(billingUrl, 'Open billing')
       + `<p>The ColabHub team</p>`
-      + `</div>`,
+      ,
+    }),
   };
 });
 
@@ -562,11 +592,13 @@ registerTemplate('billing.upcoming-renewal', (d) => {
   return {
     subject,
     text,
-    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+    html: renderBrandedEmail({ heading: subject, instituteName: instituteOf(d), contentHtml:
+        ''
       + `<p>Your ColabHub subscription renews on <strong>${escapeHtml(when || 'the next billing date')}</strong> for ${escapeHtml(d.amount)}.</p>`
       + `<p>No action is needed if your payment method is current.</p>`
       + billingLinkHtml(billingUrl, 'Review billing')
-      + `</div>`,
+      ,
+    }),
   };
 });
 
@@ -582,12 +614,14 @@ registerTemplate('billing.data-purged', (d) => {
   return {
     subject,
     text,
-    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+    html: renderBrandedEmail({ heading: subject, instituteName: instituteOf(d), contentHtml:
+        ''
       + `<p>Dear ${escapeHtml(name)},</p>`
       + `<p>The one-month retention window for <strong>${escapeHtml(institute)}</strong> has ended. Academic data for this institute has been removed and cannot be restored. Issued invoices remain on file.</p>`
       + `<p>A new enrollment would start fresh. Write to <a href="mailto:support@colabhub.in">support@colabhub.in</a> if you want to subscribe again.</p>`
       + `<p>The ColabHub team</p>`
-      + `</div>`,
+      ,
+    }),
   };
 });
 
@@ -605,13 +639,15 @@ registerTemplate('billing.resume-link', (d) => {
   return {
     subject,
     text,
-    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;line-height:1.55;color:#222">`
+    html: renderBrandedEmail({ heading: subject, instituteName: instituteOf(d), contentHtml:
+        ''
       + `<p>Dear ${escapeHtml(name)},</p>`
       + `<p>Use this link to set up payment and restore access for <strong>${escapeHtml(institute)}</strong>.</p>`
       + billingLinkHtml(resumeUrl, 'Resume payment')
       + `<p>This link expires on ${escapeHtml(expires || 'its expiry date')}. Paying restores the same institute and the academic data still on file.</p>`
       + `<p>The ColabHub team</p>`
-      + `</div>`,
+      ,
+    }),
   };
 });
 
@@ -627,11 +663,13 @@ registerTemplate('onboarding.email-otp', (d) => {
   return {
     subject,
     text: `Your verification code is ${code}. It expires in 10 minutes.`,
-    html: `<div style="font-family:sans-serif;max-width:480px;margin:0 auto">`
+    html: renderBrandedEmail({ heading: subject, instituteName: instituteOf(d), contentHtml:
+        ''
       + `<p>Your verification code is:</p>`
       + `<p style="font-size:28px;font-weight:700;letter-spacing:0.1em;margin:12px 0">${escapeHtml(code)}</p>`
       + `<p style="color:#666">It expires in 10 minutes. If you didn't request this, you can ignore it.</p>`
-      + `</div>`,
+      ,
+    }),
   };
 });
 
@@ -651,10 +689,12 @@ registerTemplate('enrollment.resume-link', (d) => {
   return {
     subject,
     text: `We've received your enrollment details for ${name}. Bookmark this link to pick up right where you left off, whether that's payment or verification: ${link}`,
-    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto">`
+    html: renderBrandedEmail({ heading: subject, instituteName: instituteOf(d), contentHtml:
+        ''
       + `<p>We've received your enrollment details for <strong>${escapeHtml(name)}</strong>.</p>`
       + `<p><a href="${escapeHtml(link)}">Continue your enrollment</a> — save this email, it's the way back if you close this tab before you're done.</p>`
-      + `</div>`,
+      ,
+    }),
   };
 });
 
@@ -673,10 +713,12 @@ registerTemplate('enrollment.payment-link', (d) => {
   return {
     subject,
     text: `Your Institution-tier plan is priced at ${amount}/month. Complete payment to unlock your institute: ${link}`,
-    html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto">`
+    html: renderBrandedEmail({ heading: subject, instituteName: instituteOf(d), contentHtml:
+        ''
       + `<p>Your Institution-tier plan is priced at <strong>${escapeHtml(amount)}/month</strong>.</p>`
       + `<p><a href="${escapeHtml(link)}">Complete payment to unlock your institute</a>.</p>`
-      + `</div>`,
+      ,
+    }),
   };
 });
 
