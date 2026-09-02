@@ -9,7 +9,7 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useGroupActions, useCreateJoinRequest, lookupStudents } from './hooks';
-import type { PhaseState, StudentLookupResult } from './types';
+import { minMembersToApply, type PhaseState, type StudentLookupResult } from './types';
 
 /**
  * Item 3 — every member sees the full roster (names visible to all applicants'
@@ -67,7 +67,7 @@ export function GroupCard({ trackId, state, windowOpen }: {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Badge variant={group.members.length >= state.track.groupRules.minSize ? 'success' : 'warning'}>
+          <Badge variant={group.members.length >= minMembersToApply(state.track.groupRules) ? 'success' : 'warning'}>
             {group.members.length}/{cap} members
             {group.maxSizeOverride ? ' (extended)' : ''}
           </Badge>

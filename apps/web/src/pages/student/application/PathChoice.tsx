@@ -91,7 +91,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
             title="Form or join a group"
             description={
               groupRules
-                ? `Groups of ${groupRules.minSize}–${groupRules.maxSize} members. Create a group or join with a code.`
+                ? `Work as a team of up to ${groupRules.maxSize}. Create a group and invite others, or join one with a code.`
                 : 'Create a group or join one with its code.'
             }
           />

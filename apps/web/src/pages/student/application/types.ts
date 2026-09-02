@@ -17,6 +17,14 @@ export interface GroupRules {
   maxApplicationsPerStudent: number;
 }
 
+/**
+ * Members a group needs before it can submit an application. A group may *form*
+ * with just its leader, but the server won't let it apply below 2 — it clamps
+ * to this regardless of the admin's configured minSize (which can be 1).
+ */
+export const minMembersToApply = (rules: Pick<GroupRules, 'minSize'>): number =>
+  Math.max(rules.minSize, 2);
+
 export interface EnrollmentInfo {
   _id: string;
   termId: { _id: string; academicYear: string; name: string } | string;

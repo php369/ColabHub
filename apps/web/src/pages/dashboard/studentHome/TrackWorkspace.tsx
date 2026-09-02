@@ -144,8 +144,8 @@ export function TrackWorkspace({
                                         Choose how you&apos;ll work
                                     </h3>
                                     <p className="mt-1.5 text-sm leading-relaxed text-textSecondary">
-                                        The application window for {trackName} is open — pick solo or team up
-                                        with classmates to start your application.
+                                        The application window for {trackName} is open — apply on your own
+                                        or as a team to get started.
                                     </p>
                                     <Button
                                         variant="primary"

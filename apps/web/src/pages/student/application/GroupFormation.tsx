@@ -6,7 +6,7 @@ import { Input } from '../../../components/ui/Input';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { useGroupActions, useCreateJoinRequest, lookupStudents } from './hooks';
 import { JoinRequestsPanel } from './RequestsPanel';
-import type { PhaseState, StudentLookupResult } from './types';
+import { minMembersToApply, type PhaseState, type StudentLookupResult } from './types';
 
 /**
  * Group-formation stage (group path, no group yet): create a group, join by
@@ -46,16 +46,16 @@ export function GroupFormation({ trackId, state, windowOpen }: {
   return (
     <div className="space-y-6">
       <div className="grid gap-4 lg:grid-cols-2">
-        <SurfaceCard static>
+        <SurfaceCard static className="flex h-full flex-col">
           <div className="mb-4 flex items-center gap-2">
             <Users className="h-5 w-5 text-primary" />
             <h3 className="text-sm font-semibold">Create a group</h3>
           </div>
           <p className="mb-3 text-sm text-muted-foreground">
-            You become the leader and get a 6-character code your teammates use to join.
-            Groups need {state.track.groupRules.minSize}–{state.track.groupRules.maxSize} members before applying.
+            You become the leader and get a 6-character join code. Build your team up to{' '}
+            {state.track.groupRules.maxSize} members — at least {minMembersToApply(state.track.groupRules)} to apply.
           </p>
-          <div className="flex gap-2">
+          <div className="mt-auto flex gap-2">
             <Input
               placeholder="Group name (optional)"
               value={groupName}
@@ -74,7 +74,7 @@ export function GroupFormation({ trackId, state, windowOpen }: {
           </div>
         </SurfaceCard>
 
-        <SurfaceCard static>
+        <SurfaceCard static className="flex h-full flex-col">
           <div className="mb-4 flex items-center gap-2">
             <UserPlus className="h-5 w-5 text-primary" />
             <h3 className="text-sm font-semibold">Join with a code</h3>
@@ -82,7 +82,7 @@ export function GroupFormation({ trackId, state, windowOpen }: {
           <p className="mb-3 text-sm text-muted-foreground">
             Got a code from a group leader? Enter it here to join their group directly.
           </p>
-          <div className="flex gap-2">
+          <div className="mt-auto flex gap-2">
             <Input
               placeholder="ABC123"
               value={code}
