@@ -1,9 +1,39 @@
 import { Group, IGroup } from '../models/Group';
 import { TermTrack, ITermTrack } from '../models/TermTrack';
 import { Enrollment } from '../models/Enrollment';
+import { User } from '../models/User';
 import mongoose from 'mongoose';
 import { logger } from '../utils/logger';
 import { assignGroupLeaderRole } from './roleService';
+import { sendNotification } from './notifications/notificationService';
+
+/** The label every group notification uses for this group. */
+function groupLabel(group: Pick<IGroup, 'groupName' | 'groupCode'>): string {
+  return group.groupName ?? group.groupCode;
+}
+
+/**
+ * Notify a set of members about a group event. Never throws — a failed
+ * notification must not fail the membership mutation that triggered it
+ * (mirrors joinRequestService's absorbIntoGroup).
+ */
+async function notifyMembers(
+  memberIds: Array<mongoose.Types.ObjectId | string>,
+  templateKey: string,
+  data: Record<string, string>,
+  exclude: Array<mongoose.Types.ObjectId | string> = []
+): Promise<void> {
+  const excluded = new Set(exclude.map(id => id.toString()));
+  for (const memberId of memberIds) {
+    if (excluded.has(memberId.toString())) continue;
+    await sendNotification({ userId: memberId, templateKey, data }).catch(() => undefined);
+  }
+}
+
+async function userName(userId: mongoose.Types.ObjectId | string): Promise<string> {
+  const user = await User.findById(userId).select('name').lean();
+  return user?.name ?? 'A student';
+}
 
 /**
  * Group service (P1): groups are keyed by (termId, trackId); size limits and solo
@@ -186,6 +216,15 @@ export async function joinGroup(
       // Don't fail the join operation if application deletion fails
     }
 
+    // Tell the existing members (leader included) that someone joined —
+    // parity with the join-request engine's group.member-joined (P3).
+    await notifyMembers(
+      group.members,
+      'group.member-joined',
+      { memberName: await userName(userId), groupName: groupLabel(group) },
+      [userId]
+    );
+
     logger.info(`User ${userId} joined group ${group.groupId}`);
     return group;
   } catch (error) {
@@ -220,6 +259,15 @@ export async function leaveGroup(
       );
 
       await Group.findByIdAndDelete(groupId);
+
+      // The leader leaving disbands the group — every other member loses it.
+      await notifyMembers(
+        group.members,
+        'group.dissolved',
+        { groupName: groupLabel(group), actorName: await userName(userId) },
+        [userId]
+      );
+
       logger.info(`Group ${group.groupId} deleted as leader left`);
       return null;
     }
@@ -242,6 +290,13 @@ export async function leaveGroup(
     await Enrollment.updateOne(
       { userId, groupId: group._id },
       { $unset: { groupId: 1 } }
+    );
+
+    // Let the members who stayed know the group shrank.
+    await notifyMembers(
+      group.members,
+      'group.member-left',
+      { memberName: await userName(userId), groupName: groupLabel(group) }
     );
 
     logger.info(`User ${userId} left group ${group.groupId}`);

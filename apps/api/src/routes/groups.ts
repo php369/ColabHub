@@ -14,6 +14,8 @@ import { logger } from '../utils/logger';
 import mongoose from 'mongoose';
 import Group from '../models/Group';
 import { User } from '../models/User';
+import { Enrollment } from '../models/Enrollment';
+import { sendNotification } from '../services/notifications/notificationService';
 import { requireTrackInInstitute } from '../middleware/instituteScopeGuard';
 
 const router: Router = express.Router();
@@ -321,6 +323,22 @@ router.post('/:id/remove-member', authenticate, authorize('student'), async (req
 
     await group.save();
 
+    // Detach the group from the removed member's enrollment so they no
+    // longer read as "in a group" (carry-forward eligibility, deadline
+    // reminders and group lookups all key off enrollment.groupId).
+    await Enrollment.updateOne(
+      { userId: memberId, groupId: group._id },
+      { $unset: { groupId: 1 } }
+    );
+
+    // Notify the removed member.
+    const removerName = (await User.findById(req.user!.id).select('name').lean())?.name ?? 'The group leader';
+    await sendNotification({
+      userId: memberId,
+      templateKey: 'group.member-removed',
+      data: { actorName: removerName, groupName: group.groupName ?? group.groupCode },
+    }).catch(() => undefined);
+
     logger.info(`Member ${memberId} removed from group ${group.groupId} by leader ${req.user!.id}`);
 
     res.json({
@@ -409,6 +427,30 @@ router.post('/:id/transfer-leadership', authenticate, authorize('student'), asyn
     const oldLeaderId = group.leaderId;
     group.leaderId = new mongoose.Types.ObjectId(newLeaderId);
     await group.save();
+
+    // Notify the incoming leader (they've just picked up real responsibility)
+    // and let the other members know who's now in charge.
+    const groupName = group.groupName ?? group.groupCode;
+    const [outgoingName, incomingName] = await Promise.all([
+      User.findById(req.user!.id).select('name').lean().then(u => u?.name ?? 'The previous leader'),
+      User.findById(newLeaderId).select('name').lean().then(u => u?.name ?? 'A member'),
+    ]);
+
+    await sendNotification({
+      userId: newLeaderId,
+      templateKey: 'group.leadership-transferred',
+      data: { isNewLeader: true, actorName: outgoingName, groupName },
+    }).catch(() => undefined);
+
+    for (const memberId of group.members) {
+      const idStr = memberId.toString();
+      if (idStr === newLeaderId || idStr === req.user!.id) continue;
+      await sendNotification({
+        userId: memberId,
+        templateKey: 'group.leadership-transferred',
+        data: { isNewLeader: false, newLeaderName: incomingName, groupName },
+      }).catch(() => undefined);
+    }
 
     logger.info(`Leadership transferred in group ${group.groupId} from ${oldLeaderId} to ${newLeaderId}`);
 
@@ -913,6 +955,22 @@ router.post('/:id/remove-member-enhanced', authenticate, authorize('student'), a
 
     await group.save();
 
+    // Detach the group from the removed member's enrollment so they no
+    // longer read as "in a group" (carry-forward eligibility, deadline
+    // reminders and group lookups all key off enrollment.groupId).
+    await Enrollment.updateOne(
+      { userId: memberId, groupId: group._id },
+      { $unset: { groupId: 1 } }
+    );
+
+    // Notify the removed member.
+    const removerName = (await User.findById(req.user!.id).select('name').lean())?.name ?? 'The group leader';
+    await sendNotification({
+      userId: memberId,
+      templateKey: 'group.member-removed',
+      data: { actorName: removerName, groupName: group.groupName ?? group.groupCode },
+    }).catch(() => undefined);
+
     logger.info(`Member ${memberId} removed from group ${group.groupId} by leader ${req.user!.id}`);
 
     res.json({
@@ -998,11 +1056,28 @@ router.delete('/:id', authenticate, authorize('student'), async (req, res) => {
     // Delete the group
     await Group.findByIdAndDelete(id);
 
+    // Detach the group from every member's enrollment (parity with the
+    // leader-leaves path in groupService.leaveGroup).
+    await Enrollment.updateMany(
+      { groupId: group._id },
+      { $unset: { groupId: 1 } }
+    );
+
     // Remove Group_Leader role from the user
-    const { User } = await import('../models/User');
     await User.findByIdAndUpdate(req.user!.id, {
       $pull: { roles: 'Group_Leader' }
     });
+
+    // Deleting the group disbands it — notify every other member.
+    const deleterName = (await User.findById(req.user!.id).select('name').lean())?.name ?? 'The group leader';
+    for (const memberId of group.members) {
+      if (memberId.toString() === req.user!.id) continue;
+      await sendNotification({
+        userId: memberId,
+        templateKey: 'group.dissolved',
+        data: { groupName: group.groupName ?? group.groupCode, actorName: deleterName },
+      }).catch(() => undefined);
+    }
 
     logger.info(`Group deleted: ${group.groupId} by user ${req.user!.id}`);
 

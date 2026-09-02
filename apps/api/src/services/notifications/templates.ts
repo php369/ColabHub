@@ -191,6 +191,20 @@ registerSimple('group.member-joined',
   d => `New member in your group`,
   d => `${d.memberName} joined ${d.groupName ? `group "${d.groupName}"` : 'your group'}.`);
 
+registerSimple('group.member-left',
+  d => `A member left your group`,
+  d => `${d.memberName} left ${d.groupName ? `group "${d.groupName}"` : 'your group'}.`);
+
+registerSimple('group.member-removed',
+  d => `You were removed from a group`,
+  d => `${d.actorName ?? 'The group leader'} removed you from ${d.groupName ? `group "${d.groupName}"` : 'the group'}. You can join or form another group from your application page.`);
+
+registerSimple('group.leadership-transferred',
+  d => d.isNewLeader ? `You are now the group leader` : `Your group has a new leader`,
+  d => d.isNewLeader
+    ? `${d.actorName ?? 'The previous leader'} made you the leader of ${d.groupName ? `group "${d.groupName}"` : 'your group'}. You can now submit the application, manage members and respond to requests.`
+    : `${d.newLeaderName} is now the leader of ${d.groupName ? `group "${d.groupName}"` : 'your group'}.`);
+
 registerSimple('group.dissolved',
   d => `Your group was disbanded`,
   d => `${d.groupName ? `Group "${d.groupName}"` : 'Your group'} was disbanded by ${d.actorName}. You can restart your application from the application page.`);
