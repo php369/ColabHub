@@ -68,6 +68,9 @@ export function CountryCodeCombobox({ label, value, onChange, onBlur, error }: C
               <Search className="h-3.5 w-3.5 shrink-0 text-[#A8A094]" />
               <input
                 autoFocus
+                autoComplete="off"
+                data-1p-ignore=""
+                data-lpignore="true"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search country or code"

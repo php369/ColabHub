@@ -22,6 +22,10 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
     if (!label && !error && !helperText) {
       return (
         <textarea
+          autoComplete="off"
+          data-1p-ignore=""
+          data-lpignore="true"
+          data-form-type="other"
           className={textareaClasses}
           ref={ref}
           {...props}
@@ -33,6 +37,10 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
       <div className="space-y-2">
         {label && <Label>{label}</Label>}
         <textarea
+          autoComplete="off"
+          data-1p-ignore=""
+          data-lpignore="true"
+          data-form-type="other"
           className={textareaClasses}
           ref={ref}
           {...props}

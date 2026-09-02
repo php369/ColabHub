@@ -288,6 +288,9 @@ function TokenChip({ token, dragging, onChange, onToggleVariable, onRemove, onDr
 
       {token.type === 'text' ? (
         <input
+          autoComplete="off"
+          data-1p-ignore=""
+          data-lpignore="true"
           value={token.text ?? ''}
           onChange={(e) => onChange({ text: e.target.value.replace(/[#@*\s]/g, '') })}
           placeholder="text"

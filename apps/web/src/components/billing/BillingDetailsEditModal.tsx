@@ -272,6 +272,9 @@ function Field({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         autoFocus={autoFocus}
+        autoComplete="off"
+        data-1p-ignore=""
+        data-lpignore="true"
         className={`mt-1.5 h-9 w-full rounded-md border bg-white px-2.5 text-[13px] text-[#2E2A26] placeholder:text-[#C4BDB3] focus:border-[#B85C38]/40 focus:outline-none focus:ring-2 focus:ring-[#B85C38]/15 ${
           mono ? 'font-mono tracking-wide' : ''
         } ${error ? 'border-[#BE4D3A]' : 'border-[#E7E0D4]'}`}

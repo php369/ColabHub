@@ -12,6 +12,15 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <input
         type={type}
+        // No browser autofill / history-dropdown suggestions by default; a
+        // caller that genuinely wants them (rare) can pass its own autoComplete.
+        autoComplete="off"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        data-1p-ignore=""
+        data-lpignore="true"
+        data-form-type="other"
         aria-invalid={error ? true : undefined}
         title={error || undefined}
         className={cn(

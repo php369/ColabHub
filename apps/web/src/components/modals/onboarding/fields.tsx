@@ -68,6 +68,12 @@ export function FloatingInput({ label, error, prefix, className, ...props }: Flo
             <div className="relative">
                 <input
                     {...props}
+                    autoComplete={props.autoComplete ?? 'off'}
+                    autoCorrect={props.autoCorrect ?? 'off'}
+                    autoCapitalize={props.autoCapitalize ?? 'off'}
+                    data-1p-ignore=""
+                    data-lpignore="true"
+                    data-form-type="other"
                     placeholder=" "
                     className={cn(
                         'peer h-14 w-full rounded-xl border-0 bg-[#F3EFE8] px-4 pb-1.5 pt-5 text-base font-medium text-[#2E2A26] outline-none transition-colors focus:bg-[#EFE9DF] sm:text-[15px]',
@@ -276,6 +282,9 @@ export function FloatingDateField({
         <div>
             <div className="relative">
                 <input
+                    autoComplete="off"
+                    data-1p-ignore=""
+                    data-lpignore="true"
                     value={text}
                     onChange={(e) => handleText(e.target.value)}
                     onBlur={() => {

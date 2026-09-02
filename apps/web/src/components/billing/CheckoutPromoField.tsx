@@ -173,6 +173,10 @@ export function CheckoutPromoField({
             {isExpanded ? (
               <input
                 ref={inputRef}
+                autoComplete="off"
+                autoCapitalize="characters"
+                data-1p-ignore=""
+                data-lpignore="true"
                 value={inputValue}
                 onChange={(e) => handleInputChange(e.target.value)}
                 onFocus={() => setFocused(true)}

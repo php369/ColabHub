@@ -130,6 +130,9 @@ export function MeetingDateTimePicker({
     return (
         <div className={cn("relative", className)}>
             <input
+                autoComplete="off"
+                data-1p-ignore=""
+                data-lpignore="true"
                 value={text}
                 onChange={(e) => handleText(e.target.value)}
                 onBlur={() => {

@@ -143,6 +143,9 @@ export function CompactDatePicker({
             <Label>{label}{isRequired && <span className="text-destructive"> *</span>}</Label>
             <div className="relative mt-1">
                 <input
+                    autoComplete="off"
+                    data-1p-ignore=""
+                    data-lpignore="true"
                     value={text}
                     onChange={(e) => handleText(e.target.value)}
                     onBlur={() => {
