@@ -351,7 +351,6 @@ export function FacultyApplicationsPage() {
             >
             <div className="flex min-h-0 flex-1 flex-col space-y-6">
               {showApplicationsFilters && (
-                <SurfaceCard static className="border-border/80 bg-surfaceAlt/40 p-4">
                 <div className="flex items-center gap-3">
                   <div className="relative min-w-0 flex-1 xl:flex-initial">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -396,7 +395,6 @@ export function FacultyApplicationsPage() {
                     )}
                   </Button>
                 </div>
-              </SurfaceCard>
               )}
 
               {showApplicationsFilters && (
@@ -644,7 +642,7 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
 
   return (
     <>
-      <SurfaceCard className="p-5">
+      <SurfaceCard static className="p-5">
         <div
           className="cursor-pointer"
           onClick={() => setOpen(true)}
