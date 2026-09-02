@@ -32,6 +32,7 @@
     "seed-global-admin": "tsx src/scripts/seed-global-admin.ts",
     "dev-login": "tsx src/scripts/dev-login.ts",
     "seed-onboarding-test-user": "tsx src/scripts/seed-onboarding-test-user.ts",
+    "seed-urop-test-students": "tsx src/scripts/seed-urop-test-students.ts",
     "clean": "rm -rf dist",
     "migrate-storage": "tsx src/scripts/migrate-storage-to-r2.ts",
     "delete-grade-release-windows": "tsx src/scripts/delete-grade-release-windows.ts",
