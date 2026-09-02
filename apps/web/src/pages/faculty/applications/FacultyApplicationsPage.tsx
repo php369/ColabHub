@@ -518,31 +518,16 @@ function applicantLabel(app: TriageApplication): string {
   return app.groupId ? (app.groupId.groupName || app.groupId.groupCode) : (app.studentId?.name ?? 'Unknown applicant');
 }
 
-function compactMeta(app: TriageApplication): string {
-  return app.specialization ? `${app.department} (${app.specialization})` : app.department;
-}
-
-/** Institution-agnostic shortening: reuse an existing trailing "(ACRONYM)" if
- * the text already has one (e.g. "Internet of things (IoT)" -> "IoT"),
- * otherwise fall back to initials of the significant words (e.g. "Computer
- * Science and Engineering" -> "CSE") — never a hardcoded department/track
- * lookup table, since those aren't allowed to be institution-specific. */
-function abbreviate(text: string): string {
-  const paren = text.match(/\(([^()]{2,12})\)\s*$/);
-  if (paren) return paren[1];
-  const skip = new Set(['and', 'of', 'the', 'in', 'for', 'to', '&']);
-  const initials = text
-    .split(/\s+/)
-    .filter(w => w && !skip.has(w.toLowerCase()))
-    .map(w => w[0]?.toUpperCase() ?? '')
-    .join('');
-  return initials || text;
-}
-
-function compactMetaMobile(app: TriageApplication): string {
-  const deptShort = abbreviate(app.department);
-  const specShort = app.specialization ? abbreviate(app.specialization) : undefined;
-  return specShort ? `${deptShort} (${specShort})` : deptShort;
+/** Resting-card roster line — leader first and tagged, then the rest. Replaces
+ * the old leader-only "department (specialisation)" meta, which never spoke for
+ * the group as a whole. Solo applications just show the applicant's name. */
+function applicantNames(app: TriageApplication): string {
+  if (!app.groupId) return app.studentId?.name ?? 'Unknown applicant';
+  const leaderId = app.groupId.leaderId._id;
+  const ordered = [...app.groupId.members].sort(
+    (a, b) => (a._id === leaderId ? -1 : b._id === leaderId ? 1 : 0),
+  );
+  return ordered.map(m => (m._id === leaderId ? `${m.name} (leader)` : m.name)).join(', ');
 }
 
 /**
@@ -563,8 +548,6 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
   const isMobile = useIsMobile(1024);
   const isGroup = !!app.groupId;
   const tags = app.researchAreas ?? [];
-  const visibleTags = tags.slice(0, 2);
-  const hiddenTagCount = tags.length - visibleTags.length;
   const canPickSolo = !isGroup && !!app.studentId;
   const pickDisabled = app.status === 'approved' || app.alreadyAssigned;
   const pickDisabledReason = 'Already assigned to a project';
@@ -674,35 +657,53 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
           role="button"
           tabIndex={0}
         >
-        {/* Identity row: name/group (+ member count) on the left, status pill
-            + Eye pinned far right — both always share this row at every
-            viewport width. Accept/Reject join them here at `lg:`+; below
-            that they move to the card's own footer action bar instead. */}
+        {/* Header: the project applied to leads (it carries the weight the
+            group name/code used to), with the group's join code beside it in
+            braces. State pills (member count + status) sit together on their
+            own line; the Eye detail toggle is pinned top-right at every width.
+            Accept/Reject ride the header at `lg:`+, and drop to the card's
+            footer bar below that. */}
         <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
               {isGroup ? <Users className="h-4 w-4" /> : <UserIcon className="h-4 w-4" />}
             </div>
-            <h3 className="max-w-full truncate text-base font-semibold text-text">{applicantLabel(app)}</h3>
-            {isGroup && <Badge variant="secondary" size="sm" className="shrink-0">{app.groupId!.members.length} members</Badge>}
+            <div className="min-w-0">
+              <h3 className="line-clamp-2 text-base font-semibold text-text [overflow-wrap:anywhere]">
+                {app.projectId.title}
+                {isGroup && (
+                  <span className="ml-1.5 font-normal text-textSecondary">({app.groupId!.groupCode})</span>
+                )}
+              </h3>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {isGroup && (
+                  <Badge variant="secondary" size="sm" className="shrink-0">{app.groupId!.members.length} members</Badge>
+                )}
+                <StatusBadge status={app.status} />
+              </div>
+            </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <StatusBadge status={app.status} />
+          <div className="flex shrink-0 items-center gap-1">
             {app.status === 'pending' && (
-              <div className="hidden shrink-0 items-center gap-2 lg:flex">
+              <div className="hidden shrink-0 items-center gap-1 lg:flex">
                 <Button size="sm" variant="primary" onClick={stop(onAccept)}>
                   <CheckCircle className="mr-1 h-4 w-4" /> Accept
                 </Button>
-                <Button size="sm" variant="outline" onClick={stop(onReject)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-error hover:bg-error/10 hover:text-error"
+                  onClick={stop(onReject)}
+                >
                   <XCircle className="mr-1 h-4 w-4" /> Reject
                 </Button>
               </div>
             )}
             <Button
               size="icon"
-              variant="outline"
-              className={cn(TOUCH_TARGET_CLASS, 'rounded-full')}
+              variant="ghost"
+              className={cn(TOUCH_TARGET_CLASS, 'text-textSecondary hover:text-text')}
               onClick={stop(() => setOpen(true))}
               aria-label="View details"
               title="View details"
@@ -712,25 +713,16 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
           </div>
         </div>
 
-        <div className="mt-1.5 space-y-1.5">
-          <p className="truncate text-sm font-medium text-text">{app.projectId.title}</p>
-          <p className="truncate text-xs text-textSecondary">
-            <span className="lg:hidden">{compactMetaMobile(app)}</span>
-            <span className="hidden lg:inline">{compactMeta(app)}</span>
+        <div className="mt-3 space-y-1.5 pl-12">
+          <p className="text-xs text-textSecondary">
+            <span className="font-medium text-text">{isGroup ? 'Members: ' : 'Applicant: '}</span>
+            {applicantNames(app)}
           </p>
           {tags.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {visibleTags.map(a => <Badge key={a} variant="outline" size="sm">{a}</Badge>)}
-              {hiddenTagCount > 0 && (
-                <button
-                  type="button"
-                  onClick={stop(() => setOpen(true))}
-                  className="rounded-full bg-surfaceAlt px-2.5 py-1 text-xs font-medium text-textSecondary transition-colors hover:bg-border/60"
-                >
-                  +{hiddenTagCount} more
-                </button>
-              )}
-            </div>
+            <p className="text-xs text-textSecondary">
+              <span className="font-medium text-text">Research Interests: </span>
+              {tags.join(', ')}
+            </p>
           )}
         </div>
 
@@ -738,7 +730,11 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
             header row above at every width, so this is Accept/Reject only. */}
         {app.status === 'pending' && (
           <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-3 lg:hidden">
-            <Button variant="outline" className="min-h-[40px] px-4" onClick={stop(onReject)}>
+            <Button
+              variant="ghost"
+              className="min-h-[40px] px-4 text-error hover:bg-error/10 hover:text-error"
+              onClick={stop(onReject)}
+            >
               <XCircle className="mr-1 h-4 w-4" /> Reject
             </Button>
             <Button variant="primary" className="min-h-[40px] px-4" onClick={stop(onAccept)}>

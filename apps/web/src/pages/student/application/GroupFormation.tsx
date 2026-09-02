@@ -19,7 +19,6 @@ export function GroupFormation({ trackId, state, windowOpen }: {
 }) {
   const { createGroup, joinByCode } = useGroupActions(trackId);
   const createRequest = useCreateJoinRequest();
-  const [groupName, setGroupName] = useState('');
   const [code, setCode] = useState('');
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<StudentLookupResult[]>([]);
@@ -55,21 +54,15 @@ export function GroupFormation({ trackId, state, windowOpen }: {
             You become the leader and get a 6-character join code. Build your team up to{' '}
             {state.track.groupRules.maxSize} members — at least {minMembersToApply(state.track.groupRules)} to apply.
           </p>
-          <div className="mt-auto flex gap-2">
-            <Input
-              placeholder="Group name (optional)"
-              value={groupName}
-              onChange={e => setGroupName(e.target.value)}
-              maxLength={100}
-              disabled={busy}
-            />
+          <div className="mt-auto">
             <Button
               variant="primary"
+              className="w-full"
               loading={busyCreate}
               disabled={!windowOpen || busy}
-              onClick={() => createGroup.mutate(groupName || undefined)}
+              onClick={() => createGroup.mutate(undefined)}
             >
-              Create
+              Create a group
             </Button>
           </div>
         </SurfaceCard>
