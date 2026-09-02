@@ -128,10 +128,12 @@ export function PrivacyPolicyPage() {
           credentials are stored only on the backend.
         </p>
         <p>
-          To disconnect Calendar, use the Calendar settings in the portal. The portal then deletes
-          the stored Calendar OAuth credentials associated with your account. You may also revoke
-          the portal's access from your Google Account security settings. Revoking access through
-          Google may invalidate the authorization immediately.
+          Because Calendar synchronization is essential to scheduling and updating meetings, the
+          portal does not provide a separate control to disconnect it. You may revoke the portal's
+          access to your Google Calendar at any time from your Google Account security settings;
+          revoking access through Google takes effect immediately. The stored Calendar OAuth
+          credentials associated with your account are deleted from the portal when your account is
+          closed.
         </p>
         <p>
           Our use and transfer of information received from Google APIs adheres to the Google API
@@ -210,8 +212,8 @@ export function PrivacyPolicyPage() {
         <p>
           Google Calendar access and refresh tokens are stored in MongoDB only after
           industry-standard authenticated encryption using server-side encryption keys. Refresh
-          credentials are retained only while the Calendar connection remains active and are
-          deleted when the connection is disconnected.
+          credentials are retained only for as long as needed to provide Calendar synchronization
+          and are deleted from the portal when your account is closed.
         </p>
       </LegalSection>
 
@@ -272,7 +274,7 @@ export function PrivacyPolicyPage() {
           Account data is retained while the account is active or while it is needed to provide the
           service, maintain security, or satisfy legitimate institutional requirements. Stored Google
           Calendar OAuth access and refresh credentials associated with Calendar synchronization are
-          deleted from the portal when the Calendar connection is disconnected. Users may request
+          deleted from the portal when your account is closed. Users may request
           deletion of personal information where legally permissible and where deletion does not
           conflict with academic, legal, security, or contractual requirements.
         </p>

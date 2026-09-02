@@ -3,7 +3,6 @@ import { authenticate } from '../middleware/auth';
 import {
   getCalendarAuthUrl,
   handleCalendarCallback,
-  disconnectCalendar,
   getCalendarStatus,
 } from '../services/googleCalendarService';
 import { audit } from '../services/auditService';
@@ -58,10 +57,9 @@ router.post('/exchange', async (req: Request, res: Response) => {
   }
 });
 
-router.delete('/disconnect', async (req: Request, res: Response) => {
-  await disconnectCalendar(req.user!.id);
-  await audit({ req, action: 'google-calendar.disconnect', entity: 'GoogleCalendarToken', entityId: req.user!.id });
-  res.json({ success: true, message: 'Google Calendar disconnected' });
-});
+// Calendar sync underpins the meetings feature, so the portal has no
+// self-serve disconnect. A user who wants to revoke access does so from their
+// Google Account permissions; institute/account purges drop the stored token
+// directly (see billingLifecycle).
 
 export default router;

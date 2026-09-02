@@ -98,10 +98,6 @@ export async function handleCalendarCallback(code: string, state: string, authen
   return { userId };
 }
 
-export async function disconnectCalendar(userId: string | mongoose.Types.ObjectId): Promise<void> {
-  await GoogleCalendarToken.deleteOne({ userId });
-}
-
 export async function getCalendarStatus(userId: string | mongoose.Types.ObjectId): Promise<{ connected: boolean; connectedAt?: Date }> {
   const token = await GoogleCalendarToken.findOne({ userId }).select('connectedAt');
   return token ? { connected: true, connectedAt: token.connectedAt } : { connected: false };

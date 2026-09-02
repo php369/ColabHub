@@ -1,24 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
-import { CalendarDays, CheckCircle2, Loader2, Unlink } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../utils/api';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { Button } from '../ui/Button';
 import { Card, CardContent } from '../ui/Card';
-import { ConfirmDialog } from '../ui/ConfirmDialog';
 
 /**
- * Google Calendar connect/disconnect — was the standalone SettingsPage, now
+ * Google Calendar connect status — was the standalone SettingsPage, now
  * embedded directly in each role's Meetings page (settings and meetings are
  * the same feature area; there's no reason for a separate destination).
+ * Calendar sync underpins the entire meetings feature, so the portal offers
+ * connect only; access is revoked from the user's Google Account settings.
  */
 export function CalendarConnectCard() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const calendarStatusQuery = useApiQuery<{ connected: boolean }>(
     queryKeys.settings.calendarStatus(),
@@ -47,11 +47,6 @@ export function CalendarConnectCard() {
     }
   );
 
-  const disconnectCalendar = useApiMutation<unknown, void>(
-    () => api.delete('/google-calendar/disconnect'),
-    { successMessage: 'Google Calendar disconnected', invalidates: [queryKeys.settings.calendarStatus()] }
-  );
-
   return (
     <Card>
       <CardContent className="p-4 md:p-6 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
@@ -68,10 +63,10 @@ export function CalendarConnectCard() {
             </p>
           </div>
         </div>
-        {calendarConnected ? (
-          <Button variant="outline" className="ml-auto shrink-0 text-error hover:border-error/30 hover:bg-error/10" onClick={() => setConfirmDisconnect(true)}>
-            <Unlink className="mr-2 h-4 w-4" /> Disconnect
-          </Button>
+        {calendarConnected === true ? (
+          <span className="ml-auto shrink-0 inline-flex items-center gap-2 text-sm font-medium text-success">
+            <CheckCircle2 className="h-4 w-4" /> Connected
+          </span>
         ) : (
           <Button className="ml-auto shrink-0" onClick={() => connectCalendar.mutate()} disabled={connectCalendar.isPending || calendarConnected === null}>
             {connectCalendar.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
@@ -79,16 +74,6 @@ export function CalendarConnectCard() {
           </Button>
         )}
       </CardContent>
-
-      <ConfirmDialog
-        open={confirmDisconnect}
-        onOpenChange={setConfirmDisconnect}
-        title="Disconnect Google Calendar?"
-        description="Google Calendar is an integral part of the meetings feature — while disconnected, you won't be able to receive or schedule meetings, either with your group or with your faculty mentor, until you reconnect it."
-        confirmText="Disconnect"
-        destructive
-        onConfirm={() => disconnectCalendar.mutate(undefined, { onSettled: () => setConfirmDisconnect(false) })}
-      />
     </Card>
   );
 }

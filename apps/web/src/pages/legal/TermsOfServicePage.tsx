@@ -172,8 +172,10 @@ export function TermsOfServicePage() {
           Connecting Google Calendar is required during onboarding for student, faculty,
           coordinator, and admin accounts, and is authorized through its own separate consent
           process. Once connected, the portal may create, update, and delete events
-          associated with meetings scheduled through the portal. Users may disconnect Calendar
-          from the portal or revoke access through their Google Account at any time.
+          associated with meetings scheduled through the portal. Because Calendar synchronization is
+          integral to the meetings feature, the portal does not provide a separate disconnect
+          control; users may revoke the portal's access at any time through their Google Account
+          settings.
         </p>
       </LegalSection>
 
