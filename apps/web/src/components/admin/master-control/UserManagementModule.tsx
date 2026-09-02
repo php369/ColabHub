@@ -848,7 +848,7 @@ function AddUserDialog({ open, onOpenChange, defaultInstituteId }: {
                                     </SelectTrigger>
                                     <SelectContent>
                                         {tracks.map((t) => (
-                                            <SelectItem key={t.trackId} value={t.trackId}>{t.label}</SelectItem>
+                                            <SelectItem key={t.trackId} value={t.trackId}>{t.code}</SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>

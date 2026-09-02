@@ -128,7 +128,7 @@ export function ProjectForm({
                                 </SelectTrigger>
                                 <SelectContent>
                                     {availableTracks.map((t) => (
-                                        <SelectItem key={t.trackId} value={t.trackId}>{t.label}</SelectItem>
+                                        <SelectItem key={t.trackId} value={t.trackId}>{t.code}</SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>

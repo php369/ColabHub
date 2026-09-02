@@ -62,7 +62,8 @@ async function fetchActiveTrackOptions(instituteId?: string | null): Promise<Act
         groupRules: track.groupRules,
       };
     })
-    .sort((a, b) => a.label.localeCompare(b.label));
+    // Sorted by the short code — it's what the track pickers display.
+    .sort((a, b) => a.code.localeCompare(b.code));
 }
 
 /**

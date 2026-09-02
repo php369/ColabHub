@@ -137,7 +137,7 @@ export function WindowForm({
                 <SelectContent>
                   {trackOptions.map(option => (
                     <SelectItem key={option.track._id} value={option.track._id}>
-                      {option.label}
+                      {option.projectType.code}
                     </SelectItem>
                   ))}
                 </SelectContent>

@@ -102,7 +102,7 @@ export function AnalyticsPage() {
           </SelectTrigger>
           <SelectContent>
             {trackOptions.map((opt) => (
-              <SelectItem key={opt.track._id} value={opt.track._id}>{opt.label}</SelectItem>
+              <SelectItem key={opt.track._id} value={opt.track._id}>{opt.projectType.code}</SelectItem>
             ))}
           </SelectContent>
         </Select>

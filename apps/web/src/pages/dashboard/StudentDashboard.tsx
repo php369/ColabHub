@@ -47,7 +47,7 @@ export function StudentDashboard({ user, dashboardData, evaluations, refreshData
     const selectedTrack = tracks.find(t => t.enrollmentId === activeEnrollmentId) ?? null;
     const trackPickerOptions = tracks.map(t => ({
         value: t.enrollmentId,
-        label: t.trackLabel || t.trackCode || 'Your track',
+        label: t.trackCode || t.trackLabel || 'Your track',
     }));
 
     const userId = user?.id ?? user?._id;

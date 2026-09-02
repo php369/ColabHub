@@ -124,10 +124,12 @@ export async function getStudentDashboardTracks(
         (track.dom?.components ?? []).map((c: any) => [c.key, c.name])
       );
       const trackWindows: StudentDashboardWindow[] = windows
-        // 'proposal' windows govern faculty creating projects, not students —
-        // showing them on the student home page implies an action that isn't
-        // theirs to take (QA-gate fix).
-        .filter((w: any) => String(w.trackId) === String(track._id) && w.windowType !== 'proposal')
+        // Proposal windows are included so the home-page timeline can show the
+        // proposal step's real status (Active/Upcoming/Ended) for students, at
+        // parity with every other role's track-health card. It stays
+        // status-only: no student-facing consumer renders a proposal action —
+        // proposing projects is the faculty's to do.
+        .filter((w: any) => String(w.trackId) === String(track._id))
         .map((w: any) => ({
           windowType: w.windowType,
           componentKey: w.componentKey,

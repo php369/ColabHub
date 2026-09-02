@@ -198,7 +198,7 @@ export function PanelsPage() {
               </SelectTrigger>
               <SelectContent>
                 {externalTracks.map(o => (
-                  <SelectItem key={o.track._id} value={o.track._id}>{o.label}</SelectItem>
+                  <SelectItem key={o.track._id} value={o.track._id}>{o.projectType.code}</SelectItem>
                 ))}
               </SelectContent>
             </Select>

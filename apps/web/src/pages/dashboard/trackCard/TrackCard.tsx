@@ -66,7 +66,7 @@ export function TrackCard({ data, scope, onScopeChange }: TrackCardProps) {
                         <TrackPickerSelect
                             options={tracks.map(t => ({
                                 value: t.trackId,
-                                label: t.trackLabel || t.trackCode || 'Track',
+                                label: t.trackCode || t.trackLabel || 'Track',
                             }))}
                             value={activeTrackId ?? ''}
                             onValueChange={(id) => setSelectedTrackId(id)}

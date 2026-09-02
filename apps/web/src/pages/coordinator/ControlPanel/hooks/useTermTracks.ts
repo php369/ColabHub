@@ -62,7 +62,8 @@ export async function fetchActiveTermTracksData(instituteId?: string | null): Pr
         label: `${projectType.label} — ${activeTerm.academicYear} ${activeTerm.name}`,
       };
     })
-    .sort((a, b) => a.label.localeCompare(b.label));
+    // Sorted by the short code — it's what the track pickers display.
+    .sort((a, b) => a.projectType.code.localeCompare(b.projectType.code));
 
   return { activeTerm, projectTypes, trackOptions };
 }
