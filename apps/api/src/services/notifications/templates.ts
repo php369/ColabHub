@@ -679,3 +679,31 @@ registerTemplate('enrollment.payment-link', (d) => {
       + `</div>`,
   };
 });
+
+// ---------------------------------------------------------------------------
+// Window lifecycle (Batch 2, point 4) — a track's proposal/application/
+// submission/assessment window opening or closing, fanned out by
+// windowTransitionNotifyService to that window's applicable audience only.
+// ---------------------------------------------------------------------------
+
+registerSimple('window.opened',
+  d => `${d.trackLabel}: ${d.phaseLabel} window is open`,
+  d => `The ${String(d.phaseLabel).toLowerCase()} window for ${d.trackLabel} is now open`
+    + (d.closesAt ? `, closing ${formatDateTime(d.closesAt)}` : '')
+    + `.`);
+
+registerSimple('window.closed',
+  d => `${d.trackLabel}: ${d.phaseLabel} window has closed`,
+  d => `The ${String(d.phaseLabel).toLowerCase()} window for ${d.trackLabel} closed`
+    + (d.closedAt ? ` on ${formatDateTime(d.closedAt)}` : '')
+    + `. Contact your coordinator or administrator if you need assistance.`);
+
+// ---------------------------------------------------------------------------
+// Account lifecycle (Batch 2, point 12) — sent once, when a user finishes the
+// onboarding wizard (name set for the first time).
+// ---------------------------------------------------------------------------
+
+registerSimple('user.onboarding-complete',
+  d => `Your ${d.instituteName ?? 'ColabHub'} account is ready`,
+  d => `Hi ${d.name ?? 'there'}, your ${d.instituteName ? `${d.instituteName} ` : ''}account setup is complete. `
+    + `You're all set — sign in any time to pick up where you left off.`);

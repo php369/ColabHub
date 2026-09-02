@@ -63,6 +63,15 @@ const EMAIL_DEFAULT = new Set([
   'generic',
 ]);
 
+// Batch 2: infrequent, high-signal lifecycle events — a track's window opening
+// or closing, and onboarding completion. In-app AND email by default, but
+// unlocked so an institute admin can turn either channel down.
+const LIFECYCLE_BOTH_DEFAULT = new Set([
+  'window.opened',
+  'window.closed',
+  'user.onboarding-complete',
+]);
+
 export function channelPolicyFor(templateKey: string): ChannelPolicy {
   if (EMAIL_ONLY.has(templateKey)) {
     return { inApp: false, email: true, lockInApp: true, lockEmail: true };
@@ -70,7 +79,7 @@ export function channelPolicyFor(templateKey: string): ChannelPolicy {
   if (FORCED_BOTH.has(templateKey)) {
     return { inApp: true, email: true, lockInApp: true, lockEmail: true };
   }
-  if (BILLING_BOTH_DEFAULT.has(templateKey)) {
+  if (BILLING_BOTH_DEFAULT.has(templateKey) || LIFECYCLE_BOTH_DEFAULT.has(templateKey)) {
     return { inApp: true, email: true, lockInApp: false, lockEmail: false };
   }
   if (EMAIL_DEFAULT.has(templateKey)) {

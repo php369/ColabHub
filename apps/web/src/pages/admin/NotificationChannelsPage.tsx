@@ -167,9 +167,11 @@ const EVENT_GROUPS: EventGroup[] = [
   },
   {
     id: 'deadlines',
-    title: 'Deadlines & carry-forward',
-    blurb: 'Window reminders and continuation requests.',
+    title: 'Deadlines & windows',
+    blurb: 'Window openings and closings, deadline reminders, and continuation requests.',
     events: [
+      { key: 'window.opened', title: 'Window opened', when: 'A track’s proposal, application, submission, or assessment window opens — sent only to that window’s applicable audience.' },
+      { key: 'window.closed', title: 'Window closed', when: 'That window closes — same targeted audience.' },
       { key: 'reminder.deadline', title: 'Deadline reminder', when: 'A submission window is closing.' },
       { key: 'extension.decided', title: 'Extension decided', when: 'A group-size extension is approved or declined.' },
       { key: 'carry-forward.received', title: 'Continuation received', when: 'A carry-forward request arrives.' },
@@ -177,6 +179,14 @@ const EVENT_GROUPS: EventGroup[] = [
       { key: 'carry-forward.approved', title: 'Continuation approved', when: 'A carry-forward is approved.' },
       { key: 'carry-forward.declined', title: 'Continuation declined', when: 'A carry-forward is declined.' },
       { key: 'carry-forward.member-dropped', title: 'Not carried forward', when: 'A teammate is left out of a carry-forward.' },
+    ],
+  },
+  {
+    id: 'account',
+    title: 'Account',
+    blurb: 'One-time messages tied to a user’s account setup.',
+    events: [
+      { key: 'user.onboarding-complete', title: 'Onboarding complete', when: 'A user finishes the setup wizard — sent once, to that user.' },
     ],
   },
 ];

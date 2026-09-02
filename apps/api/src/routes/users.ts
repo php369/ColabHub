@@ -3,12 +3,14 @@ import mongoose from 'mongoose';
 import { authenticate, authorize } from '../middleware/auth';
 import { asyncHandler } from '../middleware/errorHandler';
 import { User } from '../models/User';
+import { Notification } from '../models/Notification';
 import { audit } from '../services/auditService';
 import { logger } from '../utils/logger';
 import { serializeUserFields } from '../utils/serializeUser';
 import { getInstituteById, testIdFormat } from '../services/instituteService';
 import { getTurnstileVerifier } from '../services/turnstileService';
 import { isSmsOtpActive } from '../services/smsOtpAdapter';
+import { sendNotification } from '../services/notifications/notificationService';
 
 const router: Router = Router();
 
@@ -289,10 +291,17 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
         });
     }
 
+    // Whether this PATCH is the one that completes the onboarding wizard —
+    // the user's display name going from unset to set. Sent as an email/in-app
+    // note *after* the response, so a notification hiccup never 500s a
+    // successful profile save.
+    let onboardingJustCompleted = false;
+
     try {
-        const priorCgpa = 'cgpa' in updates
-            ? (await User.findById(userId).select('cgpa').lean())?.cgpa
-            : undefined;
+        const priorSnapshot = ('cgpa' in updates || 'name' in updates)
+            ? await User.findById(userId).select('cgpa name').lean()
+            : null;
+        const priorCgpa = priorSnapshot?.cgpa;
 
         const user = await User.findByIdAndUpdate(
             userId,
@@ -323,6 +332,9 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
 
         logger.info(`Profile updated for user: ${user.email}`, updates);
 
+        onboardingJustCompleted =
+            !!updates.name && !(priorSnapshot?.name && priorSnapshot.name.trim().length > 0);
+
         res.json({
             success: true,
             data: {
@@ -344,6 +356,30 @@ router.patch('/me', authenticate, asyncHandler(async (req: Request, res: Respons
                 message: 'Failed to update profile',
             },
         });
+    }
+
+    // Post-response, best-effort: a one-time "your account is ready" note when
+    // onboarding completes. Idempotent (guards on a prior row), non-fatal.
+    if (onboardingJustCompleted) {
+        try {
+            const already = await Notification.exists({ userId, templateKey: 'user.onboarding-complete' });
+            if (!already) {
+                let instituteName: string | undefined;
+                try {
+                    const inst = req.user!.instituteId ? await getInstituteById(req.user!.instituteId) : null;
+                    instituteName = inst?.name || undefined;
+                } catch { /* institute lookup is optional context */ }
+                await sendNotification({
+                    userId,
+                    templateKey: 'user.onboarding-complete',
+                    data: { name: updates.name, instituteName },
+                });
+            }
+        } catch (err) {
+            logger.warn(
+                `onboarding-complete notification skipped for ${userId}: ${err instanceof Error ? err.message : String(err)}`
+            );
+        }
     }
 }));
 

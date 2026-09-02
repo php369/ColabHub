@@ -1,6 +1,7 @@
 import { WindowService } from '../services/windowService';
 import { purgeExpiredNotifications } from '../services/notifications/retentionService';
 import { runDeadlineReminders } from '../services/deadlineReminderService';
+import { runWindowTransitionNotifications } from '../services/windowTransitionNotifyService';
 import { runGracePeriodExpiryCheck, runScheduledCancelExpiry, runUpcomingRenewalReminders, runBillingDataRetentionPurge, runCycleEndAccessWarnings } from '../services/paymentGateway/gracePeriodJob';
 import { runPlanChangeEffectPrep, expireStalePlanChangeRequests } from '../services/paymentGateway/planChangeService';
 import { runUnverifiedDnsSubscriptionExpiry } from '../services/paymentGateway/dnsUnverifiedJob';
@@ -55,6 +56,15 @@ const jobs: JobDefinition[] = [
     schedule: '0 3 * * *', // daily, 3am
     fallbackIntervalMs: 24 * 60 * 60 * 1000,
     run: async () => { await purgeExpiredNotifications(); },
+  },
+  {
+    // Announce a track's window opening / closing to its applicable audience.
+    // Edge-free + dedupe-guarded, so running often is safe; every 10 min is
+    // timely enough for a phase transition and light on the DB.
+    name: 'window-transition-notifications',
+    schedule: '*/10 * * * *',
+    fallbackIntervalMs: 10 * 60 * 1000,
+    run: async () => { await runWindowTransitionNotifications(); },
   },
   {
     name: 'deadline-reminders',
