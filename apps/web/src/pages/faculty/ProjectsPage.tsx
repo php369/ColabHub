@@ -1,7 +1,12 @@
 import { useState, useMemo } from 'react';
-import { Plus, CalendarClock, Brain, FolderOpen, RotateCw } from 'lucide-react';
+import { Plus, CalendarClock, Brain, FolderOpen, RotateCw, Search, Filter } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '../../components/ui/select';
+import { MobileFilterSheet } from '../../components/ui/MobileFilterSheet';
 import { toast } from 'sonner';
 import { toastAfterClose } from '../../hooks/ui/toastAfterClose';
 import { useActiveTracks, useTrackProposalStatus } from '../../hooks/useActiveTracks';
@@ -31,6 +36,11 @@ export function FacultyProjectsPage() {
   const [viewingProject, setViewingProject] = useState<Project | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
 
+  const [q, setQ] = useState('');
+  const [trackType, setTrackType] = useState('all');
+  const [sort, setSort] = useState('recent');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
   const availableTracks = useMemo(
     () => tracks.filter(t => openTrackIds.has(t.trackId)),
     [tracks, openTrackIds]
@@ -46,6 +56,46 @@ export function FacultyProjectsPage() {
     { staleTime: staleTimes.standard }
   );
   const projects = projectsQuery.data ?? [];
+
+  /** Distinct track types present across this faculty's own proposals. */
+  const trackTypeOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of projects) {
+      const pt = p.projectTypeId;
+      if (pt && typeof pt === 'object') map.set(pt._id, pt.label || pt.code);
+    }
+    return [...map.entries()]
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [projects]);
+  const showTrackTypeFilter = trackTypeOptions.length > 1;
+
+  const visibleProjects = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const filtered = projects.filter((p) => {
+      if (showTrackTypeFilter && trackType !== 'all') {
+        const ptId = p.projectTypeId && typeof p.projectTypeId === 'object' ? p.projectTypeId._id : p.projectTypeId;
+        if (ptId !== trackType) return false;
+      }
+      if (needle) {
+        const hay = `${p.title} ${p.brief} ${p.prerequisites ?? ''} ${p.department}`.toLowerCase();
+        if (!hay.includes(needle)) return false;
+      }
+      return true;
+    });
+    return [...filtered].sort((a, b) => {
+      if (sort === 'title') return a.title.localeCompare(b.title);
+      const da = new Date(a.createdAt).getTime();
+      const db = new Date(b.createdAt).getTime();
+      return sort === 'oldest' ? da - db : db - da;
+    });
+  }, [projects, q, trackType, sort, showTrackTypeFilter]);
+
+  const activeFilterCount =
+    (showTrackTypeFilter && trackType !== 'all' ? 1 : 0) + (sort !== 'recent' ? 1 : 0);
+  const hasFilters = activeFilterCount > 0 || q.trim().length > 0;
+  const clearFilters = () => { setQ(''); setTrackType('all'); setSort('recent'); };
+
   const initializing =
     (projectsQuery.isLoading && !projectsQuery.data)
     || tracksLoading
@@ -196,26 +246,126 @@ export function FacultyProjectsPage() {
       ) : (
         <div className="lg:px-6 lg:pb-6">
           <div className="mx-auto max-w-6xl space-y-6">
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {projects.map((project, i) => (
-                <div
-                  key={project._id}
-                  className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both motion-reduce:animate-none"
-                  style={{ animationDelay: `${Math.min(i, 8) * 60}ms`, animationDuration: '350ms' }}
-                >
-                  <ProjectCard
-                    project={project}
-                    onEdit={handleEdit}
-                    onDelete={() => handleDelete(project)}
-                    onView={(p) => {
-                      setViewingProject(p);
-                      setShowDetailsModal(true);
-                    }}
-                    isProposalOpen={openTrackIds.has(project.trackId)}
-                  />
-                </div>
-              ))}
+            {/* Search inline at every width; track-type + sort inline at xl:+,
+                collapsing below that into one Filter button (badge = active
+                count) that opens MobileFilterSheet — same pattern as the
+                faculty Applications and student Marketplace pages. */}
+            <div className="flex items-center gap-3">
+              <div className="relative min-w-0 flex-1 xl:flex-initial">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="w-full pl-9 xl:w-64"
+                  placeholder="Search proposals…"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                />
+              </div>
+
+              {showTrackTypeFilter && (
+                <Select value={trackType} onValueChange={setTrackType}>
+                  <SelectTrigger className="hidden w-[200px] shrink-0 xl:flex"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All track types</SelectItem>
+                    {trackTypeOptions.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+
+              <Select value={sort} onValueChange={setSort}>
+                <SelectTrigger className="hidden w-[180px] shrink-0 xl:flex"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="recent">Sort: Newest first</SelectItem>
+                  <SelectItem value="oldest">Sort: Oldest first</SelectItem>
+                  <SelectItem value="title">Sort: Title A–Z</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Button
+                variant="outline"
+                className="relative h-10 shrink-0 px-3 xl:hidden"
+                onClick={() => setMobileFiltersOpen(true)}
+                aria-label="Open filters"
+              >
+                <Filter className="h-4 w-4" />
+                {activeFilterCount > 0 && (
+                  <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </Button>
             </div>
+
+            <MobileFilterSheet
+              open={mobileFiltersOpen}
+              onOpenChange={setMobileFiltersOpen}
+              title="Filter proposals"
+              onApply={() => setMobileFiltersOpen(false)}
+              onClear={clearFilters}
+              categories={[
+                ...(showTrackTypeFilter ? [{
+                  id: 'trackType',
+                  label: 'Track type',
+                  type: 'radio' as const,
+                  value: trackType,
+                  onChange: setTrackType,
+                  options: [
+                    { value: 'all', label: 'All track types' },
+                    ...trackTypeOptions,
+                  ],
+                }] : []),
+                {
+                  id: 'sort',
+                  label: 'Sort',
+                  type: 'radio' as const,
+                  value: sort,
+                  onChange: setSort,
+                  options: [
+                    { value: 'recent', label: 'Newest first' },
+                    { value: 'oldest', label: 'Oldest first' },
+                    { value: 'title', label: 'Title A–Z' },
+                  ],
+                },
+              ]}
+            />
+
+            {visibleProjects.length === 0 ? (
+              <PageEmptyRegion variant="belowHeader" className="flex-1">
+                <EmptyState
+                  variant="filtered-out"
+                  size="sm"
+                  title="No proposals match your filters"
+                  description="Try a different search term, or clear the filters to see all your proposals."
+                  action={
+                    <Button variant="outline" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              </PageEmptyRegion>
+            ) : (
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {visibleProjects.map((project, i) => (
+                  <div
+                    key={project._id}
+                    className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both motion-reduce:animate-none"
+                    style={{ animationDelay: `${Math.min(i, 8) * 60}ms`, animationDuration: '350ms' }}
+                  >
+                    <ProjectCard
+                      project={project}
+                      onEdit={handleEdit}
+                      onDelete={() => handleDelete(project)}
+                      onView={(p) => {
+                        setViewingProject(p);
+                        setShowDetailsModal(true);
+                      }}
+                      isProposalOpen={openTrackIds.has(project.trackId)}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

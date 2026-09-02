@@ -8,7 +8,7 @@ import {
     Calendar,
     Code
 } from 'lucide-react';
-import { Project, projectTypeLabel } from '../types';
+import { Project } from '../types';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
@@ -63,10 +63,7 @@ export function ProjectCard({ project, onEdit, onDelete, onView, isProposalOpen 
     return (
         <SurfaceCard static className="group flex h-full flex-col p-0">
             <div className="space-y-2 border-b border-border p-5 pb-4">
-                <div className="flex items-center justify-between gap-2">
-                    <span className="rounded border border-primary/20 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                        {projectTypeLabel(project)}
-                    </span>
+                <div className="flex items-center justify-end gap-2">
                     {getStatusBadge(project.status)}
                 </div>
                 <h3

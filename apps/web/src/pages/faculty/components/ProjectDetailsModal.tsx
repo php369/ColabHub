@@ -4,12 +4,11 @@ import {
     DialogHeader,
     DialogTitle,
 } from '../../../components/ui/dialog';
-import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Building2, Code } from 'lucide-react';
 import { ProjectLineage } from '../../../components/common/ProjectLineage';
-import { Project, projectTypeLabel } from '../types';
+import { Project } from '../types';
 
 interface ProjectDetailsModalProps {
     project: Project | null;
@@ -24,21 +23,16 @@ export function ProjectDetailsModal({ project, open, onOpenChange }: ProjectDeta
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[600px]">
                 <DialogHeader>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Badge variant="outline" className="border-primary/20 bg-primary/10 text-primary">
-                            {projectTypeLabel(project)}
-                        </Badge>
-                        <span className="text-xs text-textSecondary">
-                            Created {new Date(project.createdAt).toLocaleDateString('en-GB', {
-                                day: 'numeric',
-                                month: 'short',
-                                year: 'numeric',
-                            })}
-                        </span>
-                    </div>
-                    <DialogTitle className="pt-2 font-heading text-xl font-semibold leading-tight text-text">
+                    <DialogTitle className="pr-10 font-heading text-xl font-semibold leading-tight text-text">
                         {project.title}
                     </DialogTitle>
+                    <span className="text-xs text-textSecondary">
+                        Created {new Date(project.createdAt).toLocaleDateString('en-GB', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                        })}
+                    </span>
                 </DialogHeader>
 
                 <div className="space-y-6">
