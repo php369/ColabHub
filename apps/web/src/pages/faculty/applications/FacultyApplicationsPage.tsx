@@ -512,10 +512,6 @@ export function FacultyApplicationsPage() {
   );
 }
 
-function applicantLabel(app: TriageApplication): string {
-  return app.groupId ? (app.groupId.groupName || app.groupId.groupCode) : (app.studentId?.name ?? 'Unknown applicant');
-}
-
 /** Resting-card roster line — leader first and tagged, then the rest. Replaces
  * the old leader-only "department (specialisation)" meta, which never spoke for
  * the group as a whole. Solo applications just show the applicant's name. */
@@ -556,7 +552,9 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-text">{app.projectId.title}</p>
+          <p className="truncate text-sm font-semibold text-text">
+            {isGroup ? `Group ${app.groupId!.groupCode}` : app.studentId?.name}
+          </p>
           <p className="mt-0.5 text-xs text-textSecondary">
             Applied {new Date(app.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
           </p>
@@ -629,7 +627,11 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
       )}
       {app.status === 'pending' && (
         <>
-          <Button variant="outline" onClick={() => { setOpen(false); onReject(); }}>
+          <Button
+            variant="ghost"
+            className="text-error hover:bg-error/10 hover:text-error"
+            onClick={() => { setOpen(false); onReject(); }}
+          >
             <XCircle className="mr-1 h-4 w-4" /> Reject
           </Button>
           <Button variant="primary" onClick={() => { setOpen(false); onAccept(); }}>
@@ -744,11 +746,11 @@ function ApplicationCard({ app, onAccept, onReject, onPickStudent }: {
       </SurfaceCard>
 
       {isMobile ? (
-        <MobileDetailSheet open={open} onOpenChange={setOpen} title={applicantLabel(app)} footer={footerActions || undefined}>
+        <MobileDetailSheet open={open} onOpenChange={setOpen} title={app.projectId.title} footer={footerActions || undefined}>
           {detailContent}
         </MobileDetailSheet>
       ) : (
-        <Modal isOpen={open} onClose={() => setOpen(false)} title={applicantLabel(app)} size="lg">
+        <Modal isOpen={open} onClose={() => setOpen(false)} title={app.projectId.title} size="lg">
           {detailContent}
           {footerActions && <div className="mt-6 border-t border-border pt-4">{footerActions}</div>}
         </Modal>
