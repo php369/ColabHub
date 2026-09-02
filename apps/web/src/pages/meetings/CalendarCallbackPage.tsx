@@ -33,6 +33,26 @@ import { useAuth } from '../../contexts/AuthContext';
  * mounted (e.g. another tab) doesn't show stale "not connected" for the rest
  * of its staleTime window.
  */
+/**
+ * When the onboarding modal starts the connect flow it opens this route in a
+ * named popup (`window.open(url, 'cal_oauth', 'popup')`) instead of a full-page
+ * redirect. `window.name` survives the cross-origin bounce through Google, so
+ * that name (plus a live `window.opener`) is how we know we're the popup: hand
+ * `code`+`state` back to the opener and close — the opener runs the exchange in
+ * its own authenticated window. The full-redirect callers (CalendarConnectCard)
+ * are unaffected and fall through to the normal path below.
+ */
+function runningAsOAuthPopup(): boolean {
+  try {
+    return typeof window !== 'undefined'
+      && window.opener != null
+      && window.opener !== window
+      && window.name === 'cal_oauth';
+  } catch {
+    return false;
+  }
+}
+
 export function CalendarCallbackPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -40,6 +60,26 @@ export function CalendarCallbackPage() {
   const { user } = useAuth();
   const [status, setStatus] = useState<'working' | 'done'>('working');
   const hasRun = useRef(false);
+  const isPopup = runningAsOAuthPopup();
+
+  useEffect(() => {
+    if (!isPopup || hasRun.current) return;
+    hasRun.current = true;
+    try {
+      window.opener.postMessage(
+        {
+          source: 'cal_oauth',
+          code: searchParams.get('code'),
+          state: searchParams.get('state'),
+          error: searchParams.get('error'),
+        },
+        window.location.origin,
+      );
+    } catch {
+      /* opener gone — the poll in the modal falls back to the idle state */
+    }
+    window.close();
+  }, [isPopup, searchParams]);
 
   const meetingsPath = user?.role === 'faculty' || user?.role === 'coordinator'
     ? '/dashboard/faculty/meetings'
@@ -50,7 +90,7 @@ export function CalendarCallbackPage() {
   const returnPath = user?.name ? meetingsPath : '/dashboard';
 
   useEffect(() => {
-    if (hasRun.current) return;
+    if (isPopup || hasRun.current) return;
     hasRun.current = true;
     let cancelled = false;
 
@@ -79,14 +119,18 @@ export function CalendarCallbackPage() {
     return () => {
       cancelled = true;
     };
-  }, [searchParams, navigate, queryClient, returnPath]);
+  }, [isPopup, searchParams, navigate, queryClient, returnPath]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background">
       <div className="space-y-4 text-center">
         <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
         <p className="text-sm text-textSecondary">
-          {status === 'working' ? 'Connecting your Google Calendar…' : 'Redirecting…'}
+          {isPopup
+            ? 'You can close this window.'
+            : status === 'working'
+              ? 'Connecting your Google Calendar…'
+              : 'Redirecting…'}
         </p>
       </div>
     </div>

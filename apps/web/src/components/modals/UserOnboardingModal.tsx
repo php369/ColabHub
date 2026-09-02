@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '../../stores/authStore';
 import { userService } from '../../services/userService';
@@ -136,22 +137,74 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
     );
 
     // Calendar is a core dependency for meeting sync — the same status/connect
-    // flow as CalendarConnectCard, just gating "Continue" instead of a settings toggle.
+    // flow as CalendarConnectCard, but consent runs in a popup (not a full-page
+    // redirect) so this modal never unmounts mid-onboarding. The popup posts
+    // `code`+`state` back (see CalendarCallbackPage's popup branch); the exchange
+    // runs here, and success flips the cached status with no refetch.
+    const queryClient = useQueryClient();
     const calendarStatusQuery = useApiQuery<{ connected: boolean }>(
         queryKeys.settings.calendarStatus(),
         () => api.get('/google-calendar/status'),
         { enabled: isOpen && !isViewOnly }
     );
     const calendarConnected = calendarStatusQuery.data?.connected ?? false;
-    const connectCalendar = useApiMutation<{ url: string }, void>(
-        () => api.get('/google-calendar/connect'),
+    const calendarPopupRef = useRef<Window | null>(null);
+    const calendarMsgHandledRef = useRef(false);
+    const [calendarConnecting, setCalendarConnecting] = useState(false);
+
+    const exchangeCalendar = useApiMutation<unknown, { code: string; state: string }>(
+        (vars) => api.post('/google-calendar/exchange', vars),
         {
-            onSuccess: (data) => {
-                if (data?.url) window.location.href = data.url;
-                else toast.error('Failed to start Google Calendar connection');
+            errorToast: false,
+            onSuccess: () => {
+                queryClient.setQueryData(queryKeys.settings.calendarStatus(), { connected: true });
+                setCalendarConnecting(false);
+                toast.success('Google Calendar connected');
+            },
+            onError: () => {
+                setCalendarConnecting(false);
+                toast.error('Could not finish connecting Google Calendar. Please try again.');
             },
         }
     );
+    const connectCalendar = useApiMutation<{ url: string }, void>(
+        () => api.get('/google-calendar/connect'),
+        {
+            errorToast: false,
+            onSuccess: (data) => {
+                const popup = calendarPopupRef.current;
+                if (data?.url && popup && !popup.closed) {
+                    popup.location.href = data.url;
+                } else {
+                    popup?.close();
+                    calendarPopupRef.current = null;
+                    setCalendarConnecting(false);
+                    toast.error('Failed to start Google Calendar connection');
+                }
+            },
+            onError: () => {
+                calendarPopupRef.current?.close();
+                calendarPopupRef.current = null;
+                setCalendarConnecting(false);
+                toast.error('Failed to start Google Calendar connection');
+            },
+        }
+    );
+
+    // Opened synchronously on click (before the async /connect round-trip) so a
+    // popup blocker doesn't catch it; the URL is filled in once /connect resolves.
+    const startCalendarConnect = () => {
+        if (calendarConnecting) return;
+        const popup = window.open('about:blank', 'cal_oauth', 'popup,width=520,height=640');
+        if (!popup) {
+            toast.error('Allow pop-ups for this site to connect Google Calendar.');
+            return;
+        }
+        calendarPopupRef.current = popup;
+        calendarMsgHandledRef.current = false;
+        setCalendarConnecting(true);
+        connectCalendar.mutate();
+    };
 
     // G13: SMS OTP mobile verification. Hook calls live here (unconditional,
     // before the `if (!isOpen) return null` below) — the handler functions that
@@ -280,6 +333,55 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
         }, 1000);
         return () => clearInterval(timer);
     }, [otpCooldownSec]);
+
+    // OTP-verified is server truth (User.mobileVerified) — re-seed it from the
+    // freshly-booted user so a mid-onboarding remount (token refresh, an
+    // accidental tab close) doesn't force a re-verify of a number that's already
+    // confirmed. The number is persisted server-side by handleSendOtp, so the
+    // draft value matches unless the user edited it after returning.
+    const seededVerified = useRef(false);
+    useEffect(() => {
+        if (seededVerified.current || !isOpen) return;
+        seededVerified.current = true;
+        if (mobileGateActive && user?.mobileVerified && user.mobileNumber && user.mobileNumber === draft.mobileNumber) {
+            setVerifiedNumber(draft.mobileNumber);
+        }
+    }, [isOpen, mobileGateActive, user?.mobileVerified, user?.mobileNumber, draft.mobileNumber]);
+
+    // Consent popup handshake: it posts { code, state } back here, we run the
+    // exchange in this authenticated window.
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        const onMessage = (event: MessageEvent) => {
+            if (event.origin !== window.location.origin) return;
+            if (event.data?.source !== 'cal_oauth' || calendarMsgHandledRef.current) return;
+            calendarMsgHandledRef.current = true;
+            calendarPopupRef.current?.close();
+            calendarPopupRef.current = null;
+            const { code, state, error } = event.data as { code?: string; state?: string; error?: string };
+            if (error || !code || !state) {
+                setCalendarConnecting(false);
+                if (error && error !== 'access_denied') toast.error('Google Calendar connection failed.');
+                return;
+            }
+            exchangeCalendar.mutate({ code, state });
+        };
+        window.addEventListener('message', onMessage);
+        return () => window.removeEventListener('message', onMessage);
+    }, [isOpen, exchangeCalendar.mutate]);
+
+    // If the user dismisses the consent popup without granting, drop the spinner
+    // back to the idle "Connect" state instead of waiting forever.
+    useEffect(() => {
+        if (!calendarConnecting) return undefined;
+        const iv = window.setInterval(() => {
+            if (calendarPopupRef.current?.closed && !calendarMsgHandledRef.current) {
+                calendarPopupRef.current = null;
+                setCalendarConnecting(false);
+            }
+        }, 500);
+        return () => window.clearInterval(iv);
+    }, [calendarConnecting]);
 
     if (!isOpen) return null;
 
@@ -956,14 +1058,14 @@ export function UserOnboardingModal({ isOpen }: UserOnboardingModalProps) {
                                                                 </div>
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => connectCalendar.mutate()}
-                                                                    disabled={connectCalendar.isPending || calendarStatusQuery.isLoading}
+                                                                    onClick={startCalendarConnect}
+                                                                    disabled={calendarConnecting || calendarStatusQuery.isLoading}
                                                                     className={cn(funnelCtaInlineClass, 'shrink-0 px-4')}
                                                                 >
-                                                                    {connectCalendar.isPending
+                                                                    {calendarConnecting
                                                                         ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                                                         : <CalendarDays className="h-3.5 w-3.5" />}
-                                                                    Connect
+                                                                    {calendarConnecting ? 'Waiting…' : 'Connect'}
                                                                 </button>
                                                             </>
                                                         )}
