@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { User, Users, Lock, History, X } from 'lucide-react';
+import { User, Users, Lock, History, X, Loader2 } from 'lucide-react';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -22,6 +22,10 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
   const [pending, setPending] = useState<'solo' | 'group' | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const allowSolo = groupRules?.allowSolo ?? true;
+  // Stay inert from the confirm click until the phase-state refetch swaps this
+  // component out — isSuccess persists across that gap (we unmount before it
+  // would ever matter again).
+  const busy = choosePath.isPending || choosePath.isSuccess;
 
   const { data: eligibleProjects } = useEligibleSourceProjects();
   const { data: myCarryForward } = useMyCarryForward(trackId);
@@ -68,9 +72,12 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
           </p>
         </div>
 
-        <div className={cn('grid gap-4', hasEligibleProjects ? 'md:grid-cols-3' : 'md:grid-cols-2')}>
+        <div className={cn(
+          'mx-auto grid w-full gap-4',
+          hasEligibleProjects ? 'max-w-5xl md:grid-cols-3' : 'max-w-3xl md:grid-cols-2',
+        )}>
           <PathOptionCard
-            disabled={!windowOpen || !allowSolo}
+            disabled={!windowOpen || !allowSolo || busy}
             onClick={() => setPending('solo')}
             icon={User}
             title="Apply solo"
@@ -78,7 +85,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
             footnote={!allowSolo ? 'Solo applications are disabled for this track.' : undefined}
           />
           <PathOptionCard
-            disabled={!windowOpen}
+            disabled={!windowOpen || busy}
             onClick={() => setPending('group')}
             icon={Users}
             title="Form or join a group"
@@ -90,7 +97,7 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
           />
           {hasEligibleProjects && (
             <PathOptionCard
-              disabled={!windowOpen}
+              disabled={!windowOpen || busy}
               onClick={() => setPickerOpen(true)}
               icon={History}
               title="Continue a past project"
@@ -99,7 +106,12 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
           )}
         </div>
 
-        {!windowOpen && (
+        {busy ? (
+          <p className="flex items-center justify-center gap-2 text-center text-sm text-textSecondary">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            Locking in your choice…
+          </p>
+        ) : !windowOpen && (
           <p className="text-center text-sm text-warning">
             The application window is closed — you can choose a path once it opens.
           </p>
@@ -151,7 +163,7 @@ function PathOptionCard({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'rounded-lg border border-border bg-surface p-6 text-left',
+        'rounded-lg border border-border bg-surface p-5 text-left',
         'transition-[transform,border-color,box-shadow] duration-200 ease-out',
         'hover:border-primary/30 hover:-translate-y-0.5',
         'hover:shadow-[0_16px_48px_-32px_rgba(0,0,0,0.35)] dark:hover:shadow-[0_16px_48px_-32px_rgba(0,0,0,0.6)]',
@@ -159,10 +171,10 @@ function PathOptionCard({
         disabled && 'cursor-not-allowed opacity-50 hover:translate-y-0 hover:shadow-none hover:border-border',
       )}
     >
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <Icon className="h-5 w-5" />
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <Icon className="h-6 w-6" />
       </div>
-      <h3 className="text-sm font-semibold text-text">{title}</h3>
+      <h3 className="text-base font-semibold text-text">{title}</h3>
       <p className="mt-1.5 text-sm leading-relaxed text-textSecondary">{description}</p>
       {footnote && <p className="mt-2 text-xs font-medium text-warning">{footnote}</p>}
     </button>

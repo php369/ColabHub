@@ -123,7 +123,7 @@ export function ApplicationPhasePage() {
               {windowOpen ? 'Active' : 'Closed'}
             </span>
             {hasPath && !isAccepted && (
-              <Button variant="outline" size="sm" className="h-8 px-2" onClick={() => setShowRestart(true)}>
+              <Button variant="outline" size="sm" className="h-8 px-2" loading={restart.isPending} onClick={() => setShowRestart(true)}>
                 <RotateCcw className="mr-1 h-3.5 w-3.5" /> Restart
               </Button>
             )}
@@ -149,7 +149,7 @@ export function ApplicationPhasePage() {
               {windowOpen ? 'Active' : 'Closed'}
             </span>
             {hasPath && !isAccepted && (
-              <Button variant="outline" size="sm" onClick={() => setShowRestart(true)}>
+              <Button variant="outline" size="sm" loading={restart.isPending} onClick={() => setShowRestart(true)}>
                 <RotateCcw className="mr-1 h-4 w-4" /> Restart
               </Button>
             )}

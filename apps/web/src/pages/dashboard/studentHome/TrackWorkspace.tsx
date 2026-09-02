@@ -139,17 +139,19 @@ export function TrackWorkspace({
                     {isPreFormation ? (
                         <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">
                             {isApplicationWindowOpen ? (
-                                <SurfaceCard className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                                    <div className="min-w-0">
-                                        <h3 className="font-heading text-lg font-bold tracking-tight text-text">
-                                            Choose how you&apos;ll work
-                                        </h3>
-                                        <p className="mt-1.5 text-sm leading-relaxed text-textSecondary">
-                                            The application window for {trackName} is open — pick solo or team
-                                            up with classmates to start your application.
-                                        </p>
-                                    </div>
-                                    <Button variant="primary" onClick={onNavigateToApplication} className="w-full shrink-0 gap-2 sm:w-auto">
+                                <SurfaceCard static className="flex h-full flex-col">
+                                    <h3 className="font-heading text-lg font-bold tracking-tight text-text">
+                                        Choose how you&apos;ll work
+                                    </h3>
+                                    <p className="mt-1.5 text-sm leading-relaxed text-textSecondary">
+                                        The application window for {trackName} is open — pick solo or team up
+                                        with classmates to start your application.
+                                    </p>
+                                    <Button
+                                        variant="primary"
+                                        onClick={onNavigateToApplication}
+                                        className="mt-4 gap-2 self-start"
+                                    >
                                         Start application
                                         <ArrowRight className="h-4 w-4" />
                                     </Button>
@@ -177,20 +179,22 @@ export function TrackWorkspace({
                                         onRemoveMember={onRequestRemoveMember}
                                     />
                                 ) : track.applicationPath === 'group' ? (
-                                    <SurfaceCard className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                                        <div className="min-w-0">
-                                            <div className="mb-3 flex items-center gap-2">
-                                                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                                    <Users className="h-4 w-4" />
-                                                </div>
-                                                <h3 className="text-sm font-semibold text-text">Team up</h3>
+                                    <SurfaceCard static className="flex h-full flex-col">
+                                        <div className="mb-3 flex items-center gap-2">
+                                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                                <Users className="h-4 w-4" />
                                             </div>
-                                            <p className="text-sm leading-relaxed text-textSecondary">
-                                                You chose to work in a team — create a group or accept an invite
-                                                from the Application tab.
-                                            </p>
+                                            <h3 className="text-sm font-semibold text-text">Team up</h3>
                                         </div>
-                                        <Button variant="primary" onClick={onNavigateToApplication} className="w-full shrink-0 gap-2 sm:w-auto">
+                                        <p className="text-sm leading-relaxed text-textSecondary">
+                                            You chose to work in a team — create a group or accept an invite
+                                            from the Application tab.
+                                        </p>
+                                        <Button
+                                            variant="primary"
+                                            onClick={onNavigateToApplication}
+                                            className="mt-4 gap-2 self-start"
+                                        >
                                             Form your group
                                             <ArrowRight className="h-4 w-4" />
                                         </Button>

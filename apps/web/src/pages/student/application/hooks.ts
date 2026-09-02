@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api } from '../../../utils/api';
+import { toastAfterClose } from '../../../hooks/ui/toastAfterClose';
 import { queryKeys } from '../../../lib/queryKeys';
 import type {
   EnrollmentInfo,
@@ -144,7 +145,10 @@ export function useChoosePath(trackId: string | undefined) {
       if (!res.success) throw new Error(res.error?.message || 'Failed to choose path');
       return res.data;
     },
-    onSuccess: invalidate,
+    onSuccess: (_data, path) => {
+      toastAfterClose(path === 'solo' ? 'Locked in — applying solo' : 'Locked in — applying as a group');
+      invalidate();
+    },
     onError: (e) => toastError(e, 'Failed to choose path'),
   });
 }
@@ -158,7 +162,7 @@ export function useRestartPhase(trackId: string | undefined) {
       return res.data;
     },
     onSuccess: () => {
-      toast.success('Application restarted — all progress deleted');
+      toastAfterClose('Application restarted — all progress deleted');
       invalidate();
     },
     onError: (e) => toastError(e, 'Failed to restart application'),
@@ -181,7 +185,7 @@ export function useCreateJoinRequest() {
       return res.data;
     },
     onSuccess: () => {
-      toast.success('Request sent');
+      toastAfterClose('Request sent');
       invalidate();
     },
     onError: (e) => toastError(e, 'Failed to send request'),
@@ -219,7 +223,7 @@ export function useCreateMeetingRequest() {
       return res.data;
     },
     onSuccess: () => {
-      toast.success('Meeting request sent');
+      toastAfterClose('Meeting request sent');
       invalidate();
     },
     onError: (e) => toastError(e, 'Failed to request meeting'),
@@ -250,7 +254,7 @@ export function useRespondCounterProposal() {
       return res.data;
     },
     onSuccess: (_data, vars) => {
-      toast.success(vars.action === 'accept' ? 'Meeting scheduled' : 'Proposed time declined');
+      toastAfterClose(vars.action === 'accept' ? 'Meeting scheduled' : 'Proposed time declined');
       invalidate();
       queryClient.invalidateQueries({ queryKey: queryKeys.meetings.all });
     },
@@ -274,7 +278,7 @@ export function useSubmitApplications(trackId: string | undefined) {
       return res.data;
     },
     onSuccess: () => {
-      toast.success('Application submitted');
+      toastAfterClose('Application submitted');
       invalidate();
     },
     onError: (e) => toastError(e, 'Failed to submit application'),
@@ -290,7 +294,7 @@ export function useRevokeApplication() {
       return res;
     },
     onSuccess: () => {
-      toast.success('Application revoked');
+      toastAfterClose('Application revoked');
       invalidate();
     },
     onError: (e) => toastError(e, 'Failed to revoke application'),
@@ -307,7 +311,7 @@ export function useGroupActions(trackId: string | undefined) {
       return res.data;
     },
     onSuccess: () => {
-      toast.success('Group created');
+      toastAfterClose('Group created');
       invalidate();
     },
     onError: (e) => toastError(e, 'Failed to create group'),
@@ -320,7 +324,7 @@ export function useGroupActions(trackId: string | undefined) {
       return res.data;
     },
     onSuccess: () => {
-      toast.success('Joined group');
+      toastAfterClose('Joined group');
       invalidate();
     },
     onError: (e) => toastError(e, 'Failed to join group'),
@@ -333,7 +337,7 @@ export function useGroupActions(trackId: string | undefined) {
       return res.data;
     },
     onSuccess: () => {
-      toast.success('Left group');
+      toastAfterClose('Left group');
       invalidate();
     },
     onError: (e) => toastError(e, 'Failed to leave group'),
@@ -377,7 +381,7 @@ export function useCreateCarryForward(trackId: string | undefined) {
       return res.data;
     },
     onSuccess: () => {
-      toast.success('Carry-forward request sent to the faculty');
+      toastAfterClose('Carry-forward request sent to the faculty');
       invalidate();
     },
     onError: (e) => toastError(e, 'Failed to send carry-forward request'),
@@ -393,7 +397,7 @@ export function useCancelCarryForward() {
       return res.data;
     },
     onSuccess: () => {
-      toast.success('Carry-forward request cancelled');
+      toastAfterClose('Carry-forward request cancelled');
       invalidate();
     },
     onError: (e) => toastError(e, 'Failed to cancel request'),
