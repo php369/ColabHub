@@ -1,12 +1,17 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
     ClipboardCheck, FileCheck2, UploadCloud, Users, ChevronDown, ChevronUp,
-    AlertCircle, CheckCircle2,
+    AlertCircle, CheckCircle2, ArrowRight,
 } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
 import { Progress } from '../../../components/ui/Progress';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
+import { ROUTES } from '../../../utils/constants';
 import type { TrackHealthPhase, TrackHealthScope } from '../../../hooks/api/useTrackHealth';
+
+/** Titles shown inline before the list rolls over to a "view all" link. */
+const PROPOSAL_TITLES_SHOWN = 4;
 
 const STATE_BADGE: Record<TrackHealthPhase['state'], { label: string; variant: 'success' | 'secondary' }> = {
     open: { label: 'Open now', variant: 'success' },
@@ -63,6 +68,31 @@ export function PhaseBlock({ phase, scope }: { phase: TrackHealthPhase; scope: T
                                 You haven&apos;t listed a project yet — proposals are open now.
                             </p>
                         </div>
+                    ) : scope === 'me' ? (
+                        <>
+                            <p className="text-xs text-textSecondary">
+                                {phase.count} project{phase.count === 1 ? '' : 's'} you&apos;ve listed
+                            </p>
+                            {phase.names.length > 0 && (
+                                <ul className="mt-2 space-y-1.5">
+                                    {phase.names.slice(0, PROPOSAL_TITLES_SHOWN).map(title => (
+                                        <li key={title} className="flex items-start gap-2 text-sm text-text">
+                                            <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-textSecondary/60" />
+                                            <span className="truncate">{title}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                            <Link
+                                to={ROUTES.FACULTY_PROJECTS}
+                                className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                            >
+                                {phase.count > PROPOSAL_TITLES_SHOWN || phase.namesTruncated
+                                    ? `View all ${phase.count}`
+                                    : 'Open projects'}
+                                <ArrowRight className="h-3.5 w-3.5" />
+                            </Link>
+                        </>
                     ) : (
                         <>
                             <div className="flex items-baseline justify-between">
@@ -71,12 +101,10 @@ export function PhaseBlock({ phase, scope }: { phase: TrackHealthPhase; scope: T
                                         {phase.count}
                                     </span>
                                     <p className="mt-1 text-xs text-textSecondary">
-                                        {scope === 'me'
-                                            ? `project${phase.count === 1 ? '' : 's'} you've listed`
-                                            : `faculty ${phase.count === 1 ? 'has' : 'have'} listed a project`}
+                                        {`faculty ${phase.count === 1 ? 'has' : 'have'} listed a project`}
                                     </p>
                                 </div>
-                                {scope === 'total' && phase.count > 0 && (
+                                {phase.count > 0 && (
                                     <button
                                         type="button"
                                         onClick={() => setShowNames(v => !v)}

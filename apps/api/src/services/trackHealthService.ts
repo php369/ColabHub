@@ -163,7 +163,7 @@ export async function getTrackHealth(opts: {
   // never one query per track.
   const [projects, windowDocs, applications, groups, soloEnrollments, submissions, evaluations, meetings] =
     await Promise.all([
-      Project.find({ trackId: { $in: trackIds }, status: { $ne: 'archived' } }).select('trackId facultyId'),
+      Project.find({ trackId: { $in: trackIds }, status: { $ne: 'archived' } }).select('trackId facultyId title'),
       Window.find({ trackId: { $in: trackIds } }).select('trackId windowType componentKey startDate endDate'),
       Application.find({
         trackId: { $in: trackIds },
@@ -276,10 +276,15 @@ export async function getTrackHealth(opts: {
           };
         } else {
           const mine = trackProjects.filter(p => String(p.facultyId) === facultyId);
+          const cappedMine = capNames(
+            mine
+              .map(p => (p.title || 'Untitled project').trim())
+              .sort((a, b) => a.localeCompare(b))
+          );
           phase = {
             kind: 'proposal', state,
             count: mine.length,
-            names: [], namesTruncated: false,
+            names: cappedMine.names, namesTruncated: cappedMine.truncated,
             // Nudge only while they can still act on it.
             actionNeeded: state === 'open' && mine.length === 0,
           };
