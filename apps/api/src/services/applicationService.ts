@@ -175,29 +175,46 @@ export async function createApplications(data: {
       throw new Error(`You already have pending or approved applications for: ${projectTitles}`);
     }
 
-    // Create one application per project
+    // Create one application per project. The loop is not atomic (one save at a
+    // time), and the {applicant, projectId} partial-unique index can now reject
+    // a save mid-loop under a concurrent submit that the pre-checks above
+    // didn't see — so on a duplicate-key error, roll back the rows this call
+    // already inserted before surfacing it as the normal "already exists" 409.
     const applications: IApplication[] = [];
-    for (const projectId of selectedProjects) {
-      const application = new Application({
-        studentId,
-        groupId,
-        termId: track.termId,
-        trackId: track._id,
-        projectId,
-        department,
-        stream,
-        specialization,
-        cgpa: resolvedCgpa,
-        semester,
-        researchAreas,
-        researchAreasOther,
-        status: 'pending',
-        isFrozen: true,
-        submittedAt: new Date()
-      });
+    try {
+      for (const projectId of selectedProjects) {
+        const application = new Application({
+          studentId,
+          groupId,
+          termId: track.termId,
+          trackId: track._id,
+          projectId,
+          department,
+          stream,
+          specialization,
+          cgpa: resolvedCgpa,
+          semester,
+          researchAreas,
+          researchAreasOther,
+          status: 'pending',
+          isFrozen: true,
+          submittedAt: new Date()
+        });
 
-      await application.save();
-      applications.push(application);
+        await application.save();
+        applications.push(application);
+      }
+    } catch (error: any) {
+      if (error?.code === 11000) {
+        if (applications.length > 0) {
+          await Application.deleteMany({ _id: { $in: applications.map(a => a._id) } });
+        }
+        throw new Error(
+          'An application for one or more of the selected projects already exists — ' +
+          'it may have just been submitted from another tab. Reload and check your applications.'
+        );
+      }
+      throw error;
     }
 
     await audit({

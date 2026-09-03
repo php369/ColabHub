@@ -41,7 +41,8 @@
     "backfill-feedback-institute": "tsx src/scripts/backfill-feedback-institute.ts",
     "backfill-billing-notification-email": "tsx src/scripts/backfill-billing-notification-email.ts",
     "backfill-projecttype-institute": "tsx src/scripts/backfill-projecttype-institute.ts",
-    "fix-institute-email-domains-index": "tsx src/scripts/fix-institute-email-domains-index.ts"
+    "fix-institute-email-domains-index": "tsx src/scripts/fix-institute-email-domains-index.ts",
+    "report-duplicate-pending-applications": "tsx src/scripts/report-duplicate-pending-applications.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1090.0",

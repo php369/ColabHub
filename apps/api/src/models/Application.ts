@@ -158,9 +158,30 @@ ApplicationSchema.pre('save', function (next) {
   next();
 });
 
-// Indexes for performance (not unique to allow reapplication after rejection)
+// Query indexes (not unique — a rejected/released row plus a fresh pending one
+// for the same project is a legitimate re-application).
 ApplicationSchema.index({ studentId: 1, projectId: 1, status: 1 });
 ApplicationSchema.index({ groupId: 1, projectId: 1, status: 1 });
+
+// Concurrency backstop: at most one *pending* application per (applicant,
+// project). createApplications' pre-check for an existing pending row is
+// read-then-write and races under concurrent submits (a leader double-clicking,
+// two tabs); these partial unique indexes make the DB reject the second write.
+//
+// - Only `status: 'pending'` is indexed — approved/rejected/released rows are
+//   left free, so acceptance (pending→approved) and re-application after a
+//   rejection are unaffected.
+// - `groupId`/`studentId` `$exists` guards keep the two applicant kinds apart:
+//   without them every solo row (no groupId) would index as `groupId: null` and
+//   two students applying to the same project would collide.
+ApplicationSchema.index(
+  { groupId: 1, projectId: 1 },
+  { unique: true, partialFilterExpression: { status: 'pending', groupId: { $exists: true } } },
+);
+ApplicationSchema.index(
+  { studentId: 1, projectId: 1 },
+  { unique: true, partialFilterExpression: { status: 'pending', studentId: { $exists: true } } },
+);
 
 // Set reviewedAt when status changes to approved/rejected
 ApplicationSchema.pre('save', function (next) {

@@ -119,6 +119,10 @@ describe('P3 application phase overhaul', () => {
 
   beforeAll(async () => {
     await connectDatabase();
+    // Force the partial-unique {applicant, projectId} indexes to build before
+    // the concurrency test relies on them (autoIndex is async and otherwise
+    // races the first test).
+    await Application.init();
   });
 
   afterAll(async () => {
@@ -374,6 +378,64 @@ describe('P3 application phase overhaul', () => {
     const auditRow = await AuditLog.findOne({ action: 'application.revoke' });
     expect(auditRow).not.toBeNull();
     expect((auditRow!.actor as any).userId.toString()).toBe(member._id.toString());
+  });
+
+  // -------------------------------------------------------------------------
+  // Concurrency backstop: partial-unique {applicant, projectId} on pending
+  // -------------------------------------------------------------------------
+
+  it('rejects a second pending application for the same (group, project) at the DB layer', async () => {
+    const leader = await makeStudent('Race Leader');
+    await enroll(leader, track);
+    await choosePath(leader._id, track._id, 'group');
+    const group = await createGroup({ leaderId: leader._id, trackId: track._id });
+    const faculty = await makeFaculty('Prof Race');
+    const project = await makeProject(faculty, track, 'P-Race');
+
+    const base = {
+      groupId: group._id, termId: track.termId, trackId: track._id, projectId: project._id,
+      department: 'CS', stream: 'CS', semester: 5, status: 'pending' as const,
+    };
+    await Application.create(base);
+
+    // Second identical pending row — the pre-check in createApplications would
+    // catch this, so insert straight through the model to prove the index does.
+    await expect(Application.create(base)).rejects.toMatchObject({ code: 11000 });
+
+    // A non-pending row for the same pair is still allowed (re-application path).
+    await expect(Application.create({ ...base, status: 'rejected' })).resolves.toBeDefined();
+
+    // A different group applying to the same project is unaffected.
+    const other = await makeStudent('Other Leader');
+    await enroll(other, track);
+    await choosePath(other._id, track._id, 'group');
+    const otherGroup = await createGroup({ leaderId: other._id, trackId: track._id });
+    await expect(
+      Application.create({ ...base, groupId: otherGroup._id })
+    ).resolves.toBeDefined();
+  });
+
+  it('rejects a second pending application for the same (solo student, project)', async () => {
+    const student = await makeStudent('Solo Race');
+    await enroll(student, track);
+    await choosePath(student._id, track._id, 'solo');
+    const faculty = await makeFaculty('Prof Solo Race');
+    const project = await makeProject(faculty, track, 'P-Solo-Race');
+
+    const base = {
+      studentId: student._id, termId: track.termId, trackId: track._id, projectId: project._id,
+      department: 'CS', stream: 'CS', semester: 5, status: 'pending' as const,
+    };
+    await Application.create(base);
+    await expect(Application.create(base)).rejects.toMatchObject({ code: 11000 });
+
+    // Different student, same project — fine (the $exists guard keeps the solo
+    // and group partial filters from folding null keys together).
+    const student2 = await makeStudent('Solo Race Two');
+    await enroll(student2, track);
+    await expect(
+      Application.create({ ...base, studentId: student2._id })
+    ).resolves.toBeDefined();
   });
 
   // -------------------------------------------------------------------------
