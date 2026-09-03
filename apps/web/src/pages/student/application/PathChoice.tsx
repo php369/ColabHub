@@ -6,9 +6,16 @@ import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Reveal } from '../../../components/ui/Reveal';
 import { cn } from '../../../lib/utils';
-import { useChoosePath, useEligibleSourceProjects, useMyCarryForward, useCancelCarryForward } from './hooks';
+import {
+  useChoosePath,
+  useEligibleSourceProjects,
+  useMyCarryForward,
+  useCancelCarryForward,
+  useIncomingJoinRequests,
+} from './hooks';
 import type { GroupRules } from './types';
 import { CarryForwardPicker } from './CarryForwardPicker';
+import { JoinRequestsPanel } from './RequestsPanel';
 
 /**
  * Step 1 of the split flow: pick solo, group, or continue a past project.
@@ -31,6 +38,12 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
   const { data: myCarryForward } = useMyCarryForward(trackId);
   const cancelCarryForward = useCancelCarryForward();
   const hasEligibleProjects = (eligibleProjects?.length ?? 0) > 0;
+
+  // Pending invitations on this track that choosing "solo" would auto-decline.
+  const { data: incomingAll } = useIncomingJoinRequests();
+  const pendingInviteCount = (incomingAll ?? []).filter(
+    r => r.trackId === trackId && (r.kind === 'team-up' || r.kind === 'invite-student'),
+  ).length;
 
   if (myCarryForward) {
     const sourceProject = typeof myCarryForward.sourceProjectId === 'object' ? myCarryForward.sourceProjectId : null;
@@ -117,6 +130,10 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
           </p>
         )}
 
+        {/* Team-up / group invitations already waiting on this student. Accepting
+            one here forms the group and jumps straight to the group workspace. */}
+        <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} />
+
         <ConfirmDialog
           open={pending !== null}
           onOpenChange={(open) => !open && setPending(null)}
@@ -125,8 +142,15 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
           }}
           title={pending === 'solo' ? 'Apply solo?' : 'Apply as a group?'}
           description={
-            'This locks your application path. To switch later you would have to restart your application, '
-            + 'which deletes all progress.'
+            pending === 'solo'
+              ? 'This locks your application path. To switch later you would have to restart your '
+                + 'application, which deletes all progress.'
+                + (pendingInviteCount > 0
+                  ? ` You have ${pendingInviteCount} pending team-up ${pendingInviteCount === 1 ? 'invitation' : 'invitations'} on this track — `
+                    + 'going solo will decline them.'
+                  : '')
+              : 'This locks your application path. To switch later you would have to restart your '
+                + 'application, which deletes all progress.'
           }
           confirmText={pending === 'solo' ? 'Lock in solo' : 'Lock in group'}
         />

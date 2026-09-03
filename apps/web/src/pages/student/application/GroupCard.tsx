@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, LogOut, UserPlus } from 'lucide-react';
+import { Copy, Crown, LogOut, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Button } from '../../../components/ui/Button';
@@ -9,7 +9,7 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useGroupActions, useCreateJoinRequest, lookupStudents } from './hooks';
-import { minMembersToApply, type PhaseState, type StudentLookupResult } from './types';
+import { minMembersToApply, type PhaseState, type PersonRef, type StudentLookupResult } from './types';
 
 /**
  * Item 3 — every member sees the full roster (names visible to all applicants'
@@ -24,9 +24,11 @@ export function GroupCard({ trackId, state, windowOpen }: {
   const { user } = useAuth();
   const group = state.group!;
   const isLeader = group.leaderId?._id === user?.id;
-  const { leaveGroup } = useGroupActions(trackId);
+  const { leaveGroup, transferLeadership } = useGroupActions(trackId);
   const createRequest = useCreateJoinRequest();
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [transferTo, setTransferTo] = useState<PersonRef | null>(null);
+  const canTransfer = isLeader && group.status !== 'frozen' && group.members.length > 1;
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<StudentLookupResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -81,15 +83,26 @@ export function GroupCard({ trackId, state, windowOpen }: {
 
       <ul className="mt-4 divide-y divide-border">
         {group.members.map(m => (
-          <li key={m._id} className="flex items-center justify-between py-2">
-            <div>
+          <li key={m._id} className="flex items-center justify-between gap-2 py-2">
+            <div className="min-w-0">
               <p className="text-sm font-medium">
                 {m.name}
                 {group.leaderId?._id === m._id && <Badge variant="outline" size="sm" className="ml-2">Leader</Badge>}
                 {m._id === user?.id && <span className="ml-2 text-xs text-muted-foreground">(you)</span>}
               </p>
-              <p className="text-xs text-muted-foreground">{m.email}{m.studentId ? ` · ${m.studentId}` : ''}</p>
+              <p className="text-xs text-muted-foreground truncate">{m.email}{m.studentId ? ` · ${m.studentId}` : ''}</p>
             </div>
+            {canTransfer && group.leaderId?._id !== m._id && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="shrink-0 text-muted-foreground"
+                disabled={transferLeadership.isPending}
+                onClick={() => setTransferTo(m)}
+              >
+                <Crown className="mr-1 h-3.5 w-3.5" /> Make leader
+              </Button>
+            )}
           </li>
         ))}
       </ul>
@@ -152,6 +165,25 @@ export function GroupCard({ trackId, state, windowOpen }: {
         title="Leave this group?"
         description="You'll be removed from the group and its applications. You can join another group or restart on your own path."
         confirmText="Leave group"
+      />
+
+      <ConfirmDialog
+        open={transferTo !== null}
+        onOpenChange={(open) => !open && setTransferTo(null)}
+        onConfirm={() => {
+          if (transferTo) {
+            transferLeadership.mutate(
+              { groupId: group._id, newLeaderId: transferTo._id },
+              { onSettled: () => setTransferTo(null) },
+            );
+          }
+        }}
+        title={`Make ${transferTo?.name ?? 'this member'} the leader?`}
+        description={
+          "They'll take over managing members, submitting the application and responding to requests. "
+          + "You'll stay in the group as a regular member and can't undo this yourself — the new leader would have to hand it back."
+        }
+        confirmText="Transfer leadership"
       />
     </SurfaceCard>
   );

@@ -5,6 +5,7 @@ import { Application } from '../models/Application';
 import { JoinRequest } from '../models/JoinRequest';
 import { MeetingRequest } from '../models/MeetingRequest';
 import { TermTrack, ITermTrack } from '../models/TermTrack';
+import { User } from '../models/User';
 import { audit, AuditActor } from './auditService';
 import { sendNotification } from './notifications/notificationService';
 import { logger } from '../utils/logger';
@@ -87,6 +88,87 @@ export async function isUserAssignedOnTrack(
 }
 
 /**
+ * Choosing the solo path voids every team-up-style invitation currently on the
+ * student's table: an accept afterwards would silently re-flip their just-locked
+ * path back to 'group' (absorbIntoGroup sets applicationPath: 'group' on every
+ * joined member). Incoming team-up / group invitations they'd need to consent to
+ * are declined; their own outgoing team-up requests are cancelled. Group-path
+ * choosers are untouched — those requests stay live and visible in formation.
+ *
+ * Mirrors restartApplicationPhase: bulk-resolve, then a best-effort notify pass.
+ * The `status: 'pending'` filter makes it race-safe against a concurrent accept
+ * without per-request bookkeeping. Returns the counts for the caller's audit.
+ */
+async function voidTeamUpInvitesOnSoloChoice(
+  userId: mongoose.Types.ObjectId,
+  trackId: string | mongoose.Types.ObjectId
+): Promise<{ declinedIds: string[]; cancelledIds: string[] }> {
+  const KIND_LABEL: Record<string, string> = {
+    'team-up': 'team-up request',
+    'invite-student': 'group invitation',
+  };
+
+  // Incoming: a still-pending consent of mine on a team-up / group invitation.
+  const incoming = await JoinRequest.find({
+    trackId,
+    status: 'pending',
+    kind: { $in: ['team-up', 'invite-student'] },
+    consents: { $elemMatch: { userId, status: 'pending' } },
+  });
+  // Outgoing: team-up requests I initiated (invite-student needs a group, which
+  // a path-choosing student can't have, so only team-up is possible here).
+  const outgoing = await JoinRequest.find({
+    trackId,
+    status: 'pending',
+    kind: 'team-up',
+    initiatorId: userId,
+  });
+
+  const now = new Date();
+  for (const req of incoming) {
+    const mine = req.consents.find(
+      c => c.userId.toString() === userId.toString() && c.status === 'pending'
+    );
+    if (mine) {
+      mine.status = 'declined';
+      mine.decidedAt = now;
+    }
+    req.status = 'declined';
+    req.resolvedAt = now;
+    await req.save();
+  }
+  if (outgoing.length) {
+    await JoinRequest.updateMany(
+      { _id: { $in: outgoing.map(r => r._id) }, status: 'pending' },
+      { status: 'cancelled', resolvedAt: now }
+    );
+  }
+
+  const me = await User.findById(userId).select('name');
+  for (const req of incoming) {
+    await sendNotification({
+      userId: req.initiatorId,
+      templateKey: 'join-request.declined',
+      data: { kindLabel: KIND_LABEL[req.kind] ?? 'request', deciderName: me?.name },
+    }).catch(() => undefined);
+  }
+  for (const req of outgoing) {
+    for (const c of req.consents) {
+      await sendNotification({
+        userId: c.userId,
+        templateKey: 'join-request.declined',
+        data: { kindLabel: KIND_LABEL[req.kind] ?? 'request', deciderName: me?.name },
+      }).catch(() => undefined);
+    }
+  }
+
+  return {
+    declinedIds: incoming.map(r => r._id.toString()),
+    cancelledIds: outgoing.map(r => r._id.toString()),
+  };
+}
+
+/**
  * Lock in the solo/group choice for a student's enrollment on a track.
  * Re-choosing is rejected — the escape hatch is restartApplicationPhase.
  */
@@ -113,12 +195,23 @@ export async function choosePath(
   enrollment.pathChosenAt = new Date();
   await enrollment.save();
 
+  // Save the locked choice first — that arms the PATH_ALREADY_CHOSEN guard
+  // before we open the window where a concurrent accept could race us.
+  const voided = path === 'solo'
+    ? await voidTeamUpInvitesOnSoloChoice(userId, trackId)
+    : undefined;
+
   await audit({
     actor: actor ?? { userId },
     action: 'application-phase.choose-path',
     entity: 'Enrollment',
     entityId: enrollment._id,
-    after: { applicationPath: path },
+    after: {
+      applicationPath: path,
+      ...(voided && (voided.declinedIds.length || voided.cancelledIds.length)
+        ? { voidedInvites: voided }
+        : {}),
+    },
     termId: enrollment.termId,
   });
 

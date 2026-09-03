@@ -343,7 +343,20 @@ export function useGroupActions(trackId: string | undefined) {
     onError: (e) => toastError(e, 'Failed to leave group'),
   });
 
-  return { createGroup, joinByCode, leaveGroup };
+  const transferLeadership = useMutation({
+    mutationFn: async ({ groupId, newLeaderId }: { groupId: string; newLeaderId: string }) => {
+      const res = await api.post(`/groups/${groupId}/transfer-leadership`, { newLeaderId });
+      if (!res.success) throw new Error(res.error?.message || 'Failed to transfer leadership');
+      return res.data;
+    },
+    onSuccess: () => {
+      toastAfterClose('Leadership transferred');
+      invalidate();
+    },
+    onError: (e) => toastError(e, 'Failed to transfer leadership'),
+  });
+
+  return { createGroup, joinByCode, leaveGroup, transferLeadership };
 }
 
 // ---------------------------------------------------------------------------

@@ -34,8 +34,11 @@ const STATUS_VARIANT: Record<string, 'default' | 'success' | 'error' | 'warning'
 
 /** Incoming (needs my decision) + outgoing join/merge/team-up requests. */
 export function JoinRequestsPanel({ trackId, windowOpen }: { trackId: string; windowOpen: boolean }) {
-  const { data: incoming } = useIncomingJoinRequests();
+  const { data: incomingAll } = useIncomingJoinRequests();
   const { data: outgoing } = useOutgoingJoinRequests(trackId);
+  // The incoming inbox spans every track the student is enrolled in; a request
+  // for another track would advance the wrong enrollment on accept, so scope it.
+  const incoming = incomingAll?.filter(r => r.trackId === trackId);
   const decide = useDecideJoinRequest();
   const acting = decide.isPending ? decide.variables : undefined;
   const isActing = (id: string, action: 'accept' | 'decline' | 'cancel') =>

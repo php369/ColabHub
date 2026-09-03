@@ -88,6 +88,12 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
         </SurfaceCard>
       )}
 
+      {/* Solo (or still-groupless) students have no "My group" tab, so this is
+          their only view of incoming team-up / group invitations. */}
+      {!state.group && !accepted && (
+        <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} />
+      )}
+
       <div className="relative border-b border-border">
         <div ref={scrollRef} className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-2">
           {visibleTabs.map(t => (

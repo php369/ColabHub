@@ -17,6 +17,8 @@ import { User } from '../models/User';
 import { Enrollment } from '../models/Enrollment';
 import { sendNotification } from '../services/notifications/notificationService';
 import { requireTrackInInstitute } from '../middleware/instituteScopeGuard';
+import { audit } from '../services/auditService';
+import { invalidateAuthContext } from '../services/authContextCache';
 
 const router: Router = express.Router();
 
@@ -369,12 +371,12 @@ router.post('/:id/transfer-leadership', authenticate, authorize('student'), asyn
     const { id } = req.params;
     const { newLeaderId } = req.body;
 
-    if (!newLeaderId) {
+    if (!newLeaderId || !mongoose.Types.ObjectId.isValid(newLeaderId)) {
       res.status(400).json({
         success: false,
         error: {
           code: 'MISSING_NEW_LEADER_ID',
-          message: 'New leader ID is required',
+          message: 'A valid new leader ID is required',
           timestamp: new Date().toISOString(),
         },
       });
@@ -409,6 +411,33 @@ router.post('/:id/transfer-leadership', authenticate, authorize('student'), asyn
       return;
     }
 
+    // No-op transfer to yourself — reject rather than fire spurious "you are
+    // now the leader" notifications.
+    if (newLeaderId === group.leaderId.toString()) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'ALREADY_LEADER',
+          message: 'That member is already the group leader',
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
+    // A frozen group is locked for the term — leadership included.
+    if (group.status === 'frozen') {
+      res.status(403).json({
+        success: false,
+        error: {
+          code: 'GROUP_FROZEN',
+          message: 'This group is frozen — leadership cannot be transferred',
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return;
+    }
+
     // Check if new leader is a member of the group
     const isMember = group.members.some(m => m.toString() === newLeaderId);
     if (!isMember) {
@@ -427,6 +456,21 @@ router.post('/:id/transfer-leadership', authenticate, authorize('student'), asyn
     const oldLeaderId = group.leaderId;
     group.leaderId = new mongoose.Types.ObjectId(newLeaderId);
     await group.save();
+
+    // The Group post-save hook drops the *incoming* leader's cached auth
+    // context; the outgoing leader's must be dropped too so their now-revoked
+    // leader-only actions lock immediately instead of after the 60s TTL.
+    invalidateAuthContext(oldLeaderId);
+
+    await audit({
+      req,
+      action: 'group.transfer-leadership',
+      entity: 'Group',
+      entityId: group._id,
+      before: { leaderId: oldLeaderId.toString() },
+      after: { leaderId: newLeaderId },
+      termId: group.termId,
+    });
 
     // Notify the incoming leader (they've just picked up real responsibility)
     // and let the other members know who's now in charge.

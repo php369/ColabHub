@@ -123,6 +123,8 @@ export interface MarketplaceData {
 
 export interface JoinRequestInfo {
   _id: string;
+  /** Raw track id — not populated; used to scope the incoming inbox per track. */
+  trackId: string;
   kind: 'team-up' | 'join-group' | 'invite-student' | 'merge-group' | 'faculty-pick';
   status: 'pending' | 'accepted' | 'declined' | 'cancelled' | 'expired';
   initiatorId: PersonRef | string;
