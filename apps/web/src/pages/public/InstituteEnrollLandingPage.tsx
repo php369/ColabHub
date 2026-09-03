@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, Check, Sparkles } from 'lucide-react';
 import { api } from '../../utils/api';
-import { useApiMutation } from '../../hooks/api/useApiQuery';
+import { useApiMutation, useApiQuery } from '../../hooks/api/useApiQuery';
+import { queryKeys } from '../../lib/queryKeys';
 import { TurnstileWidget } from '../../components/common/TurnstileWidget';
 import { Wordmark } from '../../components/common/Wordmark';
 import { InstituteOnboardingSkeleton } from './instituteOnboarding/InstituteOnboardingSkeleton';
@@ -54,6 +55,40 @@ function isTier(value: string | null): value is Tier {
   return value === 'standard' || value === 'institution';
 }
 
+/**
+ * Shown at every funnel entry point (`/enroll`, `/enroll?tier=…`) while the global-admin's
+ * onboarding master switch is off. Deliberately a real terminal state, not a spinner — the
+ * status read has resolved, there is simply nothing to proceed to right now.
+ */
+function OnboardingPausedNotice() {
+  return (
+    <div className="flex min-h-screen items-center justify-center px-4 py-14" style={{ background: FUNNEL_INK.bg }}>
+      <div
+        className="w-full max-w-md rounded-lg border p-8 text-center"
+        style={{ borderColor: FUNNEL_INK.border, background: FUNNEL_INK.surface }}
+      >
+        <div className="mb-5 flex justify-center">
+          <Wordmark />
+        </div>
+        <h1 className="font-heading text-xl font-bold tracking-tight" style={{ color: FUNNEL_INK.charcoal }}>
+          New sign-ups are paused
+        </h1>
+        <p className="mt-2 text-[13.5px] font-medium leading-relaxed" style={{ color: FUNNEL_INK.sub }}>
+          We&apos;re not taking new institutions onto ColabHub right now. Please check back soon — nothing
+          already in progress is affected.
+        </p>
+        <a
+          href="/"
+          className="mt-6 inline-flex items-center gap-1.5 text-[13px] font-bold"
+          style={{ color: FUNNEL_INK.terra }}
+        >
+          Back to home <ArrowRight className="h-3.5 w-3.5" />
+        </a>
+      </div>
+    </div>
+  );
+}
+
 // Same env var TurnstileWidget itself reads — checked directly here so this page can tell
 // "not configured, onVerify will never fire" apart from "configured but taking a moment",
 // which need different fallbacks (fire immediately vs. keep waiting).
@@ -64,6 +99,17 @@ export function InstituteEnrollLandingPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const preselected = isTier(searchParams.get('tier')) ? (searchParams.get('tier') as Tier) : null;
+
+  // Global-admin master switch (GET /public/onboarding-status). Fail-safe: while the status is
+  // still loading OR the request failed, `onboardingEnabled` is treated as true so a slow/broken
+  // status read never strands a legitimate visitor — but the auto-start effect below also waits
+  // for `!statusQuery.isLoading`, so a genuine "paused" result is seen before /start can fire.
+  const statusQuery = useApiQuery<{ enabled: boolean }>(
+    queryKeys.publicData.onboardingStatus(),
+    () => api.get('/public/onboarding-status'),
+  );
+  const onboardingEnabled = statusQuery.data?.enabled ?? true;
+  const onboardingPaused = statusQuery.isSuccess && !statusQuery.data.enabled;
 
   const [selected, setSelected] = useState<Tier | null>(preselected);
   const [turnstileToken, setTurnstileToken] = useState<string | undefined>();
@@ -102,12 +148,15 @@ export function InstituteEnrollLandingPage() {
   // send a token-less request a real verifier rejects outright.
   useEffect(() => {
     if (!selected || startedRef.current) return;
+    // Wait for the master-switch read to resolve, and never start when it came back paused —
+    // otherwise a `?tier=` deep link fires /start on first render, before the status is known.
+    if (statusQuery.isLoading || !onboardingEnabled) return;
     if (turnstileToken || !TURNSTILE_CONFIGURED) {
       startedRef.current = true;
       startMutation.mutate({ tier: selected, turnstileToken });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, turnstileToken]);
+  }, [selected, turnstileToken, statusQuery.isLoading, onboardingEnabled]);
 
   // Only meaningful when Turnstile IS configured and genuinely hasn't resolved (network
   // blocked, ad-blocker, script failure) — surfaces a way out instead of a silent hang.
@@ -116,6 +165,12 @@ export function InstituteEnrollLandingPage() {
     const timer = setTimeout(() => setStuck(true), STUCK_AFTER_MS);
     return () => clearTimeout(timer);
   }, [selected, turnstileToken]);
+
+  // Master switch is off — every funnel entry point (picker and `?tier=` deep link alike) lands
+  // here instead of a spinner that would never resolve.
+  if (onboardingPaused) {
+    return <OnboardingPausedNotice />;
+  }
 
   if (preselected) {
     return (
@@ -153,7 +208,7 @@ export function InstituteEnrollLandingPage() {
                 key={tier.id}
                 type="button"
                 onClick={() => setSelected(tier.id)}
-                disabled={startMutation.isPending}
+                disabled={startMutation.isPending || !onboardingEnabled}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.35, ease: 'easeOut' }}

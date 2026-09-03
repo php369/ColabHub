@@ -4,6 +4,8 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { authenticate, authorize } from '../middleware/auth';
 import { asyncHandler } from '../middleware/errorHandler';
+import { requireOnboardingEnabled } from '../middleware/onboardingGate';
+import { isOnboardingEnabled } from '../services/platformOnboardingConfigService';
 import { Institute, IInstitute } from '../models/Institute';
 import { SystemConfig } from '../models/SystemConfig';
 import { audit } from '../services/auditService';
@@ -713,7 +715,7 @@ const SELF_SERVE_PLACEHOLDER_NAME = '(unnamed enrollment)';
  * `name` starts as a placeholder — the wizard's own "basics" step always
  * overwrites it at /submit, same as the admin-generated-link flow already did.
  */
-router.post('/onboarding/start', enrollmentStartRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+router.post('/onboarding/start', requireOnboardingEnabled, enrollmentStartRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   const parsed = startSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({
@@ -802,11 +804,19 @@ router.get('/onboarding/:token', asyncHandler(async (req: Request, res: Response
     });
   }
 
+  // Master switch (PlatformOnboardingConfig). Left as a payload field rather than a 403 on this
+  // GET: the wizard needs data to render an honest "paused" state, and the reconciliation
+  // side-effect above must still run for an in-flight, already-paid row.
+  const onboardingPaused = !(await isOnboardingEnabled());
+
   res.json({
     success: true,
     data: {
       status: institute.status,
       submitted: !!institute.submittedAt,
+      // Global-admin's onboarding master switch. Only the pre-submission wizard branch acts on
+      // this — a row that already submitted or paid is past the gate and finishes normally.
+      onboardingPaused,
       // Shown even pre-submission (the admin's own entry at generate-link
       // time) so whoever opens the link can immediately see which
       // institution it's meant for — a quick, visible sanity check against
@@ -883,7 +893,7 @@ async function resolveInstituteByToken(token: string, res: Response): Promise<II
  * token is the authorization. Rate-limited per-token+IP since this can
  * trigger a real SMS send.
  */
-router.post('/onboarding/:token/mobile/send', pocOtpSendRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+router.post('/onboarding/:token/mobile/send', requireOnboardingEnabled, pocOtpSendRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   if (!isMobileVerificationRouteAvailable()) {
     return res.status(503).json({ success: false, error: { code: 'MOBILE_VERIFICATION_UNAVAILABLE', message: 'Mobile verification is not available yet' } });
   }
@@ -916,7 +926,7 @@ router.post('/onboarding/:token/mobile/send', pocOtpSendRateLimiter, asyncHandle
   }
 }));
 
-router.post('/onboarding/:token/mobile/verify', asyncHandler(async (req: Request, res: Response) => {
+router.post('/onboarding/:token/mobile/verify', requireOnboardingEnabled, asyncHandler(async (req: Request, res: Response) => {
   const institute = await resolveInstituteByToken(req.params.token, res);
   if (!institute) return;
 
@@ -945,7 +955,7 @@ const pocEmailOtpSendSchema = z.object({
  * point of contact's email (both self-serve tiers). Same unauthenticated,
  * token-authorized, rate-limited shape as /mobile/send.
  */
-router.post('/onboarding/:token/email/send', pocOtpSendRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+router.post('/onboarding/:token/email/send', requireOnboardingEnabled, pocOtpSendRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   const institute = await resolveInstituteByToken(req.params.token, res);
   if (!institute) return;
 
@@ -974,7 +984,7 @@ router.post('/onboarding/:token/email/send', pocOtpSendRateLimiter, asyncHandler
   }
 }));
 
-router.post('/onboarding/:token/email/verify', asyncHandler(async (req: Request, res: Response) => {
+router.post('/onboarding/:token/email/verify', requireOnboardingEnabled, asyncHandler(async (req: Request, res: Response) => {
   const institute = await resolveInstituteByToken(req.params.token, res);
   if (!institute) return;
 
@@ -1002,7 +1012,7 @@ const onboardingCheckoutSchema = z.object({ promoCode: z.string().trim().max(40)
  * only after the visitor clicks through to the real (subscription-minting) checkout call below.
  * Same token-authorized trust model as the rest of /onboarding/:token/*.
  */
-router.post('/onboarding/:token/checkout/preview', checkoutPreviewRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+router.post('/onboarding/:token/checkout/preview', requireOnboardingEnabled, checkoutPreviewRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   const institute = await resolveInstituteByToken(req.params.token, res);
   if (!institute) return;
 
@@ -1043,7 +1053,7 @@ router.post('/onboarding/:token/checkout/confirm', checkoutConfirmRateLimiter, a
   }
 }));
 
-router.post('/onboarding/:token/checkout', onboardingCheckoutRateLimiter, asyncHandler(async (req: Request, res: Response) => {
+router.post('/onboarding/:token/checkout', requireOnboardingEnabled, onboardingCheckoutRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   const institute = await resolveInstituteByToken(req.params.token, res);
   if (!institute) return;
 
@@ -1112,7 +1122,7 @@ router.post('/onboarding/:token/verify-dns', dnsVerifyRateLimiter, asyncHandler(
  * mask, never taken from the request body directly — this endpoint has no
  * auth, so a client-supplied regex string would be a ReDoS vector.
  */
-router.post('/onboarding/:token/submit', asyncHandler(async (req: Request, res: Response) => {
+router.post('/onboarding/:token/submit', requireOnboardingEnabled, asyncHandler(async (req: Request, res: Response) => {
   const parsed = submitSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({

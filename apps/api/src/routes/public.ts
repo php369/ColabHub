@@ -6,6 +6,7 @@ import { getMomVerificationInfo, MeetingError } from '../services/meetingService
 import { getInstituteByIdCached } from '../services/instituteService';
 import { isSmsOtpActive } from '../services/smsOtpAdapter';
 import { lookupIndianPincode, lookupInternationalPostcode } from '../services/addressLookupService';
+import { isOnboardingEnabled } from '../services/platformOnboardingConfigService';
 
 const router: Router = Router();
 
@@ -46,6 +47,16 @@ router.get('/institute-info', optionalAuth, asyncHandler(async (req: Request, re
       mobileCountryCode: institute?.mobileCountryCode,
     },
   });
+}));
+
+/**
+ * Self-serve onboarding master switch, for the logged-out funnel entry points (`/enroll` and the
+ * token wizard) — they render a "paused" state instead of the tier picker / auto-start when this
+ * is false. Unauthenticated; returns only the single boolean. Fails open (see
+ * platformOnboardingConfigService) so a DB blip never wrongly gates the funnel.
+ */
+router.get('/onboarding-status', asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: { enabled: await isOnboardingEnabled() } });
 }));
 
 /**

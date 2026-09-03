@@ -36,6 +36,7 @@ export { PaymentRecord } from './PaymentRecord';
 export { RazorpayWebhookEvent } from './RazorpayWebhookEvent';
 export { PlatformBillingConfig } from './PlatformBillingConfig';
 export { PlatformEmailConfig } from './PlatformEmailConfig';
+export { PlatformOnboardingConfig } from './PlatformOnboardingConfig';
 
 // Export types separately
 export type { IUser, UserRole } from './User';
@@ -74,6 +75,7 @@ export type { IPaymentRecord, PaymentRecordStatus, BilledTo, IInvoiceAddressee, 
 export type { IRazorpayWebhookEvent } from './RazorpayWebhookEvent';
 export type { IPlatformBillingConfig } from './PlatformBillingConfig';
 export type { IPlatformEmailConfig } from './PlatformEmailConfig';
+export type { IPlatformOnboardingConfig } from './PlatformOnboardingConfig';
 
 // Re-export mongoose types for convenience
 export { Types as MongooseTypes } from 'mongoose';

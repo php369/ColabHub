@@ -162,6 +162,8 @@ export const queryKeys = {
     notificationChannels: (instituteId?: string | null) => ['admin', 'notification-channels', instituteId ?? 'none'] as const,
     emailVolume: () => ['admin', 'email-volume'] as const,
     emailProvider: () => ['admin', 'email-provider'] as const,
+    /** Global-admin master switch for the self-serve institute-onboarding funnel. */
+    onboardingEnabled: () => ['admin', 'onboarding-enabled'] as const,
     institutes: () => ['admin', 'institutes'] as const,
     /** M5: promo-code management panel — list + per-code redemptions. */
     promoCodes: () => ['admin', 'promo-codes'] as const,
@@ -216,6 +218,8 @@ export const queryKeys = {
   publicData: {
     all: ['public'] as const,
     instituteInfo: () => ['public', 'institute-info'] as const,
+    /** Logged-out read of the onboarding master switch (funnel entry points). */
+    onboardingStatus: () => ['public', 'onboarding-status'] as const,
   },
 
   /** Per-user settings (P9A.6): Google Calendar connection. */

@@ -29,6 +29,8 @@ import { getSmsOtpAdapter } from '../services/smsOtpAdapter';
 import { testSmsOtpRateLimiter } from '../middleware/userRateLimit';
 import crypto from 'crypto';
 import { PlatformEmailConfig } from '../models/PlatformEmailConfig';
+import { PlatformOnboardingConfig } from '../models/PlatformOnboardingConfig';
+import { getPlatformOnboardingConfig } from '../services/platformOnboardingConfigService';
 import {
   getEffectiveSystemConfig,
   invalidateSystemConfigCache,
@@ -368,6 +370,69 @@ router.put('/email-provider', authenticate, authorize('admin'), asyncHandler(asy
 
   const adapter = await getEmailAdapter();
   res.json({ success: true, data: { override: doc.provider ?? null, live: adapter.mode } });
+}));
+
+const onboardingToggleSchema = z.object({
+  enabled: z.boolean(),
+  // Optional internal note (why it was paused) — never shown to visitors, length-capped
+  // to match the model. An empty string clears the stored note.
+  note: z.string().trim().max(500).optional(),
+}).strict();
+
+/**
+ * GET/PUT /admin/onboarding-enabled — the global-admin's master switch for the self-serve
+ * institute-onboarding funnel (PlatformOnboardingConfig singleton). PUT flips it; the funnel's
+ * gated routes (middleware/onboardingGate.ts) and the public `/public/onboarding-status` read it
+ * live, no redeploy. Reads fail open (see platformOnboardingConfigService) so a DB blip never
+ * wrongly blocks the funnel — this GET still 200s with the enabled default in that case.
+ */
+router.get('/onboarding-enabled', authenticate, authorize('admin'), asyncHandler(async (_req: Request, res: Response) => {
+  const cfg = await getPlatformOnboardingConfig();
+  res.json({ success: true, data: cfg });
+}));
+
+router.put('/onboarding-enabled', authenticate, authorize('admin'), asyncHandler(async (req: Request, res: Response) => {
+  const parsed = onboardingToggleSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'enabled must be a boolean; note must be at most 500 characters', details: parsed.error.errors },
+    });
+  }
+
+  const existing = await PlatformOnboardingConfig.findById('singleton').lean();
+  const before = { enabled: existing?.enabled ?? true, note: existing?.note };
+
+  const note = parsed.data.note?.trim();
+  const update: Record<string, unknown> = {
+    $set: { enabled: parsed.data.enabled, updatedByEmail: req.user!.email, ...(note ? { note } : {}) },
+    ...(note ? {} : { $unset: { note: '' } }),
+  };
+  const doc = await PlatformOnboardingConfig.findOneAndUpdate(
+    { _id: 'singleton' },
+    update,
+    { upsert: true, new: true },
+  );
+
+  await audit({
+    req,
+    action: 'platform.onboarding-toggle',
+    entity: 'PlatformOnboardingConfig',
+    entityId: 'singleton',
+    before,
+    after: { enabled: doc.enabled, note: doc.note },
+  });
+
+  logger.info(`Institute onboarding ${doc.enabled ? 'ENABLED' : 'PAUSED'} by ${req.user!.email}`);
+  res.json({
+    success: true,
+    data: {
+      enabled: doc.enabled,
+      note: doc.note,
+      updatedByEmail: doc.updatedByEmail,
+      updatedAt: doc.updatedAt ? new Date(doc.updatedAt).toISOString() : undefined,
+    },
+  });
 }));
 
 const testEmailSchema = z.object({

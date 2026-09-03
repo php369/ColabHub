@@ -15,6 +15,9 @@ import { funnelCtaPrimary } from '../../utils/funnelTheme';
 interface OnboardingState {
   status: 'pending' | 'approved' | 'rejected' | 'active' | 'suspended';
   submitted: boolean;
+  // Global-admin master switch. Only acted on for a not-yet-submitted row — one that already
+  // submitted or paid is past the funnel gate and finishes normally.
+  onboardingPaused?: boolean;
   name?: string;
   rejectionReason?: string;
   mobileVerificationEnabled: boolean;
@@ -188,6 +191,21 @@ export function InstituteOnboardingPage() {
           {state.requestedTier === 'institution'
             ? "We're pricing your plan — you'll get a payment link by email once it's ready."
             : 'An admin will approve or follow up soon.'}
+        </p>
+      </TerminalShell>
+    );
+  }
+
+  // Master switch is off and this row hasn't been submitted yet — there's nothing to proceed to.
+  // (A submitted or paid row returned above and is unaffected.)
+  if (state.onboardingPaused) {
+    return (
+      <TerminalShell>
+        <XCircle className="mx-auto mb-3 h-10 w-10 text-[#BE4D3A]" />
+        <h2 className="font-heading text-lg font-bold text-[#2E2A26]">New sign-ups are paused</h2>
+        <p className="mt-1 text-sm text-[#7A736A]">
+          We&apos;re not taking new institutions onto ColabHub right now. This link will still work once it reopens —
+          check back soon.
         </p>
       </TerminalShell>
     );

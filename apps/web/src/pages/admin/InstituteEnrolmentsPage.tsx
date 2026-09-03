@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { Building2, Copy, Check, X, Loader2, Info, Trash2, Search, ShieldCheck, IndianRupee, Mail, Download } from 'lucide-react';
+import { Building2, Copy, Check, X, Loader2, Info, Trash2, Search, ShieldCheck, IndianRupee, Mail, Download, Power } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../utils/api';
 import { useApiQuery, useApiMutation } from '../../hooks/api/useApiQuery';
 import { queryKeys } from '../../lib/queryKeys';
 import { Button } from '../../components/ui/Button';
+import { Switch } from '../../components/ui/switch';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { DashedEmptyRegion } from '../../components/ui/DashedEmptyRegion';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -273,6 +274,8 @@ export function InstituteEnrolmentsPage() {
       />
 
       <AdminPageBody fill className="space-y-8">
+          <OnboardingMasterSwitch />
+
           {institutes.length > 0 && (
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div className="relative max-w-sm flex-1">
@@ -591,6 +594,93 @@ export function InstituteEnrolmentsPage() {
         </div>
       </Modal>
     </PageRoot>
+  );
+}
+
+interface OnboardingSwitchState {
+  enabled: boolean;
+  note?: string;
+  updatedByEmail?: string;
+  updatedAt?: string;
+}
+
+/**
+ * Global-admin master switch for the self-serve institute-onboarding funnel. Flipping it off
+ * makes the public entry points (`/enroll`, the token wizard) render a paused state and the
+ * funnel's start/OTP/submit/checkout routes return 403 `ONBOARDING_DISABLED` — routes that
+ * settle a payment already taken (`checkout/confirm`), unlock a paid-but-frozen institute
+ * (`verify-dns`), and every admin ops action here stay live. Turning it *off* is confirmed
+ * (outward-facing); turning it back on is immediate.
+ */
+function OnboardingMasterSwitch() {
+  const statusQuery = useApiQuery<OnboardingSwitchState>(
+    queryKeys.admin.onboardingEnabled(),
+    () => api.get('/admin/onboarding-enabled'),
+  );
+  const [pauseConfirm, setPauseConfirm] = useState(false);
+
+  const toggleMutation = useApiMutation<OnboardingSwitchState, boolean>(
+    (enabled) => api.put('/admin/onboarding-enabled', { enabled }),
+    {
+      invalidates: [queryKeys.admin.onboardingEnabled()],
+      successMessage: (data) => (data.enabled ? 'Onboarding resumed' : 'Onboarding paused'),
+      onSuccess: () => setPauseConfirm(false),
+      onError: () => setPauseConfirm(false),
+    },
+  );
+
+  const enabled = statusQuery.data?.enabled ?? true;
+  const busy = toggleMutation.isPending;
+
+  return (
+    <section className="rounded-lg border border-border bg-surface p-5 sm:p-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Self-serve onboarding</p>
+          <h2 className="mt-2 flex items-center gap-2 font-heading text-2xl font-bold tracking-tight text-text">
+            <Power className={`h-5 w-5 ${enabled ? 'text-primary' : 'text-textSecondary'}`} />
+            {statusQuery.isLoading ? 'Checking…' : enabled ? 'Onboarding is open' : 'Onboarding is paused'}
+          </h2>
+          <p className="mt-1 max-w-xl text-sm text-textSecondary">
+            {enabled
+              ? 'New institutes can pick a tier, run the wizard, and pay. Pause this to close the funnel — Standard and Institution both go unavailable, and every onboarding route stops accepting new work. In-flight payments, domain verification, and everything on this page keep working.'
+              : 'The public funnel is closed. Visitors to /enroll and the wizard see a paused notice; start, verification, and checkout routes return an error. Nothing already in progress is affected.'}
+          </p>
+          {statusQuery.data?.updatedAt && (
+            <p className="mt-2 text-xs text-textSecondary">
+              {enabled ? 'Last resumed' : 'Paused'} {formatDate(statusQuery.data.updatedAt)}
+              {statusQuery.data.updatedByEmail ? ` · ${statusQuery.data.updatedByEmail}` : ''}
+            </p>
+          )}
+          {statusQuery.isError && (
+            <p className="mt-2 text-xs text-error">Couldn&apos;t load the current state — showing the default (open).</p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          {busy && <Loader2 className="h-4 w-4 animate-spin text-textSecondary" />}
+          <Switch
+            checked={enabled}
+            disabled={busy || statusQuery.isLoading}
+            onCheckedChange={(next) => {
+              if (next) toggleMutation.mutate(true);
+              else setPauseConfirm(true);
+            }}
+            aria-label={enabled ? 'Pause self-serve onboarding' : 'Resume self-serve onboarding'}
+          />
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={pauseConfirm}
+        onOpenChange={(open) => { if (!open && !busy) setPauseConfirm(false); }}
+        title="Pause self-serve onboarding?"
+        description="New institutes won't be able to start, verify, or pay through the funnel until you turn this back on. Anything already in progress — payments mid-flight, domain verification, deals you're pricing — is unaffected."
+        confirmText="Pause onboarding"
+        destructive
+        loading={busy}
+        onConfirm={() => toggleMutation.mutate(false)}
+      />
+    </section>
   );
 }
 
