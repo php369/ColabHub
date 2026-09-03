@@ -49,6 +49,9 @@ export function ApplicationFormDialog({ open, onClose, trackId, state, selectedP
   const specialisation = profile.specialisation || profile.specialization || (user as any)?.specialisation || '';
 
   const isGroup = !!state.group;
+  // Server enforces leader-only submission for a group; the marketplace
+  // already gates on this, so a non-leader reaching here is a fallback path.
+  const isSubmitter = !state.group || state.group.leaderId?._id === user?.id;
   const needsOther = areas.includes('Other');
   // Semester-1 students have no CGPA yet — the field doesn't apply to them.
   const isFresher = semester !== '' && Number(semester) === 1;
@@ -59,6 +62,7 @@ export function ApplicationFormDialog({ open, onClose, trackId, state, selectedP
     ? (state.group?.members ?? []).filter(m => m._id !== user?.id && m.cgpa == null)
     : [];
   const valid = selectedProjects.length > 0
+    && isSubmitter
     && semester !== ''
     && (isFresher || cgpa.trim() !== '')
     && teammatesMissingCgpa.length === 0
@@ -114,6 +118,12 @@ export function ApplicationFormDialog({ open, onClose, trackId, state, selectedP
             <ReadOnlyField label="Department" value={department || '—'} />
             <ReadOnlyField label="Specialisation" value={specialisation || '—'} />
           </div>
+
+          {!isSubmitter && (
+            <p className="rounded-md border border-warning/20 bg-warning/10 px-3 py-2 text-xs text-warning">
+              Only your group leader can submit the group&apos;s application.
+            </p>
+          )}
 
           {teammatesMissingCgpa.length > 0 && (
             <p className="rounded-md border border-warning/20 bg-warning/10 px-3 py-2 text-xs text-warning">

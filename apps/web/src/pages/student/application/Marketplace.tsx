@@ -13,6 +13,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '../../../components/ui/dialog';
 import { MobileFilterSheet } from '../../../components/ui/MobileFilterSheet';
+import { useAuth } from '../../../contexts/AuthContext';
 import { useMarketplace, useCreateJoinRequest, useOutgoingJoinRequests } from './hooks';
 import { ApplicationFormDialog } from './ApplicationForm';
 import { MeetingRequestDialog } from './MeetingRequests';
@@ -33,6 +34,13 @@ export function Marketplace({ trackId, state, windowOpen }: {
   state: PhaseState;
   windowOpen: boolean;
 }) {
+  const { user } = useAuth();
+  // Only the leader submits a group's application (server-enforced). A member
+  // can browse, open details and request meetings, but not select + apply —
+  // gating it here instead of letting the form 403 on submit.
+  const isSubmitter = !state.group || state.group.leaderId?._id === user?.id;
+  const leaderName = state.group?.leaderId?.name;
+
   const [q, setQ] = useState('');
   const [department, setDepartment] = useState('');
   const [availability, setAvailability] = useState('');
@@ -68,7 +76,7 @@ export function Marketplace({ trackId, state, windowOpen }: {
   }, [market]);
 
   const remaining = state.quota.remaining;
-  const canSelect = windowOpen && remaining > 0;
+  const canSelect = windowOpen && remaining > 0 && isSubmitter;
   const hasSelection = selected.length > 0;
 
   const toggle = (projectId: string) => {
@@ -190,24 +198,32 @@ export function Marketplace({ trackId, state, windowOpen }: {
           ]}
         />
 
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm text-muted-foreground">
-            Quota: <b className="text-text">{remaining - selected.length}</b>/{state.quota.max} left
-            {hasSelection && <span className="text-primary"> · {selected.length} selected</span>}
-            {state.quota.pending > 0 && ` · ${state.quota.pending} awaiting review`}
-          </span>
-          <Button
-            size="sm"
-            disabled={!canSelect || !hasSelection}
-            onClick={() => setApplyOpen(true)}
-            className={cn(
-              'shrink-0',
-              hasSelection && canSelect && 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90'
-            )}
-          >
-            Apply
-          </Button>
-        </div>
+        {isSubmitter ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm text-muted-foreground">
+              Quota: <b className="text-text">{remaining - selected.length}</b>/{state.quota.max} left
+              {hasSelection && <span className="text-primary"> · {selected.length} selected</span>}
+              {state.quota.pending > 0 && ` · ${state.quota.pending} awaiting review`}
+            </span>
+            <Button
+              size="sm"
+              disabled={!canSelect || !hasSelection}
+              onClick={() => setApplyOpen(true)}
+              className={cn(
+                'shrink-0',
+                hasSelection && canSelect && 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90'
+              )}
+            >
+              Apply
+            </Button>
+          </div>
+        ) : (
+          <p className="rounded-lg border border-border bg-surfaceAlt px-3 py-2 text-sm text-muted-foreground">
+            Only <b className="text-text">{leaderName || 'your group leader'}</b> can submit your group&apos;s
+            application. Ask them to apply — or, if they&apos;re unavailable, request leadership from the{' '}
+            <b className="text-text">My group</b> tab.
+          </p>
+        )}
       </div>
 
       {isLoading && (
