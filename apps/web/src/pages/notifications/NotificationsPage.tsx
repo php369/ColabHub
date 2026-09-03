@@ -1,17 +1,12 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, Trash2, ChevronLeft, ChevronRight, RotateCw } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { useNotificationStream } from '../../hooks/useNotificationStream';
 import {
-  NotificationItem,
   useNotificationList,
-  useInvalidateNotifications,
-  useMarkNotificationRead,
   useMarkAllNotificationsRead,
   useClearNotifications,
+  useOpenNotification,
 } from '../../hooks/api/useNotifications';
-import { notificationDeepLink } from '../../utils/notificationLink';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { NotificationRow } from '../../components/notifications/NotificationRow';
 import { Button } from '../../components/ui/Button';
@@ -24,7 +19,6 @@ const PAGE_SIZE = 20;
 
 export function NotificationsPage() {
   const { user } = useAuth();
-  const navigate = useNavigate();
   const [skip, setSkip] = useState(0);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
@@ -33,21 +27,13 @@ export function NotificationsPage() {
   const total = listQuery.data?.total ?? 0;
   const unread = listQuery.data?.unread ?? 0;
 
-  const invalidateNotifications = useInvalidateNotifications();
-  const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
   const clearNotifications = useClearNotifications();
-
-  useNotificationStream(!!user, () => { if (skip === 0) invalidateNotifications(); });
+  const openItem = useOpenNotification();
 
   const clearAll = () => {
     clearNotifications.mutate(undefined, { onSuccess: () => setSkip(0) });
     setConfirmClearOpen(false);
-  };
-
-  const openItem = (item: NotificationItem) => {
-    if (!item.readAt) markRead.mutate(item._id);
-    navigate(notificationDeepLink(item.templateKey, user?.role));
   };
 
   const page = Math.floor(skip / PAGE_SIZE) + 1;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LayoutGrid, FileText, Users, CheckCircle } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { LayoutGrid, FileText, Users, CheckCircle, Inbox } from 'lucide-react';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import { Badge } from '../../../components/ui/Badge';
 import { cn } from '../../../lib/utils';
@@ -7,9 +8,10 @@ import { Marketplace } from './Marketplace';
 import { MyApplications } from './MyApplications';
 import { GroupCard } from './GroupCard';
 import { JoinRequestsPanel } from './RequestsPanel';
+import { useIncomingJoinRequests } from './hooks';
 import type { PhaseState } from './types';
 
-type Tab = 'marketplace' | 'applications' | 'group';
+type Tab = 'marketplace' | 'applications' | 'group' | 'requests';
 
 /**
  * Post-formation workspace: marketplace browsing, my applications (incl. the
@@ -28,14 +30,37 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
   const acceptedApplication = state.applications.find(a => a.status === 'approved');
   const acceptedProject = acceptedApplication?.projectId ?? state.group?.assignedProjectId ?? null;
   const accepted = !!acceptedProject;
-  const [tab, setTab] = useState<Tab>(accepted ? 'applications' : 'marketplace');
+
+  // Badge counts only what needs *my* decision — incoming requests on this
+  // track. Outgoing requests are waiting on someone else, so they don't belong
+  // in an "action needed" number.
+  const { data: incomingAll } = useIncomingJoinRequests();
+  const pendingForMe = incomingAll?.filter(r => r.trackId === trackId).length ?? 0;
 
   const tabs: Array<{ key: Tab; label: string; icon: any; show: boolean; count?: number }> = [
     { key: 'marketplace', label: 'Browse Projects', icon: LayoutGrid, show: !accepted },
     { key: 'applications', label: accepted ? 'My project' : 'My applications', icon: accepted ? CheckCircle : FileText, show: true, count: accepted ? undefined : state.quota.pending },
     { key: 'group', label: 'My group', icon: Users, show: !!state.group },
+    // Always present while the phase is live — it's a solo student's only view
+    // of incoming invitations, and a group member's view of merge/join bids.
+    { key: 'requests', label: 'Requests', icon: Inbox, show: !accepted, count: pendingForMe || undefined },
   ];
   const visibleTabs = tabs.filter(t => t.show);
+
+  // Sub-tab lives in the URL (?tab=) so notification deep links can target it.
+  // An unknown/hidden value falls back to the same default the workspace would
+  // pick on its own.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const defaultTab: Tab = accepted ? 'applications' : 'marketplace';
+  const requestedTab = searchParams.get('tab');
+  const tab: Tab = visibleTabs.some(t => t.key === requestedTab) ? (requestedTab as Tab) : defaultTab;
+  const setTab = useCallback((next: Tab) => {
+    setSearchParams(prev => {
+      const params = new URLSearchParams(prev);
+      params.set('tab', next);
+      return params;
+    }, { replace: true });
+  }, [setSearchParams]);
 
   // Edge-fade scroll hint (same convention as NotificationChannelsPage's
   // table): the tab row no longer wraps to a second line, it scrolls — fades
@@ -88,12 +113,6 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
         </SurfaceCard>
       )}
 
-      {/* Solo (or still-groupless) students have no "My group" tab, so this is
-          their only view of incoming team-up / group invitations. */}
-      {!state.group && !accepted && (
-        <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} />
-      )}
-
       <div className="relative border-b border-border">
         <div ref={scrollRef} className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-2">
           {visibleTabs.map(t => (
@@ -130,10 +149,10 @@ export function ApplicationWorkspace({ trackId, state, windowOpen }: {
             <MyApplications trackId={trackId} state={state} windowOpen={windowOpen} onBrowseProjects={() => setTab('marketplace')} />
           )}
           {tab === 'group' && state.group && (
-            <div className="space-y-6">
-              <GroupCard trackId={trackId} state={state} windowOpen={windowOpen} />
-              <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} />
-            </div>
+            <GroupCard trackId={trackId} state={state} windowOpen={windowOpen} />
+          )}
+          {tab === 'requests' && (
+            <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} alwaysRender />
           )}
         </div>
       </div>

@@ -400,6 +400,7 @@ export async function cancelJoinRequest(
 export async function getIncomingJoinRequests(userId: mongoose.Types.ObjectId) {
   return JoinRequest.find({ status: 'pending', consents: { $elemMatch: { userId, status: 'pending' } } })
     .populate('initiatorId', 'name email studentId department')
+    .populate('targetUserId', 'name email studentId')
     .populate('sourceGroupId', 'groupName groupCode members')
     .populate('targetGroupId', 'groupName groupCode members')
     .populate('targetProjectId', 'projectId title')

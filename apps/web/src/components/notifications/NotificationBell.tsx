@@ -1,16 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, Inbox, ArrowUpRight, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { useNotificationStream } from '../../hooks/useNotificationStream';
 import {
   NotificationItem,
   useNotificationList,
-  useInvalidateNotifications,
-  useMarkNotificationRead,
   useMarkAllNotificationsRead,
+  useOpenNotification,
 } from '../../hooks/api/useNotifications';
-import { notificationDeepLink } from '../../utils/notificationLink';
 import { NotificationRow } from './NotificationRow';
 import { SkeletonList } from '../ui/skeletons';
 import { TOUCH_TARGET_CLASS } from '../ui/responsive';
@@ -26,24 +23,12 @@ export function NotificationBell() {
   const items = listQuery.data?.items ?? [];
   const unread = listQuery.data?.unread ?? 0;
 
-  const invalidateNotifications = useInvalidateNotifications();
-  const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
-
-  useNotificationStream(!!user, invalidateNotifications);
-
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') invalidateNotifications();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [invalidateNotifications]);
+  const openNotification = useOpenNotification();
 
   const openItem = (item: NotificationItem) => {
-    if (!item.readAt) markRead.mutate(item._id);
     setOpen(false);
-    navigate(notificationDeepLink(item.templateKey, user?.role));
+    openNotification(item);
   };
 
   if (!user) return null;

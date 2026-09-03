@@ -11,6 +11,7 @@ import { useInstituteInfo } from '../../pages/legal/useInstituteInfo';
 import Lenis from 'lenis';
 
 import { useUserRefresh } from '../../hooks/useUserRefresh';
+import { useRealtimeSync } from '../../hooks/useRealtimeSync';
 import { MenuIcon } from '../ui/Icons';
 import { PageLoader } from '../common/PageLoader';
 import { FeedbackWidget } from '../feedback/FeedbackWidget';
@@ -73,6 +74,12 @@ function AppLayoutInner({ children }: AppLayoutProps) {
     || location.pathname === ROUTES.PROFILE
     || location.pathname === ROUTES.SETTINGS;
   const showNotificationBell = user?.role !== 'view-only' && !isFrozenPendingDns;
+  // One SSE connection for the whole app — refetches notifications + the
+  // domains other actors mutate under the user (application phase, meetings)
+  // on each nudge. Gated exactly like the bell: signed in, and not a
+  // view-only or frozen-pending-DNS session (the stream endpoint is closed
+  // to those).
+  useRealtimeSync(!!user && showNotificationBell);
   const reduceMotion = useReducedMotion();
   const isFillHeightRoute =
     location.pathname === ROUTES.MASTER_CONTROL

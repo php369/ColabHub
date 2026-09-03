@@ -1,7 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { apiClient } from '../../utils/api';
 import { queryKeys, staleTimes } from '../../lib/queryKeys';
+import { useAuth } from '../../contexts/AuthContext';
+import { notificationDeepLink, notificationDomainKeys } from '../../utils/notificationLink';
 import { useApiQuery, useApiMutation } from './useApiQuery';
 
 /**
@@ -44,6 +47,30 @@ export function useInvalidateNotifications() {
   return useCallback(
     () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all }),
     [queryClient]
+  );
+}
+
+/**
+ * Opening a notification: mark it read, refresh the domain its templateKey
+ * points at (so the target page updates even when the user is already on it —
+ * a same-route navigate() alone does nothing), then navigate. Shared by the
+ * header bell and the full notifications page.
+ */
+export function useOpenNotification() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const markRead = useMarkNotificationRead();
+
+  return useCallback(
+    (item: NotificationItem) => {
+      if (!item.readAt) markRead.mutate(item._id);
+      for (const key of notificationDomainKeys(item.templateKey)) {
+        queryClient.invalidateQueries({ queryKey: key });
+      }
+      navigate(notificationDeepLink(item.templateKey, user?.role));
+    },
+    [navigate, user?.role, queryClient, markRead]
   );
 }
 

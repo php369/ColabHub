@@ -85,6 +85,11 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
           </p>
         </div>
 
+        {/* Invitations already waiting on this student — surfaced above the
+            choice, since accepting one skips the path decision entirely and
+            choosing "solo" would decline them. */}
+        <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} incomingOnly />
+
         <div className={cn(
           'mx-auto grid w-full gap-4',
           hasEligibleProjects ? 'max-w-5xl md:grid-cols-3' : 'max-w-3xl md:grid-cols-2',
@@ -129,10 +134,6 @@ export function PathChoice({ trackId, groupRules, windowOpen }: {
             The application window is closed — you can choose a path once it opens.
           </p>
         )}
-
-        {/* Team-up / group invitations already waiting on this student. Accepting
-            one here forms the group and jumps straight to the group workspace. */}
-        <JoinRequestsPanel trackId={trackId} windowOpen={windowOpen} />
 
         <ConfirmDialog
           open={pending !== null}
