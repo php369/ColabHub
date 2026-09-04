@@ -3,7 +3,7 @@
  * (Razorpay checkout wiring) reads the same constant instead of a second
  * hardcoded literal drifting from this one.
  */
-export const STANDARD_MONTHLY_PRICE_INR = 40000;
+export const STANDARD_MONTHLY_PRICE_INR = 600000;
 export const STANDARD_SEAT_CAP = 3000;
 /** Institution-tier enrollments must request strictly more than STANDARD_SEAT_CAP. */
 export const INSTITUTION_SEAT_MIN = STANDARD_SEAT_CAP + 1;
@@ -28,7 +28,7 @@ export const PRICING_TIERS: PricingTier[] = [
     id: 'standard',
     name: 'Standard',
     priceLabel: `₹${STANDARD_MONTHLY_PRICE_INR.toLocaleString('en-IN')}`,
-    priceSuffix: '/month + GST',
+    priceSuffix: '/semester + GST',
     seatLabel: `Up to ${STANDARD_SEAT_CAP.toLocaleString('en-IN')} seats`,
     tagline: 'For one department, cohort, or academic year.',
     ctaLabel: 'Start a pilot',

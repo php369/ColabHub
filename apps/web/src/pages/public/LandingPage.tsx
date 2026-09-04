@@ -60,10 +60,10 @@ const FAQS: { question: string; answer: React.ReactNode }[] = [
     question: 'Can we configure our own project types and departments?',
     answer: 'Yes. Term tracks, project types, and assessment structures are configured per institution — your programme\'s own terminology and workflow, not a generic template.',
   },
-  {
-    question: 'How is pricing calculated?',
-    answer: `By seats — every active student, faculty, coordinator, institute admin, and view-only account. Standard covers up to ${STANDARD_SEAT_CAP.toLocaleString('en-IN')} seats at a fixed ₹${STANDARD_MONTHLY_PRICE_INR.toLocaleString('en-IN')}/month + GST. Institution is priced to your seat count.`,
-  },
+  // {
+  //   question: 'How is pricing calculated?',
+  //   answer: `By seats — every active student, faculty, coordinator, institute admin, and view-only account. Standard covers up to ${STANDARD_SEAT_CAP.toLocaleString('en-IN')} seats at a fixed ₹${STANDARD_MONTHLY_PRICE_INR.toLocaleString('en-IN')}/month + GST. Institution is priced to your seat count.`,
+  // },
   {
     question: 'What happens if we outgrow our seat limit?',
     answer: 'We notify you well before you reach it. Crossing the limit means we revise pricing to your new seat count and move you to Institution — no data migration, no downtime.',
