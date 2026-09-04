@@ -794,7 +794,7 @@ export function LandingPage() {
               </ul>
               <p className="mt-6 border-t border-border pt-5 text-[13px] leading-relaxed text-textSecondary">
                 Seats count every active account — students, faculty, coordinators, institute
-                admins, and view-only. Billed monthly in INR, plus GST.
+                admins, and view-only. Billed billed per semester in INR, plus GST.
               </p>
             </div>
           </Reveal>
